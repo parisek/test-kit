@@ -8,6 +8,7 @@ Versions follow semver. Each release uses an immutable git tag.
 
 - `settle.hide`: a list of at most 50 selectors that the screenshot hides with `visibility: hidden` (R5.21, #440). Use it for an off-screen fixed element that an element screenshot paints. It is off by default, and a change makes only that target `incompatible`.
 - Live page: side by side, a scroll of one frame scrolls the other frame to the same ratio of the page height (R10.17, #468). The control `Scroll sync` and the hash key `sync=on|off` hold the choice. The default is `on`. The proxy does not change.
+- Viewer Home (#391, owner decision on #474 point 7): each comparison row and the latest comparison card show a name and a thumbnail. The name is `reference → styleguide` (the sides) unless a person labelled both runs. The thumbnail is the difference image of the cell with the largest ratio, with that ratio. `index.json` adds `title` and `preview` to each report (R10.13). A reader that does not know them ignores them.
 
 ### Changed
 
@@ -15,6 +16,7 @@ Versions follow semver. Each release uses an immutable git tag.
 
 ### Fixed
 
+- Viewer Home: the hover of a verdict history dot is visible on the page background (#391).
 - Viewer Home: each dot of the verdict history opens its comparison, like its row (R10.3, #391). A dot of an unavailable comparison stays text.
 
 ## [1.5.0] - 2026-11-27

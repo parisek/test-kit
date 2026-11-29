@@ -338,3 +338,22 @@ test('a withdraw that fails to remove a viewer file still removes the marker fir
   assert.equal(await readFile(join(f.store, 'style.css'), 'utf8'), 'project css');
   assert.ok(again.warnings.some(line => /did not write/.test(line)));
 });
+
+test('the store index preview keeps the raw difference path, which is in the report directory (R10.13, #391)', async t => {
+  const f = await fixture(t);
+  await f.addRun('run-a'); await f.addRun('run-b');
+  const dir = join(f.store, 'reports', 'rep-d');
+  await mkdir(join(dir, 'diff/home'), { recursive: true });
+  await writeFile(join(dir, 'report.json'), JSON.stringify({
+    schemaVersion: 2, meta: { generated: '2026-01-03T00:00:00.000Z', matchBelow: 3, viewports: [{ id: 'mobile' }] },
+    runs: [{ id: 'run-a', side: 'reference' }, { id: 'run-b', side: 'styleguide' }], pair: { kind: 'adhoc', aRunId: 'run-a', bRunId: 'run-b' },
+    entries: [{ id: 'home', viewports: [{ id: 'mobile', ratio: 0.04, state: 'complete', artifacts: { screenshot: { diff: { ratio: 0.04, src: 'diff/home/mobile.png' } } } }] }],
+    causes: [], findings: [], rules: {},
+  }));
+  await writeFile(join(dir, 'diff/home/mobile.png'), Buffer.from('png-bytes'));
+  await refreshStoreViewer({ store: f.store, now: NOW });
+  const entry = (await f.index()).reports.find(row => row.id === 'rep-d');
+  assert.equal(entry.title, 'reference → styleguide');
+  assert.deepEqual(entry.preview, { targetId: 'home', viewportId: 'mobile', ratio: 0.04, src: 'diff/home/mobile.png' });
+  assert.ok((await stat(join(dir, entry.preview.src))).isFile());
+});

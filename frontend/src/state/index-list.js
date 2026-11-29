@@ -1,4 +1,5 @@
 // Pure reader for the publish directory index (R10.13). Input is untrusted.
+import { previewPathOk } from '../../../src/export/preview-path.js';
 export const INDEX_SCHEMA_VERSION = 1;
 const ID = /^[A-Za-z0-9][A-Za-z0-9_-]{0,159}$/;
 const TIME = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/;
@@ -15,6 +16,22 @@ export function idFromAnchor(hash) {
 export function shortHash(value) {
 	return typeof value === 'string' && /^sha256:[0-9a-f]+$/i.test(value) ? value.slice(0, 19) : null;
 }
+
+// R10.13 (#391): a title is short text with no control or format character. Anything else is unknown.
+function titleOf(value) {
+	return typeof value === 'string' && value.length > 0 && value.length <= 200 && !/[\p{Cc}\p{Cf}]/u.test(value) ? value : null;
+}
+// R10.13 (#391): the thumbnail of a row. Every part must hold, else there is no thumbnail.
+function previewOf(value) {
+	if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
+	const { targetId, viewportId, ratio, src } = value;
+	if (typeof targetId !== 'string' || !targetId || targetId.length > 160 || /[\p{Cc}\p{Cf}]/u.test(targetId)) return null;
+	if (typeof viewportId !== 'string' || !viewportId || viewportId.length > 160 || /[\p{Cc}\p{Cf}]/u.test(viewportId)) return null;
+	if (!Number.isFinite(ratio) || ratio <= 0 || !previewPathOk(src)) return null;
+	return { targetId, viewportId, ratio, src };
+}
+// The image of a thumbnail, built from the validated id and the checked path, next to its report.
+export const previewPath = (id, preview) => (validId(id) && preview && previewPathOk(preview.src) ? `reports/${id}/${preview.src}` : null);
 
 const count = (value) => (Number.isSafeInteger(value) && value >= 0 ? value : null);
 export const SUMMARY_KEYS = ['unexplained', 'explained', 'match', 'oracle', 'unclassified', 'incomplete'];
@@ -74,6 +91,9 @@ export function parseIndex(data) {
 			targets,
 			viewports: count(row.viewports),
 			summary,
+			title: titleOf(row.title),
+			// An unavailable report has no evidence in the directory.
+			preview: base.available ? previewOf(row.preview) : null,
 		};
 	});
 	const runs = list(data.runs, (row) => common(row, runPath));

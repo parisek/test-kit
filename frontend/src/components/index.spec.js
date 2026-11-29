@@ -138,3 +138,40 @@ describe('Home', () => {
 		expect(view.text()).toContain('The index lists no comparisons.');
 	});
 });
+
+describe('Home thumbnails and names (#391, #474 point 7)', () => {
+	const preview = { targetId: 'home', viewportId: 'mobile', ratio: 0.29, src: 'diff/home/mobile.png' };
+	const withPreview = parseIndex({
+		schemaVersion: 1,
+		reports: [
+			report('example-new', '2026-10-03T09:00:00.000Z', { title: 'reference → styleguide', preview, summary: summary({ match: 2, unexplained: 1 }) }),
+			report('example-gone', '2026-10-02T09:00:00.000Z', { path: null, title: hostile, preview }),
+			report('example-plain', '2026-10-01T09:00:00.000Z'),
+		],
+		runs: [],
+	});
+	it('names each row by its title and shows the difference image of its worst cell', () => {
+		const view = mount(IndexView, { props: { index: withPreview } });
+		const rows = view.findAll('.comparison-row');
+		expect(rows[0].find('.row-name').text()).toBe('reference → styleguide');
+		const img = rows[0].find('.row-thumb img');
+		expect(new URL(img.attributes('src')).pathname).toMatch(/\/reports\/example-new\/diff\/home\/mobile\.png$/);
+		expect(img.attributes('alt')).toBe('Difference of home at mobile');
+		expect(rows[0].find('.row-thumb').text()).toBe('0.29%');
+		// An unavailable report shows its name as text and no image.
+		expect(rows[1].find('.row-name').text()).toBe(hostile);
+		expect(rows[1].find('img').exists()).toBe(false);
+		expect(rows[2].find('.row-name').exists()).toBe(false);
+		expect(rows[2].find('img').exists()).toBe(false);
+		expect(view.findAll('img').every((node) => node.attributes('onerror') === undefined)).toBe(true);
+	});
+	it('shows the name and thumbnail on the latest card, and drops an image that fails to load', async () => {
+		const view = mount(IndexView, { props: { index: withPreview } });
+		const card = view.find('.latest-card');
+		expect(card.find('.latest-name').text()).toBe('reference → styleguide');
+		expect(card.find('figcaption').text()).toBe('home · mobile · 0.29%');
+		await card.find('img').trigger('error');
+		expect(view.find('.latest-card img').exists()).toBe(false);
+		expect(view.findAll('.comparison-row')[0].find('img').exists()).toBe(false);
+	});
+});

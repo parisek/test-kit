@@ -1,6 +1,9 @@
 import { validId } from '../history/valid-id.js';
 import { adaptV2, validateReport } from '../report/model.js';
 import { summarize } from '../report/classify.js';
+import { previewPathOk } from './preview-path.js';
+
+export { previewPathOk };
 
 // Pure writer for the publish `index.json` (R10.13). No file system, no DOM (R4.4).
 // Input: the result of `scanHistory`, a clock value, and the report ids whose evidence is unavailable.
@@ -28,6 +31,72 @@ function summaryOrNull(input) {
   return { unexplained, explained, match, oracle, unclassified, incomplete };
 }
 
+// Workflow commands name a run after themselves ("before", "after", "run"). Such a label is no better name
+// than the side (#391, owner decision on #474 point 7).
+const WORKFLOW_LABELS = new Set(['before', 'after', 'run']);
+const NAME_MAX = 80;
+
+// A short display text, or null: a string with no control or format characters, 1 to NAME_MAX characters.
+function nameOrNull(value) {
+  if (typeof value !== 'string') return null;
+  const trimmed = value.trim();
+  if (!trimmed || trimmed.length > NAME_MAX || /[\p{Cc}\p{Cf}]/u.test(trimmed)) return null;
+  return trimmed;
+}
+
+function runOf(value, runId) {
+  if (typeof runId !== 'string' || !Array.isArray(value.runs)) return null;
+  return value.runs.find(run => isObject(run) && run.id === runId) ?? null;
+}
+
+// The name of a run: its label when a person gave one, else its side.
+function runName(run) {
+  if (!isObject(run)) return null;
+  const label = nameOrNull(run.label);
+  if (label && !WORKFLOW_LABELS.has(label.toLowerCase())) return { name: label, given: true };
+  const side = nameOrNull(run.side);
+  return side ? { name: side, given: false } : null;
+}
+
+// The title of a comparison row (R10.13): the labels of a pair when a person named both runs, else the
+// sides (`reference → styleguide`). A subject report takes the name of its run. Null when a part is unknown.
+function titleOrNull(value) {
+  if (isObject(value.pair)) {
+    const a = runName(runOf(value, value.pair.aRunId));
+    const b = runName(runOf(value, value.pair.bRunId));
+    if (!a || !b) return null;
+    if (a.given && b.given) return `${a.name} → ${b.name}`;
+    const sideA = nameOrNull(runOf(value, value.pair.aRunId).side);
+    const sideB = nameOrNull(runOf(value, value.pair.bRunId).side);
+    return sideA && sideB ? `${sideA} → ${sideB}` : null;
+  }
+  if (isObject(value.subject)) return runName(runOf(value, value.subject.runId))?.name ?? null;
+  return null;
+}
+
+// The thumbnail of a comparison row (R10.13): the screenshot difference image of the cell with the largest
+// ratio above 0, first in report order on a tie. `paths` maps a raw evidence path to its published name (publish);
+// without it the raw path stays (store viewer). Null when no cell has a usable difference image.
+function previewOrNull(input, paths) {
+  if (input.schemaVersion !== 2 && input.schemaVersion !== 3) return null;
+  const value = input.schemaVersion === 2 ? adaptV2(input) : input;
+  if (validateReport(value).length) return null;
+  let best = null;
+  for (const entry of value.entries) {
+    if (!isObject(entry) || !Array.isArray(entry.viewports)) continue;
+    for (const row of entry.viewports) {
+      const diff = row?.artifacts?.screenshot?.diff;
+      const ratio = Number.isFinite(diff?.ratio) ? diff.ratio : row?.ratio;
+      if (!Number.isFinite(ratio) || ratio <= 0 || (best && ratio <= best.ratio)) continue;
+      const raw = typeof diff?.src === 'string' ? diff.src : null;
+      const src = raw && paths ? paths.get(raw) ?? null : raw;
+      if (!previewPathOk(src) || typeof entry.id !== 'string' || typeof row.id !== 'string') continue;
+      best = { targetId: entry.id, viewportId: row.id, ratio, src };
+    }
+  }
+  return best;
+}
+
 // Newest first, `null` last, ties by id descending. Plain `>` comparison, not `localeCompare`.
 function compare(a, b) {
   if (a.createdAt !== b.createdAt) {
@@ -49,10 +118,10 @@ function clockIso(now) {
 /**
  * Build the `index.json` object of a publish directory (R10.13).
  * @param {{ runs?: Array<{id: string, value?: object, error?: string}>, reports?: Array<{id: string, value?: object, error?: string}> }} history result of `scanHistory`
- * @param {{ now: Date|number|string, unavailableReportIds?: Iterable<string> }} options `now` is the clock; `unavailableReportIds` names readable reports whose evidence is missing or oversized
+ * @param {{ now: Date|number|string, unavailableReportIds?: Iterable<string>, evidencePaths?: Map<string, Map<string, string>> }} options `now` is the clock; `unavailableReportIds` names readable reports whose evidence is missing or oversized; `evidencePaths` maps a report id to its published evidence names (publish only)
  * @returns {{ schemaVersion: 1, generatedAt: string, reports: object[], runs: object[] }}
  */
-export function buildPublishIndex(history, { now, unavailableReportIds = [] } = {}) {
+export function buildPublishIndex(history, { now, unavailableReportIds = [], evidencePaths = null } = {}) {
   const generatedAt = clockIso(now);
   const unavailable = new Set(unavailableReportIds);
   const scanned = list => (Array.isArray(list) ? list : []).filter(entry => isObject(entry) && validId(entry.id));
@@ -68,7 +137,7 @@ export function buildPublishIndex(history, { now, unavailableReportIds = [] } = 
   const runHash = runId => (validId(runId) ? runHashes.get(runId) ?? null : null);
 
   const reports = scanned(history?.reports).map(({ id, value }) => {
-    if (!isObject(value)) return { id, kind: null, createdAt: null, settingsHash: null, path: null, targets: null, viewports: null, summary: null };
+    if (!isObject(value)) return { id, kind: null, createdAt: null, settingsHash: null, path: null, targets: null, viewports: null, summary: null, title: null, preview: null };
     let kind = null;
     let settingsHash = null;
     if (isObject(value.pair)) {
@@ -89,6 +158,9 @@ export function buildPublishIndex(history, { now, unavailableReportIds = [] } = 
       targets: Array.isArray(value.entries) ? value.entries.length : null,
       viewports: Array.isArray(value.meta?.viewports) ? value.meta.viewports.length : null,
       summary: summaryOrNull(value),
+      title: titleOrNull(value),
+      // A report without its evidence has no image to show.
+      preview: unavailable.has(id) ? null : previewOrNull(value, evidencePaths ? evidencePaths.get(id) ?? new Map() : null),
     };
   });
 
