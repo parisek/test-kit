@@ -104,6 +104,65 @@ export function collectReferences({ reports = [], state = null }) {
   return referenced;
 }
 
+/**
+ * The group of a report for `--reports` (R12.5, item 8). Pure.
+ * A pair report: its kind and the sides of run A and run B, from the report's own `runs` list.
+ * A subject report: its kind and the side of its run. `null` when a part is not a readable string.
+ */
+export function reportGroup(value) {
+  if (!isObject(value)) return null;
+  const sideOf = id => {
+    const run = Array.isArray(value.runs) ? value.runs.find(item => isObject(item) && item.id === id) : undefined;
+    return typeof run?.side === 'string' && run.side ? run.side : null;
+  };
+  const kindOf = container => (typeof container.kind === 'string' && container.kind ? container.kind : null);
+  if (isObject(value.pair)) {
+    const kind = kindOf(value.pair), a = sideOf(value.pair.aRunId), b = sideOf(value.pair.bRunId);
+    return kind && a && b ? JSON.stringify(['pair', kind, a, b]) : null;
+  }
+  if (isObject(value.subject)) {
+    const kind = kindOf(value.subject), side = sideOf(value.subject.runId);
+    return kind && side ? JSON.stringify(['subject', kind, side]) : null;
+  }
+  return null;
+}
+
+/**
+ * Decide which reports to remove with `--reports` (R12.5, item 8). Pure: no file system.
+ * `reports`: `{ id, value }` as `collectReferences` takes them. `knownPairKeys`: the keys of `known_diffs` in the configuration.
+ * The newest `keep` reports of each group stay, by `meta.generated`, ties by id. A report with no readable group or time stays
+ * and uses no slot. A report whose `pair.key` has a known difference stays, and so does the report of `latestReportId`.
+ * @returns {{ remove: object[], skipped: Array<{id: string, reason: string}>, keptCount: number }} `remove` is oldest first.
+ */
+export function planReportPrune({ reports, keep, knownPairKeys = new Set(), latestReportId = null }) {
+  const protectedReports = new Map();
+  // The workflow reads `state.report` for `test-kit report` without `--run`, so that report stays.
+  if (latestReportId !== null) protectedReports.set(latestReportId, 'latest report in the workflow state');
+  const items = reports.map(({ id, value }) => {
+    const group = reportGroup(value);
+    const at = typeof value?.meta?.generated === 'string' ? Date.parse(value.meta.generated) : NaN;
+    if (isObject(value?.pair) && typeof value.pair.key === 'string' && knownPairKeys.has(value.pair.key)) protectedReports.set(id, 'its pair has a known difference');
+    return group && Number.isFinite(at) ? { id, side: group, at } : { id, side: null, at: NaN, reason: 'no readable time or pair' };
+  });
+  return planPrune({ runs: items, keep, referenced: protectedReports });
+}
+
+/** The id of the report that `state.report` names, or null when the state names none. Throws on a shape the command cannot read. Pure. */
+export function latestReportIdOf(state) {
+  if (!isObject(state) || !Object.hasOwn(state, 'report')) return null;
+  const match = typeof state.report === 'string' ? /^reports\/([a-zA-Z0-9][a-zA-Z0-9_-]{0,127})\/report\.json$/.exec(state.report) : null;
+  if (!match) throw new Error('The workflow state (report) has a shape the command cannot read. Nothing was removed.');
+  return match[1];
+}
+
+/** The keys of `known_diffs` in a parsed configuration. Throws on a shape the command cannot read. Pure. */
+export function knownPairKeysOf(config) {
+  if (!isObject(config)) throw new Error('The configuration is not readable, so its known differences are unknown. Nothing was removed.');
+  if (config.known_diffs === undefined) return new Set();
+  if (!isObject(config.known_diffs)) throw new Error('known_diffs in the configuration has a shape the command cannot read. Nothing was removed.');
+  return new Set(Object.keys(config.known_diffs));
+}
+
 /** The store path below the configuration directory must hold no symbolic link (the rule of `ensureStore`). Read only. */
 export async function assertPlainStorePath(configDir, storePath) {
   const offset = relative(configDir, storePath);
@@ -186,15 +245,40 @@ async function sameDevice(dir, dev, statFn, limit = MAX_WALK) {
   return true;
 }
 
+// Remove `<base>/<id>/` for each item, oldest first (R12.5, item 5). A failure stops the loop and leaves the later items.
+async function removeFolders(base, items, statFn, walkLimit) {
+  const removed = [], refused = [];
+  let failed = null;
+  // Nothing to remove means no device read.
+  const baseDev = items.length ? (await lstat(base)).dev : null;
+  for (const item of items) {
+    const dir = join(base, item.id);
+    try {
+      // Check again right before the delete: still a real directory, and its real path is the expected one.
+      if (!(await plainDirectory(dir)) || (await realpath(dir)) !== resolve(base, item.id) || !inside(base, dir)) throw new Error('not a real directory in its folder');
+      // A mount point inside the folder would let the recursive delete reach another file system. Walk first, link-safe.
+      if (!(await sameDevice(dir, baseDev, statFn, walkLimit))) { refused.push({ id: item.id, reason: 'different filesystem, or too many entries to check' }); continue; }
+      // The walk takes time. Check the real path once more just before the delete.
+      if (!(await plainDirectory(dir)) || (await realpath(dir)) !== resolve(base, item.id)) throw new Error('not a real directory in its folder');
+      await rm(dir, { recursive: true });
+      removed.push(item.id);
+    } catch (error) { failed = { id: item.id, error: error.message }; break; }
+  }
+  return { removed, refused, failed };
+}
+
 /**
  * Plan, and with `yes` remove, the oldest runs beyond `keep` for each side.
+ * With `reports`, first the oldest reports beyond `keep` for each group (R12.5, item 8).
  * Without `yes` nothing is written, not even a lock.
  * A failed removal stops the command. The runs after it stay.
  * @returns {Promise<{ output: object, exitCode: number }>}
  */
-export async function pruneHistory({ local, keep = DEFAULT_KEEP, yes = false, beforeRelease, lstatSeam, walkLimit = MAX_WALK } = {}) {
+export async function pruneHistory({ local, keep = DEFAULT_KEEP, yes = false, reports: withReports = false, knownPairKeys, beforeRelease, lstatSeam, walkLimit = MAX_WALK } = {}) {
   const statFn = lstatSeam ?? lstat;
   parseKeep(keep);
+  // The known differences protect reports. A caller must pass them, so a missing set never drops the protection.
+  if (withReports && !(knownPairKeys instanceof Set)) throw new Error('--reports needs the known differences of the configuration. Nothing was removed.');
   const root = await assertStore(local);
   // The workflow lock keeps a writer out while the command reads references and removes runs.
   // The lock holds a file `owner` with a random token. The release removes the lock only while it is still ours.
@@ -225,29 +309,35 @@ export async function pruneHistory({ local, keep = DEFAULT_KEEP, yes = false, be
     if (!yes && (await lstat(join(root, 'lock')).catch(() => null))) throw new Error('A workflow already owns this store. Nothing was removed.');
     const reports = await scanReports(root);
     const state = await readJson(join(root, 'state.json'), null).catch(() => { throw new Error('The workflow state is not readable. Nothing was removed.'); });
-    const referenced = collectReferences({ reports, state });
+    // Every report is checked for its shape first, also one that `--reports` removes.
+    collectReferences({ reports, state });
+    // With --reports, the reports beyond `keep` per group go first. Their runs are then free for the run plan (R12.5, item 8).
+    const reportPlan = withReports ? planReportPrune({ reports, keep, knownPairKeys, latestReportId: latestReportIdOf(state) }) : null;
+    const leaving = new Set(reportPlan ? reportPlan.remove.map(report => report.id) : []);
+    const referenced = collectReferences({ reports: reports.filter(report => !leaving.has(report.id)), state });
     const plan = planPrune({ runs: await scanRuns(root), keep, referenced });
     const output = { store: root, keep, dryRun: !yes, wouldRemove: plan.remove.map(run => run.id), removed: [], failed: null, kept: plan.keptCount + plan.skipped.length, skipped: plan.skipped };
+    if (reportPlan) output.reports = { wouldRemove: reportPlan.remove.map(report => report.id), removed: [], failed: null, kept: reportPlan.keptCount + reportPlan.skipped.length, skipped: reportPlan.skipped };
     if (!yes) { result = { output, exitCode: 0 }; return result; }
     delete output.wouldRemove;
-    const runsRoot = join(root, 'runs');
-    // No runs/ (or nothing to remove) means no device read.
-    const runsDev = plan.remove.length ? (await lstat(runsRoot)).dev : null;
-    const refused = [];
-    for (const run of plan.remove) {
-      const dir = join(runsRoot, run.id);
-      try {
-        // Check again right before the delete: still a real directory, and its real path is the expected one.
-        if (!(await plainDirectory(dir)) || (await realpath(dir)) !== resolve(runsRoot, run.id) || !inside(runsRoot, dir)) throw new Error('not a real directory inside runs/');
-        // A mount point inside the run would let the recursive delete reach another file system. Walk first, link-safe.
-        if (!(await sameDevice(dir, runsDev, statFn, walkLimit))) { refused.push({ id: run.id, reason: 'different filesystem, or too many entries to check' }); continue; }
-        // The walk takes time. Check the real path once more just before the delete.
-        if (!(await plainDirectory(dir)) || (await realpath(dir)) !== resolve(runsRoot, run.id)) throw new Error('not a real directory inside runs/');
-        await rm(dir, { recursive: true });
-        output.removed.push(run.id);
-      } catch (error) { output.failed = { id: run.id, error: error.message }; break; }
+    if (reportPlan) {
+      delete output.reports.wouldRemove;
+      const done = await removeFolders(join(root, 'reports'), reportPlan.remove, statFn, walkLimit);
+      output.reports.removed = done.removed;
+      output.reports.failed = done.failed;
+      output.reports.skipped = [...output.reports.skipped, ...done.refused];
+      output.reports.kept = reportPlan.remove.length - done.removed.length + reportPlan.keptCount + reportPlan.skipped.length;
+      // A report that stays may name a run of the plan. So any report that stays stops the run removal.
+      if (done.removed.length !== reportPlan.remove.length) {
+        output.kept = plan.remove.length + plan.keptCount + plan.skipped.length;
+        result = { output, exitCode: done.failed ? 1 : 0 };
+        return result;
+      }
     }
-    output.skipped = [...output.skipped, ...refused];
+    const done = await removeFolders(join(root, 'runs'), plan.remove, statFn, walkLimit);
+    output.removed = done.removed;
+    output.failed = done.failed;
+    output.skipped = [...output.skipped, ...done.refused];
     output.kept = plan.remove.length - output.removed.length + plan.keptCount + plan.skipped.length;
     result = { output, exitCode: output.failed ? 1 : 0 };
     return result;

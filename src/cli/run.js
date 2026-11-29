@@ -10,7 +10,7 @@ Usage: test-kit <command> [options]
   after [--allowlist FILE]   Also read the allowlist from FILE. The default is test-kit.allowlist.json beside the config.
   report [--config FILE] [--store PATH] [--run ID] [--port N|--export DIR]
   history [--config FILE] [--store PATH] [--port N|--export DIR|--publish DIR]
-  history --prune [--keep N] [--yes] [--config FILE] [--store PATH]   List the runs it would remove. With --yes, remove the oldest runs beyond --keep (default 20) for each side.
+  history --prune [--keep N] [--reports] [--yes] [--config FILE] [--store PATH]   List the runs it would remove. With --yes, remove the oldest runs beyond --keep (default 20) for each side. With --reports, first the oldest reports beyond --keep for each pair of sides.
   capture --side ID [--config FILE] [--label TEXT] [--artifacts screenshot,html,status,content,behavior,layout] [--target ID,ID] [--viewport ID,ID] [--packs] [--retries 0..2] [--keep-existing]
   import --side ID [--config FILE] [--label TEXT] [--target ID,ID] [--viewport ID,ID]
   diff RUN_A RUN_B --output DIRECTORY [--config FILE] [--kind KIND] [--checks ID,ID] [--target ID,ID] [--viewport ID,ID] [--allowlist FILE] [--decisions FILE]
@@ -44,7 +44,7 @@ FLAGS.after = [...workflowFlags, 'allowlist'];
 FLAGS.run = [...workflowFlags, 'artifacts'];
 FLAGS.import = ['config', 'side', 'label', 'target', 'viewport'];
 FLAGS.report = ['config', 'store', 'run', 'port', 'export'];
-FLAGS.history = ['config', 'store', 'port', 'export', 'publish', 'prune', 'keep', 'yes'];
+FLAGS.history = ['config', 'store', 'port', 'export', 'publish', 'prune', 'keep', 'yes', 'reports'];
 // R12.7: `note` reads and writes the notes of one run in the store.
 FLAGS.note = ['config', 'store', 'file'];
 // R11.10, #149: `bundle` reads one report and writes one new directory. `--config` only locates the store for R12.6.
@@ -64,15 +64,15 @@ export function parseCommand(argv) {
     const name = argument.slice(2);
     if (!argument.startsWith('--') || !FLAGS[command].includes(name)) throw new Error(`Unknown option: ${argument}`);
     if (Object.hasOwn(options, name)) throw new Error(`Duplicate option: ${argument}`);
-    if (['consent', 'allow-high-load', 'fail-on-budget', 'ddev', 'packs', 'keep-existing', 'prune', 'yes', 'live'].includes(name)) { options[name] = true; continue; }
+    if (['consent', 'allow-high-load', 'fail-on-budget', 'ddev', 'packs', 'keep-existing', 'prune', 'yes', 'reports', 'live'].includes(name)) { options[name] = true; continue; }
     const value = args[++index];
     if (value == null || value.startsWith('--') || value === '') throw new Error(`Missing value: ${argument}`);
     options[name] = value;
   }
   const expected = { capture: 0, diff: 2, summary: 1, serve: 1, query: 1, 'record-known': 1, 'record-allowed': 1, 'record-decision': 1, perf: 0, run: 0, before: 0, after: 0, report: 0, history: 0, import: 0, note: 1, bundle: 1 }[command];
   if (options.publish !== undefined && (options.export !== undefined || options.port !== undefined)) throw new Error('Use --publish alone. Do not combine it with --export or --port.');
-  // R12.5: --prune deletes on request only. --keep and --yes mean nothing without it.
-  if ((options.keep !== undefined || options.yes) && !options.prune) throw new Error('--keep and --yes need --prune.');
+  // R12.5: --prune deletes on request only. --keep, --yes and --reports mean nothing without it.
+  if ((options.keep !== undefined || options.yes || options.reports) && !options.prune) throw new Error('--keep, --yes and --reports need --prune.');
   if (options.prune && (options.publish !== undefined || options.export !== undefined || options.port !== undefined)) throw new Error('Use --prune alone. Do not combine it with --export, --port or --publish.');
   if (options.keep !== undefined) options.keep = integer(options.keep, '--keep', 1, 100000);
   if (options.export && options.port !== undefined) throw new Error('Use --export or --port.');
@@ -123,8 +123,19 @@ export async function dispatch({ command, positions, options }, dependencies = {
     const { resolve, dirname } = await import('node:path');
     const store = resolveStore(options);
     await assertPlainStorePath(dirname(resolve(options.config ?? 'test-kit.config.json')), store);
-    const result = await pruneHistory({ local: store, keep: options.keep, yes: options.yes === true });
-    if (options.yes !== true || (!result.output.removed.length && !result.output.failed)) return result;
+    let knownPairKeys;
+    if (options.reports === true) {
+      // A report whose pair has a known difference stays, so the configuration must be readable (R12.5, item 8).
+      const { readFile } = await import('node:fs/promises');
+      const { knownPairKeysOf } = await import('../history/prune.js');
+      let config;
+      try { config = JSON.parse(await readFile(resolve(options.config ?? 'test-kit.config.json'), 'utf8')); }
+      catch { throw new Error('The configuration is not readable, so its known differences are unknown. Nothing was removed.'); }
+      knownPairKeys = knownPairKeysOf(config);
+    }
+    const result = await pruneHistory({ local: store, keep: options.keep, yes: options.yes === true, reports: options.reports === true, knownPairKeys });
+    const changed = result.output.removed.length || result.output.failed || result.output.reports?.removed.length || result.output.reports?.failed;
+    if (options.yes !== true || !changed) return result;
     return refreshViewerAfter(result, dependencies, result.output.store);
   }
   if (command === 'history' && options.publish !== undefined) {
