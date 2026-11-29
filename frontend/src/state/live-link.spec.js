@@ -131,13 +131,21 @@ describe('the scroll sync of side-by-side (R10.17 item 2, #468)', () => {
 			guard = step.guard;
 		}
 	});
-	it('lets the other frame follow once when a guard ends away from it', () => {
-		const sent = syncStep(none, 'a', 0.5, 0).guard;
-		expect(syncSettle(sent, { a: 0.5, b: 0.3 }, 100)).toEqual({ guard: sent, post: null });
-		const settled = syncSettle(sent, { a: 0.5, b: 0.3 }, SYNC_HOLD_MS);
+	it('lets the other frame follow once when the person scrolled the guarded frame', () => {
+		let guard = syncStep(none, 'a', 0.5, 0).guard;
+		guard = syncStep(guard, 'b', 0.5, 50).guard;
+		guard = syncStep(guard, 'b', 0.3, 150).guard;
+		expect(syncSettle(guard, { a: 0.5, b: 0.3 }, 200)).toEqual({ guard, post: null });
+		const settled = syncSettle(guard, { a: 0.5, b: 0.3 }, 300);
 		expect(settled.post).toEqual({ side: 'a', ratio: 0.3 });
-		expect(settled.guard).toEqual({ a: { target: 0.3, at: SYNC_HOLD_MS, until: 2 * SYNC_HOLD_MS }, b: null });
-		expect(syncSettle(sent, { a: 0.5, b: 0.505 }, SYNC_HOLD_MS)).toEqual({ guard: none, post: null });
+		expect(settled.guard).toEqual({ a: { target: 0.3, at: 300, until: 300 + SYNC_HOLD_MS }, b: null });
+	});
+	it('never pulls a frame back when the guarded frame sent nothing or reached the target', () => {
+		// A page that cannot scroll reports 0 and sends no echo: the person's frame keeps its place.
+		const silent = syncStep(none, 'a', 0.5, 0).guard;
+		expect(syncSettle(silent, { a: 0.5, b: 0 }, SYNC_HOLD_MS)).toEqual({ guard: none, post: null });
+		const reached = syncStep(syncStep(none, 'a', 0.5, 0).guard, 'b', 0.505, 50).guard;
+		expect(syncSettle(reached, { a: 0.5, b: 0.505 }, 200)).toEqual({ guard: none, post: null });
 	});
 	it('ignores a ratio outside 0 to 1 and an unknown side', () => {
 		expect(syncStep(none, 'a', 2, 0)).toEqual({ guard: none, post: null });

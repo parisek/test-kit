@@ -154,13 +154,15 @@ export function syncStep(guard, from, value, now) {
 	const held = guard[from];
 	if (held && now < held.until) {
 		const until = Math.min(held.at + SYNC_MAX_MS, now + SYNC_SETTLE_MS);
-		return { guard: { ...guard, [from]: { ...held, until } }, post: null };
+		return { guard: { ...guard, [from]: { ...held, until, last: value } }, post: null };
 	}
 	return { guard: { ...guard, [from]: null, [to]: { target: value, at: now, until: now + SYNC_HOLD_MS } }, post: { side: to, ratio: value } };
 }
 
-// When a guard ends, the person may have scrolled that frame while the guard ignored it. If its last
-// ratio differs from the other frame by more than SYNC_TOLERANCE, the other frame follows once.
+// When a guard ends, the person may have scrolled that frame while the guard ignored it. If that frame
+// sent a ratio during the guard, and its last one differs from the sent target and from the other
+// frame by more than SYNC_TOLERANCE, the other frame follows once. A frame that sent nothing (a page
+// that cannot scroll, or whose script does not answer) never pulls the other frame back.
 export const SYNC_TOLERANCE = 0.01;
 export function syncSettle(guard, ratios, now) {
 	let next = guard;
@@ -170,9 +172,10 @@ export function syncSettle(guard, ratios, now) {
 		if (!held || now < held.until) continue;
 		next = { ...next, [side]: null };
 		const other = side === 'a' ? 'b' : 'a';
-		if (!post && validRatio(ratios[side]) && validRatio(ratios[other]) && Math.abs(ratios[side] - ratios[other]) > SYNC_TOLERANCE) {
-			post = { side: other, ratio: ratios[side] };
-			next = { ...next, [other]: { target: ratios[side], at: now, until: now + SYNC_HOLD_MS } };
+		const last = held.last;
+		if (!post && validRatio(last) && validRatio(ratios[other]) && Math.abs(last - held.target) > SYNC_TOLERANCE && Math.abs(last - ratios[other]) > SYNC_TOLERANCE) {
+			post = { side: other, ratio: last };
+			next = { ...next, [other]: { target: last, at: now, until: now + SYNC_HOLD_MS } };
 		}
 	}
 	return { guard: next, post };
