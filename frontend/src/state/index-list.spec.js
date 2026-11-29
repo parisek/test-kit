@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { anchorFor, idFromAnchor, parseIndex, shortHash, validId } from './index-list.js';
+import { anchorFor, idFromAnchor, parseIndex, previewPath, shortHash, validId } from './index-list.js';
 
 const hash = 'sha256:' + 'ab12cd34ef56'.repeat(5) + 'abcd';
 const row = (id, extra = {}) => ({
@@ -67,5 +67,25 @@ describe('publish directory index', () => {
 		expect(idFromAnchor('#r-example-a')).toBe('example-a');
 		for (const bad of ['', '#', '#r-', '#r-../x', '#r-a b', '#report=a', '#r-<x>', null, undefined]) expect(idFromAnchor(bad)).toBeNull();
 		expect(shortHash('sha256:xyz')).toBeNull();
+	});
+});
+
+describe('row title and thumbnail (#391, #474 point 7)', () => {
+	const preview = (extra = {}) => ({ targetId: 'home', viewportId: 'mobile', ratio: 0.4, src: 'diff/home/mobile.png', ...extra });
+	const parsed = (extra) => parseIndex(index({ reports: [row('example-a', extra)] })).reports[0];
+	it('keeps a valid title and preview', () => {
+		const entry = parsed({ title: 'reference → styleguide', preview: preview() });
+		expect(entry.title).toBe('reference → styleguide');
+		expect(entry.preview).toEqual(preview());
+		expect(previewPath('example-a', entry.preview)).toBe('reports/example-a/diff/home/mobile.png');
+	});
+	it('turns a bad title or any bad preview part into null', () => {
+		for (const title of [7, '', 'a\u0000b', 'x'.repeat(201), null]) expect(parsed({ title }).title).toBeNull();
+		for (const bad of [{ src: '../x.png' }, { src: 'https://x/a.png' }, { src: 'diff/a.svg' }, { src: '/diff/a.png' }, { ratio: 0 }, { ratio: 'x' }, { targetId: 7 }, { viewportId: '' }, { targetId: 'a‮b' }])
+			expect(parsed({ preview: preview(bad) }).preview).toBeNull();
+		expect(parsed({ preview: [] }).preview).toBeNull();
+	});
+	it('drops the preview of an unavailable report', () => {
+		expect(parsed({ path: null, preview: preview() }).preview).toBeNull();
 	});
 });

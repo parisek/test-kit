@@ -81,7 +81,7 @@ function assertIndexSchema(index, publishDir) {
     const order = [...list].sort((a, b) => (a.createdAt === b.createdAt ? (a.id === b.id ? 0 : a.id > b.id ? -1 : 1) : a.createdAt === null ? 1 : b.createdAt === null ? -1 : a.createdAt > b.createdAt ? -1 : 1));
     assert.deepEqual(list.map(entry => entry.id), order.map(entry => entry.id));
   };
-  check(index.reports, ['id', 'kind', 'createdAt', 'settingsHash', 'path', 'targets', 'viewports', 'summary'], 'reports', 'report.json');
+  check(index.reports, ['id', 'kind', 'createdAt', 'settingsHash', 'path', 'targets', 'viewports', 'summary', 'title', 'preview'], 'reports', 'report.json');
   check(index.runs, ['id', 'createdAt', 'settingsHash', 'path'], 'runs', 'run.json');
   for (const report of index.reports) {
     assert.ok(report.kind === null || typeof report.kind === 'string');
@@ -113,7 +113,7 @@ test('first publish creates the directory with marker, viewer, index, runs and r
   const index = await readJson(join(f.dir, 'index.json'));
   assertIndexSchema(index, await listing(f.dir));
   assert.equal(index.generatedAt, '2026-10-20T12:00:00.000Z');
-  assert.deepEqual(index.reports, [{ id: 'rep-1', kind: 'update', createdAt: '2026-01-03T00:00:00.000Z', settingsHash: H1, path: 'reports/rep-1/report.json', targets: 1, viewports: 1, summary: { unexplained: 0, explained: 0, match: 1, oracle: 0, unclassified: 0, incomplete: 0 } }]);
+  assert.deepEqual(index.reports, [{ id: 'rep-1', kind: 'update', createdAt: '2026-01-03T00:00:00.000Z', settingsHash: H1, path: 'reports/rep-1/report.json', targets: 1, viewports: 1, summary: { unexplained: 0, explained: 0, match: 1, oracle: 0, unclassified: 0, incomplete: 0 } , title: null, preview: null }]);
 });
 
 test('index.json differs from the viewer copy of report export: one shared viewer, no viewer in a report', async t => {
@@ -164,7 +164,7 @@ test('an unreadable store entry is listed with null fields and no file', async t
   await publishHistory(f.base);
   const index = await readJson(join(f.dir, 'index.json'));
   assert.deepEqual(index.runs, [{ id: 'run-bad', createdAt: null, settingsHash: null, path: null }]);
-  assert.deepEqual(index.reports, [{ id: 'rep-bad', kind: null, createdAt: null, settingsHash: null, path: null, targets: null, viewports: null, summary: null }]);
+  assert.deepEqual(index.reports, [{ id: 'rep-bad', kind: null, createdAt: null, settingsHash: null, path: null, targets: null, viewports: null, summary: null , title: null, preview: null }]);
   const names = await tree(f.dir);
   assert.ok(!names.some(name => name.startsWith('runs/run-bad') || name.startsWith('reports/rep-bad')));
   assertIndexSchema(index, await listing(f.dir));
@@ -749,7 +749,7 @@ test('a readable but invalid report is skipped like missing evidence', async t =
   assert.match(result.warnings[0], /report rep-bad fails validation/);
   assert.ok(!(await tree(f.dir)).some(name => name.startsWith('reports/rep-bad')));
   const index = await readJson(join(f.dir, 'index.json'));
-  assert.deepEqual(index.reports, [{ id: 'rep-bad', kind: null, createdAt: '2026-01-03T00:00:00.000Z', settingsHash: null, path: null, targets: 2, viewports: null, summary: null }]);
+  assert.deepEqual(index.reports, [{ id: 'rep-bad', kind: null, createdAt: '2026-01-03T00:00:00.000Z', settingsHash: null, path: null, targets: 2, viewports: null, summary: null , title: null, preview: null }]);
 });
 
 test('an S2 error from a report names the report id', async t => {
@@ -901,4 +901,27 @@ test('a store path below a regular file gives the Refused text and creates nothi
   await assert.rejects(publishHistory({ ...f.base, local: join(f.proj, 'a-file', 'child'), dir }), error => error.message === `Refused: the history store ${join(f.proj, 'a-file', 'child')} does not exist or is not a directory. Nothing was written.`);
   assert.ok(!await exists(join(f.root, 'new-parent')));
   assert.deepEqual((await readdir(f.root)).sort(), ['proj']);
+});
+
+test('the index preview names the published difference image, which is in the directory (R10.13, #391)', async (t) => {
+  const f = await fixture(t);
+  await f.addRun('run-a'); await f.addRun('run-b');
+  const reportDir = join(f.local, 'reports', 'rep-d');
+  await mkdir(join(reportDir, 'diff/home'), { recursive: true });
+  await writeFile(join(reportDir, 'report.json'), JSON.stringify({
+    schemaVersion: 2,
+    meta: { generated: '2026-01-03T00:00:00.000Z', matchBelow: 3, viewports: [{ id: 'mobile' }] },
+    runs: [{ id: 'run-a', side: 'reference', label: 'before' }, { id: 'run-b', side: 'styleguide', label: 'after' }],
+    pair: { kind: 'adhoc', aRunId: 'run-a', bRunId: 'run-b' },
+    entries: [{ id: 'home', viewports: [{ id: 'mobile', ratio: 0.04, state: 'complete', artifacts: { screenshot: { diff: { ratio: 0.04, src: 'diff/home/mobile.png' } } } }] }],
+    causes: [], findings: [], rules: {},
+  }));
+  await writeFile(join(reportDir, 'diff/home/mobile.png'), Buffer.from('png-bytes'));
+  await publishHistory(f.base);
+  const index = await readJson(join(f.dir, 'index.json'));
+  const entry = index.reports.find(row => row.id === 'rep-d');
+  assert.equal(entry.title, 'reference → styleguide');
+  assert.match(entry.preview.src, /^evidence\/[0-9a-f]{64}\.png$/);
+  assert.deepEqual({ ...entry.preview, src: null }, { targetId: 'home', viewportId: 'mobile', ratio: 0.04, src: null });
+  assert.equal(await readFile(join(f.dir, 'reports/rep-d', entry.preview.src), 'utf8'), 'png-bytes');
 });

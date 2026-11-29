@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { buildPublishIndex } from '../../src/export/index-file.js';
+import { buildPublishIndex, previewPathOk } from '../../src/export/index-file.js';
 import { summarizeReport } from '../../src/query/summary.js';
 
 const NOW = new Date('2026-10-20T12:00:00.000Z');
@@ -30,8 +30,8 @@ test('a readable run and report get all fields and relative paths', () => {
     reports: [report('rep-1', '2026-01-03T00:00:00.000Z', 'run-a', 'run-b')],
   });
   assert.deepEqual(index.runs[1], { id: 'run-a', createdAt: '2026-01-01T00:00:00.000Z', settingsHash: H1, path: 'runs/run-a/run.json' });
-  assert.deepEqual(index.reports, [{ id: 'rep-1', kind: 'ab', createdAt: '2026-01-03T00:00:00.000Z', settingsHash: H1, path: 'reports/rep-1/report.json', targets: 2, viewports: null, summary: null }]);
-  assert.deepEqual(Object.keys(index.reports[0]), ['id', 'kind', 'createdAt', 'settingsHash', 'path', 'targets', 'viewports', 'summary']);
+  assert.deepEqual(index.reports, [{ id: 'rep-1', kind: 'ab', createdAt: '2026-01-03T00:00:00.000Z', settingsHash: H1, path: 'reports/rep-1/report.json', targets: 2, viewports: null, summary: null , title: null, preview: null }]);
+  assert.deepEqual(Object.keys(index.reports[0]), ['id', 'kind', 'createdAt', 'settingsHash', 'path', 'targets', 'viewports', 'summary', 'title', 'preview']);
   assert.deepEqual(Object.keys(index.runs[0]), ['id', 'createdAt', 'settingsHash', 'path']);
 });
 
@@ -75,7 +75,7 @@ test('a subject report takes the hash of subject.runId and its kind', () => {
     runs: [run('a', '2026-01-01T00:00:00.000Z', H2)],
     reports: [{ id: 's1', value: { meta: {}, subject: { kind: 'single', runId: 'a' }, entries: [] } }],
   });
-  assert.deepEqual(index.reports[0], { id: 's1', kind: 'single', createdAt: null, settingsHash: H2, path: 'reports/s1/report.json', targets: 0, viewports: null, summary: null });
+  assert.deepEqual(index.reports[0], { id: 's1', kind: 'single', createdAt: null, settingsHash: H2, path: 'reports/s1/report.json', targets: 0, viewports: null, summary: null , title: null, preview: null });
 });
 
 test('a legacy v1 report has null kind and hash but keeps its other fields', () => {
@@ -83,7 +83,7 @@ test('a legacy v1 report has null kind and hash but keeps its other fields', () 
     runs: [run('a', '2026-01-01T00:00:00.000Z')],
     reports: [{ id: 'v1', value: { meta: { generated: '2026-01-05T00:00:00.000Z' }, entries: [1, 2, 3] } }],
   });
-  assert.deepEqual(index.reports[0], { id: 'v1', kind: null, createdAt: '2026-01-05T00:00:00.000Z', settingsHash: null, path: 'reports/v1/report.json', targets: 3, viewports: null, summary: null });
+  assert.deepEqual(index.reports[0], { id: 'v1', kind: null, createdAt: '2026-01-05T00:00:00.000Z', settingsHash: null, path: 'reports/v1/report.json', targets: 3, viewports: null, summary: null , title: null, preview: null });
 });
 
 test('kind is null unless it is a string; targets is null unless entries is an array', () => {
@@ -109,7 +109,7 @@ test('an unreadable entry has null fields and a null path', () => {
     reports: [{ id: 'p-bad', error: 'Unreadable metadata' }, { id: 'p-array', value: [] }],
   });
   assert.deepEqual(index.runs, [{ id: 'r-bad', createdAt: null, settingsHash: null, path: null }]);
-  assert.deepEqual(index.reports.find(r => r.id === 'p-bad'), { id: 'p-bad', kind: null, createdAt: null, settingsHash: null, path: null, targets: null, viewports: null, summary: null });
+  assert.deepEqual(index.reports.find(r => r.id === 'p-bad'), { id: 'p-bad', kind: null, createdAt: null, settingsHash: null, path: null, targets: null, viewports: null, summary: null , title: null, preview: null });
   assert.equal(index.reports.find(r => r.id === 'p-array').path, null);
 });
 
@@ -221,4 +221,71 @@ test('a readable report with unavailable evidence keeps its summary', () => {
   const index = build({ runs: [], reports: [{ id: 'r1', value: v2() }] }, { unavailableReportIds: ['r1'] });
   assert.equal(index.reports[0].path, null);
   assert.equal(index.reports[0].summary.unexplained, 1);
+});
+
+// #391, owner decision on #474 point 7: a row title and a thumbnail of the worst difference.
+const shot = (ratio, src) => ({ screenshot: { diff: { ratio, ...(src === undefined ? {} : { src }) } } });
+const cell = (id, ratio, src) => ({ id, ratio, state: 'complete', artifacts: shot(ratio, src) });
+
+test('title is the run labels when a person named both runs, else the sides (R10.13)', () => {
+  const entry = runs => build({ runs: [], reports: [{ id: 'r1', value: v2({ runs }) }] }).reports[0].title;
+  assert.equal(entry([{ id: 'a', side: 'reference', label: 'before' }, { id: 'b', side: 'styleguide', label: 'after' }]), 'reference → styleguide');
+  assert.equal(entry([{ id: 'a', side: 'reference', label: '' }, { id: 'b', side: 'styleguide' }]), 'reference → styleguide');
+  assert.equal(entry([{ id: 'a', side: 'live', label: 'Release 4.1' }, { id: 'b', side: 'stage', label: 'Release 4.2' }]), 'Release 4.1 → Release 4.2');
+  assert.equal(entry([{ id: 'a', side: 'live', label: 'Release 4.1' }, { id: 'b', side: 'stage', label: 'AFTER' }]), 'live → stage');
+  assert.equal(entry([{ id: 'a', side: 'live', label: 'L'.repeat(81) }, { id: 'b', side: 'stage', label: 'Release 4.2' }]), 'live → stage');
+  assert.equal(entry([{ id: 'a', side: 'live', label: 'Release\u200b4.1' }, { id: 'b', side: 'stage', label: 'Release 4.2' }]), 'live → stage');
+  assert.equal(entry([{ id: 'a', side: 'live' }]), null);
+  assert.equal(entry([{ id: 'a', side: 'live' }, { id: 'b', side: 'x\u0007y' }]), null);
+  assert.equal(entry([{ id: 'a', side: 'live' }, { id: 'b', side: 'y'.repeat(81) }]), null);
+  assert.equal(entry('nope'), null);
+  const subject = build({ runs: [], reports: [{ id: 's', value: { meta: {}, subject: { kind: 'single', runId: 'a' }, runs: [{ id: 'a', side: 'styleguide', label: 'run' }] } }] }).reports[0];
+  assert.equal(subject.title, 'styleguide');
+});
+
+test('preview is the difference image of the cell with the largest ratio, first on a tie (R10.13)', () => {
+  const value = v2({ entries: [
+    { id: 'low', viewports: [cell('mobile', 0.01, 'diff/low/mobile.png')] },
+    { id: 'high', viewports: [cell('mobile', 0.2, 'diff/high/mobile.png'), cell('desktop', 0.2, 'diff/high/desktop.png')] },
+    { id: 'nosrc', viewports: [cell('mobile', 0.9)] },
+    { id: 'bad', viewports: [cell('desktop', 0.7, 'diff/x.svg')] },
+  ], findings: [] });
+  const entry = build({ runs: [], reports: [{ id: 'r1', value }] }).reports[0];
+  assert.deepEqual(entry.preview, { targetId: 'high', viewportId: 'mobile', ratio: 0.2, src: 'diff/high/mobile.png' });
+});
+
+test('preview takes the published name, and is null without a difference, a valid report or the evidence', () => {
+  const value = v2({ entries: [{ id: 'home', viewports: [cell('mobile', 0.05, 'diff/home/mobile.png')] }], findings: [] });
+  const published = new Map([['r1', new Map([['diff/home/mobile.png', 'evidence/' + 'c'.repeat(64) + '.png']])]]);
+  assert.equal(build({ runs: [], reports: [{ id: 'r1', value }] }, { evidencePaths: published }).reports[0].preview.src, 'evidence/' + 'c'.repeat(64) + '.png');
+  assert.equal(build({ runs: [], reports: [{ id: 'r1', value }] }, { evidencePaths: new Map() }).reports[0].preview, null);
+  assert.equal(build({ runs: [], reports: [{ id: 'r1', value }] }, { unavailableReportIds: ['r1'] }).reports[0].preview, null);
+  const same = v2({ entries: [{ id: 'home', viewports: [cell('mobile', 0, 'diff/home/mobile.png')] }], findings: [] });
+  assert.equal(build({ runs: [], reports: [{ id: 'r1', value: same }] }).reports[0].preview, null);
+  assert.equal(build({ runs: [], reports: [{ id: 'r1', value: { ...value, schemaVersion: 1 } }] }).reports[0].preview, null);
+});
+
+test('previewPathOk accepts only a relative PNG path inside the report directory', () => {
+  for (const ok of ['diff/home/mobile.png', 'evidence/abc.png', 'a.png']) assert.ok(previewPathOk(ok), ok);
+  for (const bad of ['../a.png', 'diff/../a.png', '/diff/a.png', 'diff//a.png', './a.png', 'diff/a.png?x', 'diff\\a.png', 'https://x/a.png', 'diff/a.svg', 'diff/a b.png', '', null, 'a'.repeat(510) + '.png'])
+    assert.equal(previewPathOk(bad), false, String(bad));
+});
+
+test('preview takes the worst target by class before the largest ratio (R10.13, R11.6)', () => {
+  // An unexplained target at 5 % and a target at 40 % that no finding names (match class).
+  const value = v2({ entries: [
+    { id: 'big', viewports: [cell('mobile', 40, 'diff/big/mobile.png')] },
+    { id: 'worst', viewports: [cell('mobile', 5, 'diff/worst/mobile.png'), cell('desktop', 6, 'diff/worst/desktop.png')] },
+  ], findings: [{ id: 'f1', targetId: 'worst', viewportId: 'mobile', artifact: 'screenshot' }] });
+  const entry = build({ runs: [], reports: [{ id: 'r1', value }] }).reports[0];
+  assert.deepEqual(entry.preview, { targetId: 'worst', viewportId: 'desktop', ratio: 6, src: 'diff/worst/desktop.png' });
+  // Without a usable image in the worst class, the next class gives the image.
+  const noImage = v2({ entries: [
+    { id: 'big', viewports: [cell('mobile', 40, 'diff/big/mobile.png')] },
+    { id: 'worst', viewports: [cell('mobile', 5)] },
+  ], findings: [{ id: 'f1', targetId: 'worst', viewportId: 'mobile', artifact: 'screenshot' }] });
+  assert.equal(build({ runs: [], reports: [{ id: 'r1', value: noImage }] }).reports[0].preview.targetId, 'big');
+  // A cell ratio without a screenshot difference ratio is no preview.
+  const rowOnly = v2({ entries: [{ id: 'home', viewports: [{ id: 'mobile', ratio: 9, state: 'complete', artifacts: { screenshot: { diff: { src: 'diff/home/mobile.png' } } } }] }], findings: [] });
+  assert.equal(build({ runs: [], reports: [{ id: 'r1', value: rowOnly }] }).reports[0].preview, null);
 });

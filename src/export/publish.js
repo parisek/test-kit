@@ -183,12 +183,14 @@ async function buildStage({ fs, local, paths, now, warnings }) {
     runCount += 1;
   }
   const unavailable = [];
+  const evidencePaths = new Map();
   let reportCount = 0;
   for (const { id, value } of history.reports) {
     if (!value) continue;
     const targetDir = join(stage, 'reports', id);
     try {
-      await writeReportEvidence({ reportPath: await historyEvidencePath(local, 'reports', id, 'report.json'), targetDir });
+      const { paths } = await writeReportEvidence({ reportPath: await historyEvidencePath(local, 'reports', id, 'report.json'), targetDir });
+      evidencePaths.set(id, paths);
       reportCount += 1;
     } catch (error) {
       // Missing or oversized evidence, or a report that fails validation, is an expected state (R10.12 rule 1).
@@ -203,7 +205,7 @@ async function buildStage({ fs, local, paths, now, warnings }) {
       warnings.push(`test-kit: warning: report ${id} ${why}. It is listed without a path and nothing is copied.`);
     }
   }
-  const index = buildPublishIndex(history, { now, unavailableReportIds: unavailable });
+  const index = buildPublishIndex(history, { now, unavailableReportIds: unavailable, evidencePaths });
   await fs.writeFile(join(stage, 'index.json'), `${JSON.stringify(index, null, 2)}\n`, { flag: 'wx' });
   return { runCount, reportCount, unavailable, index };
 }
