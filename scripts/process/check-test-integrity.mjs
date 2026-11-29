@@ -20,8 +20,9 @@ export function isTestFile(path) {
 const WEAKENING = [
 	{ kind: 'modifier', pattern: /\b(?:test|it|describe|suite)\.(skip|only|todo)\b/ },
 	{ kind: 'option', pattern: /[{,]\s*(skip|only|todo)\s*:\s*(?:true\b|['"`])/ },
-	{ kind: 'context', pattern: /\b(?:t|ctx|context)\.(skip|todo)\s*\(/ },
 ];
+// Not flagged: t.skip() and t.todo() inside a test body. Existing tests call them when a tool is missing.
+
 
 // The weakening that one added source line makes, or null.
 export function findWeakening(text) {
@@ -46,20 +47,36 @@ export function addedTestLines(diff) {
 	const lines = [];
 	let file = null;
 	let lineNumber = 0;
+	let inHeader = false;
 	for (const raw of String(diff).split('\n')) {
-		if (raw.startsWith('+++ ')) {
+		if (raw.startsWith('diff --git ')) { inHeader = true; file = null; continue; }
+		if (inHeader && raw.startsWith('+++ ')) {
 			const path = raw.slice(4);
 			file = path.startsWith('b/') ? path.slice(2) : null;
 			continue;
 		}
 		const hunk = raw.match(/^@@ -\d+(?:,\d+)? \+(\d+)(?:,\d+)? @@/);
-		if (hunk) { lineNumber = Number(hunk[1]); continue; }
+		if (hunk) { lineNumber = Number(hunk[1]); inHeader = false; continue; }
+		if (inHeader) continue;
 		if (raw.startsWith('+') && file) {
 			if (isTestFile(file)) lines.push({ file, line: lineNumber, text: raw.slice(1) });
 			lineNumber += 1;
 		}
 	}
 	return lines;
+}
+
+// Test files that a pull request removes: from `git diff --name-status -M --diff-filter=DR`.
+// A deletion counts. A rename counts when the new name is no test file (an integration check has no static count).
+export function removedTestFiles(nameStatus) {
+	const removed = [];
+	for (const line of String(nameStatus).split('\n')) {
+		const [status, from, to] = line.split('\t');
+		if (!status) continue;
+		if (status === 'D' && isTestFile(from)) removed.push(from);
+		if (status.startsWith('R') && isTestFile(from) && !isTestFile(to)) removed.push(from);
+	}
+	return removed;
 }
 
 // The decision. Input: deleted paths, added test lines, test counts of base and head, labels.
@@ -93,7 +110,7 @@ function main(argv) {
 	}
 	const labels = String(value('--labels') ?? '').split(',').map((label) => label.trim()).filter(Boolean);
 	const mergeBase = git('merge-base', base, head).trim();
-	const deletedFiles = git('diff', '--name-only', '--diff-filter=D', mergeBase, head, '--', 'tests').split('\n').filter(Boolean);
+	const deletedFiles = removedTestFiles(git('diff', '--name-status', '-M', '--diff-filter=DR', mergeBase, head));
 	const addedLines = addedTestLines(git('diff', '-U0', '--no-color', mergeBase, head, '--', 'tests'));
 	const result = evaluate({ deletedFiles, addedLines, baseCount: countAt(mergeBase), headCount: countAt(head), labels });
 	for (const finding of result.findings) console.log(`- ${finding}`);

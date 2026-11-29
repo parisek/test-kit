@@ -2,7 +2,7 @@
 // Pure functions only: no git, no file system.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { isTestFile, findWeakening, countTests, addedTestLines, evaluate, APPROVAL_LABEL } from '../../scripts/process/check-test-integrity.mjs';
+import { isTestFile, findWeakening, countTests, addedTestLines, removedTestFiles, evaluate, APPROVAL_LABEL } from '../../scripts/process/check-test-integrity.mjs';
 
 test('isTestFile knows unit tests and integration checks', () => {
 	assert.equal(isTestFile('tests/unit/compare.test.js'), true);
@@ -21,7 +21,6 @@ test('findWeakening flags skip, only and todo', () => {
 	assert.deepEqual(findWeakening("test('x', { skip: true }, () => {});"), { kind: 'option', word: 'skip' });
 	assert.deepEqual(findWeakening("test('x', { only: true }, () => {});"), { kind: 'option', word: 'only' });
 	assert.deepEqual(findWeakening("test('x', { timeout: 5, todo: 'later' }, () => {});"), { kind: 'option', word: 'todo' });
-	assert.deepEqual(findWeakening("\tt.skip('not now');"), { kind: 'context', word: 'skip' });
 });
 
 test('findWeakening leaves normal lines and conditional skips alone', () => {
@@ -30,6 +29,7 @@ test('findWeakening leaves normal lines and conditional skips alone', () => {
 	assert.equal(findWeakening("const skip = (level) => hash(level);"), null);
 	assert.equal(findWeakening("// test.skip('commented out') is a note"), null);
 	assert.equal(findWeakening(undefined), null);
+	assert.equal(findWeakening("\tif (!available) return t.skip('needs git');"), null, 'a skip inside the test body depends on the environment');
 });
 
 test('findWeakening ignores a pattern inside a string or a trailing comment', () => {
@@ -81,6 +81,30 @@ test('addedTestLines reads a zero-context diff and keeps only test files', () =>
 		{ file: 'tests/unit/a.test.js', line: 11, text: "test('y', () => {});" },
 		{ file: 'tests/unit/a.test.js', line: 12, text: "test('z', () => {});" },
 	]);
+});
+
+test('addedTestLines reads a content line that starts with ++ as an added line', () => {
+	const diff = [
+		'diff --git a/tests/unit/a.test.js b/tests/unit/a.test.js',
+		'--- a/tests/unit/a.test.js',
+		'+++ b/tests/unit/a.test.js',
+		'@@ -1,0 +2,2 @@',
+		'+++ counter;',
+		"+test.only('x', () => {});",
+	].join('\n');
+	assert.deepEqual(addedTestLines(diff).map(({ line, text }) => [line, text]), [[2, '++ counter;'], [3, "test.only('x', () => {});"]]);
+});
+
+test('removedTestFiles counts deletions and renames out of the test names', () => {
+	const nameStatus = [
+		'D\ttests/unit/gone.test.js',
+		'D\ttests/fixtures/old.json',
+		'R100\ttests/integration/check-history.mjs\ttests/integration/history-old.mjs',
+		'R095\ttests/unit/a.test.js\ttests/unit/b.test.js',
+		'',
+	].join('\n');
+	assert.deepEqual(removedTestFiles(nameStatus), ['tests/unit/gone.test.js', 'tests/integration/check-history.mjs']);
+	assert.deepEqual(removedTestFiles(''), []);
 });
 
 test('evaluate fails a skip, a deleted test file and a lower count', () => {
