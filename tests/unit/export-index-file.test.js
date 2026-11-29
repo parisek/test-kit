@@ -233,6 +233,8 @@ test('title is the run labels when a person named both runs, else the sides (R10
   assert.equal(entry([{ id: 'a', side: 'reference', label: '' }, { id: 'b', side: 'styleguide' }]), 'reference → styleguide');
   assert.equal(entry([{ id: 'a', side: 'live', label: 'Release 4.1' }, { id: 'b', side: 'stage', label: 'Release 4.2' }]), 'Release 4.1 → Release 4.2');
   assert.equal(entry([{ id: 'a', side: 'live', label: 'Release 4.1' }, { id: 'b', side: 'stage', label: 'AFTER' }]), 'live → stage');
+  assert.equal(entry([{ id: 'a', side: 'live', label: 'L'.repeat(81) }, { id: 'b', side: 'stage', label: 'Release 4.2' }]), 'live → stage');
+  assert.equal(entry([{ id: 'a', side: 'live', label: 'Release\u200b4.1' }, { id: 'b', side: 'stage', label: 'Release 4.2' }]), 'live → stage');
   assert.equal(entry([{ id: 'a', side: 'live' }]), null);
   assert.equal(entry([{ id: 'a', side: 'live' }, { id: 'b', side: 'x\u0007y' }]), null);
   assert.equal(entry([{ id: 'a', side: 'live' }, { id: 'b', side: 'y'.repeat(81) }]), null);

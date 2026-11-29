@@ -70,6 +70,9 @@ function thumb(row) {
 	return src ? { src, ratio: formatRatio(row.preview.ratio), alt: `Difference of ${row.preview.targetId} at ${row.preview.viewportId}` } : null;
 }
 function broken(row) { failed.value = new Set([...failed.value, row.id]); }
+// DESIGN.md "Placeholder frame": a dashed border until the image has loaded.
+const loaded = ref(new Set());
+function shown(row) { loaded.value = new Set([...loaded.value, row.id]); }
 // A plain click opens the report in place. A modified click keeps the browser default
 // (new tab or window), because the href is a real same-page anchor.
 function open(row, event) {
@@ -89,7 +92,7 @@ function open(row, event) {
                 <h2 id="latest-title" class="small-heading">Latest comparison</h2>
                 <p v-if="latest.title" class="latest-name">{{ latest.title }}</p>
                 <figure v-if="thumb(latest)" class="home-thumb">
-                    <img :src="thumb(latest).src" :alt="thumb(latest).alt" width="160" height="100" loading="lazy" decoding="async" @error="broken(latest)">
+                    <img :src="thumb(latest).src" :alt="thumb(latest).alt" width="160" height="100" loading="lazy" decoding="async" :class="{ loaded: loaded.has(latest.id) }" @load="shown(latest)" @error="broken(latest)">
                     <figcaption class="record">{{ latest.preview.targetId }} · {{ latest.preview.viewportId }} · {{ thumb(latest).ratio }}</figcaption>
                 </figure>
                 <p class="latest-verdict">
@@ -131,7 +134,7 @@ function open(row, event) {
                 <ul class="comparison-list">
                     <li v-for="row in group.rows" :key="row.id">
                         <component :is="row.available ? 'a' : 'div'" class="comparison-row" :href="row.available ? anchorFor(row.id) : undefined" :aria-disabled="row.available ? undefined : 'true'" @click="row.available && open(row, $event)">
-                            <span v-if="thumb(row)" class="row-thumb"><img :src="thumb(row).src" :alt="thumb(row).alt" width="64" height="40" loading="lazy" decoding="async" @error="broken(row)"><span class="record">{{ thumb(row).ratio }}</span></span>
+                            <span v-if="thumb(row)" class="row-thumb"><img :src="thumb(row).src" :alt="thumb(row).alt" width="64" height="40" loading="lazy" decoding="async" :class="{ loaded: loaded.has(row.id) }" @load="shown(row)" @error="broken(row)"><span class="record">{{ thumb(row).ratio }}</span></span>
                             <span class="verdict-dot" :data-verdict="dot(row)" aria-hidden="true"></span>
                             <time class="record" :datetime="row.createdAt ?? undefined" :title="row.createdAt ?? undefined">{{ time(row.createdAt) }}</time>
                             <span v-if="row.title" class="row-name">{{ row.title }}</span>

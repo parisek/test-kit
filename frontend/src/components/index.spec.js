@@ -170,7 +170,10 @@ describe('Home thumbnails and names (#391, #474 point 7)', () => {
 		const card = view.find('.latest-card');
 		expect(card.find('.latest-name').text()).toBe('reference → styleguide');
 		expect(card.find('figcaption').text()).toBe('home · mobile · 0.29%');
-		await card.find('img').trigger('error');
+		expect(card.find('img').classes()).not.toContain('loaded');
+		await card.find('img').trigger('load');
+		expect(view.find('.latest-card img').classes()).toContain('loaded');
+		await view.find('.latest-card img').trigger('error');
 		expect(view.find('.latest-card img').exists()).toBe(false);
 		expect(view.findAll('.comparison-row')[0].find('img').exists()).toBe(false);
 	});
