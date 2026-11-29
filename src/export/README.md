@@ -19,8 +19,9 @@ It is a pure function (R4.4, R10.13). It takes the result of `scanHistory` and a
 clock value, and returns the `index.json` object. `evidencePaths` maps a report id
 to the published names of its evidence. Publish passes it, so `preview.src` names
 the published image. The store viewer passes nothing and keeps the raw path.
-`preview-path.js` holds the pure path check of `preview.src`. The viewer uses it too. It reads no file and writes
-none. `publish.js` calls it. The tests are in `tests/unit/export-index-file.test.js`.
+`buildPublishIndex` reads no file and writes none. `publish.js` and the store
+viewer call it. The tests are in `tests/unit/export-index-file.test.js`.
+`preview-path.js` holds the pure path check of `preview.src`. The viewer uses it too.
 
 `publish.js` holds `publishHistory({ local, dir, now, cwd, home, fs })` and the
 pure `recoveryAction(state, paths)`. `publishHistory` runs the nine preflight

@@ -1,6 +1,6 @@
 import { validId } from '../history/valid-id.js';
 import { adaptV2, validateReport } from '../report/model.js';
-import { summarize } from '../report/classify.js';
+import { summarize, targetClass, WORST_FIRST } from '../report/classify.js';
 import { previewPathOk } from './preview-path.js';
 
 export { previewPathOk };
@@ -74,27 +74,32 @@ function titleOrNull(value) {
   return null;
 }
 
-// The thumbnail of a comparison row (R10.13): the screenshot difference image of the cell with the largest
-// ratio above 0, first in report order on a tie. `paths` maps a raw evidence path to its published name (publish);
-// without it the raw path stays (store viewer). Null when no cell has a usable difference image.
+// The thumbnail of a comparison row (R10.13): the screenshot difference image of the worst target. Targets rank by
+// class, worst first (WORST_FIRST, the order of the Evidence view, R11.6). Inside the first class that has a usable
+// image, the cell with the largest screenshot difference ratio above 0 wins, the first in report order on a tie.
+// `paths` maps a raw evidence path to its published name (publish); without it the raw path stays (store viewer).
+// Null when no cell has a usable difference image.
 function previewOrNull(input, paths) {
   if (input.schemaVersion !== 2 && input.schemaVersion !== 3) return null;
   const value = input.schemaVersion === 2 ? adaptV2(input) : input;
   if (validateReport(value).length) return null;
-  let best = null;
+  const ranked = new Map();
   for (const entry of value.entries) {
-    if (!isObject(entry) || !Array.isArray(entry.viewports)) continue;
+    if (!isObject(entry) || !Array.isArray(entry.viewports) || typeof entry.id !== 'string') continue;
+    const rank = WORST_FIRST.indexOf(targetClass(value, entry) ?? 'unclassified');
     for (const row of entry.viewports) {
       const diff = row?.artifacts?.screenshot?.diff;
-      const ratio = Number.isFinite(diff?.ratio) ? diff.ratio : row?.ratio;
-      if (!Number.isFinite(ratio) || ratio <= 0 || (best && ratio <= best.ratio)) continue;
-      const raw = typeof diff?.src === 'string' ? diff.src : null;
+      const ratio = diff?.ratio;
+      if (!Number.isFinite(ratio) || ratio <= 0 || typeof row.id !== 'string') continue;
+      const raw = typeof diff.src === 'string' ? diff.src : null;
       const src = raw && paths ? paths.get(raw) ?? null : raw;
-      if (!previewPathOk(src) || typeof entry.id !== 'string' || typeof row.id !== 'string') continue;
-      best = { targetId: entry.id, viewportId: row.id, ratio, src };
+      if (!previewPathOk(src)) continue;
+      const best = ranked.get(rank);
+      if (!best || ratio > best.ratio) ranked.set(rank, { targetId: entry.id, viewportId: row.id, ratio, src });
     }
   }
-  return best;
+  const worst = Math.min(...ranked.keys());
+  return ranked.get(worst) ?? null;
 }
 
 // Newest first, `null` last, ties by id descending. Plain `>` comparison, not `localeCompare`.

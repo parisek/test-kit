@@ -270,3 +270,22 @@ test('previewPathOk accepts only a relative PNG path inside the report directory
   for (const bad of ['../a.png', 'diff/../a.png', '/diff/a.png', 'diff//a.png', './a.png', 'diff/a.png?x', 'diff\\a.png', 'https://x/a.png', 'diff/a.svg', 'diff/a b.png', '', null, 'a'.repeat(510) + '.png'])
     assert.equal(previewPathOk(bad), false, String(bad));
 });
+
+test('preview takes the worst target by class before the largest ratio (R10.13, R11.6)', () => {
+  // An unexplained target at 5 % and a target at 40 % that no finding names (match class).
+  const value = v2({ entries: [
+    { id: 'big', viewports: [cell('mobile', 40, 'diff/big/mobile.png')] },
+    { id: 'worst', viewports: [cell('mobile', 5, 'diff/worst/mobile.png'), cell('desktop', 6, 'diff/worst/desktop.png')] },
+  ], findings: [{ id: 'f1', targetId: 'worst', viewportId: 'mobile', artifact: 'screenshot' }] });
+  const entry = build({ runs: [], reports: [{ id: 'r1', value }] }).reports[0];
+  assert.deepEqual(entry.preview, { targetId: 'worst', viewportId: 'desktop', ratio: 6, src: 'diff/worst/desktop.png' });
+  // Without a usable image in the worst class, the next class gives the image.
+  const noImage = v2({ entries: [
+    { id: 'big', viewports: [cell('mobile', 40, 'diff/big/mobile.png')] },
+    { id: 'worst', viewports: [cell('mobile', 5)] },
+  ], findings: [{ id: 'f1', targetId: 'worst', viewportId: 'mobile', artifact: 'screenshot' }] });
+  assert.equal(build({ runs: [], reports: [{ id: 'r1', value: noImage }] }).reports[0].preview.targetId, 'big');
+  // A cell ratio without a screenshot difference ratio is no preview.
+  const rowOnly = v2({ entries: [{ id: 'home', viewports: [{ id: 'mobile', ratio: 9, state: 'complete', artifacts: { screenshot: { diff: { src: 'diff/home/mobile.png' } } } }] }], findings: [] });
+  assert.equal(build({ runs: [], reports: [{ id: 'r1', value: rowOnly }] }).reports[0].preview, null);
+});
