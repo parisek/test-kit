@@ -22,7 +22,7 @@ const site = createServer((request, response) => {
   else if (request.url === '/far') response.end('<!doctype html><title>Far</title><style>body{margin:0;height:6000px}img{position:absolute;top:5000px;width:40px;height:40px}</style><img id="far" loading="lazy" src="/image.svg">');
   else if (request.url === '/scoped') response.end('<!doctype html><title>Scoped</title><style>body{margin:0;height:7000px}div{position:absolute;left:0;width:60px;height:60px}img{width:40px;height:40px}#a{top:4000px}#b{top:4800px}#c{top:5600px}</style><div id="a"><img loading="lazy" src="/image.svg"></div><div id="b"><img loading="lazy" src="/image.svg"><img loading="lazy" src="/image.svg"></div><div id="c"><img loading="lazy" src="/image.svg"></div>');
   else if (request.url === '/hero') response.end('<!doctype html><title>Hero</title><style>body{margin:0;min-height:100vh}#hero{position:relative;width:400px;height:200px}#hero video,#hero .bg{position:absolute;inset:0;width:400px;height:200px;background:#333}#hero .half{position:absolute;left:0;top:0;width:200px;height:200px}#hero h1{position:relative;margin:0}</style><div id="hero"><div class="bg"></div><div class="half"></div><h1>Title</h1><a href="#">Button</a></div><p>Below</p>');
-  else if (request.url === '/skip' || request.url === '/no-skip') response.end(`<!doctype html><title>Skip</title><style>body{margin:0}#skip{position:fixed;left:0;top:0;width:80px;height:40px;background:#f00}#tall{width:200px;height:900px;background:#eee}</style>${request.url === '/skip' ? '<a id="skip" href="#tall">Skip</a>' : ''}<div id="tall"></div>`);
+  else if (request.url === '/skip' || request.url === '/no-skip' || request.url === '/skip-important') response.end(`<!doctype html><title>Skip</title><style>body{margin:0}#skip{position:fixed;left:0;top:0;width:80px;height:40px;background:#f00}#tall{width:200px;height:900px;background:#eee}</style>${request.url === '/skip' ? '<a id="skip" href="#tall">Skip</a>' : request.url === '/skip-important' ? '<a id="skip" href="#tall" style="visibility: visible !important">Skip</a>' : ''}<div id="tall"></div>`);
   else if (request.url === '/fake-growth') response.end('<!doctype html><style>body{margin:0;height:1500px}img{width:40px;height:40px}</style><img src="/image.svg"><script>HTMLImageElement.prototype.decode=function(){throw new Error("Lazy-image page grows during settlement (1 px to 999 px).");};</script>');
   else if (request.url === '/odd-growth') response.end('<!doctype html><style>body{margin:0;height:1500px}</style><script>const real=Object.getOwnPropertyDescriptor(Element.prototype,"scrollHeight").get;Object.defineProperty(document.documentElement,"scrollHeight",{get(){return scrollY>0?2500.5:real.call(this);}});</script>');
   else if (request.url === '/tall') response.end('<!doctype html><style>body{height:30001px}</style>');
@@ -181,11 +181,12 @@ try {
   const hideOf = (path, hide) => ({ kind: 'page', path, selector: '#tall', settle: { selectors: [], reveal: [], ...(hide ? { hide } : {}) } });
   await writeFile(configPath, JSON.stringify({ ...config, targets: [
     { id: 'shown', ...hideOf('/skip') }, { id: 'hidden', ...hideOf('/skip', ['#skip']) }, { id: 'absent', ...hideOf('/no-skip') },
-    { id: 'no-match', ...hideOf('/no-skip', ['#missing']) }], artifacts: ['screenshot'], checks: [] }));
+    { id: 'no-match', ...hideOf('/no-skip', ['#missing']) }, { id: 'important', ...hideOf('/skip-important', ['#skip']) }], artifacts: ['screenshot'], checks: [] }));
   const hid = await capture({ configPath, side: 'local' });
   assert.equal(hid.run.state, 'complete', 'A hide selector with no match does not fail the capture (R5.21).');
   const pngOf = id => readFile(join(hid.runDir, hid.run.captures.find(entry => entry.targetId === id).path));
-  const [shownPng, hiddenPng, absentPng, noMatchPng] = await Promise.all(['shown', 'hidden', 'absent', 'no-match'].map(pngOf));
+  const [shownPng, hiddenPng, absentPng, noMatchPng, importantPng] = await Promise.all(['shown', 'hidden', 'absent', 'no-match', 'important'].map(pngOf));
+  assert.deepEqual(importantPng, shownPng, 'An inline visibility: visible !important wins over hide (R5.21).');
   assert.notDeepEqual(shownPng, absentPng, 'The element screenshot paints the fixed element (R5.21).');
   assert.deepEqual(hiddenPng, absentPng, 'hide removes the pixels of the fixed element (R5.21).');
   assert.deepEqual(noMatchPng, absentPng, 'A hide selector with no match changes no pixel (R5.21).');

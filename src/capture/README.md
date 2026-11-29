@@ -116,9 +116,10 @@ screenshot passes it as the Playwright `style` option. The configuration
 refuses `{`, `}`, `;`, `@`, `/*` and `*/` in a selector, an open bracket,
 parenthesis or quote, and a trailing backslash (`hideSelectorProblem`). All
 rules share one style sheet, so one selector cannot end its rule, start
-another, or swallow the later rules. A descendant with its own `visibility: visible`
-still paints. The
-content and layout settings leave `hide` out, like the masks.
+another, or swallow the later rules. A descendant with its own
+`visibility: visible` still paints, and so does an element with an inline
+`visibility: visible !important`. The content and layout settings leave `hide`
+out, like the masks.
 
 A recipe can set `reveal` to at most 20 `{action, selector}` steps. Actions
 are `click`, `hover`, and `focus`. They run before wait selectors. A reveal
