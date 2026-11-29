@@ -1,0 +1,30 @@
+name: Test integrity
+# Fails a pull request that deletes a test file, adds .skip, .only or .todo, or lowers the test count.
+# The owner label `test-change-approved` allows it (roadmap #5, milestone 1.7, issue #486).
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, labeled, unlabeled]
+
+permissions:
+  contents: read
+
+jobs:
+  test-integrity:
+    name: test-integrity
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '22.19'
+
+      - name: The tests are not weaker
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          LABELS: ${{ join(github.event.pull_request.labels.*.name, ',') }}
+        run: node scripts/process/check-test-integrity.mjs --base "$BASE_SHA" --head "$HEAD_SHA" --labels "$LABELS"
