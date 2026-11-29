@@ -97,7 +97,7 @@ describe('the scroll sync of side-by-side (R10.17 item 2, #468)', () => {
 	it('sends the ratio of one frame to the other frame', () => {
 		const step = syncStep(none, 'a', 0.4, 1000);
 		expect(step.post).toEqual({ side: 'b', ratio: 0.4 });
-		expect(step.guard).toEqual({ a: null, b: { target: 0.4, at: 1000, until: 1000 + SYNC_HOLD_MS } });
+		expect(step.guard).toEqual({ a: null, b: { target: 0.4, at: 1000, until: 1000 + SYNC_HOLD_MS, dist: 1, moved: false } });
 	});
 	it('ignores the echo of the scrolled frame and follows it again once it is quiet', () => {
 		const sent = syncStep(none, 'a', 0.4, 1000).guard;
@@ -138,7 +138,7 @@ describe('the scroll sync of side-by-side (R10.17 item 2, #468)', () => {
 		expect(syncSettle(guard, { a: 0.5, b: 0.3 }, 200)).toEqual({ guard, post: null });
 		const settled = syncSettle(guard, { a: 0.5, b: 0.3 }, 300);
 		expect(settled.post).toEqual({ side: 'a', ratio: 0.3 });
-		expect(settled.guard).toEqual({ a: { target: 0.3, at: 300, until: 300 + SYNC_HOLD_MS }, b: null });
+		expect(settled.guard).toEqual({ a: { target: 0.3, at: 300, until: 300 + SYNC_HOLD_MS, dist: 1, moved: false }, b: null });
 	});
 	it('never pulls a frame back when the guarded frame sent nothing or reached the target', () => {
 		// A page that cannot scroll reports 0 and sends no echo: the person's frame keeps its place.
@@ -146,6 +146,15 @@ describe('the scroll sync of side-by-side (R10.17 item 2, #468)', () => {
 		expect(syncSettle(silent, { a: 0.5, b: 0 }, SYNC_HOLD_MS)).toEqual({ guard: none, post: null });
 		const reached = syncStep(syncStep(none, 'a', 0.5, 0).guard, 'b', 0.505, 50).guard;
 		expect(syncSettle(reached, { a: 0.5, b: 0.505 }, 200)).toEqual({ guard: none, post: null });
+		// A page with a scroll range of a few px rounds the position: the echo stops short of the target.
+		const short = syncStep(syncStep(none, 'a', 0.3, 0, { a: 0.3, b: 0 }).guard, 'b', 0.2, 50).guard;
+		expect(short.b.moved).toBe(false);
+		expect(syncSettle(short, { a: 0.3, b: 0.2 }, 200)).toEqual({ guard: none, post: null });
+		// A smooth echo comes closer on each step and is never read as a person's scroll.
+		let smooth = syncStep(none, 'a', 0.6, 0, { a: 0.6, b: 0.1 }).guard;
+		for (const [value, now] of [[0.2, 16], [0.35, 32], [0.5, 48], [0.59, 64]]) smooth = syncStep(smooth, 'b', value, now).guard;
+		expect(smooth.b.moved).toBe(false);
+		expect(syncSettle(smooth, { a: 0.6, b: 0.59 }, 300).post).toBeNull();
 	});
 	it('ignores a ratio outside 0 to 1 and an unknown side', () => {
 		expect(syncStep(none, 'a', 2, 0)).toEqual({ guard: none, post: null });

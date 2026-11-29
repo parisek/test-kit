@@ -144,25 +144,33 @@ export function scaleFactor(zoom, paneWidth, viewportWidth) {
 // ignores the messages of that side. The guard first waits SYNC_HOLD_MS for an answer. Each message
 // that the guard ignores moves the end to SYNC_SETTLE_MS after it, so a smooth scroll stays guarded
 // while it runs. The guard never lasts longer than SYNC_MAX_MS. Without the guard the two frames move
-// each other in a loop.
+// each other in a loop. `dist` is the distance of the frame from the target, from the ratio of the
+// frame before the post (`ratios`) and then from each message. An echo only comes closer to the target,
+// or stops short of it where the page rounds the scroll position. `moved` is set when a message goes
+// further from the target than the one before: only a person's scroll does that.
 export const SYNC_HOLD_MS = 500;
 export const SYNC_SETTLE_MS = 150;
 export const SYNC_MAX_MS = 1500;
-export function syncStep(guard, from, value, now) {
+const AWAY = 0.001;
+export function syncStep(guard, from, value, now, ratios = {}) {
 	if (!SHOWS.includes(from) || !validRatio(value) || !Number.isFinite(now)) return { guard, post: null };
 	const to = from === 'a' ? 'b' : 'a';
 	const held = guard[from];
 	if (held && now < held.until) {
 		const until = Math.min(held.at + SYNC_MAX_MS, now + SYNC_SETTLE_MS);
-		return { guard: { ...guard, [from]: { ...held, until, last: value } }, post: null };
+		const dist = Math.abs(value - held.target);
+		const moved = held.moved || dist > held.dist + AWAY;
+		return { guard: { ...guard, [from]: { ...held, until, last: value, dist, moved } }, post: null };
 	}
-	return { guard: { ...guard, [from]: null, [to]: { target: value, at: now, until: now + SYNC_HOLD_MS } }, post: { side: to, ratio: value } };
+	const dist = validRatio(ratios[to]) ? Math.abs(ratios[to] - value) : 1;
+	return { guard: { ...guard, [from]: null, [to]: { target: value, at: now, until: now + SYNC_HOLD_MS, dist, moved: false } }, post: { side: to, ratio: value } };
 }
 
-// When a guard ends, the person may have scrolled that frame while the guard ignored it. If that frame
-// sent a ratio during the guard, and its last one differs from the sent target and from the other
-// frame by more than SYNC_TOLERANCE, the other frame follows once. A frame that sent nothing (a page
-// that cannot scroll, or whose script does not answer) never pulls the other frame back.
+// When a guard ends, the person may have scrolled that frame while the guard ignored it. If a message
+// of that frame went further from the target (`moved`), and its last ratio differs from the other frame
+// by more than SYNC_TOLERANCE, the other frame follows once. A frame that sent nothing (a page that
+// cannot scroll, or whose script does not answer), or that stopped short of the target because the
+// page rounds its scroll position, never pulls the other frame.
 export const SYNC_TOLERANCE = 0.01;
 export function syncSettle(guard, ratios, now) {
 	let next = guard;
@@ -173,9 +181,9 @@ export function syncSettle(guard, ratios, now) {
 		next = { ...next, [side]: null };
 		const other = side === 'a' ? 'b' : 'a';
 		const last = held.last;
-		if (!post && validRatio(last) && validRatio(ratios[other]) && Math.abs(last - held.target) > SYNC_TOLERANCE && Math.abs(last - ratios[other]) > SYNC_TOLERANCE) {
+		if (!post && held.moved && validRatio(last) && validRatio(ratios[other]) && Math.abs(last - ratios[other]) > SYNC_TOLERANCE) {
 			post = { side: other, ratio: last };
-			next = { ...next, [other]: { target: last, at: now, until: now + SYNC_HOLD_MS } };
+			next = { ...next, [other]: { target: last, at: now, until: now + SYNC_HOLD_MS, dist: 1, moved: false } };
 		}
 	}
 	return { guard: next, post };

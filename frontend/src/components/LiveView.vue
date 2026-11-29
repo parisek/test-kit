@@ -90,7 +90,7 @@ function onMessage(event) {
 			ratio[side] = data.ratio;
 			// R10.17 item 2 (#468): side by side with sync on, the other frame follows by ratio.
 			if (syncing.value) {
-				const step = syncStep(guard, side, data.ratio, performance.now());
+				const step = syncStep(guard, side, data.ratio, performance.now(), ratio);
 				guard = step.guard;
 				if (step.post) post(step.post.side, { type: 'test-kit/live-scroll-to', ratio: step.post.ratio });
 				scheduleSettle();
