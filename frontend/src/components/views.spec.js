@@ -131,8 +131,20 @@ describe('findings grouped by place (#474 point 6)', () => {
         expect(wrapper.text()).not.toContain('phone evidence');
         const links = wrapper.findAll('.finding-row button');
         expect(links.map(node => node.text())).toEqual(['Open Screenshot evidence', 'Open HTML evidence', 'Open Screenshot evidence']);
+        const heading = wrapper.findAll('.finding-place h3')[0];
+        expect(links[0].attributes('aria-describedby')).toBe(heading.attributes('id'));
+        expect(links[2].attributes('aria-describedby')).toBe(wrapper.findAll('.finding-place h3')[1].attributes('id'));
         await links[1].trigger('click');
         expect(wrapper.emitted('action')[0]).toEqual(['evidence', { targetId: 'button', viewportId: 'phone', artifact: 'html', findingId: 'f2' }]);
+    });
+});
+
+describe('finding link text', () => {
+    it('says Open evidence for an unknown artifact id', () => {
+        const data = report();
+        data.findings = [{ id: 'f9', targetId: 'button', viewportId: 'phone', artifact: 'constructor', causeId: 'known' }, { id: 'f8', targetId: 'button', viewportId: 'phone', causeId: 'known' }];
+        const wrapper = mount(FindingsView, { props: { ...props(), report: data } });
+        expect(wrapper.findAll('.finding-row button').map(node => node.text())).toEqual(['Open evidence', 'Open evidence']);
     });
 });
 
