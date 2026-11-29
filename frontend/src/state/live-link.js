@@ -1,11 +1,12 @@
 // Pure parse, check and build functions of the Live page (R10.17 item 5, R4.4).
-// #live/<target id>/<side A>/<side B>/<viewport id>?layout=swap|side-by-side&zoom=fit|50|75|100&show=a|b
+// #live/<target id>/<side A>/<side B>/<viewport id>?layout=swap|side-by-side&zoom=fit|50|75|100&show=a|b&sync=on|off
 // The hash and /live.json are untrusted. The hash never carries a URL (R10.14).
 import { validId } from './index-list.js';
 
 export const LAYOUTS = ['swap', 'side-by-side'];
 export const ZOOMS = ['fit', '50', '75', '100'];
 export const SHOWS = ['a', 'b'];
+export const SYNCS = ['on', 'off'];
 const PROXY_ORIGIN = /^http:\/\/127\.0\.0\.1:([1-9]\d{0,4})$/;
 const MAX_SIZE = 20000;
 
@@ -36,12 +37,12 @@ export function parseLiveHash(hash) {
 		const value = decode(parts[index]);
 		return validId(value) ? value : undefined;
 	};
-	const result = { targetId: id(0), sideA: id(1), sideB: id(2), viewportId: id(3), layout: null, zoom: null, show: null, extra: parts.length > 4 };
+	const result = { targetId: id(0), sideA: id(1), sideB: id(2), viewportId: id(3), layout: null, zoom: null, show: null, sync: null, extra: parts.length > 4 };
 	for (const pair of query ? query.split('&') : []) {
 		const eq = pair.indexOf('=');
 		const key = decode(eq < 0 ? pair : pair.slice(0, eq));
 		const value = decode(eq < 0 ? '' : pair.slice(eq + 1));
-		const allowed = { layout: LAYOUTS, zoom: ZOOMS, show: SHOWS }[key];
+		const allowed = { layout: LAYOUTS, zoom: ZOOMS, show: SHOWS, sync: SYNCS }[key];
 		if (!allowed) { result.extra = true; continue; }
 		result[key] = allowed.includes(value) ? value : undefined;
 	}
@@ -83,7 +84,7 @@ export function targetsFor(index, sideA, sideB) {
 // Fills each omitted or unknown part with the first valid value (R10.17 item 5). Side B defaults
 // to the first side that is not side A. `notice` is set when the link held an unknown part.
 export function resolveLive(parsed, index) {
-	const choice = parsed ?? { targetId: null, sideA: null, sideB: null, viewportId: null, layout: null, zoom: null, show: null, extra: false };
+	const choice = parsed ?? { targetId: null, sideA: null, sideB: null, viewportId: null, layout: null, zoom: null, show: null, sync: null, extra: false };
 	let unknown = Boolean(choice.extra);
 	const pick = (value, options) => {
 		if (value !== null && value !== undefined && options.includes(value)) return value;
@@ -98,13 +99,15 @@ export function resolveLive(parsed, index) {
 	const layout = pick(choice.layout, LAYOUTS);
 	const zoom = pick(choice.zoom, ZOOMS);
 	const show = pick(choice.show, SHOWS);
-	return { targetId, sideA, sideB, viewportId, layout, zoom, show, notice: unknown ? 'The link held an unknown part. The page shows the first valid choice instead.' : null };
+	const sync = pick(choice.sync, SYNCS);
+	return { targetId, sideA, sideB, viewportId, layout, zoom, show, sync, notice: unknown ? 'The link held an unknown part. The page shows the first valid choice instead.' : null };
 }
 
-export function buildLiveHash({ targetId, sideA, sideB, viewportId, layout, zoom, show }) {
+// `sync` is the scroll sync of `side-by-side` (#468). An omitted value is `on`. `swap` keeps the value and ignores it.
+export function buildLiveHash({ targetId, sideA, sideB, viewportId, layout, zoom, show, sync = 'on' }) {
 	const ids = [targetId, sideA, sideB, viewportId];
-	if (!ids.every(validId) || !LAYOUTS.includes(layout) || !ZOOMS.includes(zoom) || !SHOWS.includes(show)) return '#live';
-	return `#live/${ids.map(encodeURIComponent).join('/')}?layout=${layout}&zoom=${zoom}&show=${show}`;
+	if (!ids.every(validId) || !LAYOUTS.includes(layout) || !ZOOMS.includes(zoom) || !SHOWS.includes(show) || !SYNCS.includes(sync)) return '#live';
+	return `#live/${ids.map(encodeURIComponent).join('/')}?layout=${layout}&zoom=${zoom}&show=${show}&sync=${sync}`;
 }
 
 // R10.17 item 4: the frame src is the proxy origin of the side plus the target path, or null.
@@ -133,4 +136,21 @@ export function scaleFactor(zoom, paneWidth, viewportWidth) {
 	if (zoom !== 'fit') return Number(zoom) / 100;
 	if (!(paneWidth > 0) || !(viewportWidth > 0)) return 1;
 	return Math.min(1, paneWidth / viewportWidth);
+}
+
+// R10.17 item 2 (#468): the scroll sync of `side-by-side`. A frame that the viewer scrolls sends a
+// scroll message back. `guard[side]` holds the ratio that the viewer sent to that side and the time
+// until which the viewer ignores the messages of that side. A message near the target ends the guard
+// early. Without the guard the two frames move each other in a loop.
+export const SYNC_HOLD_MS = 500;
+export const SYNC_TOLERANCE = 0.01;
+export function syncStep(guard, from, value, now) {
+	if (!SHOWS.includes(from) || !validRatio(value) || !Number.isFinite(now)) return { guard, post: null };
+	const to = from === 'a' ? 'b' : 'a';
+	const held = guard[from];
+	if (held && now < held.until) {
+		if (Math.abs(value - held.target) <= SYNC_TOLERANCE) return { guard: { ...guard, [from]: null }, post: null };
+		return { guard, post: null };
+	}
+	return { guard: { ...guard, [from]: null, [to]: { target: value, until: now + SYNC_HOLD_MS } }, post: { side: to, ratio: value } };
 }

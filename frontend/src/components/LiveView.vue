@@ -3,7 +3,7 @@
 // It shows no class and no verdict: a live look is not evidence (V3).
 import { computed, nextTick, onMounted, onUnmounted, reactive, ref, watch } from 'vue';
 import {
-	LAYOUTS, ZOOMS, buildLiveHash, frameSource, measureCommand, parseLiveHash, readLiveIndex, resolveLive, scaleFactor, targetsFor, validRatio,
+	LAYOUTS, SYNCS, ZOOMS, buildLiveHash, frameSource, measureCommand, parseLiveHash, readLiveIndex, resolveLive, scaleFactor, syncStep, targetsFor, validRatio,
 } from '../state/live-link.js';
 
 const props = defineProps({ back: Object });
@@ -11,7 +11,7 @@ const emit = defineEmits(['back']);
 const index = ref(null);
 const failed = ref(false);
 const unusable = ref(false);
-const choice = reactive({ targetId: null, sideA: null, sideB: null, viewportId: null, layout: 'swap', zoom: 'fit', show: 'a' });
+const choice = reactive({ targetId: null, sideA: null, sideB: null, viewportId: null, layout: 'swap', zoom: 'fit', show: 'a', sync: 'on' });
 const notice = ref(null);
 const stage = ref(null);
 const stageWidth = ref(0);
@@ -24,6 +24,8 @@ const blocked = reactive({ a: false, b: false });
 const copied = ref('');
 const timers = {};
 let observer = null;
+// #468: the frame that the viewer scrolled and the ratio it sent, so its echo does not scroll back.
+let guard = { a: null, b: null };
 
 const sideA = computed(() => index.value?.sides.find((side) => side.id === choice.sideA) ?? null);
 const sideB = computed(() => index.value?.sides.find((side) => side.id === choice.sideB) ?? null);
@@ -39,7 +41,8 @@ const pane = computed(() => (choice.layout === 'side-by-side' ? Math.max(0, (sta
 const factor = computed(() => (viewport.value ? scaleFactor(choice.zoom, pane.value, viewport.value.width) : 1));
 const percent = computed(() => Math.round(factor.value * 100));
 const command = computed(() => measureCommand(choice));
-const scrollBlocked = computed(() => choice.layout === 'swap' && (blocked.a || blocked.b));
+const syncing = computed(() => choice.layout === 'side-by-side' && choice.sync === 'on');
+const scrollBlocked = computed(() => (choice.layout === 'swap' || syncing.value) && (blocked.a || blocked.b));
 const frameStyle = computed(() => (viewport.value ? { width: `${viewport.value.width}px`, height: `${viewport.value.height}px`, transform: `scale(${factor.value})` } : {}));
 const boxStyle = computed(() => (viewport.value ? { width: `${Math.round(viewport.value.width * factor.value)}px`, height: `${Math.round(viewport.value.height * factor.value)}px` } : {}));
 
@@ -83,7 +86,15 @@ function onMessage(event) {
 		if (!origins.value[side] || event.origin !== origins.value[side] || event.source !== frames[side]?.contentWindow) continue;
 		const data = event.data;
 		if (data?.type === 'test-kit/live-ready') { ready[side] = true; blocked[side] = false; }
-		if (data?.type === 'test-kit/live-scroll' && validRatio(data.ratio)) ratio[side] = data.ratio;
+		if (data?.type === 'test-kit/live-scroll' && validRatio(data.ratio)) {
+			ratio[side] = data.ratio;
+			// R10.17 item 2 (#468): side by side with sync on, the other frame follows by ratio.
+			if (syncing.value) {
+				const step = syncStep(guard, side, data.ratio, performance.now());
+				guard = step.guard;
+				if (step.post) post(step.post.side, { type: 'test-kit/live-scroll-to', ratio: step.post.ratio });
+			}
+		}
 		return;
 	}
 }
@@ -109,7 +120,9 @@ async function copy() {
 }
 watch(() => [choice.targetId, choice.sideA, choice.sideB, choice.viewportId], () => {
 	for (const side of ['a', 'b']) { ready[side] = false; blocked[side] = false; ratio[side] = 0; }
+	guard = { a: null, b: null };
 });
+watch(() => [choice.layout, choice.sync], () => { guard = { a: null, b: null }; });
 const onHash = () => readHash();
 onMounted(async () => {
 	window.addEventListener('message', onMessage);
@@ -171,6 +184,7 @@ const select = 'min-w-0 rounded border border-ui-control-border bg-ui-surface px
 				<label>Side B <span class="filter-select"><select :class="select" :value="choice.sideB" @change="change('sideB', $event.target.value)"><option v-for="side in index.sides" :key="side.id" :value="side.id">{{ side.id }}</option></select></span></label>
 				<label>Viewport <span class="filter-select"><select :class="select" :value="choice.viewportId" @change="change('viewportId', $event.target.value)"><option v-for="entry in index.viewports" :key="entry.id" :value="entry.id">{{ entry.id }}</option></select></span></label>
 				<label>Layout <span class="filter-select"><select :class="select" :value="choice.layout" @change="change('layout', $event.target.value)"><option v-for="layout in LAYOUTS" :key="layout" :value="layout">{{ layout }}</option></select></span></label>
+				<label v-if="choice.layout === 'side-by-side'">Scroll sync <span class="filter-select"><select :class="select" :value="choice.sync" @change="change('sync', $event.target.value)"><option v-for="sync in SYNCS" :key="sync" :value="sync">{{ sync }}</option></select></span></label>
 				<label>Zoom <span class="filter-select"><select :class="select" :value="choice.zoom" @change="change('zoom', $event.target.value)"><option v-for="zoom in ZOOMS" :key="zoom" :value="zoom">{{ zoom === 'fit' ? 'fit' : zoom + ' %' }}</option></select></span></label>
 			</form>
 			<div class="live-bar">
@@ -178,7 +192,7 @@ const select = 'min-w-0 rounded border border-ui-control-border bg-ui-surface px
 				<p v-if="choice.layout === 'swap'" class="live-showing">Showing side {{ choice.show === 'a' ? 'A' : 'B' }}: {{ choice.show === 'a' ? choice.sideA : choice.sideB }}</p>
 				<button v-if="choice.layout === 'swap'" type="button" :class="[pill, idle]" @click="swap">Swap sides <kbd>Space</kbd></button>
 			</div>
-			<p v-if="scrollBlocked" class="live-note">The page does not answer the scroll script (its policy blocks it, or it left the side), so a swap does not carry the scroll position.</p>
+			<p v-if="scrollBlocked" class="live-note">The page does not answer the scroll script (its policy blocks it, or it left the side), so {{ choice.layout === 'swap' ? 'a swap does not carry the scroll position' : 'the scroll does not sync' }}.</p>
 			<p v-if="!targets.length" class="live-note">No target has a path on both picked sides.</p>
 			<div ref="stage" class="live-stage" :data-layout="choice.layout">
 				<figure v-for="side in ['a', 'b']" :key="side" class="live-pane" :hidden="choice.layout === 'swap' && choice.show !== side">
