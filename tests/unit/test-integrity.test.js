@@ -1,0 +1,107 @@
+// The test-integrity check fails a pull request that weakens the tests (issue #486, roadmap #5 milestone 1.7).
+// Pure functions only: no git, no file system.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { isTestFile, findWeakening, countTests, addedTestLines, evaluate, APPROVAL_LABEL } from '../../scripts/process/check-test-integrity.mjs';
+
+test('isTestFile knows unit tests and integration checks', () => {
+	assert.equal(isTestFile('tests/unit/compare.test.js'), true);
+	assert.equal(isTestFile('tests/unit/x.test.mjs'), true);
+	assert.equal(isTestFile('tests/integration/check-history.mjs'), true);
+	assert.equal(isTestFile('tests/fixtures/report.json'), false);
+	assert.equal(isTestFile('tests/helpers/lint-peers.js'), false);
+	assert.equal(isTestFile('src/compare.test.js'), false);
+	assert.equal(isTestFile(undefined), false);
+});
+
+test('findWeakening flags skip, only and todo', () => {
+	assert.deepEqual(findWeakening("test.skip('x', () => {});"), { kind: 'modifier', word: 'skip' });
+	assert.deepEqual(findWeakening("\tit.only('x', () => {});"), { kind: 'modifier', word: 'only' });
+	assert.deepEqual(findWeakening("describe.todo('later');"), { kind: 'modifier', word: 'todo' });
+	assert.deepEqual(findWeakening("test('x', { skip: true }, () => {});"), { kind: 'option', word: 'skip' });
+	assert.deepEqual(findWeakening("test('x', { only: true }, () => {});"), { kind: 'option', word: 'only' });
+	assert.deepEqual(findWeakening("test('x', { timeout: 5, todo: 'later' }, () => {});"), { kind: 'option', word: 'todo' });
+	assert.deepEqual(findWeakening("\tt.skip('not now');"), { kind: 'context', word: 'skip' });
+});
+
+test('findWeakening leaves normal lines and conditional skips alone', () => {
+	assert.equal(findWeakening("test('x', () => {});"), null);
+	assert.equal(findWeakening("test('x', { skip: missing.length ? 'needs git' : false }, () => {});"), null);
+	assert.equal(findWeakening("const skip = (level) => hash(level);"), null);
+	assert.equal(findWeakening("// test.skip('commented out') is a note"), null);
+	assert.equal(findWeakening(undefined), null);
+});
+
+test('findWeakening ignores a pattern inside a string or a trailing comment', () => {
+	assert.equal(findWeakening('assert.equal(findWeakening("test.skip(1)"), 1);'), null);
+	assert.equal(findWeakening("const line = 'it.only(x)';"), null);
+	assert.equal(findWeakening("test('x', () => {}); // test.only would narrow the run"), null);
+	assert.deepEqual(findWeakening("test.skip('it.only in a title', () => {});"), { kind: 'modifier', word: 'skip' });
+});
+
+test('countTests counts lines that start a test call', () => {
+	const source = [
+		"import { test } from 'node:test';",
+		"test('a', () => {});",
+		"\ttest.skip('b', () => {});",
+		"it('c', () => {});",
+		"// test('d') in a comment",
+		"const latest = test;",
+	].join('\n');
+	assert.equal(countTests(source), 3);
+	assert.equal(countTests(''), 0);
+	assert.equal(countTests(null), 0);
+});
+
+test('addedTestLines reads a zero-context diff and keeps only test files', () => {
+	const diff = [
+		'diff --git a/tests/unit/a.test.js b/tests/unit/a.test.js',
+		'--- a/tests/unit/a.test.js',
+		'+++ b/tests/unit/a.test.js',
+		'@@ -4 +4 @@ test(',
+		"-test('x', () => {});",
+		"+test.skip('x', () => {});",
+		'@@ -10,0 +11,2 @@',
+		"+test('y', () => {});",
+		"+test('z', () => {});",
+		'diff --git a/tests/fixtures/f.json b/tests/fixtures/f.json',
+		'--- a/tests/fixtures/f.json',
+		'+++ b/tests/fixtures/f.json',
+		'@@ -1 +1 @@',
+		'-{}',
+		'+{ "skip": true }',
+		'diff --git a/tests/unit/gone.test.js b/tests/unit/gone.test.js',
+		'--- a/tests/unit/gone.test.js',
+		'+++ /dev/null',
+		'@@ -1 +0,0 @@',
+		"-test('gone', () => {});",
+	].join('\n');
+	assert.deepEqual(addedTestLines(diff), [
+		{ file: 'tests/unit/a.test.js', line: 4, text: "test.skip('x', () => {});" },
+		{ file: 'tests/unit/a.test.js', line: 11, text: "test('y', () => {});" },
+		{ file: 'tests/unit/a.test.js', line: 12, text: "test('z', () => {});" },
+	]);
+});
+
+test('evaluate fails a skip, a deleted test file and a lower count', () => {
+	const skip = evaluate({ addedLines: [{ file: 'tests/unit/a.test.js', line: 4, text: "test.skip('x', () => {});" }], baseCount: 10, headCount: 10 });
+	assert.equal(skip.ok, false);
+	assert.match(skip.findings[0], /tests\/unit\/a\.test\.js:4 adds skip/);
+
+	const deleted = evaluate({ deletedFiles: ['tests/unit/gone.test.js', 'tests/fixtures/old.json'], baseCount: 10, headCount: 9 });
+	assert.equal(deleted.ok, false);
+	assert.deepEqual(deleted.findings, ['deleted test file tests/unit/gone.test.js', 'the test count drops from 10 to 9']);
+});
+
+test('evaluate passes a pull request that adds a test', () => {
+	const result = evaluate({ addedLines: [{ file: 'tests/unit/a.test.js', line: 11, text: "test('y', () => {});" }], baseCount: 10, headCount: 11 });
+	assert.deepEqual(result, { ok: true, approved: false, findings: [] });
+});
+
+test('the owner label allows a weaker test set and still lists the findings', () => {
+	const result = evaluate({ deletedFiles: ['tests/unit/gone.test.js'], baseCount: 10, headCount: 9, labels: ['security', APPROVAL_LABEL] });
+	assert.equal(result.ok, true);
+	assert.equal(result.approved, true);
+	assert.equal(result.findings.length, 2);
+	assert.equal(evaluate({ baseCount: 1, headCount: 0, labels: ['test-change-approved-not'] }).ok, false);
+});
