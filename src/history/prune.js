@@ -274,9 +274,11 @@ async function removeFolders(base, items, statFn, walkLimit) {
  * A failed removal stops the command. The runs after it stay.
  * @returns {Promise<{ output: object, exitCode: number }>}
  */
-export async function pruneHistory({ local, keep = DEFAULT_KEEP, yes = false, reports: withReports = false, knownPairKeys = new Set(), beforeRelease, lstatSeam, walkLimit = MAX_WALK } = {}) {
+export async function pruneHistory({ local, keep = DEFAULT_KEEP, yes = false, reports: withReports = false, knownPairKeys, beforeRelease, lstatSeam, walkLimit = MAX_WALK } = {}) {
   const statFn = lstatSeam ?? lstat;
   parseKeep(keep);
+  // The known differences protect reports. A caller must pass them, so a missing set never drops the protection.
+  if (withReports && !(knownPairKeys instanceof Set)) throw new Error('--reports needs the known differences of the configuration. Nothing was removed.');
   const root = await assertStore(local);
   // The workflow lock keeps a writer out while the command reads references and removes runs.
   // The lock holds a file `owner` with a random token. The release removes the lock only while it is still ours.

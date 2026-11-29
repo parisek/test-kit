@@ -366,12 +366,12 @@ test('--reports removes old reports first, then the runs only they named', async
   const reportIds = async () => (await readdir(join(f.store, 'reports'))).sort();
   // Without --reports every run is named by a report, so nothing goes.
   assert.deepEqual((await pruneHistory({ local: f.store, keep: 1 })).output.wouldRemove, []);
-  const dry = await pruneHistory({ local: f.store, keep: 1, reports: true });
+  const dry = await pruneHistory({ local: f.store, keep: 1, reports: true, knownPairKeys: new Set() });
   assert.deepEqual(dry.output.reports.wouldRemove, ['rep-1', 'rep-2']);
   assert.deepEqual(dry.output.wouldRemove, ['a-1', 'b-1', 'a-2', 'b-2']);
   assert.deepEqual(await reportIds(), ['rep-1', 'rep-2', 'rep-3']);
   await assert.rejects(access(join(f.store, 'lock')));
-  const { output, exitCode } = await pruneHistory({ local: f.store, keep: 1, reports: true, yes: true });
+  const { output, exitCode } = await pruneHistory({ local: f.store, keep: 1, reports: true, knownPairKeys: new Set(), yes: true });
   assert.equal(exitCode, 0);
   assert.deepEqual(output.reports, { removed: ['rep-1', 'rep-2'], failed: null, kept: 1, skipped: [] });
   assert.deepEqual(output.removed, ['a-1', 'b-1', 'a-2', 'b-2']);
@@ -387,7 +387,7 @@ test('--reports keeps a run that a staying report or the baseline names', async 
   await f.addReport('old', pairReport('a-1', 'b-1', day(1)));
   await f.addReport('new', pairReport('a-3', 'b-1', day(3)));
   await writeFile(join(f.store, 'state.json'), JSON.stringify({ profiles: { p: { before: 'a-2' } } }));
-  const { output } = await pruneHistory({ local: f.store, keep: 1, reports: true, yes: true });
+  const { output } = await pruneHistory({ local: f.store, keep: 1, reports: true, knownPairKeys: new Set(), yes: true });
   assert.deepEqual(output.reports.removed, ['old']);
   assert.deepEqual(output.removed, ['a-1']);
   assert.deepEqual(output.skipped, [{ id: 'a-2', reason: 'baseline in the workflow state' }]);
@@ -397,7 +397,7 @@ test('--reports still stops on a report of unknown shape, also one it would remo
   const f = await fixture(t);
   await f.addRun('a-1', 'local', day(1));
   await f.addReport('bad', { meta: { generated: day(1) }, pair: { kind: 'adhoc', aRunId: 'a-1' } });
-  await assert.rejects(pruneHistory({ local: f.store, keep: 1, reports: true, yes: true }), /cannot read/);
+  await assert.rejects(pruneHistory({ local: f.store, keep: 1, reports: true, knownPairKeys: new Set(), yes: true }), /cannot read/);
   assert.deepEqual(await readdir(join(f.store, 'reports')), ['bad']);
 });
 test('a report that stays on a different filesystem stops the run removal', async t => {
@@ -406,7 +406,7 @@ test('a report that stays on a different filesystem stops the run removal', asyn
   for (let n = 1; n <= 2; n++) await f.addReport(`rep-${n}`, pairReport(`a-${n}`, `b-${n}`, day(n)));
   const { lstat } = await import('node:fs/promises');
   const lstatSeam = async path => { const info = await lstat(path); return path.endsWith(join('reports', 'rep-1')) ? Object.assign(Object.create(Object.getPrototypeOf(info)), info, { dev: info.dev + 1 }) : info; };
-  const { output, exitCode } = await pruneHistory({ local: f.store, keep: 1, reports: true, yes: true, lstatSeam });
+  const { output, exitCode } = await pruneHistory({ local: f.store, keep: 1, reports: true, knownPairKeys: new Set(), yes: true, lstatSeam });
   assert.equal(exitCode, 0);
   assert.deepEqual(output.reports.removed, []);
   assert.deepEqual(output.reports.skipped, [{ id: 'rep-1', reason: 'different filesystem, or too many entries to check' }]);
@@ -442,11 +442,11 @@ test('--reports keeps the latest report of the workflow state and fails closed o
   for (let n = 1; n <= 3; n++) { await f.addRun(`a-${n}`, 'local', day(n)); await f.addRun(`b-${n}`, 'styleguide', day(n)); }
   for (let n = 1; n <= 3; n++) await f.addReport(`rep-${n}`, pairReport(`a-${n}`, `b-${n}`, day(n)));
   await writeFile(join(f.store, 'state.json'), JSON.stringify({ profiles: {}, report: 'reports/rep-1/report.json' }));
-  const dry = await pruneHistory({ local: f.store, keep: 1, reports: true });
+  const dry = await pruneHistory({ local: f.store, keep: 1, reports: true, knownPairKeys: new Set() });
   assert.deepEqual(dry.output.reports.wouldRemove, ['rep-2']);
   assert.deepEqual(dry.output.reports.skipped, [{ id: 'rep-1', reason: 'latest report in the workflow state' }]);
   await writeFile(join(f.store, 'state.json'), JSON.stringify({ profiles: {}, report: '../x' }));
-  await assert.rejects(pruneHistory({ local: f.store, keep: 1, reports: true }), /state \(report\)/);
+  await assert.rejects(pruneHistory({ local: f.store, keep: 1, reports: true, knownPairKeys: new Set() }), /state \(report\)/);
   // Without --reports the pointer is not read.
   assert.equal((await pruneHistory({ local: f.store, keep: 1 })).exitCode, 0);
 });
@@ -456,11 +456,15 @@ test('a failed report removal exits 1 and removes no run', async t => {
   for (let n = 1; n <= 2; n++) await f.addReport(`rep-${n}`, pairReport(`a-${n}`, `b-${n}`, day(n)));
   const { lstat } = await import('node:fs/promises');
   const lstatSeam = async path => { if (path.endsWith(join('reports', 'rep-1'))) throw new Error('io error'); return lstat(path); };
-  const { output, exitCode } = await pruneHistory({ local: f.store, keep: 1, reports: true, yes: true, lstatSeam });
+  const { output, exitCode } = await pruneHistory({ local: f.store, keep: 1, reports: true, knownPairKeys: new Set(), yes: true, lstatSeam });
   assert.equal(exitCode, 1);
   assert.deepEqual(output.reports.failed, { id: 'rep-1', error: 'io error' });
   assert.deepEqual(output.reports.removed, []);
   assert.deepEqual(output.removed, []);
   assert.deepEqual(await f.ids(), ['a-1', 'a-2', 'b-1', 'b-2']);
   await assert.rejects(access(join(f.store, 'lock')));
+});
+test('pruneHistory with reports refuses a call without the known differences', async t => {
+  const f = await fixture(t);
+  await assert.rejects(pruneHistory({ local: f.store, keep: 1, reports: true }), /needs the known differences/);
 });
