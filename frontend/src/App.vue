@@ -64,10 +64,14 @@ function restoreScroll() {
 		previousOverflow = null;
 	}
 }
-const availabilityLabel = target => {
+// #474 point 3: short words, and a title with the full text.
+const availability = target => {
     const states = target.viewports.flatMap(row => ['a', 'b'].map(side => row.availability?.[side]));
-    return states.includes('http-error') ? 'HTTP !' : states.includes('capture-error') ? 'Capture !' : null;
+    if (states.includes('http-error')) return { state: 'http-error', text: 'HTTP error', title: 'A side answered with an HTTP error status.' };
+    if (states.includes('capture-error')) return { state: 'capture-error', text: 'Capture error', title: 'A side could not be captured.' };
+    return null;
 };
+const SIZE_TITLE = 'The screenshots differ in size. The ratio counts the white padding of the smaller image as a match.';
 // R10.4: four views. Content and speed are evidence types of the Evidence view.
 const views = { overview: 'Overview', evidence: 'Evidence', findings: 'Findings', info: 'Run info' };
 const component = computed(
@@ -107,15 +111,15 @@ const targetRatio = target => {
             // The same checks as the size line (R8.18): an invalid stored size gives no size label.
             const sizeChanged = target.viewports.some(row => screenshotFindings.some(finding => finding.viewportId == null || finding.viewportId === row.id)
                 && sizeMismatch(row.artifacts?.screenshot?.diff?.size));
-            return sizeChanged ? 'Size Δ' : 'Screenshot Δ';
+            return sizeChanged ? { text: 'size', title: SIZE_TITLE } : { text: 'Screenshot Δ' };
         }
-        if (findings.some(finding => finding.artifact === 'html')) return 'HTML Δ';
+        if (findings.some(finding => finding.artifact === 'html')) return { text: 'HTML Δ' };
     }
     // #433, R8.18: a cell whose screenshots differ in size adds the size label after the ratio,
     // because the white padding of the smaller image keeps the ratio low.
     const sized = target.viewports.some(row => sizeMismatch(row.artifacts?.screenshot?.diff?.size));
     const shown = formatRatio(maximum) ?? '—';
-    return sized ? `${shown} · Size Δ` : shown;
+    return sized ? { text: `${shown} · size`, title: SIZE_TITLE } : { text: shown };
 };
 const pill =
 	'inline-flex h-ui-control items-center justify-center gap-1.5 rounded-ui-pill border px-3 text-xs font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ui-focus';
@@ -240,12 +244,12 @@ onUnmounted(() => {
                     <button v-for="target in group.targets" :key="target.id" class="target-row" :class="{ selected: state.targetId === target.id }" :aria-current="state.targetId === target.id ? 'true' : undefined" @click="dispatch('target', target.id)">
                         <span class="status-dot" :data-status="targetState(target) === 'complete' ? targetClass(state.report, target) : targetState(target)"></span>
                         <span class="min-w-0 flex-1"><span class="target-title">{{ target.title ?? target.id }}</span><span class="target-subtitle">{{ targetClass(state.report, target) ?? 'unclassified' }} · {{ targetState(target) }}</span></span>
-                        <span class="target-ratio"><span v-if="availabilityLabel(target)" :data-availability="availabilityLabel(target) === 'Capture !' ? 'capture-error' : 'http-error'" class="sidebar-availability" title="Availability problem">{{ availabilityLabel(target) }}</span>{{ targetRatio(target) }}</span>
+                        <span class="target-ratio"><span v-if="availability(target)" :data-availability="availability(target).state" class="sidebar-availability" :title="availability(target).title">{{ availability(target).text }}</span><span :title="targetRatio(target).title">{{ targetRatio(target).text }}</span></span>
                     </button>
                 </section>
                 <p v-if="!filteredTargets.length" class="px-3 py-4 text-xs text-zinc-400">No targets in this selection.</p>
             </div>
-            <div class="sidebar-footer">Local evidence only <kbd>[</kbd></div>
+            <div class="sidebar-footer">Local evidence only <span class="sidebar-hide">Hide <kbd>[</kbd></span></div>
         </aside>
         <div class="shell-main min-w-0" :inert="drawerOpen">
             <header class="viewer-toolbar">

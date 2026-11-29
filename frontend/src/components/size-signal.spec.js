@@ -39,8 +39,10 @@ describe('size signal in the viewer (#433, R8.18)', () => {
 		await view(app, 'evidence');
 		const labels = app.findAll('.target-ratio').map((node) => node.text());
 		expect(labels).toHaveLength(2);
-		expect(labels[0]).toMatch(/ · Size Δ$/);
-		expect(labels[1]).not.toMatch(/Size/);
+		expect(labels[0]).toMatch(/ · size$/);
+		expect(app.findAll('.target-ratio > span')[0].attributes('title')).toMatch(/^The screenshots differ in size\./);
+		expect(labels[1]).not.toMatch(/size/i);
+		expect(app.findAll('.target-ratio > span')[1].attributes('title')).toBeUndefined();
 		app.unmount();
 	});
 	it('shows one size line in the matrix cell and on Evidence, and none for equal or invalid sizes', async () => {
@@ -51,14 +53,14 @@ describe('size signal in the viewer (#433, R8.18)', () => {
 		expect(app.get('[data-testid="cell-size"]').text()).toBe(LINE);
 		app.unmount();
 	});
-	it('gives Size Δ for a ratio of 0 only when the stored sizes are valid', async () => {
+	it('gives size for a ratio of 0 only when the stored sizes are valid', async () => {
 		const data = report();
 		data.entries[0].viewports = [row('phone', 0, tall), row('laptop', 0, same)];
 		data.entries[1].viewports = [row('phone', 0, { a: { width: 0, height: 5 }, b: { width: 3, height: 5 } }), row('laptop', 0, same)];
 		data.findings = ['home', 'about'].map((id) => ({ id: `${id}-phone`, targetId: id, viewportId: 'phone', artifact: 'screenshot', layer: 'package', message: 'Screenshot dimensions differ.' }));
 		const app = await open(data);
 		await view(app, 'evidence');
-		expect(app.findAll('.target-ratio').map((node) => node.text())).toEqual(['Size Δ', 'Screenshot Δ']);
+		expect(app.findAll('.target-ratio').map((node) => node.text())).toEqual(['size', 'Screenshot Δ']);
 		app.unmount();
 	});
 	it('derives the line from the sizes and ignores a stored sizeMismatch', async () => {
@@ -67,6 +69,32 @@ describe('size signal in the viewer (#433, R8.18)', () => {
 		const app = await open(data);
 		await view(app, 'overview');
 		expect(app.findAll('[data-testid="cell-size"]').map((node) => node.text())).toEqual([LINE]);
+		app.unmount();
+	});
+});
+
+describe('sidebar signals and footer hint (#474 points 3 and 4)', () => {
+	it('names an availability problem in words and gives the full text in a title', async () => {
+		const data = report();
+		data.entries[0].viewports[0].availability = { a: 'ok', b: 'http-error' };
+		data.entries[1].viewports[1].availability = { a: 'capture-error', b: 'ok' };
+		const app = await open(data);
+		await view(app, 'evidence');
+		const marks = app.findAll('.sidebar-availability');
+		expect(marks.map((node) => node.text())).toEqual(['HTTP error', 'Capture error']);
+		expect(marks.map((node) => node.attributes('data-availability'))).toEqual(['http-error', 'capture-error']);
+		expect(marks[0].attributes('title')).toBe('A side answered with an HTTP error status.');
+		expect(marks[1].attributes('title')).toBe('A side could not be captured.');
+		expect(app.text()).not.toContain('HTTP !');
+		expect(app.text()).not.toContain('Size Δ');
+		app.unmount();
+	});
+	it('puts the word Hide before the collapse key', async () => {
+		const app = await open(report());
+		await view(app, 'evidence');
+		const hint = app.get('.sidebar-footer .sidebar-hide');
+		expect(hint.text()).toBe('Hide [');
+		expect(hint.get('kbd').text()).toBe('[');
 		app.unmount();
 	});
 });

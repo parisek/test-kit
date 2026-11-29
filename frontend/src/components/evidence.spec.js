@@ -237,13 +237,26 @@ describe('decision actions on a finding (viewer-workflow "Decision actions")', (
     });
 });
 describe('view group (DESIGN.md "View state and filters")', () => {
-    it('puts evidence type, viewport and mode in one group labelled View', () => {
+    it('puts evidence type, viewport and mode in one group named View, with no eyebrow (#474 points 1 and 2)', () => {
         const wrapper = mount(TargetDetail, { props: { report: report(), targetId: 'home', viewportId: 'wide', source } });
-        const group = wrapper.get('[role=group][aria-labelledby=view-group-label]');
-        expect(group.get('#view-group-label').text()).toBe('View');
+        const group = wrapper.get('[role=group][aria-label=View]');
+        expect(group.find('.eyebrow').exists()).toBe(false);
         expect(group.find('[aria-label="Evidence type"]').exists()).toBe(true);
         expect(group.find('[aria-label="Viewport"]').exists()).toBe(true);
         expect(group.text()).toContain('Evidence type');
-        expect(wrapper.findAll('[role=group][aria-labelledby=view-group-label]')).toHaveLength(1);
+        expect(group.text()).not.toMatch(/^View/);
+        expect(wrapper.findAll('[role=group][aria-label=View]')).toHaveLength(1);
+    });
+    it('shows the evidence type as a segmented control, not as tabs (#474 point 1)', () => {
+        const wrapper = mount(TargetDetail, { props: { report: report(), targetId: 'home', viewportId: 'wide', source } });
+        const control = wrapper.get('[aria-label="Evidence type"]');
+        expect(control.classes()).toContain('rounded-ui-pill');
+        const buttons = control.findAll('button');
+        expect(buttons.length).toBeGreaterThan(0);
+        expect(control.findAll('[role=tab]')).toHaveLength(0);
+        const pressed = buttons.filter(button => button.attributes('aria-pressed') === 'true');
+        expect(pressed).toHaveLength(1);
+        expect(pressed[0].classes()).toContain('bg-ui-active-surface');
+        expect(buttons.every(button => !button.classes().includes('border-b-2'))).toBe(true);
     });
 });
