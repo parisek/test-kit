@@ -22,7 +22,7 @@ describe('the Live page (R10.17)', () => {
 		const frames = wrapper.findAll('iframe');
 		expect(frames.map((frame) => frame.attributes('src'))).toEqual(['http://127.0.0.1:4101/', 'http://127.0.0.1:4102/start']);
 		for (const frame of frames) expect(frame.attributes('sandbox')).toBe('allow-scripts allow-same-origin allow-forms allow-popups');
-		expect(location.hash).toBe('#live/home/local/production/desktop?layout=swap&zoom=fit&show=a');
+		expect(location.hash).toBe('#live/home/local/production/desktop?layout=swap&zoom=fit&show=a&sync=on');
 		expect(wrapper.text()).not.toMatch(/unexplained|explained|match|verdict/i);
 		expect(wrapper.text()).toContain('desktop · 1440 px at');
 		wrapper.unmount();
@@ -72,6 +72,47 @@ describe('the Live page (R10.17)', () => {
 		send('http://127.0.0.1:4101', a.contentWindow, 0.4);
 		expect(await swapToB()).toEqual([{ type: 'test-kit/live-scroll-to', ratio: 0.4 }, 'http://127.0.0.1:4102']);
 		wrapper.unmount();
+	});
+
+	it('syncs the scroll side by side by ratio, ignores the echo, and stops with sync off (#468)', async () => {
+		history.replaceState(null, '', '/#live/home/local/production/desktop?layout=side-by-side&zoom=fit&show=a');
+		vi.stubGlobal('fetch', respond(index));
+		const wrapper = mount(LiveView, { attachTo: document.body });
+		await flushPromises();
+		expect(location.hash).toContain('sync=on');
+		expect(wrapper.findAll('.live-pickers select')).toHaveLength(7);
+		const [a, b] = wrapper.findAll('iframe').map((frame) => frame.element);
+		const toA = vi.spyOn(a.contentWindow, 'postMessage');
+		const toB = vi.spyOn(b.contentWindow, 'postMessage');
+		const send = (origin, source, ratio) => window.dispatchEvent(new MessageEvent('message', { origin, source, data: { type: 'test-kit/live-scroll', ratio } }));
+		send('http://127.0.0.1:4101', a.contentWindow, 0.3);
+		expect(toB).toHaveBeenLastCalledWith({ type: 'test-kit/live-scroll-to', ratio: 0.3 }, 'http://127.0.0.1:4102');
+		// The echo of frame B does not scroll frame A back.
+		send('http://127.0.0.1:4102', b.contentWindow, 0.3);
+		expect(toA).not.toHaveBeenCalled();
+		// A message from the wrong window does not sync.
+		send('http://127.0.0.1:4101', b.contentWindow, 0.8);
+		expect(toB).toHaveBeenCalledTimes(1);
+		await wrapper.findAll('.live-pickers select')[5].setValue('off');
+		await flushPromises();
+		expect(location.hash).toContain('sync=off');
+		send('http://127.0.0.1:4101', a.contentWindow, 0.6);
+		expect(toB).toHaveBeenCalledTimes(1);
+		wrapper.unmount();
+	});
+
+	it('says that the scroll does not sync when a frame does not answer the script (#468)', async () => {
+		vi.useFakeTimers();
+		history.replaceState(null, '', '/#live/home/local/production/desktop?layout=side-by-side&zoom=fit&show=a');
+		vi.stubGlobal('fetch', respond(index));
+		const wrapper = mount(LiveView, { attachTo: document.body });
+		await flushPromises();
+		for (const frame of wrapper.findAll('iframe')) await frame.trigger('load');
+		vi.advanceTimersByTime(2100);
+		await flushPromises();
+		expect(wrapper.find('.live-note').text()).toContain('the scroll does not sync');
+		wrapper.unmount();
+		vi.useRealTimers();
 	});
 
 	it('copies the measure command and names its effect (R10.17 item 8)', async () => {

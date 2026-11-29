@@ -16,7 +16,7 @@ Status: design authority for issue #148. The specification adopts the decided ru
 2. **Report link.** A link to one comparison opens its Overview.
 3. **Directory root.** The publish directory opens the Home (history of comparisons).
 4. **Viewer with no data.** The viewer loads the adjacent `report.json` first. It reads `index.json` only when `report.json` is missing: HTTP 404, or HTTP 2xx with an HTML body (R10.10, R10.13). When both are missing, it shows an empty state, "Open a report", with the source form of R10.10. This is the only place that asks for a file or a URL. A viewer copy with an adjacent `report.json` (a `report --export` directory) opens that report directly and has no Home.
-5. **Live link.** A link with the hash `#live/...` opens the Live page with the same target, sides, viewport, layout and zoom as the sender (R10.17). The frames show only when the viewer runs under `serve --live` (R10.18). Otherwise the page shows the command that starts it.
+5. **Live link.** A link with the hash `#live/...` opens the Live page with the same target, sides, viewport, layout, zoom and scroll sync as the sender (R10.17). The frames show only when the viewer runs under `serve --live` (R10.18). Otherwise the page shows the command that starts it.
 
 ## Map
 
@@ -48,7 +48,7 @@ flowchart TD
   FD -->|header: Live| LIVE
   RI -->|header: Live| LIVE
   EV -->|header: Live| LIVE
-  LIVE[Live: one target, two sides, one viewport] -->|change target, side, viewport, layout, zoom| LIVE
+  LIVE[Live: one target, two sides, one viewport] -->|change target, side, viewport, layout, zoom, scroll sync| LIVE
   LIVE -->|swap: space bar or button| LIVE
   LIVE -->|copy: Measure this view| MEAS[Measurement command]
   LIVE -->|breadcrumb| HOME
@@ -97,10 +97,10 @@ The developer rebuilds a page and wants to click through the reference and the n
 | Part | Rule |
 | --- | --- |
 | Pickers | Target, side A, side B, viewport. The lists come from the config through `/live.json`. The viewer checks each id and drops an entry that fails. A design side is not offered. A target with a `null` path on a picked side is not offered. |
-| Layout | `swap` (default): one frame. The space bar and a button swap the sides. The space bar swaps only when the focus is not in a form control and not in a frame. The scroll position carries over as a ratio of the page height. `side-by-side`: two frames. |
+| Layout | `swap` (default): one frame. The space bar and a button swap the sides. The space bar swaps only when the focus is not in a form control and not in a frame. The scroll position carries over as a ratio of the page height. `side-by-side`: two frames. Scroll sync `on` (default) or `off`: with `on`, a scroll of one frame scrolls the other to the same ratio of the page height (#468). The control shows only side by side. When a frame does not answer the scroll script, the page says that the scroll does not sync. |
 | Scale | Each frame lays out at the viewport width and height in CSS px, then scales down as a whole. Side by side, one factor for both. The factor shows next to the viewport: `desktop · 1440 px at 46 %`. Zoom: fit (default), 50 %, 75 %, 100 %. The Live page uses the full window width, not the content column (`DESIGN.md`, Layout). |
 | Frames | Each frame is sandboxed with no top navigation. Its `src` is the proxy origin from `/live.json` (`http://127.0.0.1:<port>` only) plus the target path. This is the one URL attribute that leaves the page origin. |
-| State | The hash `#live/<target>/<side A>/<side B>/<viewport>?layout=&zoom=&show=` holds it. An omitted side B is the first side that is not side A. A swap replaces the current history entry. Any other change adds one. |
+| State | The hash `#live/<target>/<side A>/<side B>/<viewport>?layout=&zoom=&show=&sync=` holds it. An omitted side B is the first side that is not side A. A swap replaces the current history entry. Any other change adds one. |
 | Measure this view | Copies `test-kit before ... && test-kit after ...` for exactly the shown cell. The button says that `before` replaces the stored baseline of that selection. It runs nothing. A server route follows later as its own Tier 3 change. |
 | Without the proxy | No frame. The page shows `test-kit serve REPORT --live`. |
 | Security | Each side has its own proxy origin, apart from the viewer. The proxy refuses a foreign `Host`, a cross-site request, a method other than GET and HEAD, a service worker, and a `same-site` request that is not a frame or page load. It drops the `Access-Control-*` and `Clear-Site-Data` headers of the side (R10.18). The viewer drops a side on its own origin or on a shared origin. The viewer accepts a scroll message only from the origin and the window of that frame. |

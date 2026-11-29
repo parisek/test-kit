@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildLiveHash, frameSource, isLiveHash, measureCommand, parseLiveHash, readLiveIndex, resolveLive, scaleFactor, targetsFor, validRatio } from './live-link.js';
+import { SYNC_HOLD_MS, SYNC_MAX_MS, SYNC_SETTLE_MS, buildLiveHash, syncSettle, syncStep, frameSource, isLiveHash, measureCommand, parseLiveHash, readLiveIndex, resolveLive, scaleFactor, targetsFor, validRatio } from './live-link.js';
 
 const raw = {
 	sides: [{ id: 'local', origin: 'http://127.0.0.1:4101' }, { id: 'production', origin: 'http://127.0.0.1:4102' }, { id: 'staging', origin: 'http://127.0.0.1:4103' }],
@@ -14,16 +14,20 @@ describe('the Live hash (R10.14, R10.17 item 5)', () => {
 		for (const hash of ['#lively', '#r-live', '', '#overview', 'live']) expect(isLiveHash(hash)).toBe(false);
 	});
 	it('parses, resolves and builds the same state', () => {
-		const state = { targetId: 'old', sideA: 'local', sideB: 'staging', viewportId: 'phone', layout: 'side-by-side', zoom: '75', show: 'b' };
+		const state = { targetId: 'old', sideA: 'local', sideB: 'staging', viewportId: 'phone', layout: 'side-by-side', zoom: '75', show: 'b', sync: 'off' };
 		const hash = buildLiveHash(state);
-		expect(hash).toBe('#live/old/local/staging/phone?layout=side-by-side&zoom=75&show=b');
+		expect(hash).toBe('#live/old/local/staging/phone?layout=side-by-side&zoom=75&show=b&sync=off');
 		expect(resolveLive(parseLiveHash(hash), index)).toEqual({ ...state, notice: null });
 	});
 	it('fills an omitted part with the first valid value; side B is the first side that is not A', () => {
-		expect(resolveLive(parseLiveHash('#live'), index)).toEqual({ targetId: 'home', sideA: 'local', sideB: 'production', viewportId: 'desktop', layout: 'swap', zoom: 'fit', show: 'a', notice: null });
+		expect(resolveLive(parseLiveHash('#live'), index)).toEqual({ targetId: 'home', sideA: 'local', sideB: 'production', viewportId: 'desktop', layout: 'swap', zoom: 'fit', show: 'a', sync: 'on', notice: null });
 		expect(resolveLive(parseLiveHash('#live//production'), index).sideB).toBe('local');
+		// #468: a link from before the sync key opens with sync on and no notice.
+		expect(resolveLive(parseLiveHash('#live/home/local/production/desktop?layout=side-by-side&zoom=fit&show=a'), index)).toMatchObject({ sync: 'on', notice: null });
+		expect(buildLiveHash({ targetId: 'home', sideA: 'local', sideB: 'production', viewportId: 'desktop', layout: 'swap', zoom: 'fit', show: 'a' })).toBe('#live/home/local/production/desktop?layout=swap&zoom=fit&show=a&sync=on');
 	});
 	it('replaces an unknown part and says so, without repeating the link', () => {
+		expect(resolveLive(parseLiveHash('#live?sync=maybe'), index)).toMatchObject({ sync: 'on', notice: expect.stringMatching(/unknown part/) });
 		const resolved = resolveLive(parseLiveHash('#live/<script>/local/nope/desktop?layout=grid&extra=1'), index);
 		expect(resolved).toMatchObject({ targetId: 'home', sideA: 'local', sideB: 'production', layout: 'swap' });
 		expect(resolved.notice).toMatch(/unknown part/);
@@ -35,6 +39,7 @@ describe('the Live hash (R10.14, R10.17 item 5)', () => {
 	});
 	it('never builds a hash from an id that is not valid', () => {
 		expect(buildLiveHash({ targetId: 'a/b', sideA: 'x', sideB: 'y', viewportId: 'd', layout: 'swap', zoom: 'fit', show: 'a' })).toBe('#live');
+		expect(buildLiveHash({ targetId: 'home', sideA: 'x', sideB: 'y', viewportId: 'd', layout: 'swap', zoom: 'fit', show: 'a', sync: 'yes' })).toBe('#live');
 		expect(buildLiveHash({ targetId: 'https://evil.example', sideA: 'x', sideB: 'y', viewportId: 'd', layout: 'swap', zoom: 'fit', show: 'a' })).toBe('#live');
 	});
 });
@@ -84,5 +89,75 @@ describe('measure, scroll and scale', () => {
 		expect(scaleFactor('fit', 2000, 1440)).toBe(1);
 		expect(scaleFactor('75', 100, 1440)).toBe(0.75);
 		expect(scaleFactor('fit', 0, 1440)).toBe(1);
+	});
+});
+
+describe('the scroll sync of side-by-side (R10.17 item 2, #468)', () => {
+	const none = { a: null, b: null };
+	it('sends the ratio of one frame to the other frame', () => {
+		const step = syncStep(none, 'a', 0.4, 1000);
+		expect(step.post).toEqual({ side: 'b', ratio: 0.4 });
+		expect(step.guard).toEqual({ a: null, b: { target: 0.4, at: 1000, until: 1000 + SYNC_HOLD_MS, dist: 1, moved: false } });
+	});
+	it('ignores the echo of the scrolled frame and follows it again once it is quiet', () => {
+		const sent = syncStep(none, 'a', 0.4, 1000).guard;
+		const echo = syncStep(sent, 'b', 0.4, 1050);
+		expect(echo.post).toBeNull();
+		expect(echo.guard.b.until).toBe(1050 + SYNC_SETTLE_MS);
+		expect(syncStep(echo.guard, 'b', 0.7, 1050 + SYNC_SETTLE_MS).post).toEqual({ side: 'a', ratio: 0.7 });
+	});
+	it('keeps the guard while a smooth scroll runs toward the target, up to the cap', () => {
+		let guard = syncStep(none, 'a', 0.5, 0).guard;
+		// A smooth scroll sends a ratio on each frame of its animation: none goes back to frame A.
+		for (let now = 16; now <= 800; now += 16) {
+			const step = syncStep(guard, 'b', Math.min(0.5, now / 1600), now);
+			expect(step.post).toBeNull();
+			guard = step.guard;
+		}
+		// The guard never lasts longer than SYNC_MAX_MS.
+		for (let now = 816; now < SYNC_MAX_MS; now += 16) guard = syncStep(guard, 'b', 0.5, now).guard;
+		expect(guard.b.until).toBeLessThanOrEqual(SYNC_MAX_MS);
+		expect(syncStep(guard, 'b', 0.2, SYNC_MAX_MS).post).toEqual({ side: 'a', ratio: 0.2 });
+	});
+	it('follows the frame again after the hold time when no echo comes', () => {
+		const sent = syncStep(none, 'a', 0.4, 1000).guard;
+		expect(syncStep(sent, 'b', 0.9, 1000 + SYNC_HOLD_MS).post).toEqual({ side: 'a', ratio: 0.9 });
+	});
+	it('keeps following the frame that the person scrolls', () => {
+		let guard = none;
+		for (const [ratio, now] of [[0.1, 0], [0.2, 16], [0.3, 32]]) {
+			const step = syncStep(guard, 'a', ratio, now);
+			expect(step.post).toEqual({ side: 'b', ratio });
+			guard = step.guard;
+		}
+	});
+	it('lets the other frame follow once when the person scrolled the guarded frame', () => {
+		let guard = syncStep(none, 'a', 0.5, 0).guard;
+		guard = syncStep(guard, 'b', 0.5, 50).guard;
+		guard = syncStep(guard, 'b', 0.3, 150).guard;
+		expect(syncSettle(guard, { a: 0.5, b: 0.3 }, 200)).toEqual({ guard, post: null });
+		const settled = syncSettle(guard, { a: 0.5, b: 0.3 }, 300);
+		expect(settled.post).toEqual({ side: 'a', ratio: 0.3 });
+		expect(settled.guard).toEqual({ a: { target: 0.3, at: 300, until: 300 + SYNC_HOLD_MS, dist: 1, moved: false }, b: null });
+	});
+	it('never pulls a frame back when the guarded frame sent nothing or reached the target', () => {
+		// A page that cannot scroll reports 0 and sends no echo: the person's frame keeps its place.
+		const silent = syncStep(none, 'a', 0.5, 0).guard;
+		expect(syncSettle(silent, { a: 0.5, b: 0 }, SYNC_HOLD_MS)).toEqual({ guard: none, post: null });
+		const reached = syncStep(syncStep(none, 'a', 0.5, 0).guard, 'b', 0.505, 50).guard;
+		expect(syncSettle(reached, { a: 0.5, b: 0.505 }, 200)).toEqual({ guard: none, post: null });
+		// A page with a scroll range of a few px rounds the position: the echo stops short of the target.
+		const short = syncStep(syncStep(none, 'a', 0.3, 0, { a: 0.3, b: 0 }).guard, 'b', 0.2, 50).guard;
+		expect(short.b.moved).toBe(false);
+		expect(syncSettle(short, { a: 0.3, b: 0.2 }, 200)).toEqual({ guard: none, post: null });
+		// A smooth echo comes closer on each step and is never read as a person's scroll.
+		let smooth = syncStep(none, 'a', 0.6, 0, { a: 0.6, b: 0.1 }).guard;
+		for (const [value, now] of [[0.2, 16], [0.35, 32], [0.5, 48], [0.59, 64]]) smooth = syncStep(smooth, 'b', value, now).guard;
+		expect(smooth.b.moved).toBe(false);
+		expect(syncSettle(smooth, { a: 0.6, b: 0.59 }, 300).post).toBeNull();
+	});
+	it('ignores a ratio outside 0 to 1 and an unknown side', () => {
+		expect(syncStep(none, 'a', 2, 0)).toEqual({ guard: none, post: null });
+		expect(syncStep(none, 'c', 0.5, 0)).toEqual({ guard: none, post: null });
 	});
 });
