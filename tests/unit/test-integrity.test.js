@@ -11,6 +11,9 @@ test('isTestFile knows unit tests and integration checks', () => {
 	assert.equal(isTestFile('tests/fixtures/report.json'), false);
 	assert.equal(isTestFile('tests/helpers/lint-peers.js'), false);
 	assert.equal(isTestFile('src/compare.test.js'), false);
+	assert.equal(isTestFile('frontend/src/App.spec.js'), true);
+	assert.equal(isTestFile('frontend/src/components/x.test.ts'), true);
+	assert.equal(isTestFile('frontend/src/components/LiveView.vue'), false);
 	assert.equal(isTestFile(undefined), false);
 });
 
@@ -21,6 +24,7 @@ test('findWeakening flags skip, only and todo', () => {
 	assert.deepEqual(findWeakening("test('x', { skip: true }, () => {});"), { kind: 'option', word: 'skip' });
 	assert.deepEqual(findWeakening("test('x', { only: true }, () => {});"), { kind: 'option', word: 'only' });
 	assert.deepEqual(findWeakening("test('x', { timeout: 5, todo: 'later' }, () => {});"), { kind: 'option', word: 'todo' });
+	assert.deepEqual(findWeakening('\tskip: true,'), { kind: 'option', word: 'skip' }, 'an option on its own line of a multi-line object');
 });
 
 test('findWeakening leaves normal lines and conditional skips alone', () => {

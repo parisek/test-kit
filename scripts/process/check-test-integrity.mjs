@@ -10,16 +10,20 @@ import { pathToFileURL } from 'node:url';
 
 export const APPROVAL_LABEL = 'test-change-approved';
 
-// A test file: a unit test (*.test.js, .mjs or .cjs) or an integration check (tests/integration/check-*.mjs).
+// A test file: a unit test (tests/**/*.test.js, .mjs or .cjs), an integration check (tests/integration/check-*.mjs)
+// or a viewer test (frontend/src/**/*.spec.js or *.test.js, also .ts).
+export const TEST_ROOTS = ['tests', 'frontend/src'];
 export function isTestFile(path) {
-	if (typeof path !== 'string' || !path.startsWith('tests/')) return false;
-	return /\.test\.[cm]?js$/.test(path) || /^tests\/integration\/check-[^/]+\.mjs$/.test(path);
+	if (typeof path !== 'string') return false;
+	if (path.startsWith('tests/')) return /\.test\.[cm]?js$/.test(path) || /^tests\/integration\/check-[^/]+\.mjs$/.test(path);
+	if (path.startsWith('frontend/src/')) return /\.(?:spec|test)\.[cm]?[jt]s$/.test(path);
+	return false;
 }
 
 // Patterns that turn a test off or narrow a run to one test.
 const WEAKENING = [
 	{ kind: 'modifier', pattern: /\b(?:test|it|describe|suite)\.(skip|only|todo)\b/ },
-	{ kind: 'option', pattern: /[{,]\s*(skip|only|todo)\s*:\s*(?:true\b|['"`])/ },
+	{ kind: 'option', pattern: /(?:^|[{,])\s*(skip|only|todo)\s*:\s*(?:true\b|['"`])/ },
 ];
 // Not flagged: t.skip() and t.todo() inside a test body. Existing tests call them when a tool is missing.
 
@@ -96,7 +100,7 @@ const SHA = /^[0-9a-f]{7,64}$/;
 const git = (...args) => execFileSync('git', args, { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
 
 function countAt(revision) {
-	const paths = git('ls-tree', '-r', '--name-only', revision, '--', 'tests').split('\n').filter(isTestFile);
+	const paths = git('ls-tree', '-r', '--name-only', revision, '--', ...TEST_ROOTS).split('\n').filter(isTestFile);
 	return paths.reduce((sum, path) => sum + countTests(git('show', `${revision}:${path}`)), 0);
 }
 
@@ -111,7 +115,7 @@ function main(argv) {
 	const labels = String(value('--labels') ?? '').split(',').map((label) => label.trim()).filter(Boolean);
 	const mergeBase = git('merge-base', base, head).trim();
 	const deletedFiles = removedTestFiles(git('diff', '--name-status', '-M', '--diff-filter=DR', mergeBase, head));
-	const addedLines = addedTestLines(git('diff', '-U0', '--no-color', mergeBase, head, '--', 'tests'));
+	const addedLines = addedTestLines(git('diff', '-U0', '--no-color', mergeBase, head, '--', ...TEST_ROOTS));
 	const result = evaluate({ deletedFiles, addedLines, baseCount: countAt(mergeBase), headCount: countAt(head), labels });
 	for (const finding of result.findings) console.log(`- ${finding}`);
 	if (!result.findings.length) console.log('The tests are not weaker.');
