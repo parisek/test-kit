@@ -136,7 +136,7 @@ try {
         await page.getByRole('button', { name: 'Clear filters' }).click();
         await page.getByRole('button', { name: 'More filters' }).click();
         await page.getByLabel('Cause filter').selectOption('cause:cause');
-        await page.getByRole('button', { name: 'Example page · mobile evidence' }).click();
+        await page.locator('.finding-place').filter({ has: page.getByRole('heading', { name: 'Example page · mobile', exact: true }) }).getByRole('button').filter({ hasText: /^Open .* evidence$/ }).first().click();
         assert.equal(await page.locator('[aria-label="Viewport"]').getByRole('button', { name: 'mobile', exact: true }).getAttribute('aria-pressed'), 'true');
         await page.getByRole('button', { name: 'Clear filters' }).click();
 		await page.locator('[data-view=evidence]').click();

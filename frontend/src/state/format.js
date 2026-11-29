@@ -9,3 +9,9 @@ export function formatRatio(value) {
 	if (value < 100 && value.toFixed(2) === '100.00') return '>99.99%';
 	return `${Number(value.toFixed(2))}%`;
 }
+
+// One display name for each artifact id (R10.4). The Evidence view and the Findings view share it.
+const EVIDENCE_LABELS = { screenshot: 'Screenshot', html: 'HTML', status: 'Status', behavior: 'Behavior', content: 'Content', lighthouse: 'Lighthouse', a11y: 'Accessibility', lint: 'Lint' };
+export function evidenceLabel(kind) {
+	return Object.hasOwn(EVIDENCE_LABELS, kind) ? EVIDENCE_LABELS[kind] : undefined;
+}

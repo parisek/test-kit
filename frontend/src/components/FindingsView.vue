@@ -2,6 +2,7 @@
 import { computed } from 'vue';
 import { targetClass, targetState, findingIsExplained } from '../../../src/report/classify.js';
 import Badge from './Badge.vue';
+import { evidenceLabel } from '../state/format.js';
 const props = defineProps({ report: Object, targetId: String, viewportId: String, source: String, targets: Array, filters: Object });
 const emit = defineEmits(['action']);
 const groups = computed(() => {
@@ -32,7 +33,7 @@ function byPlace(findings) {
 	}
 	return [...map.values()];
 }
-const label = (kind) => ({ screenshot: 'Screenshot', html: 'HTML', status: 'Status', behavior: 'Behavior', content: 'Content', lighthouse: 'Lighthouse', a11y: 'Accessibility', lint: 'Lint' })[kind] ?? 'Evidence';
+const label = (kind) => evidenceLabel(kind) ?? 'Evidence';
 const targetFor = (finding) => props.report.entries.find((item) => item.id === finding.targetId);
 </script>
 <template>
@@ -58,7 +59,7 @@ const targetFor = (finding) => props.report.entries.find((item) => item.id === f
 				<div class="flex flex-wrap items-center gap-2"><Badge :text="finding.artifact ?? 'Evidence'" /><span class="text-sm text-ui-muted">{{ finding.message ?? 'A difference needs review.' }}</span></div>
 				<button
 					v-if="targetFor(finding)"
-					class="mt-1 text-left text-sm underline focus-visible:outline-ui-focus"
+					class="mt-2 mb-3 text-left text-sm underline focus-visible:outline-ui-focus"
 					@click="emit('action', 'evidence', { targetId: finding.targetId, viewportId: finding.viewportId, artifact: finding.artifact, findingId: finding.id })"
 				>Open {{ label(finding.artifact) }} evidence</button>
 				<details class="technical-details"><summary>Technical details</summary><pre>{{ JSON.stringify(finding, null, 2) }}</pre></details>

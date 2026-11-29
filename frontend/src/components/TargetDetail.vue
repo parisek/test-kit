@@ -8,7 +8,7 @@ import ArtifactEvidence from './ArtifactEvidence.vue';
 import ScreenshotComparison from './ScreenshotComparison.vue';
 import FindingCards from './FindingCards.vue';
 import Badge from './Badge.vue';
-import { formatRatio } from '../state/format.js';
+import { formatRatio, evidenceLabel } from '../state/format.js';
 import { cellWarningsText } from '../../../src/report/warnings.js';
 import { sizeMismatchText } from '../../../src/report/size.js';
 const props = defineProps({ report: Object, targetId: String, viewportId: String, source: String, artifactEvidence: Object, artifact: { type: String, default: 'screenshot' }, comparison: { type: String, default: 'side-by-side' }, overlay: { type: Number, default: 50 }, evidenceView: { type: String, default: 'normalized' } });
@@ -32,7 +32,7 @@ const findings = computed(() => target.value ? [...(row.value || !targetKinds.va
 const selectedState = computed(() => row.value && target.value ? artifactState(target.value, row.value.id, selectedArtifact.value) : 'missing');
 const selectedClass = computed(() => row.value && target.value ? artifactClass(props.report, target.value, row.value.id, selectedArtifact.value) : null);
 const diagnostic = value => typeof value === 'string' ? value : value?.message ?? 'This measurement cannot be compared. Inspect technical details for its diagnostic.';
-const label = kind => ({ screenshot: 'Screenshot', html: 'HTML', status: 'Status', behavior: 'Behavior', content: 'Content', lighthouse: 'Lighthouse', a11y: 'Accessibility', lint: 'Lint' })[kind];
+const label = evidenceLabel;
 </script>
 <template>
     <section v-if="target" class="min-w-0 rounded-ui-panel border border-ui-border bg-ui-surface">

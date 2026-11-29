@@ -55,7 +55,7 @@ try {
   await page.getByText('200HTTP', { exact: true }).first().waitFor();
   await page.locator('#sidebar').getByRole('button', { name: /Support page/ }).click();
   await page.getByText('503HTTP', { exact: true }).waitFor();
-  assert.match(await page.locator('#sidebar').textContent(), /HTTP\s*!/);
+  assert.match(await page.locator('#sidebar').textContent(), /HTTP error/);
   await page.locator('#sidebar').getByRole('button', { name: /Primary button/ }).click();
   await page.getByRole('button', { name: 'Screenshot', exact: true }).click();
   await page.getByRole('button', { name: /mobile\s*390/ }).click();
