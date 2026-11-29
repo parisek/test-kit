@@ -1,7 +1,7 @@
 # Local history
 
 This area lists local runs and comparison reports (G5, R12.2, R13.1).
-It does not capture evidence. It deletes files only for `history --prune --yes` (R12.5).
+It does not capture evidence. It deletes files only for `history --prune --yes` (R12.5): runs, and with `--reports` reports first (item 8).
 
 `scanHistory(local)` reads bounded metadata from `runs/<id>/run.json` and
 `reports/<id>/report.json`. An unreadable entry stays in the list.

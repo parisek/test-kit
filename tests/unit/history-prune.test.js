@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { mkdtemp, mkdir, writeFile, symlink, rm, readdir, readFile, realpath, access } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { MAX_WALK, planPrune, collectReferences, parseKeep, pruneHistory, assertPlainStorePath } from '../../src/history/prune.js';
+import { MAX_WALK, planPrune, collectReferences, parseKeep, pruneHistory, assertPlainStorePath, reportGroup, planReportPrune, knownPairKeysOf } from '../../src/history/prune.js';
 import { parseCommand, dispatch, run } from '../../src/cli/run.js';
 import { MARKER_BODY } from '../../src/export/store-viewer.js';
 
@@ -296,6 +296,8 @@ test('parseCommand accepts --prune and refuses a bad --keep or a bad combination
   for (const keep of ['0', '-1', '1.5', 'x', '100001']) assert.throws(() => parseCommand(['history', '--prune', '--keep', keep]), /--keep|Missing/);
   assert.throws(() => parseCommand(['history', '--keep', '5']), /need --prune/);
   assert.throws(() => parseCommand(['history', '--yes']), /need --prune/);
+  assert.throws(() => parseCommand(['history', '--reports']), /need --prune/);
+  assert.equal(parseCommand(['history', '--prune', '--reports']).options.reports, true);
   assert.throws(() => parseCommand(['history', '--prune', '--port', '0']), /--prune alone/);
   assert.throws(() => parseCommand(['history', '--prune', '--export', 'x']), /--prune alone/);
   assert.throws(() => parseCommand(['history', '--prune', '--publish', 'x']), /--prune alone/);
@@ -325,4 +327,110 @@ test('the command refuses a symlinked store path before it reads anything', asyn
   await writeFile(join(f.root, 'test-kit.config.json'), '{}');
   await assert.rejects(dispatch(parseCommand(['history', '--prune', '--yes', '--store', 'alias', '--config', join(f.root, 'test-kit.config.json')])), /symbolic links/);
   await assert.rejects(dispatch(parseCommand(['history', '--prune', '--store', '../x', '--config', join(f.root, 'test-kit.config.json')])), /plain relative path/);
+});
+
+// --reports (R12.5, item 8, #392)
+const pairReport = (aRunId, bRunId, generated, { kind = 'adhoc', aSide = 'local', bSide = 'styleguide', key } = {}) => ({
+  meta: { generated }, pair: { kind, aRunId, bRunId, ...(key ? { key } : {}) }, runs: [{ id: aRunId, side: aSide }, { id: bRunId, side: bSide }],
+});
+test('reportGroup reads the kind and the sides from the report itself', () => {
+  assert.equal(reportGroup(pairReport('a', 'b', day(1))), JSON.stringify(['pair', 'adhoc', 'local', 'styleguide']));
+  assert.equal(reportGroup({ subject: { kind: 'single-run', runId: 'c' }, runs: [{ id: 'c', side: 'local' }] }), JSON.stringify(['subject', 'single-run', 'local']));
+  assert.equal(reportGroup({ pair: { kind: 'adhoc', aRunId: 'a', bRunId: 'b' }, runs: [{ id: 'a', side: 'local' }] }), null);
+  assert.equal(reportGroup({ pair: { aRunId: 'a', bRunId: 'b' }, runs: [{ id: 'a', side: 'x' }, { id: 'b', side: 'y' }] }), null);
+  assert.equal(reportGroup(null), null);
+});
+test('planReportPrune keeps the newest reports of each group and a report with a known difference', () => {
+  const reports = [
+    { id: 'r1', value: pairReport('a1', 'b1', day(1), { key: 'k1' }) },
+    { id: 'r2', value: pairReport('a2', 'b2', day(2)) },
+    { id: 'r3', value: pairReport('a3', 'b3', day(3)) },
+    { id: 'other', value: pairReport('a4', 'b4', day(1), { bSide: 'cms' }) },
+    { id: 'no-time', value: { ...pairReport('a5', 'b5', day(1)), meta: {} } },
+  ];
+  const plan = planReportPrune({ reports, keep: 1, knownPairKeys: new Set(['k1']) });
+  assert.deepEqual(plan.remove.map(item => item.id), ['r2']);
+  assert.deepEqual(plan.skipped, [{ id: 'no-time', reason: 'no readable time or pair' }, { id: 'r1', reason: 'its pair has a known difference' }]);
+  assert.equal(plan.keptCount, 2);
+});
+test('knownPairKeysOf reads known_diffs and fails closed on a bad shape', () => {
+  assert.deepEqual([...knownPairKeysOf({ known_diffs: { k: [] } })], ['k']);
+  assert.deepEqual([...knownPairKeysOf({})], []);
+  assert.throws(() => knownPairKeysOf({ known_diffs: [] }), /known_diffs/);
+  assert.throws(() => knownPairKeysOf(null), /not readable/);
+});
+test('--reports removes old reports first, then the runs only they named', async t => {
+  const f = await fixture(t);
+  for (let n = 1; n <= 3; n++) { await f.addRun(`a-${n}`, 'local', day(n)); await f.addRun(`b-${n}`, 'styleguide', day(n)); }
+  for (let n = 1; n <= 3; n++) await f.addReport(`rep-${n}`, pairReport(`a-${n}`, `b-${n}`, day(n)));
+  const reportIds = async () => (await readdir(join(f.store, 'reports'))).sort();
+  // Without --reports every run is named by a report, so nothing goes.
+  assert.deepEqual((await pruneHistory({ local: f.store, keep: 1 })).output.wouldRemove, []);
+  const dry = await pruneHistory({ local: f.store, keep: 1, reports: true });
+  assert.deepEqual(dry.output.reports.wouldRemove, ['rep-1', 'rep-2']);
+  assert.deepEqual(dry.output.wouldRemove, ['a-1', 'b-1', 'a-2', 'b-2']);
+  assert.deepEqual(await reportIds(), ['rep-1', 'rep-2', 'rep-3']);
+  await assert.rejects(access(join(f.store, 'lock')));
+  const { output, exitCode } = await pruneHistory({ local: f.store, keep: 1, reports: true, yes: true });
+  assert.equal(exitCode, 0);
+  assert.deepEqual(output.reports, { removed: ['rep-1', 'rep-2'], failed: null, kept: 1, skipped: [] });
+  assert.deepEqual(output.removed, ['a-1', 'b-1', 'a-2', 'b-2']);
+  assert.deepEqual(await reportIds(), ['rep-3']);
+  assert.deepEqual(await f.ids(), ['a-3', 'b-3']);
+  await assert.rejects(access(join(f.store, 'lock')));
+});
+test('--reports keeps a run that a staying report or the baseline names', async t => {
+  const f = await fixture(t);
+  for (let n = 1; n <= 3; n++) await f.addRun(`a-${n}`, 'local', day(n));
+  await f.addRun('b-1', 'styleguide', day(1));
+  // Two reports share b-1. The old one goes, the new one keeps b-1.
+  await f.addReport('old', pairReport('a-1', 'b-1', day(1)));
+  await f.addReport('new', pairReport('a-3', 'b-1', day(3)));
+  await writeFile(join(f.store, 'state.json'), JSON.stringify({ profiles: { p: { before: 'a-2' } } }));
+  const { output } = await pruneHistory({ local: f.store, keep: 1, reports: true, yes: true });
+  assert.deepEqual(output.reports.removed, ['old']);
+  assert.deepEqual(output.removed, ['a-1']);
+  assert.deepEqual(output.skipped, [{ id: 'a-2', reason: 'baseline in the workflow state' }]);
+  assert.deepEqual(await f.ids(), ['a-2', 'a-3', 'b-1']);
+});
+test('--reports still stops on a report of unknown shape, also one it would remove', async t => {
+  const f = await fixture(t);
+  await f.addRun('a-1', 'local', day(1));
+  await f.addReport('bad', { meta: { generated: day(1) }, pair: { kind: 'adhoc', aRunId: 'a-1' } });
+  await assert.rejects(pruneHistory({ local: f.store, keep: 1, reports: true, yes: true }), /cannot read/);
+  assert.deepEqual(await readdir(join(f.store, 'reports')), ['bad']);
+});
+test('a report that stays on a different filesystem stops the run removal', async t => {
+  const f = await fixture(t);
+  for (let n = 1; n <= 2; n++) { await f.addRun(`a-${n}`, 'local', day(n)); await f.addRun(`b-${n}`, 'styleguide', day(n)); }
+  for (let n = 1; n <= 2; n++) await f.addReport(`rep-${n}`, pairReport(`a-${n}`, `b-${n}`, day(n)));
+  const { lstat } = await import('node:fs/promises');
+  const lstatSeam = async path => { const info = await lstat(path); return path.endsWith(join('reports', 'rep-1')) ? Object.assign(Object.create(Object.getPrototypeOf(info)), info, { dev: info.dev + 1 }) : info; };
+  const { output, exitCode } = await pruneHistory({ local: f.store, keep: 1, reports: true, yes: true, lstatSeam });
+  assert.equal(exitCode, 0);
+  assert.deepEqual(output.reports.removed, []);
+  assert.deepEqual(output.reports.skipped, [{ id: 'rep-1', reason: 'different filesystem, or too many entries to check' }]);
+  assert.deepEqual(output.removed, []);
+  assert.equal(output.kept, 4);
+  assert.deepEqual(await f.ids(), ['a-1', 'a-2', 'b-1', 'b-2']);
+});
+test('the command with --reports reads known_diffs, removes and refreshes the viewer', async t => {
+  const f = await fixture(t);
+  for (let n = 1; n <= 3; n++) { await f.addRun(`a-${n}`, 'local', day(n)); await f.addRun(`b-${n}`, 'styleguide', day(n)); }
+  await f.addReport('rep-1', pairReport('a-1', 'b-1', day(1), { key: 'sha256:known' }));
+  for (let n = 2; n <= 3; n++) await f.addReport(`rep-${n}`, pairReport(`a-${n}`, `b-${n}`, day(n)));
+  const config = join(f.root, 'test-kit.config.json');
+  await writeFile(config, JSON.stringify({ known_diffs: { 'sha256:known': [] } }));
+  const lines = [];
+  const capture = { write: text => lines.push(text) };
+  const code = await run(['history', '--prune', '--reports', '--keep', '1', '--yes', '--config', config], { out: capture, err: capture });
+  assert.equal(code, 0);
+  const output = JSON.parse(lines[0]);
+  assert.deepEqual(output.reports.removed, ['rep-2']);
+  assert.deepEqual(output.reports.skipped, [{ id: 'rep-1', reason: 'its pair has a known difference' }]);
+  assert.deepEqual(output.removed, ['a-2', 'b-2']);
+  const index = JSON.parse(await readFile(join(f.store, 'index.json'), 'utf8'));
+  assert.deepEqual(index.reports.map(row => row.id).sort(), ['rep-1', 'rep-3']);
+  await writeFile(config, '{');
+  await assert.rejects(dispatch(parseCommand(['history', '--prune', '--reports', '--config', config])), /configuration is not readable/);
 });
