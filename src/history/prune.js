@@ -131,11 +131,13 @@ export function reportGroup(value) {
  * Decide which reports to remove with `--reports` (R12.5, item 8). Pure: no file system.
  * `reports`: `{ id, value }` as `collectReferences` takes them. `knownPairKeys`: the keys of `known_diffs` in the configuration.
  * The newest `keep` reports of each group stay, by `meta.generated`, ties by id. A report with no readable group or time stays
- * and uses no slot. A report whose `pair.key` has a known difference stays.
+ * and uses no slot. A report whose `pair.key` has a known difference stays, and so does the report of `latestReportId`.
  * @returns {{ remove: object[], skipped: Array<{id: string, reason: string}>, keptCount: number }} `remove` is oldest first.
  */
-export function planReportPrune({ reports, keep, knownPairKeys = new Set() }) {
+export function planReportPrune({ reports, keep, knownPairKeys = new Set(), latestReportId = null }) {
   const protectedReports = new Map();
+  // The workflow reads `state.report` for `test-kit report` without `--run`, so that report stays.
+  if (latestReportId !== null) protectedReports.set(latestReportId, 'latest report in the workflow state');
   const items = reports.map(({ id, value }) => {
     const group = reportGroup(value);
     const at = typeof value?.meta?.generated === 'string' ? Date.parse(value.meta.generated) : NaN;
@@ -143,6 +145,14 @@ export function planReportPrune({ reports, keep, knownPairKeys = new Set() }) {
     return group && Number.isFinite(at) ? { id, side: group, at } : { id, side: null, at: NaN, reason: 'no readable time or pair' };
   });
   return planPrune({ runs: items, keep, referenced: protectedReports });
+}
+
+/** The id of the report that `state.report` names, or null when the state names none. Throws on a shape the command cannot read. Pure. */
+export function latestReportIdOf(state) {
+  if (!isObject(state) || !Object.hasOwn(state, 'report')) return null;
+  const match = typeof state.report === 'string' ? /^reports\/([a-zA-Z0-9][a-zA-Z0-9_-]{0,127})\/report\.json$/.exec(state.report) : null;
+  if (!match) throw new Error('The workflow state (report) has a shape the command cannot read. Nothing was removed.');
+  return match[1];
 }
 
 /** The keys of `known_diffs` in a parsed configuration. Throws on a shape the command cannot read. Pure. */
@@ -300,7 +310,7 @@ export async function pruneHistory({ local, keep = DEFAULT_KEEP, yes = false, re
     // Every report is checked for its shape first, also one that `--reports` removes.
     collectReferences({ reports, state });
     // With --reports, the reports beyond `keep` per group go first. Their runs are then free for the run plan (R12.5, item 8).
-    const reportPlan = withReports ? planReportPrune({ reports, keep, knownPairKeys }) : null;
+    const reportPlan = withReports ? planReportPrune({ reports, keep, knownPairKeys, latestReportId: latestReportIdOf(state) }) : null;
     const leaving = new Set(reportPlan ? reportPlan.remove.map(report => report.id) : []);
     const referenced = collectReferences({ reports: reports.filter(report => !leaving.has(report.id)), state });
     const plan = planPrune({ runs: await scanRuns(root), keep, referenced });

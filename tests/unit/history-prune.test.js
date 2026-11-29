@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { mkdtemp, mkdir, writeFile, symlink, rm, readdir, readFile, realpath, access } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { MAX_WALK, planPrune, collectReferences, parseKeep, pruneHistory, assertPlainStorePath, reportGroup, planReportPrune, knownPairKeysOf } from '../../src/history/prune.js';
+import { MAX_WALK, planPrune, collectReferences, parseKeep, pruneHistory, assertPlainStorePath, reportGroup, planReportPrune, knownPairKeysOf, latestReportIdOf } from '../../src/history/prune.js';
 import { parseCommand, dispatch, run } from '../../src/cli/run.js';
 import { MARKER_BODY } from '../../src/export/store-viewer.js';
 
@@ -433,4 +433,34 @@ test('the command with --reports reads known_diffs, removes and refreshes the vi
   assert.deepEqual(index.reports.map(row => row.id).sort(), ['rep-1', 'rep-3']);
   await writeFile(config, '{');
   await assert.rejects(dispatch(parseCommand(['history', '--prune', '--reports', '--config', config])), /configuration is not readable/);
+});
+test('--reports keeps the latest report of the workflow state and fails closed on a bad pointer', async t => {
+  assert.equal(latestReportIdOf({}), null);
+  assert.equal(latestReportIdOf({ report: 'reports/rep-1/report.json' }), 'rep-1');
+  for (const bad of [null, 5, '../x', 'reports/../report.json']) assert.throws(() => latestReportIdOf({ report: bad }), /state \(report\)/);
+  const f = await fixture(t);
+  for (let n = 1; n <= 3; n++) { await f.addRun(`a-${n}`, 'local', day(n)); await f.addRun(`b-${n}`, 'styleguide', day(n)); }
+  for (let n = 1; n <= 3; n++) await f.addReport(`rep-${n}`, pairReport(`a-${n}`, `b-${n}`, day(n)));
+  await writeFile(join(f.store, 'state.json'), JSON.stringify({ profiles: {}, report: 'reports/rep-1/report.json' }));
+  const dry = await pruneHistory({ local: f.store, keep: 1, reports: true });
+  assert.deepEqual(dry.output.reports.wouldRemove, ['rep-2']);
+  assert.deepEqual(dry.output.reports.skipped, [{ id: 'rep-1', reason: 'latest report in the workflow state' }]);
+  await writeFile(join(f.store, 'state.json'), JSON.stringify({ profiles: {}, report: '../x' }));
+  await assert.rejects(pruneHistory({ local: f.store, keep: 1, reports: true }), /state \(report\)/);
+  // Without --reports the pointer is not read.
+  assert.equal((await pruneHistory({ local: f.store, keep: 1 })).exitCode, 0);
+});
+test('a failed report removal exits 1 and removes no run', async t => {
+  const f = await fixture(t);
+  for (let n = 1; n <= 2; n++) { await f.addRun(`a-${n}`, 'local', day(n)); await f.addRun(`b-${n}`, 'styleguide', day(n)); }
+  for (let n = 1; n <= 2; n++) await f.addReport(`rep-${n}`, pairReport(`a-${n}`, `b-${n}`, day(n)));
+  const { lstat } = await import('node:fs/promises');
+  const lstatSeam = async path => { if (path.endsWith(join('reports', 'rep-1'))) throw new Error('io error'); return lstat(path); };
+  const { output, exitCode } = await pruneHistory({ local: f.store, keep: 1, reports: true, yes: true, lstatSeam });
+  assert.equal(exitCode, 1);
+  assert.deepEqual(output.reports.failed, { id: 'rep-1', error: 'io error' });
+  assert.deepEqual(output.reports.removed, []);
+  assert.deepEqual(output.removed, []);
+  assert.deepEqual(await f.ids(), ['a-1', 'a-2', 'b-1', 'b-2']);
+  await assert.rejects(access(join(f.store, 'lock')));
 });
