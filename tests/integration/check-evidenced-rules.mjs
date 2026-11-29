@@ -139,7 +139,7 @@ try {
   await page.goto(viewer.origin);
   await page.locator('#notice').filter({ hasText: 'Loaded' }).waitFor();
   await page.locator('[data-view=findings]').click();
-  await page.getByRole('button', { name: 'home · wide evidence' }).click();
+  await page.locator('.finding-place').filter({ has: page.getByRole('heading', { name: 'home · wide', exact: true }) }).getByRole('button', { name: 'Open HTML evidence' }).first().click();
   await page.getByText('Fired: response', { exact: false }).waitFor();
   const html = page.getByRole('region', { name: 'HTML line comparison' });
   await html.waitFor();

@@ -79,7 +79,8 @@
 .target-row.selected .status-dot[data-status=failed], .target-row.selected .status-dot[data-status=missing], .target-row.selected .status-dot[data-status=incompatible] { background: #b45309; }
 .target-row.selected .status-dot[data-status=oracle] { background: #52525b; }
 .sidebar-footer { display: flex; gap: 8px; align-items: center; border-top: 1px solid #393940; color: #a1a1aa; padding: 17px 10px; font-size: 0.75rem; }
-.sidebar-footer kbd { margin-left: auto; border: 1px solid #49494e; padding: 0 5px; border-radius: 3px; }
+.sidebar-hide { margin-left: auto; display: inline-flex; gap: 6px; align-items: center; }
+.sidebar-footer kbd { border: 1px solid #49494e; padding: 0 5px; border-radius: 3px; }
 .viewer-toolbar { min-height: 66px; display: flex; align-items: center; gap: 16px; padding: 12px 24px; border-bottom: 1px solid var(--ui-border); background: var(--ui-surface); }
 .toolbar-end { margin-left: auto; display: flex; align-items: center; gap: 8px; }
 .viewer-toolbar nav button { border-color: transparent; }

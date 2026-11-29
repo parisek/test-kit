@@ -116,6 +116,38 @@ describe('viewer evidence', () => {
 	});
 });
 
+describe('findings grouped by place (#474 point 6)', () => {
+    it('shows one heading for each target and viewport and one link for each finding', async () => {
+        const data = report();
+        data.entries[0].title = 'Homepage';
+        data.findings = [
+            { id: 'f1', targetId: 'button', viewportId: 'phone', artifact: 'screenshot', causeId: 'known', message: 'Pixels differ.' },
+            { id: 'f2', targetId: 'button', viewportId: 'phone', artifact: 'html', causeId: 'known', message: 'Markup differs.' },
+            { id: 'f3', targetId: 'button', viewportId: 'wide', artifact: 'screenshot', causeId: 'known', message: 'Pixels differ.' },
+        ];
+        const wrapper = mount(FindingsView, { props: { ...props(), report: data } });
+        expect(wrapper.findAll('.finding-place h3').map(node => node.text())).toEqual(['Homepage · phone', 'Homepage · wide']);
+        expect(wrapper.findAll('.finding-place')[0].findAll('.finding-row')).toHaveLength(2);
+        expect(wrapper.text()).not.toContain('phone evidence');
+        const links = wrapper.findAll('.finding-row button');
+        expect(links.map(node => node.text())).toEqual(['Open Screenshot evidence', 'Open HTML evidence', 'Open Screenshot evidence']);
+        const heading = wrapper.findAll('.finding-place h3')[0];
+        expect(links[0].attributes('aria-describedby')).toBe(heading.attributes('id'));
+        expect(links[2].attributes('aria-describedby')).toBe(wrapper.findAll('.finding-place h3')[1].attributes('id'));
+        await links[1].trigger('click');
+        expect(wrapper.emitted('action')[0]).toEqual(['evidence', { targetId: 'button', viewportId: 'phone', artifact: 'html', findingId: 'f2' }]);
+    });
+});
+
+describe('finding link text', () => {
+    it('says Open evidence for an unknown artifact id', () => {
+        const data = report();
+        data.findings = [{ id: 'f9', targetId: 'button', viewportId: 'phone', artifact: 'constructor', causeId: 'known' }, { id: 'f8', targetId: 'button', viewportId: 'phone', causeId: 'known' }];
+        const wrapper = mount(FindingsView, { props: { ...props(), report: data } });
+        expect(wrapper.findAll('.finding-row button').map(node => node.text())).toEqual(['Open evidence', 'Open evidence']);
+    });
+});
+
 describe('filtered evidence navigation', () => {
     it('links a finding to its exact viewport through one action', async () => {
         const data = report();
