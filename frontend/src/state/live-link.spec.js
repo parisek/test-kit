@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { SYNC_HOLD_MS, buildLiveHash, syncStep, frameSource, isLiveHash, measureCommand, parseLiveHash, readLiveIndex, resolveLive, scaleFactor, targetsFor, validRatio } from './live-link.js';
+import { SYNC_HOLD_MS, SYNC_MAX_MS, SYNC_SETTLE_MS, buildLiveHash, syncSettle, syncStep, frameSource, isLiveHash, measureCommand, parseLiveHash, readLiveIndex, resolveLive, scaleFactor, targetsFor, validRatio } from './live-link.js';
 
 const raw = {
 	sides: [{ id: 'local', origin: 'http://127.0.0.1:4101' }, { id: 'production', origin: 'http://127.0.0.1:4102' }, { id: 'staging', origin: 'http://127.0.0.1:4103' }],
@@ -97,16 +97,29 @@ describe('the scroll sync of side-by-side (R10.17 item 2, #468)', () => {
 	it('sends the ratio of one frame to the other frame', () => {
 		const step = syncStep(none, 'a', 0.4, 1000);
 		expect(step.post).toEqual({ side: 'b', ratio: 0.4 });
-		expect(step.guard).toEqual({ a: null, b: { target: 0.4, until: 1000 + SYNC_HOLD_MS } });
+		expect(step.guard).toEqual({ a: null, b: { target: 0.4, at: 1000, until: 1000 + SYNC_HOLD_MS } });
 	});
-	it('ignores the echo of the scrolled frame, and a message near the target ends the guard', () => {
+	it('ignores the echo of the scrolled frame and follows it again once it is quiet', () => {
 		const sent = syncStep(none, 'a', 0.4, 1000).guard;
-		expect(syncStep(sent, 'b', 0.1, 1100)).toEqual({ guard: sent, post: null });
-		const near = syncStep(sent, 'b', 0.405, 1200);
-		expect(near).toEqual({ guard: { a: null, b: null }, post: null });
-		expect(syncStep(near.guard, 'b', 0.7, 1300).post).toEqual({ side: 'a', ratio: 0.7 });
+		const echo = syncStep(sent, 'b', 0.4, 1050);
+		expect(echo.post).toBeNull();
+		expect(echo.guard.b.until).toBe(1050 + SYNC_SETTLE_MS);
+		expect(syncStep(echo.guard, 'b', 0.7, 1050 + SYNC_SETTLE_MS).post).toEqual({ side: 'a', ratio: 0.7 });
 	});
-	it('follows the frame again after the hold time', () => {
+	it('keeps the guard while a smooth scroll runs toward the target, up to the cap', () => {
+		let guard = syncStep(none, 'a', 0.5, 0).guard;
+		// A smooth scroll sends a ratio on each frame of its animation: none goes back to frame A.
+		for (let now = 16; now <= 800; now += 16) {
+			const step = syncStep(guard, 'b', Math.min(0.5, now / 1600), now);
+			expect(step.post).toBeNull();
+			guard = step.guard;
+		}
+		// The guard never lasts longer than SYNC_MAX_MS.
+		for (let now = 816; now < SYNC_MAX_MS; now += 16) guard = syncStep(guard, 'b', 0.5, now).guard;
+		expect(guard.b.until).toBeLessThanOrEqual(SYNC_MAX_MS);
+		expect(syncStep(guard, 'b', 0.2, SYNC_MAX_MS).post).toEqual({ side: 'a', ratio: 0.2 });
+	});
+	it('follows the frame again after the hold time when no echo comes', () => {
 		const sent = syncStep(none, 'a', 0.4, 1000).guard;
 		expect(syncStep(sent, 'b', 0.9, 1000 + SYNC_HOLD_MS).post).toEqual({ side: 'a', ratio: 0.9 });
 	});
@@ -117,6 +130,14 @@ describe('the scroll sync of side-by-side (R10.17 item 2, #468)', () => {
 			expect(step.post).toEqual({ side: 'b', ratio });
 			guard = step.guard;
 		}
+	});
+	it('lets the other frame follow once when a guard ends away from it', () => {
+		const sent = syncStep(none, 'a', 0.5, 0).guard;
+		expect(syncSettle(sent, { a: 0.5, b: 0.3 }, 100)).toEqual({ guard: sent, post: null });
+		const settled = syncSettle(sent, { a: 0.5, b: 0.3 }, SYNC_HOLD_MS);
+		expect(settled.post).toEqual({ side: 'a', ratio: 0.3 });
+		expect(settled.guard).toEqual({ a: { target: 0.3, at: SYNC_HOLD_MS, until: 2 * SYNC_HOLD_MS }, b: null });
+		expect(syncSettle(sent, { a: 0.5, b: 0.505 }, SYNC_HOLD_MS)).toEqual({ guard: none, post: null });
 	});
 	it('ignores a ratio outside 0 to 1 and an unknown side', () => {
 		expect(syncStep(none, 'a', 2, 0)).toEqual({ guard: none, post: null });

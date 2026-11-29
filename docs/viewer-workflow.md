@@ -16,7 +16,7 @@ Status: design authority for issue #148. The specification adopts the decided ru
 2. **Report link.** A link to one comparison opens its Overview.
 3. **Directory root.** The publish directory opens the Home (history of comparisons).
 4. **Viewer with no data.** The viewer loads the adjacent `report.json` first. It reads `index.json` only when `report.json` is missing: HTTP 404, or HTTP 2xx with an HTML body (R10.10, R10.13). When both are missing, it shows an empty state, "Open a report", with the source form of R10.10. This is the only place that asks for a file or a URL. A viewer copy with an adjacent `report.json` (a `report --export` directory) opens that report directly and has no Home.
-5. **Live link.** A link with the hash `#live/...` opens the Live page with the same target, sides, viewport, layout and zoom as the sender (R10.17). The frames show only when the viewer runs under `serve --live` (R10.18). Otherwise the page shows the command that starts it.
+5. **Live link.** A link with the hash `#live/...` opens the Live page with the same target, sides, viewport, layout, zoom and scroll sync as the sender (R10.17). The frames show only when the viewer runs under `serve --live` (R10.18). Otherwise the page shows the command that starts it.
 
 ## Map
 
@@ -48,7 +48,7 @@ flowchart TD
   FD -->|header: Live| LIVE
   RI -->|header: Live| LIVE
   EV -->|header: Live| LIVE
-  LIVE[Live: one target, two sides, one viewport] -->|change target, side, viewport, layout, zoom| LIVE
+  LIVE[Live: one target, two sides, one viewport] -->|change target, side, viewport, layout, zoom, scroll sync| LIVE
   LIVE -->|swap: space bar or button| LIVE
   LIVE -->|copy: Measure this view| MEAS[Measurement command]
   LIVE -->|breadcrumb| HOME

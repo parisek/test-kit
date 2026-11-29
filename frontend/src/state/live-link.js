@@ -138,19 +138,42 @@ export function scaleFactor(zoom, paneWidth, viewportWidth) {
 	return Math.min(1, paneWidth / viewportWidth);
 }
 
-// R10.17 item 2 (#468): the scroll sync of `side-by-side`. A frame that the viewer scrolls sends a
-// scroll message back. `guard[side]` holds the ratio that the viewer sent to that side and the time
-// until which the viewer ignores the messages of that side. A message near the target ends the guard
-// early. Without the guard the two frames move each other in a loop.
+// R10.17 item 2 (#468): the scroll sync of `side-by-side`. A frame that the viewer scrolls sends
+// scroll messages back, many of them on a page with `scroll-behavior: smooth`. `guard[side]` holds
+// the ratio that the viewer sent to that side, the time it was sent and the time until which the viewer
+// ignores the messages of that side. The guard first waits SYNC_HOLD_MS for an answer. Each message
+// that the guard ignores moves the end to SYNC_SETTLE_MS after it, so a smooth scroll stays guarded
+// while it runs. The guard never lasts longer than SYNC_MAX_MS. Without the guard the two frames move
+// each other in a loop.
 export const SYNC_HOLD_MS = 500;
-export const SYNC_TOLERANCE = 0.01;
+export const SYNC_SETTLE_MS = 150;
+export const SYNC_MAX_MS = 1500;
 export function syncStep(guard, from, value, now) {
 	if (!SHOWS.includes(from) || !validRatio(value) || !Number.isFinite(now)) return { guard, post: null };
 	const to = from === 'a' ? 'b' : 'a';
 	const held = guard[from];
 	if (held && now < held.until) {
-		if (Math.abs(value - held.target) <= SYNC_TOLERANCE) return { guard: { ...guard, [from]: null }, post: null };
-		return { guard, post: null };
+		const until = Math.min(held.at + SYNC_MAX_MS, now + SYNC_SETTLE_MS);
+		return { guard: { ...guard, [from]: { ...held, until } }, post: null };
 	}
-	return { guard: { ...guard, [from]: null, [to]: { target: value, until: now + SYNC_HOLD_MS } }, post: { side: to, ratio: value } };
+	return { guard: { ...guard, [from]: null, [to]: { target: value, at: now, until: now + SYNC_HOLD_MS } }, post: { side: to, ratio: value } };
+}
+
+// When a guard ends, the person may have scrolled that frame while the guard ignored it. If its last
+// ratio differs from the other frame by more than SYNC_TOLERANCE, the other frame follows once.
+export const SYNC_TOLERANCE = 0.01;
+export function syncSettle(guard, ratios, now) {
+	let next = guard;
+	let post = null;
+	for (const side of SHOWS) {
+		const held = next[side];
+		if (!held || now < held.until) continue;
+		next = { ...next, [side]: null };
+		const other = side === 'a' ? 'b' : 'a';
+		if (!post && validRatio(ratios[side]) && validRatio(ratios[other]) && Math.abs(ratios[side] - ratios[other]) > SYNC_TOLERANCE) {
+			post = { side: other, ratio: ratios[side] };
+			next = { ...next, [other]: { target: ratios[side], at: now, until: now + SYNC_HOLD_MS } };
+		}
+	}
+	return { guard: next, post };
 }

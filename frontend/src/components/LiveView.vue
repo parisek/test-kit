@@ -3,7 +3,7 @@
 // It shows no class and no verdict: a live look is not evidence (V3).
 import { computed, nextTick, onMounted, onUnmounted, reactive, ref, watch } from 'vue';
 import {
-	LAYOUTS, SYNCS, ZOOMS, buildLiveHash, frameSource, measureCommand, parseLiveHash, readLiveIndex, resolveLive, scaleFactor, syncStep, targetsFor, validRatio,
+	LAYOUTS, SYNCS, ZOOMS, buildLiveHash, frameSource, measureCommand, parseLiveHash, readLiveIndex, resolveLive, scaleFactor, syncSettle, syncStep, targetsFor, validRatio,
 } from '../state/live-link.js';
 
 const props = defineProps({ back: Object });
@@ -93,10 +93,24 @@ function onMessage(event) {
 				const step = syncStep(guard, side, data.ratio, performance.now());
 				guard = step.guard;
 				if (step.post) post(step.post.side, { type: 'test-kit/live-scroll-to', ratio: step.post.ratio });
+				scheduleSettle();
 			}
 		}
 		return;
 	}
+}
+// #468: when a guard ends, a frame that the person scrolled during the guard is followed once.
+function scheduleSettle() {
+	clearTimeout(timers.settle);
+	const ends = ['a', 'b'].map((side) => guard[side]?.until).filter(Number.isFinite);
+	if (!ends.length) return;
+	timers.settle = setTimeout(() => {
+		if (!syncing.value) return;
+		const step = syncSettle(guard, ratio, performance.now());
+		guard = step.guard;
+		if (step.post) post(step.post.side, { type: 'test-kit/live-scroll-to', ratio: step.post.ratio });
+		scheduleSettle();
+	}, Math.max(0, Math.min(...ends) - performance.now()) + 1);
 }
 // A page whose policy blocks the scroll script never says it is ready.
 function loaded(side) {
@@ -121,8 +135,9 @@ async function copy() {
 watch(() => [choice.targetId, choice.sideA, choice.sideB, choice.viewportId], () => {
 	for (const side of ['a', 'b']) { ready[side] = false; blocked[side] = false; ratio[side] = 0; }
 	guard = { a: null, b: null };
+	clearTimeout(timers.settle);
 });
-watch(() => [choice.layout, choice.sync], () => { guard = { a: null, b: null }; });
+watch(() => [choice.layout, choice.sync], () => { guard = { a: null, b: null }; clearTimeout(timers.settle); });
 const onHash = () => readHash();
 onMounted(async () => {
 	window.addEventListener('message', onMessage);
