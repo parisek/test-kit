@@ -55,7 +55,9 @@ export function addedTestLines(diff) {
 	for (const raw of String(diff).split('\n')) {
 		if (raw.startsWith('diff --git ')) { inHeader = true; file = null; continue; }
 		if (inHeader && raw.startsWith('+++ ')) {
-			const path = raw.slice(4);
+			// git ends the name with a TAB when it holds a space. With core.quotePath=false it quotes only odd names.
+			let path = raw.slice(4).replace(/\t$/, '');
+			if (path.startsWith('"') && path.endsWith('"')) path = path.slice(1, -1).replace(/\\(["\\])/g, '$1');
 			file = path.startsWith('b/') ? path.slice(2) : null;
 			continue;
 		}
@@ -70,7 +72,26 @@ export function addedTestLines(diff) {
 	return lines;
 }
 
-// Test files that a pull request removes: from `git diff --name-status -M --diff-filter=DR`.
+// Test files that a pull request removes: from `git diff -z --name-status -M --diff-filter=DR` (NUL separated).
+export function removedTestFilesZ(output) {
+	const parts = String(output).split('\0');
+	const removed = [];
+	for (let at = 0; at < parts.length; ) {
+		const status = parts[at];
+		if (!status) { at += 1; continue; }
+		if (status.startsWith('R')) {
+			const [from, to] = [parts[at + 1], parts[at + 2]];
+			if (isTestFile(from) && !isTestFile(to)) removed.push(from);
+			at += 3;
+		} else {
+			if (status === 'D' && isTestFile(parts[at + 1])) removed.push(parts[at + 1]);
+			at += 2;
+		}
+	}
+	return removed;
+}
+
+// The same from the TAB separated form, for readability in tests.
 // A deletion counts. A rename counts when the new name is no test file (an integration check has no static count).
 export function removedTestFiles(nameStatus) {
 	const removed = [];
@@ -97,10 +118,10 @@ export function evaluate({ deletedFiles = [], addedLines = [], baseCount = 0, he
 }
 
 const SHA = /^[0-9a-f]{7,64}$/;
-const git = (...args) => execFileSync('git', args, { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
+const git = (...args) => execFileSync('git', ['-c', 'core.quotePath=false', ...args], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
 
 function countAt(revision) {
-	const paths = git('ls-tree', '-r', '--name-only', revision, '--', ...TEST_ROOTS).split('\n').filter(isTestFile);
+	const paths = git('ls-tree', '-r', '-z', '--name-only', revision, '--', ...TEST_ROOTS).split('\0').filter(isTestFile);
 	return paths.reduce((sum, path) => sum + countTests(git('show', `${revision}:${path}`)), 0);
 }
 
@@ -114,7 +135,7 @@ function main(argv) {
 	}
 	const labels = String(value('--labels') ?? '').split(',').map((label) => label.trim()).filter(Boolean);
 	const mergeBase = git('merge-base', base, head).trim();
-	const deletedFiles = removedTestFiles(git('diff', '--name-status', '-M', '--diff-filter=DR', mergeBase, head));
+	const deletedFiles = removedTestFilesZ(git('diff', '-z', '--name-status', '-M', '--diff-filter=DR', mergeBase, head));
 	const addedLines = addedTestLines(git('diff', '-U0', '--no-color', mergeBase, head, '--', ...TEST_ROOTS));
 	const result = evaluate({ deletedFiles, addedLines, baseCount: countAt(mergeBase), headCount: countAt(head), labels });
 	for (const finding of result.findings) console.log(`- ${finding}`);

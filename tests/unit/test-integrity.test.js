@@ -2,7 +2,7 @@
 // Pure functions only: no git, no file system.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { isTestFile, findWeakening, countTests, addedTestLines, removedTestFiles, evaluate, APPROVAL_LABEL } from '../../scripts/process/check-test-integrity.mjs';
+import { isTestFile, findWeakening, countTests, addedTestLines, removedTestFiles, removedTestFilesZ, evaluate, APPROVAL_LABEL } from '../../scripts/process/check-test-integrity.mjs';
 
 test('isTestFile knows unit tests and integration checks', () => {
 	assert.equal(isTestFile('tests/unit/compare.test.js'), true);
@@ -109,6 +109,26 @@ test('removedTestFiles counts deletions and renames out of the test names', () =
 	].join('\n');
 	assert.deepEqual(removedTestFiles(nameStatus), ['tests/unit/gone.test.js', 'tests/integration/check-history.mjs']);
 	assert.deepEqual(removedTestFiles(''), []);
+});
+
+test('addedTestLines reads a name with a space (TAB after the name) and a quoted name', () => {
+	const diff = [
+		'diff --git a/tests/unit/a b.test.js b/tests/unit/a b.test.js',
+		'--- a/tests/unit/a b.test.js\t',
+		'+++ b/tests/unit/a b.test.js\t',
+		'@@ -1 +1 @@',
+		"+test.skip('x', () => {});",
+		'diff --git "a/tests/unit/q\\"x.test.js" "b/tests/unit/q\\"x.test.js"',
+		'+++ "b/tests/unit/q\\"x.test.js"',
+		'@@ -1 +1 @@',
+		"+it.only('y', () => {});",
+	].join('\n');
+	assert.deepEqual(addedTestLines(diff).map(({ file }) => file), ['tests/unit/a b.test.js', 'tests/unit/q"x.test.js']);
+});
+
+test('removedTestFilesZ reads NUL separated name-status output', () => {
+	const output = ['D', 'tests/unit/gone one.test.js', 'R100', 'tests/unit/a.test.js', 'tests/unit/a.txt', 'R100', 'tests/unit/b.test.js', 'tests/unit/c.test.js', ''].join('\0');
+	assert.deepEqual(removedTestFilesZ(output), ['tests/unit/gone one.test.js', 'tests/unit/a.test.js']);
 });
 
 test('evaluate fails a skip, a deleted test file and a lower count', () => {
