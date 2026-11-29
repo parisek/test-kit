@@ -192,7 +192,7 @@ Process documents, code, commits and pull requests are in English, in ASD-STE100
 
 ## 13. This repository
 
-- Tools: `scripts/process/check-record.mjs` (with `records.mjs`), `scripts/process/check-decision-request.sh`, `scripts/process/project-config.sh`; their tests are `scripts/process/test.sh`. The Codex gate is `scripts/process/codex-gate.sh`, its queue `scripts/process/codex-queue.sh` and the hand-over labels `scripts/process/gate-label.sh` (`docs/codex-gate.md`).
+- Tools: `scripts/process/check-record.mjs` (with `records.mjs`), `scripts/process/check-decision-request.sh`, `scripts/process/project-config.sh`; their tests are `scripts/process/test.sh`. The Codex gate is `scripts/process/codex-gate.sh`, its queue `scripts/process/codex-queue.sh` and the hand-over labels `scripts/process/gate-label.sh` (`docs/codex-gate.md`). The CI check `test-integrity` runs `scripts/process/check-test-integrity.mjs` (`docs/process-skills.md`).
 - Files: generic part in `docs/process.md`, `docs/skills/vision-check.md` and `scripts/process/`; project part in `docs/vision.md`, `docs/specification.md`, `PRODUCT.md`, `DESIGN.md`, `docs/viewer-workflow.md` and `.agent/project.conf`.
 - Normative source: `docs/specification.md` (R-numbers).
 - Gate: `npm test`; for viewer work also `npm run test:viewer` and `npm run check:viewer`.

@@ -1,0 +1,42 @@
+name: Test integrity
+# Fails a pull request that deletes a test file, adds .skip, .only or .todo, or lowers the test count.
+# The owner label `test-change-approved` allows it (roadmap #5, milestone 1.7, issue #486).
+# The check runs the script of the base branch, so a pull request cannot switch it off by editing the script.
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, labeled, unlabeled]
+
+permissions:
+  contents: read
+
+jobs:
+  test-integrity:
+    name: test-integrity
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '22.19'
+
+      - name: Load the check from the base branch
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          if git cat-file -e "$BASE_SHA:scripts/process/check-test-integrity.mjs" 2>/dev/null; then
+            git show "$BASE_SHA:scripts/process/check-test-integrity.mjs" > "$RUNNER_TEMP/check-test-integrity.mjs"
+          else
+            echo "The base branch has no check yet. This pull request adds it, so its own copy runs."
+            cp scripts/process/check-test-integrity.mjs "$RUNNER_TEMP/check-test-integrity.mjs"
+          fi
+
+      - name: The tests are not weaker
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          LABELS: ${{ join(github.event.pull_request.labels.*.name, ',') }}
+        run: node "$RUNNER_TEMP/check-test-integrity.mjs" --base "$BASE_SHA" --head "$HEAD_SHA" --labels "$LABELS"
