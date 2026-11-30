@@ -33,7 +33,8 @@
           { "context": "Node 24", "integration_id": 15368 },
           { "context": "Local screenshot pipeline", "integration_id": 15368 },
           { "context": "conventional-pr-title", "integration_id": 15368 },
-          { "context": "test-integrity", "integration_id": 15368 }
+          { "context": "test-integrity", "integration_id": 15368 },
+          { "context": "owner-paths", "integration_id": 15368 }
         ]
       }
     }

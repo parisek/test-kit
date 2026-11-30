@@ -6,7 +6,7 @@
 
 - A change reaches `main` only through a pull request. A direct push is refused.
 - The pull request merges only as a squash merge. This is the rule "squash-merged" in `AGENTS.md`.
-- These checks must pass on the head of the pull request: `Node 22`, `Node 24` and `Local screenshot pipeline` (workflow `CI`), `conventional-pr-title` (workflow `Lint PR Title`) and `test-integrity` (workflow `Test integrity`).
+- These checks must pass on the head of the pull request: `Node 22`, `Node 24` and `Local screenshot pipeline` (workflow `CI`), `conventional-pr-title` (workflow `Lint PR Title`), `test-integrity` (workflow `Test integrity`) and `owner-paths` (workflow `Owner paths`). A pull request that touches a rule file merges only after the owner label `owner-approved`.
 - Each check must come from GitHub Actions (`integration_id` 15368). A commit status with the same name from another source does not count.
 - No force push and no deletion of `main`.
 - The list of bypass actors is empty. The rule applies to the owner too.
@@ -53,6 +53,6 @@ The acceptance of issue #485:
 
 ## Effect on automation
 
-- `dependabot-merge` merges through the API with `merge_method=squash` and only after the checks are green. The ruleset does not block it.
+- `dependabot-merge` merges through the API with `merge_method=squash` and only after the checks are green. The ruleset does not block it. An action pin touches `.github/workflows/`, so `owner-paths` fails on it until the owner sets `owner-approved`.
 - The `Release` workflow runs on a tag and does not push to `main`.
 - The test `tests/unit/ruleset-main.test.js` fails when a required check name no longer matches a job name in `.github/workflows/`.

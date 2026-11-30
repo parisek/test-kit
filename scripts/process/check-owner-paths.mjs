@@ -19,13 +19,25 @@ export function parseList(text) {
 		.filter(Boolean);
 }
 
-// True when the path is an owner path: the same path, a path inside a folder that ends with /,
-// or, for a pattern that starts with */, a file of that name in any folder.
+// True when the path is an owner path. A pattern is one of:
+// - a file: the same path;
+// - a folder (ends with /): a path inside it, or the folder name itself (a symlink or a submodule);
+// - */ plus a file or a folder: the same in any folder.
+// The match ignores case, because a case-insensitive file system (macOS) reads Agents.md as AGENTS.md.
 export function isOwnerPath(path, patterns) {
 	if (typeof path !== 'string' || !path) return false;
-	return patterns.some((pattern) => {
-		if (pattern.startsWith('*/')) return path === pattern.slice(2) || path.endsWith(pattern.slice(1));
-		return pattern.endsWith('/') ? path.startsWith(pattern) : path === pattern;
+	const file = path.toLowerCase();
+	return patterns.some((raw) => {
+		const anywhere = raw.startsWith('*/');
+		const pattern = (anywhere ? raw.slice(2) : raw).toLowerCase();
+		const folder = pattern.endsWith('/');
+		const name = folder ? pattern.slice(0, -1) : pattern;
+		const at = (candidate) => candidate === name || (folder && candidate.startsWith(pattern));
+		if (at(file)) return true;
+		if (!anywhere) return false;
+		// Every suffix of the path that starts after a /.
+		for (let i = file.indexOf('/'); i >= 0; i = file.indexOf('/', i + 1)) if (at(file.slice(i + 1))) return true;
+		return false;
 	});
 }
 

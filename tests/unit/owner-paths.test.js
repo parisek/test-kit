@@ -76,3 +76,20 @@ test('the git call lists a rename with both names', () => {
 	assert.ok(DIFF_ARGS.includes('--no-renames'));
 	assert.ok(DIFF_ARGS.includes('-z'));
 });
+
+test('a folder pattern also matches the folder name, so a symlink or a submodule counts', () => {
+	for (const path of ['.cursor', '.codex', '.claude', '.github/scripts', 'docs/skills']) assert.equal(isOwnerPath(path, list), true, path);
+	assert.equal(isOwnerPath('.cursorx', list), false);
+});
+
+test('more agent files count, in any folder and in any case', () => {
+	for (const path of ['CLAUDE.local.md', 'src/AGENTS.override.md', '.github/instructions/a.instructions.md', 'frontend/.claude/skills/x/SKILL.md', 'frontend/.claude', '.cursorrules', 'frontend/agents.md', 'Agents.md', 'DOCS/VISION.MD']) {
+		assert.equal(isOwnerPath(path, list), true, path);
+	}
+	assert.equal(isOwnerPath('src/claude.js', list), false);
+});
+
+test('package.json is not an owner path', () => {
+	// A dependency update changes it, so the label would block every such pull request (issue #495).
+	assert.equal(isOwnerPath('package.json', list), false);
+});
