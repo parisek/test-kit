@@ -19,6 +19,8 @@ docs/viewer-workflow.md
 .github/instructions/
 .github/copilot-instructions.md
 .github/PULL_REQUEST_TEMPLATE.md
+.github/PULL_REQUEST_TEMPLATE/
+.agents/
 */.cursor/
 .github/prompts/
 .github/agents/
@@ -34,4 +36,7 @@ docs/development-loop.md
 # Automation that merges with a write token.
 .github/scripts/
 .github/dependabot.yml
+.github/dependabot.yaml
 .github/CODEOWNERS
+CODEOWNERS
+docs/CODEOWNERS

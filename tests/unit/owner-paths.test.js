@@ -22,7 +22,7 @@ test('the committed list holds the paths of issue #487 and covers the check itse
 });
 
 test('the list covers the instructions and skills that agents load', () => {
-	for (const path of ['AGENTS.md', 'CLAUDE.md', '.claude/settings.json', '.agent/project.conf', 'docs/skills/vision-check.md', 'docs/codex-gate.md', '.github/scripts/dependabot-merge.sh', '.github/dependabot.yml']) {
+	for (const path of ['AGENTS.md', 'CLAUDE.md', '.claude/settings.json', '.agent/project.conf', 'docs/skills/vision-check.md', 'docs/codex-gate.md', '.github/scripts/dependabot-merge.sh', '.github/dependabot.yml', '.github/dependabot.yaml', 'CODEOWNERS', 'docs/CODEOWNERS', '.github/PULL_REQUEST_TEMPLATE/bug.md', '.agents/skills/x/SKILL.md']) {
 		assert.equal(isOwnerPath(path, list), true, path);
 	}
 });
