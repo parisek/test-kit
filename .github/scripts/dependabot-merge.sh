@@ -73,9 +73,12 @@ check() (
 	done
 
 	runs=$(api "repos/$repo/commits/$sha/check-runs?per_page=100")
+	# Only the newest run of each check name counts: a label event starts a new run, and an older
+	# failed run of the same check stays on the SHA (issue #495).
 	jq -e --arg self "$self_check" '.check_runs | length < 100
-		and all(.[] | select(.name != $self); .status == "completed"
-			and (.conclusion == "success" or .conclusion == "skipped" or .conclusion == "neutral"))' \
+		and ([.[] | select(.name != $self)] | group_by(.name) | map(max_by(.id))
+			| all(.[]; .status == "completed"
+				and (.conclusion == "success" or .conclusion == "skipped" or .conclusion == "neutral")))' \
 		<<<"$runs" >/dev/null || skip "#$number has a check run that is not finished and green"
 	wruns=$(api "repos/$repo/actions/runs?head_sha=$sha&per_page=100")
 	IFS=',' read -ra names <<<"$required"

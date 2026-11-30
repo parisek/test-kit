@@ -53,6 +53,6 @@ The acceptance of issue #485:
 
 ## Effect on automation
 
-- `dependabot-merge` merges through the API with `merge_method=squash` and only after the checks are green. The ruleset does not block it. An action pin touches `.github/workflows/`, so `owner-paths` fails on it until the owner sets `owner-approved`.
+- `dependabot-merge` merges through the API with `merge_method=squash` and only after the checks are green. The ruleset does not block it. An action pin touches `.github/workflows/`, so `owner-paths` fails on it until the owner sets `owner-approved`. The script reads only the newest run of each check name, so the older failed run does not block the merge after the label.
 - The `Release` workflow runs on a tag and does not push to `main`.
 - The test `tests/unit/ruleset-main.test.js` fails when a required check name no longer matches a job name in `.github/workflows/`.

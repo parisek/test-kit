@@ -19,7 +19,10 @@ docs/viewer-workflow.md
 .github/instructions/
 .github/copilot-instructions.md
 .github/PULL_REQUEST_TEMPLATE.md
-.cursor/
+*/.cursor/
+.github/prompts/
+.github/agents/
+.github/chatmodes/
 .codex/
 .mcp.json
 */.claude/

@@ -83,7 +83,7 @@ test('a folder pattern also matches the folder name, so a symlink or a submodule
 });
 
 test('more agent files count, in any folder and in any case', () => {
-	for (const path of ['CLAUDE.local.md', 'src/AGENTS.override.md', '.github/instructions/a.instructions.md', 'frontend/.claude/skills/x/SKILL.md', 'frontend/.claude', '.cursorrules', 'frontend/agents.md', 'Agents.md', 'DOCS/VISION.MD']) {
+	for (const path of ['CLAUDE.local.md', 'src/AGENTS.override.md', '.github/instructions/a.instructions.md', 'frontend/.claude/skills/x/SKILL.md', 'frontend/.claude', '.cursorrules', 'frontend/agents.md', 'Agents.md', 'DOCS/VISION.MD', 'src/.cursor/rules/a.mdc', '.github/prompts/a.prompt.md', '.github/agents/a.md', '.github/chatmodes/a.chatmode.md']) {
 		assert.equal(isOwnerPath(path, list), true, path);
 	}
 	assert.equal(isOwnerPath('src/claude.js', list), false);
