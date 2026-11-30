@@ -9,3 +9,16 @@ docs/vision.md
 PRODUCT.md
 DESIGN.md
 docs/viewer-workflow.md
+# Instructions and skills that agents load, and the process files around them.
+AGENTS.md
+CLAUDE.md
+.claude/
+.agent/
+docs/skills/
+docs/process-skills.md
+docs/codex-gate.md
+docs/development-loop.md
+# Automation that merges with a write token.
+.github/scripts/
+.github/dependabot.yml
+.github/CODEOWNERS

@@ -21,10 +21,17 @@ test('the committed list holds the paths of issue #487 and covers the check itse
 	assert.equal(isOwnerPath('.github/workflows/owner-paths.yml', list), true);
 });
 
+test('the list covers the instructions and skills that agents load', () => {
+	for (const path of ['AGENTS.md', 'CLAUDE.md', '.claude/settings.json', '.agent/project.conf', 'docs/skills/vision-check.md', 'docs/codex-gate.md', '.github/scripts/dependabot-merge.sh', '.github/dependabot.yml']) {
+		assert.equal(isOwnerPath(path, list), true, path);
+	}
+});
+
 test('isOwnerPath matches a file exactly and a folder by prefix', () => {
 	assert.equal(isOwnerPath('docs/vision.md', list), true);
 	assert.equal(isOwnerPath('docs/vision.md.bak', list), false);
-	assert.equal(isOwnerPath('docs/process-skills.md', list), false);
+	assert.equal(isOwnerPath('docs/process-skills.md', list), true);
+	assert.equal(isOwnerPath('docs/specification.md', list), false);
 	assert.equal(isOwnerPath('docs/process/ruleset.md', list), true);
 	assert.equal(isOwnerPath('.github/workflows/ci.yml', list), true);
 	assert.equal(isOwnerPath('src/cli/run.js', list), false);
