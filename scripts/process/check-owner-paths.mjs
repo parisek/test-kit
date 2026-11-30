@@ -19,11 +19,18 @@ export function parseList(text) {
 		.filter(Boolean);
 }
 
-// True when the path is an owner path: the same path, or a path inside a folder that ends with /.
+// True when the path is an owner path: the same path, a path inside a folder that ends with /,
+// or, for a pattern that starts with */, a file of that name in any folder.
 export function isOwnerPath(path, patterns) {
 	if (typeof path !== 'string' || !path) return false;
-	return patterns.some((pattern) => (pattern.endsWith('/') ? path.startsWith(pattern) : path === pattern));
+	return patterns.some((pattern) => {
+		if (pattern.startsWith('*/')) return path === pattern.slice(2) || path.endsWith(pattern.slice(1));
+		return pattern.endsWith('/') ? path.startsWith(pattern) : path === pattern;
+	});
 }
+
+// The git arguments that list the changed paths. --no-renames lists a rename with both names.
+export const DIFF_ARGS = ['diff', '-z', '--name-only', '--no-renames'];
 
 // The changed paths of `git diff -z --name-only --no-renames`: a rename gives both names.
 export function changedPathsZ(output) {
@@ -55,7 +62,7 @@ function main(argv) {
 	}
 	const labels = String(value('--labels') ?? '').split(',').map((label) => label.trim()).filter(Boolean);
 	const mergeBase = git('merge-base', base, head).trim();
-	const files = changedPathsZ(git('diff', '-z', '--name-only', '--no-renames', mergeBase, head));
+	const files = changedPathsZ(git(...DIFF_ARGS, mergeBase, head));
 	const result = evaluate({ files, patterns, labels });
 	for (const path of result.touched) console.log(`- owner path ${path}`);
 	if (!result.touched.length) console.log('The pull request touches no owner path.');

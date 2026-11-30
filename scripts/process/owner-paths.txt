@@ -1,6 +1,7 @@
 # Paths that define the rules for agents (issue #487, roadmap #5, milestone 1.7).
 # A pull request that touches one of them needs the owner label `owner-approved`.
-# One path for each line. A path that ends with / covers the whole folder. A # starts a comment.
+# One path for each line. A path that ends with / covers the whole folder.
+# A path that starts with */ names a file in any folder. A # starts a comment.
 .github/workflows/
 scripts/process/
 docs/process.md
@@ -10,8 +11,13 @@ PRODUCT.md
 DESIGN.md
 docs/viewer-workflow.md
 # Instructions and skills that agents load, and the process files around them.
-AGENTS.md
-CLAUDE.md
+*/AGENTS.md
+*/CLAUDE.md
+.github/copilot-instructions.md
+.github/PULL_REQUEST_TEMPLATE.md
+.cursor/
+.codex/
+.mcp.json
 .claude/
 .agent/
 docs/skills/

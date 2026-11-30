@@ -3,7 +3,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { parseList, isOwnerPath, changedPathsZ, evaluate, APPROVAL_LABEL } from '../../scripts/process/check-owner-paths.mjs';
+import { parseList, isOwnerPath, changedPathsZ, evaluate, APPROVAL_LABEL, DIFF_ARGS } from '../../scripts/process/check-owner-paths.mjs';
 
 const list = parseList(readFileSync(new URL('../../scripts/process/owner-paths.txt', import.meta.url), 'utf8'));
 
@@ -63,4 +63,16 @@ test('the owner label allows the change and still lists the paths', () => {
 	const result = evaluate({ files: ['PRODUCT.md'], patterns: list, labels: [APPROVAL_LABEL] });
 	assert.deepEqual(result, { ok: true, approved: true, touched: ['PRODUCT.md'] });
 	assert.equal(evaluate({ files: ['PRODUCT.md'], patterns: list, labels: ['owner-approved-not'] }).ok, false);
+});
+
+test('AGENTS.md and CLAUDE.md count in any folder, and other assistants are covered', () => {
+	for (const path of ['src/AGENTS.md', 'frontend/CLAUDE.md', 'CLAUDE.md', '.github/copilot-instructions.md', '.cursor/rules/x.mdc', '.codex/config.toml', '.mcp.json', '.github/PULL_REQUEST_TEMPLATE.md']) {
+		assert.equal(isOwnerPath(path, list), true, path);
+	}
+	assert.equal(isOwnerPath('src/NOTAGENTS.md', list), false);
+});
+
+test('the git call lists a rename with both names', () => {
+	assert.ok(DIFF_ARGS.includes('--no-renames'));
+	assert.ok(DIFF_ARGS.includes('-z'));
 });
