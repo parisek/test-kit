@@ -1,0 +1,52 @@
+// The ruleset on main names checks that the workflows still produce (issue #485, roadmap #5 milestone 1.7).
+// Reads repository files only: no git, no network.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync, readdirSync } from 'node:fs';
+import { join } from 'node:path';
+
+const root = new URL('../../', import.meta.url).pathname;
+const ruleset = JSON.parse(readFileSync(join(root, 'docs/process/ruleset-main.json'), 'utf8'));
+const rule = (type) => ruleset.rules.find((r) => r.type === type);
+
+// The job names that the workflows report as check names. A matrix job name `Node ${{ matrix.node }}` expands per value.
+function checkNames() {
+	const names = new Set();
+	const dir = join(root, '.github/workflows');
+	for (const file of readdirSync(dir).filter((f) => f.endsWith('.yml'))) {
+		const text = readFileSync(join(dir, file), 'utf8');
+		const jobs = text.slice(text.search(/^jobs:/m));
+		for (const [, id, body] of jobs.matchAll(/^  ([A-Za-z0-9_-]+):\n((?:(?: {4}.*)?\n)*)/gm)) {
+			const name = /^ {4}name: (.+)$/m.exec(body)?.[1].trim().replace(/^['"]|['"]$/g, '') ?? id;
+			const matrix = /\$\{\{ matrix\.(\w+) \}\}/.exec(name);
+			if (!matrix) { names.add(name); continue; }
+			const values = new RegExp(`^ {8}${matrix[1]}: \\[(.+)\\]`, 'm').exec(body)?.[1] ?? '';
+			for (const value of values.split(',')) names.add(name.replace(matrix[0], value.trim().replace(/^['"]|['"]$/g, '')));
+		}
+	}
+	return names;
+}
+
+test('the ruleset targets the default branch and has no bypass', () => {
+	assert.equal(ruleset.target, 'branch');
+	assert.equal(ruleset.enforcement, 'active');
+	assert.deepEqual(ruleset.conditions.ref_name.include, ['~DEFAULT_BRANCH']);
+	assert.deepEqual(ruleset.bypass_actors, []);
+	assert.ok(rule('deletion'));
+	assert.ok(rule('non_fast_forward'));
+});
+
+test('a change merges only as a squash merge of a pull request', () => {
+	assert.deepEqual(rule('pull_request').parameters.allowed_merge_methods, ['squash']);
+});
+
+test('each required check is a job of a workflow and comes from GitHub Actions', () => {
+	const names = checkNames();
+	const required = rule('required_status_checks').parameters.required_status_checks;
+	assert.deepEqual(required.map((c) => c.context), ['Node 22', 'Node 24', 'Local screenshot pipeline', 'conventional-pr-title', 'test-integrity']);
+	for (const check of required) {
+		assert.ok(names.has(check.context), `no workflow job reports ${check.context}`);
+		assert.equal(check.integration_id, 15368, `${check.context} must come from GitHub Actions`);
+	}
+	assert.ok(!required.some((c) => c.context === 'review-gate'), 'review-gate stays advisory');
+});
