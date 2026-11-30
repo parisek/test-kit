@@ -14,6 +14,8 @@
 # request when every update is minor or patch, it touches only dev
 # dependencies or action pins, and every check is green. Everything else
 # waits for the owner's review; green CI is not enough there.
+# An action pin touches .github/workflows/, so the `owner-paths` check fails
+# until the owner sets the label `owner-approved` (docs/process-skills.md).
 #
 # Titles start with `chore(deps)` so that the `pr-title` check passes.
 # Assignee: every entry assigns `parisek`, as AGENTS.md requires.

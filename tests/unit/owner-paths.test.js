@@ -1,0 +1,78 @@
+// The owner-path check fails a pull request that changes a rule file without the owner label (issue #487, roadmap #5 milestone 1.7).
+// Pure functions, plus one read of the committed list.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { parseList, isOwnerPath, changedPathsZ, evaluate, APPROVAL_LABEL, DIFF_ARGS } from '../../scripts/process/check-owner-paths.mjs';
+
+const list = parseList(readFileSync(new URL('../../scripts/process/owner-paths.txt', import.meta.url), 'utf8'));
+
+test('parseList drops comments and blank lines', () => {
+	assert.deepEqual(parseList('# head\n\ndocs/vision.md  # the vision\n.github/workflows/\n'), ['docs/vision.md', '.github/workflows/']);
+	assert.deepEqual(parseList(undefined), []);
+});
+
+test('the committed list holds the paths of issue #487 and covers the check itself', () => {
+	for (const path of ['.github/workflows/', 'scripts/process/', 'docs/process.md', 'docs/vision.md', 'PRODUCT.md', 'DESIGN.md', 'docs/viewer-workflow.md']) {
+		assert.ok(list.includes(path), `missing ${path}`);
+	}
+	assert.equal(isOwnerPath('scripts/process/owner-paths.txt', list), true);
+	assert.equal(isOwnerPath('scripts/process/check-owner-paths.mjs', list), true);
+	assert.equal(isOwnerPath('.github/workflows/owner-paths.yml', list), true);
+});
+
+test('the list covers the instructions and skills that agents load', () => {
+	for (const path of ['AGENTS.md', 'CLAUDE.md', '.claude/settings.json', '.agent/project.conf', 'docs/skills/vision-check.md', 'docs/codex-gate.md', '.github/scripts/dependabot-merge.sh', '.github/dependabot.yml']) {
+		assert.equal(isOwnerPath(path, list), true, path);
+	}
+});
+
+test('isOwnerPath matches a file exactly and a folder by prefix', () => {
+	assert.equal(isOwnerPath('docs/vision.md', list), true);
+	assert.equal(isOwnerPath('docs/vision.md.bak', list), false);
+	assert.equal(isOwnerPath('docs/process-skills.md', list), true);
+	assert.equal(isOwnerPath('docs/specification.md', list), false);
+	assert.equal(isOwnerPath('docs/process/ruleset.md', list), true);
+	assert.equal(isOwnerPath('.github/workflows/ci.yml', list), true);
+	assert.equal(isOwnerPath('src/cli/run.js', list), false);
+	assert.equal(isOwnerPath('', list), false);
+	assert.equal(isOwnerPath(undefined, list), false);
+});
+
+test('changedPathsZ reads NUL separated names, also with a space', () => {
+	assert.deepEqual(changedPathsZ(['src/a b.js', 'docs/vision.md', ''].join('\0')), ['src/a b.js', 'docs/vision.md']);
+	assert.deepEqual(changedPathsZ(''), []);
+});
+
+test('a pull request that changes docs/vision.md without the label fails', () => {
+	const result = evaluate({ files: ['docs/vision.md', 'src/cli/run.js'], patterns: list, labels: ['security'] });
+	assert.deepEqual(result, { ok: false, approved: false, touched: ['docs/vision.md'] });
+});
+
+test('a pull request that changes only src/ passes', () => {
+	assert.deepEqual(evaluate({ files: ['src/cli/run.js', 'src/capture/x.js'], patterns: list }), { ok: true, approved: false, touched: [] });
+});
+
+test('a rename out of an owner path counts, because both names are listed', () => {
+	const result = evaluate({ files: changedPathsZ(['DESIGN.md', 'docs/design-old.md', ''].join('\0')), patterns: list });
+	assert.equal(result.ok, false);
+	assert.deepEqual(result.touched, ['DESIGN.md']);
+});
+
+test('the owner label allows the change and still lists the paths', () => {
+	const result = evaluate({ files: ['PRODUCT.md'], patterns: list, labels: [APPROVAL_LABEL] });
+	assert.deepEqual(result, { ok: true, approved: true, touched: ['PRODUCT.md'] });
+	assert.equal(evaluate({ files: ['PRODUCT.md'], patterns: list, labels: ['owner-approved-not'] }).ok, false);
+});
+
+test('AGENTS.md and CLAUDE.md count in any folder, and other assistants are covered', () => {
+	for (const path of ['src/AGENTS.md', 'frontend/CLAUDE.md', 'CLAUDE.md', '.github/copilot-instructions.md', '.cursor/rules/x.mdc', '.codex/config.toml', '.mcp.json', '.github/PULL_REQUEST_TEMPLATE.md']) {
+		assert.equal(isOwnerPath(path, list), true, path);
+	}
+	assert.equal(isOwnerPath('src/NOTAGENTS.md', list), false);
+});
+
+test('the git call lists a rename with both names', () => {
+	assert.ok(DIFF_ARGS.includes('--no-renames'));
+	assert.ok(DIFF_ARGS.includes('-z'));
+});
