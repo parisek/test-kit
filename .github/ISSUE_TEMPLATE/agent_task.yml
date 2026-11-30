@@ -1,0 +1,51 @@
+name: Agent task
+description: A task that an agent can take without questions. The owner sets `agent/ok` when it is ready (roadmap #5, milestone 1.7).
+body:
+  - type: markdown
+    attributes:
+      value: |
+        An agent takes only an issue with the label `agent/ok`. Only the owner sets it. Use `example-site`, not client data.
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem
+      description: What is wrong or missing, and why it matters.
+    validations:
+      required: true
+  - type: input
+    id: requirement
+    attributes:
+      label: Requirement
+      description: The requirement number in docs/specification.md (for example R6.7), or "none" and one reason.
+      placeholder: R6.7
+    validations:
+      required: true
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: Acceptance example
+      description: One input that must pass and one input that must fail. A test proves each one.
+      value: |
+        Must pass:
+        Must fail:
+    validations:
+      required: true
+  - type: dropdown
+    id: tier
+    attributes:
+      label: Tier
+      description: The decision tier of docs/vision.md, "How the agent decides". Use the higher tier when in doubt.
+      options:
+        - "1"
+        - "2"
+        - "3"
+    validations:
+      required: true
+  - type: textarea
+    id: allowed_files
+    attributes:
+      label: Allowed files
+      description: The files the change may touch, one for each line. A change outside this list goes to the owner.
+      render: text
+    validations:
+      required: true

@@ -304,6 +304,17 @@ Only the owner may create a stable release tag (decision of 2026-10-16). A repos
 - The ruleset does not exist yet (see "Trade-off of the advisory gate").
 - Limit: a ruleset binds a GitHub account. If the agent runs under the owner's account, the ruleset does not stop it. Then the rule "the agent never tags a stable release" rests on the honesty of the agent. The audit checks every stable tag against the milestone report.
 
+## Issue queue
+
+An agent takes work only from the issue queue (roadmap #5, milestone 1.7, issue #488). The test-kit rule is in `.agent/project.conf` (`queue_label = agent/ok`). `docs/process.md` keeps its generic sections.
+
+- `agent/ok`: the owner allows an agent to take the issue. Only the owner sets it. Agents act under the owner login, so GitHub cannot tell who set it (gate 4, F2: no bot account). An agent never sets this label.
+- `status/in-progress`: an agent works on the issue now. The agent sets it when it starts and removes it when the pull request merges or the work stops.
+- `status/needs-decision`: the work waits for an owner decision. The agent sets it together with the decision request.
+- `status/ready`: the pull request is ready for the owner to merge.
+
+The issue template `.github/ISSUE_TEMPLATE/agent_task.yml` asks for the four facts an agent needs to work without questions: the requirement number, one acceptance input that must pass and one that must fail, the tier and the allowed files. A change outside the allowed files goes to the owner.
+
 ## Audit sampling
 
 Review identity and the labels are not enforced, so the owner audits on sample. The audit is how the owner finds a forged or missing review.
