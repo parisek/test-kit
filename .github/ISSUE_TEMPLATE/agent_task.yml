@@ -1,5 +1,5 @@
 name: Agent task
-description: "A task that an agent can take without questions. The owner sets agent/ok when it is ready."
+description: "A task that an agent can take without questions. It has every field of the issue contract in docs/development-loop.md. The owner sets agent/ok when it is ready."
 body:
   - type: markdown
     attributes:
@@ -21,6 +21,34 @@ body:
     validations:
       required: true
   - type: textarea
+    id: scope
+    attributes:
+      label: Scope
+      description: "What the change does, in one short list."
+    validations:
+      required: true
+  - type: textarea
+    id: exclusions
+    attributes:
+      label: Exclusions
+      description: "What the change does not do. Write none if nothing is excluded."
+    validations:
+      required: true
+  - type: textarea
+    id: dependencies
+    attributes:
+      label: Dependencies
+      description: "The issues or pull requests that must merge first. A draft pull request is not a merged dependency. Write none if there are none."
+    validations:
+      required: true
+  - type: textarea
+    id: decision_gates
+    attributes:
+      label: Decision gates
+      description: "The open owner decisions. An agent takes the issue only when each one is resolved. Write none if there are none."
+    validations:
+      required: true
+  - type: textarea
     id: acceptance
     attributes:
       label: Acceptance example
@@ -28,6 +56,13 @@ body:
       placeholder: |
         Must pass: ...
         Must fail: ...
+    validations:
+      required: true
+  - type: textarea
+    id: compatibility
+    attributes:
+      label: Compatibility surface
+      description: "The public behavior that must stay the same: commands, flags, file formats, report data. Write none if nothing public changes."
     validations:
       required: true
   - type: dropdown
@@ -45,7 +80,21 @@ body:
     id: allowed_files
     attributes:
       label: Allowed files
-      description: The files the change may touch, one for each line. A change outside this list goes to the owner.
+      description: "The files the change may touch, one for each line. Tests for the change are always allowed. A change outside this list goes to the owner."
       render: text
+    validations:
+      required: true
+  - type: textarea
+    id: test_commands
+    attributes:
+      label: Test commands
+      description: "The commands that prove the change, for example npm test."
+    validations:
+      required: true
+  - type: textarea
+    id: evidence
+    attributes:
+      label: Evidence to retain
+      description: "What the pull request keeps as proof: test output, a review record, a screenshot of example-site."
     validations:
       required: true

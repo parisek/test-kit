@@ -313,7 +313,7 @@ An agent takes work only from the issue queue (roadmap #5, milestone 1.7, issue 
 - `status/needs-decision`: the work waits for an owner decision. The agent sets it together with the decision request.
 - `status/ready`: the pull request is ready for the owner to merge.
 
-The issue template `.github/ISSUE_TEMPLATE/agent_task.yml` asks for the four facts an agent needs to work without questions: the requirement number, one acceptance input that must pass and one that must fail, the tier and the allowed files. A change outside the allowed files goes to the owner. Tests for the change are always allowed.
+The issue template `.github/ISSUE_TEMPLATE/agent_task.yml` asks for every field of the issue contract in `docs/development-loop.md` (problem, requirement, scope, exclusions, dependencies, decision gates, compatibility surface, acceptance examples, test commands, evidence to retain). It also asks for the four facts of issue #488: the requirement number, one acceptance input that must pass and one that must fail, the tier and the allowed files. A change outside the allowed files goes to the owner. Tests for the change are always allowed.
 
 ## Audit sampling
 

@@ -21,6 +21,11 @@ test('the template asks for the requirement, the acceptance example, the tier an
 	for (const id of ['requirement', 'acceptance', 'tier', 'allowed_files']) assert.ok(required.includes(id), `${id} is not required`);
 });
 
+test('the template asks for every field of the issue contract in docs/development-loop.md', () => {
+	const required = fields(template).filter((f) => f.required).map((f) => f.id);
+	for (const id of ['problem', 'requirement', 'scope', 'exclusions', 'dependencies', 'decision_gates', 'compatibility', 'acceptance', 'test_commands', 'evidence']) assert.ok(required.includes(id), `${id} is not required`);
+});
+
 test('the tier is one of the three tiers of the vision', () => {
 	const tier = template.slice(template.indexOf('id: tier'));
 	assert.match(tier, /options:\n\s+- "1"\n\s+- "2"\n\s+- "3"\n/);
