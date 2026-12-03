@@ -306,14 +306,14 @@ Only the owner may create a stable release tag (decision of 2026-10-16). A repos
 
 ## Issue queue
 
-An agent takes work only from the issue queue (roadmap #5, milestone 1.7, issue #488). The test-kit rule is in `.agent/project.conf` (`queue_label = agent/ok`). `docs/process.md` keeps its generic sections.
+An agent takes work only from the issue queue (roadmap #5, milestone 1.7, issue #488). `.agent/project.conf` records the label as `queue_label = agent/ok`. This key is specific to test-kit: `docs/process.md` does not list it, and no script reads it yet. `docs/process.md` keeps its generic sections.
 
 - `agent/ok`: the owner allows an agent to take the issue. Only the owner sets it. Agents act under the owner login, so GitHub cannot tell who set it (gate 4, F2: no bot account). An agent never sets this label.
 - `status/in-progress`: an agent works on the issue now. The agent sets it when it starts and removes it when the pull request merges or the work stops.
 - `status/needs-decision`: the work waits for an owner decision. The agent sets it together with the decision request.
 - `status/ready`: the pull request is ready for the owner to merge.
 
-The issue template `.github/ISSUE_TEMPLATE/agent_task.yml` asks for the four facts an agent needs to work without questions: the requirement number, one acceptance input that must pass and one that must fail, the tier and the allowed files. A change outside the allowed files goes to the owner.
+The issue template `.github/ISSUE_TEMPLATE/agent_task.yml` asks for the four facts an agent needs to work without questions: the requirement number, one acceptance input that must pass and one that must fail, the tier and the allowed files. A change outside the allowed files goes to the owner. Tests for the change are always allowed.
 
 ## Audit sampling
 

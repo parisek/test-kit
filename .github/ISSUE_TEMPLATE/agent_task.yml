@@ -1,5 +1,5 @@
 name: Agent task
-description: A task that an agent can take without questions. The owner sets `agent/ok` when it is ready (roadmap #5, milestone 1.7).
+description: "A task that an agent can take without questions. The owner sets agent/ok when it is ready."
 body:
   - type: markdown
     attributes:
@@ -24,10 +24,10 @@ body:
     id: acceptance
     attributes:
       label: Acceptance example
-      description: One input that must pass and one input that must fail. A test proves each one.
-      value: |
-        Must pass:
-        Must fail:
+      description: "One input that must pass and one input that must fail, on two lines that start with Must pass: and Must fail:. A test proves each one."
+      placeholder: |
+        Must pass: ...
+        Must fail: ...
     validations:
       required: true
   - type: dropdown

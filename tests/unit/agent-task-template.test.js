@@ -26,6 +26,17 @@ test('the tier is one of the three tiers of the vision', () => {
 	assert.match(tier, /options:\n\s+- "1"\n\s+- "2"\n\s+- "3"\n/);
 });
 
+test('a top-level value with # is quoted, so YAML does not cut it as a comment', () => {
+	for (const line of template.split('\n').filter((l) => /^\S/.test(l) && l.includes(' #'))) {
+		assert.match(line, /^\w+: "/, `unquoted # in: ${line}`);
+	}
+});
+
+test('the acceptance field has no pre-filled value, so the required check cannot pass empty', () => {
+	const block = template.slice(template.indexOf('id: acceptance'), template.indexOf('id: tier'));
+	assert.doesNotMatch(block, /\n      value:/);
+});
+
 test('the queue label lives in the project configuration', () => {
 	assert.match(read('.agent/project.conf'), /^queue_label = agent\/ok$/m);
 });
