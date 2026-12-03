@@ -6,7 +6,7 @@
 
 - A change reaches `main` only through a pull request. A direct push is refused.
 - The pull request merges only as a squash merge. This is the rule "squash-merged" in `AGENTS.md`.
-- These checks must pass on the head of the pull request: `Node 22`, `Node 24` and `Local screenshot pipeline` (workflow `CI`), `conventional-pr-title` (workflow `Lint PR Title`) and `test-integrity` (workflow `Test integrity`).
+- These checks must pass on the head of the pull request: `Node 22`, `Node 24` and `Local screenshot pipeline` (workflow `CI`), `conventional-pr-title` (workflow `Lint PR Title`), `test-integrity` (workflow `Test integrity`) and `owner-paths` (workflow `Owner paths`). A pull request that touches a rule file merges only after the owner label `owner-approved`.
 - Each check must come from GitHub Actions (`integration_id` 15368). A commit status with the same name from another source does not count.
 - No force push and no deletion of `main`.
 - The list of bypass actors is empty. The rule applies to the owner too.
@@ -21,18 +21,14 @@
 
 ## Apply it
 
-On the owner's machine, from the repository root:
-
-```bash
-gh api -X POST repos/parisek/test-kit/rulesets --input docs/process/ruleset-main.json
-```
-
-To change it later, find the id and replace the ruleset:
+The ruleset exists since 2026-11-30 (id 28393962). Do not POST the file again: a POST creates a second ruleset. To change it, on the owner's machine, from the repository root, find the id and replace the ruleset:
 
 ```bash
 gh api repos/parisek/test-kit/rulesets --jq '.[] | select(.name == "main") | .id'
 gh api -X PUT repos/parisek/test-kit/rulesets/<id> --input docs/process/ruleset-main.json
 ```
+
+Only for a new repository with no ruleset: `gh api -X POST repos/<owner>/<repo>/rulesets --input docs/process/ruleset-main.json`.
 
 The same settings are in the web interface: Settings, Rules, Rulesets, New branch ruleset.
 
@@ -53,6 +49,6 @@ The acceptance of issue #485:
 
 ## Effect on automation
 
-- `dependabot-merge` merges through the API with `merge_method=squash` and only after the checks are green. The ruleset does not block it.
+- `dependabot-merge` merges through the API with `merge_method=squash` and only after the checks are green. The ruleset blocks it only through a required check. An action pin touches `.github/workflows/`, so `owner-paths` fails on it until the owner sets `owner-approved`. The script reads only the newest run of each check name, so the older failed run does not block the merge after the label. The label does not start `dependabot-merge`; the next daily sweep (or a manual run) merges. Do not re-run the old failed job: the re-run is the newest run and fails again. Remove and set the label again instead.
 - The `Release` workflow runs on a tag and does not push to `main`.
 - The test `tests/unit/ruleset-main.test.js` fails when a required check name no longer matches a job name in `.github/workflows/`.

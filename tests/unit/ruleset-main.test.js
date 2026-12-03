@@ -38,12 +38,13 @@ test('the ruleset targets the default branch and has no bypass', () => {
 
 test('a change merges only as a squash merge of a pull request', () => {
 	assert.deepEqual(rule('pull_request').parameters.allowed_merge_methods, ['squash']);
+	assert.equal(rule('pull_request').parameters.require_extra_approval_for_unattributed_changes, true, 'keep the live value, or a PUT resets it');
 });
 
 test('each required check is a job of a workflow and comes from GitHub Actions', () => {
 	const names = checkNames();
 	const required = rule('required_status_checks').parameters.required_status_checks;
-	assert.deepEqual(required.map((c) => c.context), ['Node 22', 'Node 24', 'Local screenshot pipeline', 'conventional-pr-title', 'test-integrity']);
+	assert.deepEqual(required.map((c) => c.context), ['Node 22', 'Node 24', 'Local screenshot pipeline', 'conventional-pr-title', 'test-integrity', 'owner-paths']);
 	for (const check of required) {
 		assert.ok(names.has(check.context), `no workflow job reports ${check.context}`);
 		assert.equal(check.integration_id, 15368, `${check.context} must come from GitHub Actions`);

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Run the Codex gate on each open PR labelled `gate/codex-pending`, and on each `gate/codex-approved` PR whose head
 # lost its approval. It runs on the owner's machine (by hand, cron, launchd or a Remote Control session).
-# A PR is reviewed only when every check run on its head is green. A gate that cannot run keeps the label for the next run.
+# A PR is reviewed only when the newest run of each check on its head is green. A gate that cannot run keeps the label for the next run.
 # Usage: scripts/process/codex-queue.sh [--dry-run]
 # Env: GH, CODEX_GATE, GATE_LABEL (binaries and scripts); CODEX_QUEUE_SETUP, CODEX_QUEUE_SETUP_UNTRUSTED
 #      (else `setup`, `setup_untrusted` of .agent/project.conf).
@@ -44,13 +44,17 @@ codex_state() {
 	"$GH" api "repos/{owner}/{repo}/commits/$1/statuses?per_page=100" --paginate \
 		--jq '.[] | select(.context == "review/codex") | .state' | sed -n 1p
 }
-# 0 when the SHA has at least one check run and all are green, 1 when not, 2 on an API error.
+# 0 when the SHA has at least one check run and the newest run of each check name is green, 1 when not, 2 on an API error.
+# Only the newest run of a name counts: a label event starts a new run, and an older failed run of the same check
+# stays on the SHA (issue #495).
 ci_green() {
-	local runs total bad
+	local runs latest total bad
 	runs=$("$GH" api "repos/{owner}/{repo}/commits/$1/check-runs?per_page=100" --paginate \
-		--jq '.check_runs[] | .conclusion // "pending"') || return 2
-	total=$(printf '%s\n' "$runs" | grep -c . || true)
-	bad=$(printf '%s\n' "$runs" | grep -v -E '^(success|skipped|neutral)$' | grep -c . || true)
+		--jq '.check_runs[] | "\(.id)\t\(.name)\t\(.conclusion // "pending")"') || return 2
+	latest=$(printf '%s\n' "$runs" | grep . | sort -t "$(printf '\t')" -k2,2 -k1,1nr \
+		| awk -F '\t' '!seen[$2]++ { print $3 }' || true)
+	total=$(printf '%s\n' "$latest" | grep -c . || true)
+	bad=$(printf '%s\n' "$latest" | grep -v -E '^(success|skipped|neutral)$' | grep -c . || true)
 	[ "$total" -gt 0 ] && [ "$bad" -eq 0 ]
 }
 
