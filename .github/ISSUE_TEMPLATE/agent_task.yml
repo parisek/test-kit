@@ -1,0 +1,100 @@
+name: Agent task
+description: "A task that an agent can take without questions. It has every field of the issue contract in docs/development-loop.md. The owner sets agent/ok when it is ready."
+body:
+  - type: markdown
+    attributes:
+      value: |
+        An agent takes only an issue with the label `agent/ok`. Only the owner sets it. Use `example-site`, not client data.
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem
+      description: What is wrong or missing, and why it matters.
+    validations:
+      required: true
+  - type: input
+    id: requirement
+    attributes:
+      label: Requirement
+      description: The requirement number in docs/specification.md (for example R6.7), or "none" and one reason.
+      placeholder: R6.7
+    validations:
+      required: true
+  - type: textarea
+    id: scope
+    attributes:
+      label: Scope
+      description: "What the change does, in one short list."
+    validations:
+      required: true
+  - type: textarea
+    id: exclusions
+    attributes:
+      label: Exclusions
+      description: "What the change does not do. Write none if nothing is excluded."
+    validations:
+      required: true
+  - type: textarea
+    id: dependencies
+    attributes:
+      label: Dependencies
+      description: "The issues or pull requests that must merge first. A draft pull request is not a merged dependency. Write none if there are none."
+    validations:
+      required: true
+  - type: textarea
+    id: decision_gates
+    attributes:
+      label: Decision gates
+      description: "The open owner decisions. An agent takes the issue only when each one is resolved. Write none if there are none."
+    validations:
+      required: true
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: Acceptance example
+      description: "One input that must pass and one input that must fail, on two lines that start with Must pass: and Must fail:. A test proves each one."
+      placeholder: |
+        Must pass: ...
+        Must fail: ...
+    validations:
+      required: true
+  - type: textarea
+    id: compatibility
+    attributes:
+      label: Compatibility surface
+      description: "The public behavior that must stay the same: commands, flags, file formats, report data. Write none if nothing public changes."
+    validations:
+      required: true
+  - type: dropdown
+    id: tier
+    attributes:
+      label: Tier
+      description: The decision tier of docs/vision.md, "How the agent decides". Use the higher tier when in doubt.
+      options:
+        - "1"
+        - "2"
+        - "3"
+    validations:
+      required: true
+  - type: textarea
+    id: allowed_files
+    attributes:
+      label: Allowed files
+      description: "The files the change may touch, one for each line. Tests for the change are always allowed. A change outside this list goes to the owner."
+      render: text
+    validations:
+      required: true
+  - type: textarea
+    id: test_commands
+    attributes:
+      label: Test commands
+      description: "The commands that prove the change, for example npm test."
+    validations:
+      required: true
+  - type: textarea
+    id: evidence
+    attributes:
+      label: Evidence to retain
+      description: "What the pull request keeps as proof: test output, a review record, a screenshot of example-site."
+    validations:
+      required: true
