@@ -13,7 +13,7 @@ root=$(cd "$(dirname "$0")/../.." && pwd)
 cd "$root"
 
 if [ "${1:-}" != "--browsers-only" ]; then
-	# The same flags as `setup` in .agent/project.conf: no install script of a dependency runs.
+	# --ignore-scripts as in `setup` of .agent/project.conf: no install script of a dependency runs.
 	npm ci --ignore-scripts --no-audit --no-fund
 	npm --prefix frontend ci --ignore-scripts --no-audit --no-fund
 fi

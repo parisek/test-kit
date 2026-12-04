@@ -80,12 +80,15 @@ test('a link or a non-numeric folder is not taken as the present revision', { sk
 	const { dir, browsers, run } = setup({ present: [1243] });
 	try {
 		mkdirSync(join(browsers, 'chromium-9999x'));
+		mkdirSync(join(browsers, 'chromium-2000-old'));
 		symlinkSync(join(browsers, 'chromium-1243'), join(browsers, 'chromium-5000'));
 		run();
 		assert.equal(readlinkSync(join(browsers, 'chromium-1254')), join(browsers, 'chromium-1243'));
 	} finally { rmSync(dir, { recursive: true, force: true }); }
 });
 
-test('the script uses no GNU-only find option (BSD find on macOS)', () => {
-	assert.doesNotMatch(readFileSync(join(root, 'scripts/process/cloud-setup.sh'), 'utf8'), /-printf/);
+test('the script calls no find and no sort -V (GNU-only options; the owner machine is macOS)', () => {
+	const script = readFileSync(join(root, 'scripts/process/cloud-setup.sh'), 'utf8').replace(/^\s*#.*$/gm, '');
+	assert.doesNotMatch(script, /(?:^|[\s;|&(])find\s/m);
+	assert.doesNotMatch(script, /sort\s+-V/);
 });
