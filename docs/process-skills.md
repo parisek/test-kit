@@ -339,7 +339,7 @@ The owner creates one scheduled cloud run each day. Only the owner creates, chan
 2. Take one issue, the oldest one first. Set `status/in-progress`.
 3. Implement the change inside the allowed files of the issue. Tests for the change are always allowed. A change outside the allowed files, an open question or a Tier 3 item stops the work: the run removes `status/in-progress`, sets `status/needs-decision`, posts a decision request (`docs/process.md`, section 6) and ends.
 4. Run `npm test` and the test commands of the issue. Open a draft pull request assigned to the owner, with the milestone of the issue.
-5. Wait for CI. When CI is green, set `gate/codex-pending`. The Codex queue (`docs/codex-gate.md`) then reviews it. When CI is red, the run fixes the cause in the same pull request. If it cannot, it writes the cause in the pull request, keeps `status/in-progress` and ends. It never skips or removes a test to get green.
+5. Wait for CI. When CI is green, set `gate/codex-pending`. The Codex queue (`docs/codex-gate.md`) then reviews it. When CI is red, the run fixes the cause in the same pull request. If it cannot, it writes the cause in the pull request, removes `status/in-progress`, sets `status/needs-decision`, posts a decision request and ends. It never skips or removes a test to get green.
 6. Report the result in the run log. Take at most one issue in each run.
 
 The run never merges, never marks a pull request ready and never sets an owner label (`agent/ok`, `owner-approved`, `test-change-approved`, `dependency-approved`). A merge comes from the owner, or from an agent session with a merge permission of the owner (`docs/process.md`, section 4). No permission reaches a scheduled run.
