@@ -1,4 +1,4 @@
-// The Node floor must read the same in package.json, the CI job of the lowest Node version, AGENTS.md and the preflight script.
+// The Node floor must read the same in package.json, the CI job on the floor, AGENTS.md and the preflight script.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -14,7 +14,8 @@ test('engines.node equals the floor in ci.yml, AGENTS.md and the preflight scrip
   const floor = match[1];
 
   const ci = read('.github/workflows/ci.yml');
-  assert.match(ci, new RegExp(`matrix\\.node == '${floor.split('.')[0]}' && '${floor.replace('.', '\\.')}'`));
+  // One CI job runs on the floor itself (#459: the matrix lists node: '22.19').
+  assert.match(ci, new RegExp(`node: '${floor.replace('.', '\\.')}'`));
 
   const agents = /NODE_REQUIRES: "([^"]+)"/.exec(read('AGENTS.md'));
   assert.equal(agents?.[1], engines);
