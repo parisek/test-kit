@@ -9,7 +9,7 @@ const root = new URL('../../', import.meta.url).pathname;
 const ruleset = JSON.parse(readFileSync(join(root, 'docs/process/ruleset-main.json'), 'utf8'));
 const rule = (type) => ruleset.rules.find((r) => r.type === type);
 
-// The job names that the workflows report as check names. A matrix job name `Node ${{ matrix.node }}` expands per value.
+// The job names that the workflows report as check names. A matrix job name `Node ${{ matrix.name }}` expands per value, from a list or from the `include:` entries.
 function checkNames() {
 	const names = new Set();
 	const dir = join(root, '.github/workflows');
@@ -20,8 +20,10 @@ function checkNames() {
 			const name = /^ {4}name: (.+)$/m.exec(body)?.[1].trim().replace(/^['"]|['"]$/g, '') ?? id;
 			const matrix = /\$\{\{ matrix\.(\w+) \}\}/.exec(name);
 			if (!matrix) { names.add(name); continue; }
-			const values = new RegExp(`^ {8}${matrix[1]}: \\[(.+)\\]`, 'm').exec(body)?.[1] ?? '';
-			for (const value of values.split(',')) names.add(name.replace(matrix[0], value.trim().replace(/^['"]|['"]$/g, '')));
+			// A list value (`node: ['22', '24']`) or one value for each `include:` entry (`- name: '22'`).
+			const list = new RegExp(`^ {8}${matrix[1]}: \\[(.+)\\]`, 'm').exec(body)?.[1];
+			const values = list ? list.split(',') : [...body.matchAll(new RegExp(`^ {10}(?:- |  )${matrix[1]}: (.+)$`, 'gm'))].map((m) => m[1]);
+			for (const value of values) names.add(name.replace(matrix[0], value.trim().replace(/^['"]|['"]$/g, '')));
 		}
 	}
 	return names;
