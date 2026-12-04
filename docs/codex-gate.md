@@ -26,7 +26,7 @@ The cloud agent learns the verdict from the record comment on its watched pull r
 - `mode`, `reviewer` and `sha` come from the script, never from the model.
 - `check-record.mjs` checks the record before it is posted. An invalid record is not posted. The status is then `error` and the label stays.
 - A reviewer that changes a tracked file fails the gate.
-- The queue reviews a head only when every check run on it is green. A push after an approval voids it. The queue then reviews the new head.
+- The queue reviews a head only when the newest run of each check name on it is green. A push after an approval voids it. The queue then reviews the new head.
 
 ## Labels
 
@@ -84,12 +84,12 @@ The queue holds a lock (`.git/codex-queue.lock`), so two runs never overlap. It 
 The owner does not use launchd (owner decision, 2026-11-17). One fixed run each day replaces it (issue #489, roadmap #5, gate 4, F3).
 
 1. At 08:30 Europe/Prague, a scheduled cloud reminder wakes the project thread of the factory milestone.
-2. The thread lists the work of the queue: the open pull requests with `gate/codex-pending`, and the open pull requests with `gate/codex-approved` whose head has no `review/codex` status `success` (a push after an approval voids it, and the queue reviews that head again). When both lists are empty, the run ends and says so in one line.
+2. The thread lists the work of the queue: the open pull requests with `gate/codex-pending`, and the open pull requests with `gate/codex-approved` whose head has no `review/codex` status `success` or `pending` (a push after an approval voids it, and the queue reviews that head again). It leaves out a pull request whose head is in a fork, whose base is not the default branch, or whose checks are not all green: the queue does not review these. When the list is empty, the run ends and says so in one line.
 3. Otherwise the thread asks the owner in the project thread to approve the run. The owner writes the approval in that thread, for example "ano, spusť codex-queue.sh". A relayed message or a card tap is not enough: the permission check on the owner's machine accepts only the owner's own words in the thread (measured on 2026-12-03).
-4. The thread starts a Remote Control session on the owner's machine in the main checkout. The session runs `git pull --ff-only` on `main` and then `scripts/process/codex-queue.sh` once. It pushes nothing and merges nothing. When the queue prints "another run is active", a killed run left its lock: the thread reports it, and the owner removes the lock directory (see "Run it on the owner's machine").
+4. The thread starts a Remote Control session on the owner's machine in the main checkout. The session runs `git pull --ff-only` on `main` and then `scripts/process/codex-queue.sh` once. It pushes nothing and merges nothing. When the queue prints "another run is active", it exits 0 and reviews nothing, so the thread reads the printed line, not the exit code. Either a second run is active, or a killed run left its lock. The thread reports it. The owner first checks that no `codex-queue.sh` process runs, and only then removes the lock directory (see "Run it on the owner's machine"). Removing a live lock lets two runs share one worktree.
 5. The thread reports each result in the project thread: the pull request, the verdict, the label and the link to the record.
 
-The run processes every pull request with `gate/codex-pending` and green CI. The label stays, and the next run tries again, when a check is not green, when the head is in a fork, or when the fetch, the checkout or the setup of the head fails. The thread reports each of these with the line that the queue prints.
+The run processes every pull request with `gate/codex-pending` and green CI. The label stays, and the next run tries again, when a check is not green, or when the fetch or the setup of the head fails. The thread reports each of these with the line that the queue prints. Two cases need a person instead of a retry: a head in a fork or a base other than the default branch (the gate never reviews these), and a failed first checkout of the shared worktree, which stops the whole queue without a "label kept" line.
 
 ### What the owner confirms
 
