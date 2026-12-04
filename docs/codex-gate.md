@@ -1,6 +1,6 @@
 # Codex gate
 
-The Codex review of a pull request runs on the owner's machine (`docs/process.md`, section 5). The scripts in `scripts/process/` run it without a person in the loop. The design comes from `portadesign/portadesign-mcp` (`scripts/agent/codex-gate.sh`, `codex-queue.sh`, `gate-label.sh`).
+The Codex review of a pull request runs on the owner's machine (`docs/process.md`, section 5). The scripts in `scripts/process/` run the review itself without a person in the loop. A person starts the run (see "Daily run"). The design comes from `portadesign/portadesign-mcp` (`scripts/agent/codex-gate.sh`, `codex-queue.sh`, `gate-label.sh`).
 
 ## What runs where
 
@@ -26,7 +26,7 @@ The cloud agent learns the verdict from the record comment on its watched pull r
 - `mode`, `reviewer` and `sha` come from the script, never from the model.
 - `check-record.mjs` checks the record before it is posted. An invalid record is not posted. The status is then `error` and the label stays.
 - A reviewer that changes a tracked file fails the gate.
-- The queue reviews a head only when every check run on it is green. A push after an approval voids it. The queue then reviews the new head.
+- The queue reviews a head only when the newest run of each check name on it is green. A push after an approval voids it. The queue then reviews the new head.
 
 ## Labels
 
@@ -54,12 +54,12 @@ scripts/process/codex-queue.sh
 
 A Remote Control session runs the same command. Each `codex exec` call happens inside the script, so the session needs one permission for the script and none for Codex. `.claude/settings.json` of the repository holds the `allow` and `ask` lists of `portadesign/portadesign-mcp`, adapted to npm. Its PreToolUse guard hook (`guard-bash.sh`) and its SessionStart worktree prune are not ported yet:
 
-- `allow`: `codex-gate.sh`, the test commands, `npm ci --ignore-scripts`, `git status`, `git worktree list` and read-only `gh` commands. `git diff`, `git log` and `git fetch` ask first: their options can write a file (`--output=`) or run a command (`--upload-pack=`). There is no rule for a bare `codex exec`. `codex-queue.sh` and `gate-label.sh` ask first in a session; launchd or a person runs the queue.
+- `allow`: `codex-gate.sh`, the test commands, `npm ci --ignore-scripts`, `git status`, `git worktree list` and read-only `gh` commands. `git diff`, `git log` and `git fetch` ask first: their options can write a file (`--output=`) or run a command (`--upload-pack=`). There is no rule for a bare `codex exec`. `codex-queue.sh` and `gate-label.sh` ask first in a session; the owner starts the queue (see "Daily run").
 - `ask`: `gh pr merge`, `gh release`, `git tag`, a force push, `git reset --hard`, `ssh` and `scp`. These always need the owner.
 
 The scripts call `gh` for the GitHub API and `npm ci` (the `setup` key) for dependencies. Codex itself gets no network.
 
-Every 15 minutes with launchd (macOS). Save as `~/Library/LaunchAgents/test-kit.codex-queue.plist`, change the path, then `launchctl load` it:
+Optional, for a machine that allows it: every 15 minutes with launchd (macOS). The owner of this repository does not use it; see "Daily run". Save as `~/Library/LaunchAgents/test-kit.codex-queue.plist`, change the path, then `launchctl load` it:
 
 ```xml
 <?xml version="1.0" encoding="UTF-8"?>
@@ -78,6 +78,34 @@ Every 15 minutes with launchd (macOS). Save as `~/Library/LaunchAgents/test-kit.
 ```
 
 The queue holds a lock (`.git/codex-queue.lock`), so two runs never overlap. It reviews in one shared worktree, `.claude/worktrees/codex-queue`. After a crash, remove the lock directory by hand.
+
+## Daily run
+
+The owner does not use launchd (owner decision, 2026-11-17). One fixed run each day replaces it (issue #489, roadmap #5, gate 4, F3).
+
+1. At 08:30 Europe/Prague, a scheduled cloud reminder wakes the project thread of the factory milestone.
+2. The thread lists the work of the queue: the open pull requests with `gate/codex-pending`, and the open pull requests with `gate/codex-approved` whose head has no `review/codex` status `success` or `pending` (a push after an approval voids it, and the queue reviews that head again). It leaves out a pull request whose head is in a fork, whose base is not the default branch, or whose checks are not all green: the queue does not review these. When the list is empty, the run ends and says so in one line.
+3. Otherwise the thread asks the owner in the project thread to approve the run. The owner writes the approval in that thread, for example "ano, spusť codex-queue.sh". A relayed message or a card tap is not enough: the permission check on the owner's machine accepts only the owner's own words in the thread (measured on 2026-12-03).
+4. The thread starts a Remote Control session on the owner's machine in the main checkout. The session runs `git pull --ff-only` on `main` and then `scripts/process/codex-queue.sh` once. It pushes nothing and merges nothing. When the queue prints "another run is active", it exits 0 and reviews nothing, so the thread reads the printed line, not the exit code. Either a second run is active, or a killed run left its lock. The thread reports it. The owner first checks that no `codex-queue.sh` process runs, and only then removes the lock directory (see "Run it on the owner's machine"). Removing a live lock lets two runs share one worktree.
+5. The thread reports each result in the project thread: the pull request, the verdict, the label and the link to the record.
+
+The run processes every pull request with `gate/codex-pending` and green CI. The label stays, and the next run tries again, when a check is not green, or when the fetch or the setup of the head fails. The thread reports each of these with the line that the queue prints. Two cases need a person instead of a retry: a head in a fork or a base other than the default branch (the gate never reviews these), and a failed first checkout of the shared worktree, which stops the whole queue without a "label kept" line.
+
+### What the owner confirms
+
+- The run itself, once a day, in the project thread (step 3).
+- The Remote Control session on the machine, when the client asks for it.
+- The two permission prompts in that session: `git pull` and `codex-queue.sh`. `.claude/settings.json` allows neither of them, so the session asks. The approval in the thread covers exactly these two commands.
+
+Nothing else. A merge, a ruleset change and a tag stay separate owner decisions.
+
+### When Codex reaches its usage limit
+
+`codex exec` fails, so `codex-gate.sh` sets the status `review/codex` to `error`, posts no record and exits 2. The queue keeps `gate/codex-pending` on that pull request, prints "the gate could not run on #N (exit 2); label kept" and exits 1. The thread reports the limit and the time the limit ends, when Codex names it. The next daily run reviews the pull request again. Nobody removes the label by hand. Not measured yet: that a usage limit makes `codex exec` exit with a code other than 0. The first run that hits the limit checks it.
+
+### When the owner does not answer
+
+The run waits for the approval until the next scheduled run. It does not start the session without it. The labels stay as they are.
 
 ## Not in scope
 
