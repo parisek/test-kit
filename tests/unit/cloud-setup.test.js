@@ -3,8 +3,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { copyFileSync, mkdirSync, mkdtempSync, readlinkSync, lstatSync, rmSync, writeFileSync } from 'node:fs';
+import { copyFileSync, mkdirSync, mkdtempSync, readdirSync, readlinkSync, lstatSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
+import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 const root = new URL('../../', import.meta.url).pathname;
@@ -53,6 +54,7 @@ test('a real folder of the pinned revision is never replaced', { skip: !hasBash 
 		run();
 		assert.ok(lstatSync(join(browsers, 'chromium-1254')).isDirectory());
 		assert.ok(!lstatSync(join(browsers, 'chromium-1254')).isSymbolicLink());
+		assert.deepEqual(readdirSync(join(browsers, 'chromium-1254')), [], 'no link inside the real folder');
 	} finally { rmSync(dir, { recursive: true, force: true }); }
 });
 
@@ -62,4 +64,28 @@ test('without a browser folder the script exits 0 and says why', { skip: !hasBas
 		const out = execFileSync('bash', ['-c', `"${join(dir, 'scripts/process/cloud-setup.sh')}" --browsers-only 2>&1`], { env: { ...process.env, PLAYWRIGHT_BROWSERS_PATH: join(dir, 'missing') }, encoding: 'utf8' });
 		assert.match(out, /no browser folder/);
 	} finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('a dangling link at the pinned name is replaced', { skip: !hasBash && 'no bash' }, () => {
+	const { dir, browsers, run } = setup();
+	try {
+		symlinkSync(join(browsers, 'chromium-1100'), join(browsers, 'chromium-1254'));
+		const out = run();
+		assert.match(out, /linked chromium-1254 to chromium-1243/);
+		assert.equal(readlinkSync(join(browsers, 'chromium-1254')), join(browsers, 'chromium-1243'));
+	} finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('a link or a non-numeric folder is not taken as the present revision', { skip: !hasBash && 'no bash' }, () => {
+	const { dir, browsers, run } = setup({ present: [1243] });
+	try {
+		mkdirSync(join(browsers, 'chromium-9999x'));
+		symlinkSync(join(browsers, 'chromium-1243'), join(browsers, 'chromium-5000'));
+		run();
+		assert.equal(readlinkSync(join(browsers, 'chromium-1254')), join(browsers, 'chromium-1243'));
+	} finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('the script uses no GNU-only find option (BSD find on macOS)', () => {
+	assert.doesNotMatch(readFileSync(join(root, 'scripts/process/cloud-setup.sh'), 'utf8'), /-printf/);
 });

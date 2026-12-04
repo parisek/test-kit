@@ -39,11 +39,20 @@ for name in chromium chromium-headless-shell; do
 	if [ -z "$want" ]; then continue; fi
 	target="$browsers/$dir-$want"
 	if [ -e "$target" ]; then echo "cloud-setup: $dir-$want is present"; continue; fi
-	have=$(find "$browsers" -maxdepth 1 -type d -name "$dir-[0-9]*" -printf '%f\n' | sed "s/^$dir-//" | sort -n | tail -1)
+	# The newest real folder <dir>-<number>. A glob loop runs the same on GNU and BSD (macOS).
+	have=
+	for folder in "$browsers/$dir"-[0-9]*; do
+		[ -d "$folder" ] && [ ! -L "$folder" ] || continue
+		rev=${folder##*/$dir-}
+		case $rev in *[!0-9]*) continue ;; esac
+		if [ -z "$have" ] || [ "$rev" -gt "$have" ]; then have=$rev; fi
+	done
 	if [ -z "$have" ]; then
 		echo "cloud-setup: no $dir revision in $browsers" >&2
 		continue
 	fi
+	# A dangling link at the pinned name is an old link of this script: replace it. -e is false for it.
+	if [ -L "$target" ]; then rm -f "$target"; fi
 	ln -s "$browsers/$dir-$have" "$target"
 	echo "cloud-setup: linked $dir-$want to $dir-$have"
 done

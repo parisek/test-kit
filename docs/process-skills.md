@@ -324,7 +324,7 @@ Issue #490 (roadmap #5, milestone 1.7, gate 4, F4) adds a setup script for the C
 `scripts/process/cloud-setup.sh` is the setup script of the environment. The owner enters it once in the environment settings (`bash scripts/process/cloud-setup.sh`).
 
 - It runs `npm ci` and `npm --prefix frontend ci` with `--ignore-scripts`, the same flags as `setup` in `.agent/project.conf`.
-- The cloud image holds a Chromium in `PLAYWRIGHT_BROWSERS_PATH` (`/opt/pw-browsers`). Its revision can differ from the revision that the pinned Playwright expects. The script then adds a link from the pinned folder name (for example `chromium-1254`) to the newest present revision. It never replaces a real folder.
+- The cloud image holds a Chromium in `PLAYWRIGHT_BROWSERS_PATH` (`/opt/pw-browsers`). Its revision can differ from the revision that the pinned Playwright expects. The script then adds a link from the pinned folder name (for example `chromium-1254`) to the newest present revision. It never replaces a real folder. It replaces a dangling link at the pinned name. It uses no GNU-only option, so it also runs on macOS.
 - It is idempotent. `--browsers-only` skips `npm ci`.
 - Measured on 2026-12-04: Playwright 1.65.0 pins revision 1254, the image holds 1243, and Chromium starts through the link.
 - Tests: `tests/unit/cloud-setup.test.js` (no network, no browser).
@@ -340,7 +340,7 @@ The owner creates one scheduled cloud run each day. Only the owner creates, chan
 5. Wait for CI. When CI is green, set `gate/codex-pending`. The Codex queue (`docs/codex-gate.md`) then reviews it.
 6. Report the result in the run log. Take at most one issue in each run.
 
-The run never merges, never marks a pull request ready and never sets an owner label (`agent/ok`, `owner-approved`, `test-change-approved`, `dependency-approved`). A merge comes from the owner or from an agent session with a milestone permission (`docs/process.md`, section 4).
+The run never merges, never marks a pull request ready and never sets an owner label (`agent/ok`, `owner-approved`, `test-change-approved`, `dependency-approved`). A merge comes from the owner, or from an agent session with a merge permission of the owner (`docs/process.md`, section 4). No permission reaches a scheduled run.
 
 Acceptance of #490: one test run on one small `agent/ok` issue opens one draft pull request with green CI, and touches no issue without `agent/ok`.
 
