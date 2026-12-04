@@ -10,23 +10,37 @@ permissions:
 
 jobs:
   test:
-    name: Node ${{ matrix.node }}
+    name: Node ${{ matrix.name }}
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix:
-        node: ['22', '24']
+        include:
+          # Stylelint 18 needs ^22.22.2 || ^24.15.0 (#459).
+          - name: '22'
+            node: '22.22.2'
+          - name: '24'
+            node: '24'
+          # The engines floor (>=22.19) with the lowest Stylelint major of the peer range (R13.46, #459).
+          - name: '22.19, Stylelint 17'
+            node: '22.19'
+            stylelint: '17.16.0'
+            stylelint-config: '40.0.0'
     steps:
       - uses: actions/checkout@v7
 
       - uses: actions/setup-node@v7
         with:
-          node-version: ${{ matrix.node == '22' && '22.19' || matrix.node }}
+          node-version: ${{ matrix.node }}
 
       - name: package.json is valid JSON
         run: node -e "JSON.parse(require('fs').readFileSync('package.json','utf8'))"
 
       - run: npm ci
+
+      - name: Stylelint at the low end of the peer range
+        if: matrix.stylelint
+        run: npm install --no-save --ignore-scripts "stylelint@${{ matrix.stylelint }}" "stylelint-config-standard@${{ matrix.stylelint-config }}"
 
       # With the peers installed, a skipped lint test is an error (tests/helpers/lint-peers.js).
       - run: npm test
