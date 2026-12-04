@@ -51,7 +51,7 @@ for name in chromium chromium-headless-shell; do
 		echo "cloud-setup: no $dir revision in $browsers" >&2
 		continue
 	fi
-	# A dangling link at the pinned name is an old link of this script: replace it. -e is false for it.
+	# A dangling link at the pinned name points to nothing, so Playwright cannot use it: replace it. -e is false for it.
 	if [ -L "$target" ]; then rm -f "$target"; fi
 	ln -s "$browsers/$dir-$have" "$target"
 	echo "cloud-setup: linked $dir-$want to $dir-$have"
