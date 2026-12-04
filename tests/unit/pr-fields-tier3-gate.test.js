@@ -1,0 +1,92 @@
+// pr-fields-check and tier-3-gate (roadmap #5, milestone 1.7, issue #491). Pure functions: no git, no network.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { checkFields, fieldValue, principleCount } from '../../scripts/process/pr-fields.mjs';
+import { evaluate } from '../../scripts/process/tier3-gate.mjs';
+import { parseList } from '../../scripts/process/check-owner-paths.mjs';
+import { requirementIdsFrom } from '../../scripts/process/records.mjs';
+
+const root = new URL('../../', import.meta.url).pathname;
+const read = (path) => readFileSync(join(root, path), 'utf8');
+const principles = principleCount(read('docs/vision.md'));
+const requirementIds = requirementIdsFrom(read('docs/specification.md'));
+const patterns = parseList(read('scripts/process/owner-paths.txt'));
+
+const body = ({ tier = '2', principle = '8', requirement = 'R13.46' } = {}) => [
+	'## Tier, principle and requirement',
+	'',
+	'<!-- docs/process.md, section 3. Fill in each line. -->',
+	'',
+	`- Tier (1, 2 or 3): ${tier}`,
+	`- Principle (number from \`docs/vision.md\`): ${principle}`,
+	`- Requirement (R-number; if none applies, write "none" and one reason): ${requirement}`,
+].join('\n');
+
+test('the vision has a numbered list of principles', () => {
+	assert.ok(principles >= 10, `principles: ${principles}`);
+});
+
+test('a complete body passes pr-fields-check', () => {
+	const result = checkFields(body(), { principles, requirementIds });
+	assert.deepEqual(result.errors, []);
+	assert.equal(result.tier, 2);
+	assert.equal(result.principle, 8);
+	assert.deepEqual(result.requirements, ['R13.46']);
+});
+
+test('acceptance: a body without "Tier" fails pr-fields-check', () => {
+	const result = checkFields(body().replace(/^- Tier.*$/m, ''), { principles, requirementIds });
+	assert.equal(result.ok, false);
+	assert.match(result.errors.join(' '), /No "Tier" line/);
+});
+
+test('the empty template fails on all three fields', () => {
+	const template = read('.github/PULL_REQUEST_TEMPLATE.md');
+	const result = checkFields(template, { principles, requirementIds });
+	assert.equal(result.ok, false);
+	assert.equal(result.errors.length, 3, result.errors.join(' | '));
+});
+
+test('a tier outside 1 to 3, a principle outside the list and an unknown R-number fail', () => {
+	assert.match(checkFields(body({ tier: '4' })).errors.join(' '), /1, 2 or 3/);
+	assert.match(checkFields(body({ principle: String(principles + 1) }), { principles }).errors.join(' '), /not in docs\/vision\.md/);
+	assert.match(checkFields(body({ requirement: 'R999.1' }), { requirementIds }).errors.join(' '), /R999\.1 is not in docs\/specification\.md/);
+});
+
+test('"none" passes only with a reason', () => {
+	assert.equal(checkFields(body({ requirement: 'none. This is process tooling.' }), { requirementIds }).ok, true);
+	assert.match(checkFields(body({ requirement: 'none' }), { requirementIds }).errors.join(' '), /needs a reason/);
+});
+
+test('text after the value and bold markup do not change the value', () => {
+	const result = checkFields(body({ tier: '**3** (an autonomous routine)', principle: '10 (small steps)', requirement: 'R13.46 and R13.48' }), { principles, requirementIds });
+	assert.deepEqual([result.ok, result.tier, result.principle, result.requirements], [true, 3, 10, ['R13.46', 'R13.48']]);
+});
+
+test('a field inside an HTML comment does not count', () => {
+	assert.equal(fieldValue('<!--\n- Tier (1, 2 or 3): 2\n-->', 'Tier'), undefined);
+});
+
+test('acceptance: a Tier 3 body without the owner label fails tier-3-gate', () => {
+	const result = evaluate({ body: body({ tier: '3' }), files: ['src/cli/run.js'], patterns, labels: [] });
+	assert.equal(result.ok, false);
+	assert.deepEqual(result.reasons, ['The body says Tier 3.']);
+});
+
+test('the owner label allows a Tier 3 body', () => {
+	const result = evaluate({ body: body({ tier: '3' }), files: [], patterns, labels: ['owner-approved'] });
+	assert.deepEqual([result.ok, result.approved], [true, true]);
+});
+
+test('an owner path without the label fails tier-3-gate, even with Tier 2 in the body', () => {
+	const result = evaluate({ body: body(), files: ['.github/workflows/ci.yml', 'src/a.js'], patterns, labels: ['gate/codex-pending'] });
+	assert.equal(result.ok, false);
+	assert.deepEqual(result.reasons, ['Owner path .github/workflows/ci.yml.']);
+});
+
+test('a Tier 1 or 2 body that touches no owner path passes without a label', () => {
+	const result = evaluate({ body: body(), files: ['src/a.js', 'tests/unit/a.test.js'], patterns, labels: [] });
+	assert.deepEqual([result.ok, result.tier3], [true, false]);
+});

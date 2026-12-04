@@ -1,0 +1,77 @@
+#!/usr/bin/env node
+// Check that a pull request body names a tier, a principle and a requirement (roadmap #5, milestone 1.7, issue #491).
+// Usage: pr-fields.mjs --body <file> [--vision <file>] [--spec <file>]
+// The body is the pull request text. The lines come from the agent record of .github/PULL_REQUEST_TEMPLATE.md:
+//   - Tier (1, 2 or 3): <1|2|3> ...
+//   - Principle (number from `docs/vision.md`): <n> ...
+//   - Requirement (R-number; ...): <R-numbers> | none<reason>
+// The functions below are pure. Only main() reads files. The script never runs code from the pull request.
+// Exit: 0 pass, 1 a missing or wrong field, 2 usage.
+import { readFileSync } from 'node:fs';
+import { pathToFileURL } from 'node:url';
+import { requirementIdsFrom } from './records.mjs';
+
+// The value after the colon of the first list line that starts with the label. HTML comments are removed first.
+export function fieldValue(body, label) {
+	const text = String(body ?? '').replace(/<!--[\s\S]*?-->/g, '');
+	const line = new RegExp(`^\\s*[-*]\\s+\\*{0,2}${label}\\b[^:\\n]*:\\*{0,2}[ \\t]*(.*)$`, 'im').exec(text);
+	return line ? line[1].trim() : undefined;
+}
+
+// The number of principles: the numbered list under "## Principles" in docs/vision.md.
+export function principleCount(visionText) {
+	const section = /^## Principles\s*\n([\s\S]*?)(?=^## |(?![\s\S]))/m.exec(String(visionText ?? ''));
+	if (!section) return 0;
+	return [...section[1].matchAll(/^(\d+)\.\s/gm)].length;
+}
+
+// The fields of a body: tier, principle, requirements, and the errors.
+// options: { principles: number of principles (0 skips the range check), requirementIds: Set (undefined skips the lookup) }
+export function checkFields(body, { principles = 0, requirementIds } = {}) {
+	const errors = [];
+	const tierText = fieldValue(body, 'Tier');
+	const tier = /^\**([123])\b/.exec(tierText ?? '')?.[1];
+	if (tierText === undefined) errors.push('No "Tier" line.');
+	else if (!tier) errors.push('The tier must be 1, 2 or 3.');
+
+	const principleText = fieldValue(body, 'Principle');
+	const principle = /^\**(\d+)\b/.exec(principleText ?? '')?.[1];
+	if (principleText === undefined) errors.push('No "Principle" line.');
+	else if (!principle) errors.push('The principle must be a number.');
+	else if (principles > 0 && (Number(principle) < 1 || Number(principle) > principles)) errors.push(`Principle ${principle} is not in docs/vision.md (1 to ${principles}).`);
+
+	const requirementText = fieldValue(body, 'Requirement');
+	let requirements = [];
+	if (requirementText === undefined) errors.push('No "Requirement" line.');
+	else if (/^\**none\b/i.test(requirementText)) {
+		const reason = requirementText.replace(/^\**none\**[\s.:,;—-]*/i, '').trim();
+		if (!reason) errors.push('"none" needs a reason.');
+		requirements = ['none'];
+	} else {
+		requirements = [...new Set(requirementText.match(/\bR\d+(?:\.\d+)?\b/g) ?? [])];
+		if (!requirements.length) errors.push('The requirement must be an R-number, or "none" and a reason.');
+		if (requirementIds) for (const id of requirements) if (!requirementIds.has(id)) errors.push(`${id} is not in docs/specification.md.`);
+	}
+	return { ok: errors.length === 0, tier: tier ? Number(tier) : undefined, principle: principle ? Number(principle) : undefined, requirements, errors };
+}
+
+function main(argv) {
+	const value = (name) => { const at = argv.indexOf(name); return at >= 0 ? argv[at + 1] : undefined; };
+	const bodyFile = value('--body');
+	if (!bodyFile) {
+		console.error('Usage: pr-fields.mjs --body <file> [--vision <file>] [--spec <file>]');
+		return 2;
+	}
+	const body = readFileSync(bodyFile, 'utf8');
+	const vision = value('--vision');
+	const spec = value('--spec');
+	const result = checkFields(body, {
+		principles: vision ? principleCount(readFileSync(vision, 'utf8')) : 0,
+		requirementIds: spec ? requirementIdsFrom(readFileSync(spec, 'utf8')) : undefined,
+	});
+	for (const error of result.errors) console.log(`- ${error}`);
+	if (result.ok) console.log(`Tier ${result.tier}, principle ${result.principle}, requirements ${result.requirements.join(', ')}.`);
+	return result.ok ? 0 : 1;
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) process.exit(main(process.argv.slice(2)));
