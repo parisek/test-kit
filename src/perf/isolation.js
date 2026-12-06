@@ -1,4 +1,5 @@
-// R6.16, R6.17: request isolation of a speed run without a proxy (#383).
+// R6.16, R6.17, R6.18: request isolation of a speed run (#383, #426). Host rules first; a refusing proxy for the
+// https URLs outside the own origin and `allowOrigins` (R6.18).
 // Pure functions: no browser, no network, no file system (R4.4).
 //
 // Chrome resolves every host to "not found", except the own host and the hosts of
@@ -115,9 +116,10 @@ export function requestEvidence(events, { origin, allowOrigins = [], challenge =
     const blockedByPath = params.blockedReason === 'inspector';
     // R6.18: an https URL of a blocked host goes to the refusing proxy, which never reaches the host. When the host rules
     // map the proxy address too (an own host that is not 127.0.0.1), Chrome cannot reach the proxy at all.
-    const refused = params.errorText === 'net::ERR_NAME_NOT_RESOLVED'
-      || (PROXY_REFUSALS.has(params.errorText) && request.origin.startsWith('https:'));
-    const blockedByHost = refused && name !== ownHost && !allowedHosts.has(name);
+    // The proxy also gets an https URL on another port of the own host, so its refusal proves the block of that origin.
+    const refusedByProxy = PROXY_REFUSALS.has(params.errorText) && request.origin.startsWith('https:') && request.origin !== own;
+    const blockedByHost = !allowedHosts.has(name)
+      && ((params.errorText === 'net::ERR_NAME_NOT_RESOLVED' && name !== ownHost) || refusedByProxy);
     if (blockedByPath || blockedByHost) {
       writes.delete(params.requestId);
       const key = `${request.type} ${request.origin}`;

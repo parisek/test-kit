@@ -129,7 +129,15 @@ test('a refusal of the proxy proves the block of an https request to a blocked h
   // An http request never goes to the proxy, so the same text proves nothing there: the write stays a violation.
   const plain = requestEvidence([sent('1', 'http://cdn.example.net/b', 'Fetch', 'POST'), failed('1', { errorText: 'net::ERR_TUNNEL_CONNECTION_FAILED' })], { origin: 'http://127.0.0.1:8080' });
   assert.match(plain.violation, /POST fetch request to http:\/\/cdn\.example\.net/);
-  // The own host and an allowed host are never counted as blocked.
+  // Another https port of the own host goes to the proxy too, so its refusal is blocked evidence, also for a write.
+  const port = requestEvidence([sent('1', 'https://127.0.0.1:9443/a.png', 'Image'), failed('1', { errorText: 'net::ERR_TUNNEL_CONNECTION_FAILED' }),
+    sent('2', 'https://127.0.0.1:9443/b', 'Fetch', 'POST'), failed('2', { errorText: 'net::ERR_TUNNEL_CONNECTION_FAILED' })], { origin: 'http://127.0.0.1:8080' });
+  assert.deepEqual(port.blocked.map(group => group.origin), ['https://127.0.0.1:9443', 'https://127.0.0.1:9443']);
+  assert.equal(port.violation, null);
+  // The own origin itself never goes to the proxy, so a failure there is not blocked evidence.
+  const own = requestEvidence([sent('1', 'https://www.example.com/a.png', 'Image'), failed('1', { errorText: 'net::ERR_TUNNEL_CONNECTION_FAILED' })], { origin: 'https://www.example.com' });
+  assert.deepEqual(own.blocked, []);
+  // An allowed host is never counted as blocked.
   const allowed = requestEvidence([sent('1', 'https://fonts.example.net/a.woff2', 'Font'), failed('1', { errorText: 'net::ERR_TUNNEL_CONNECTION_FAILED' })],
     { origin: 'http://127.0.0.1:8080', allowOrigins: ['https://fonts.example.net'] });
   assert.deepEqual(allowed.blocked, []);
