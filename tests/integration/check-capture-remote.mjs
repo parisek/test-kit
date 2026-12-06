@@ -102,7 +102,9 @@ try { const source = new EventSource('${other}/${tag}-events'); source.onerror =
     const transport = `try { const session = new WebTransport('https://127.0.0.1:${quic.address().port}/probe'); session.ready.catch(() => {}); session.closed.catch(() => {}); } catch {}`;
     const relay = `turn:127.0.0.1:${turn.address().port}?transport=tcp`;
     const scripts = {
-      workers: `new Worker(${blob(channels('worker'))}); new SharedWorker(${blob(channels('shared'))});`,
+      workers: `new Worker(${blob(channels('worker'))}); try { new SharedWorker(${blob(channels('shared'))}); } catch {}`,
+      // A shared worker could reach the own origin, a host the proxy bypasses, so the init script removes it.
+      own: `try { new SharedWorker(${blob("fetch('/submit', { method: 'POST', body: 'x' }).catch(() => {});")}); } catch {}`,
       later: `try { fetchLater('${other}/fetch-later', { activateAfter: 0 }); } catch {}
 try { const popup = window.open(''); popup.fetch('${other}/popup-fetch').catch(() => {}); } catch {}`,
       sockets: `try { const stream = new WebSocketStream('${socketUrl}/stream'); stream.opened.catch(() => {}); } catch {}
@@ -112,10 +114,14 @@ try { const popup = window.open(''); popup.fetch('${other}/popup-fetch').catch((
 ${transport} new Worker(${blob(transport)});
 const frame = document.createElement('iframe'); document.body.append(frame);
 // The page marks itself only when the init script removed the interfaces in the page and in the frame.
-const gone = scope => ['RTCPeerConnection', 'WebTransport', 'WebSocketStream', 'fetchLater'].every(name => scope[name] === undefined);
+const gone = scope => ['RTCPeerConnection', 'WebTransport', 'WebSocketStream', 'fetchLater', 'SharedWorker'].every(name => scope[name] === undefined);
 if (gone(window) && gone(frame.contentWindow)) document.querySelector('h1').dataset.guarded = 'yes';`,
     };
+    let ownWrites = 0;
     const channelServer = createServer((request, response) => {
+      if (request.method !== 'GET') ownWrites++;
+      // R3.10: a redirect on the own origin. The browser follows it itself, through the bypass of the proxy.
+      if (request.url === '/old') { response.writeHead(301, { Location: '/new' }); response.end(); return; }
       response.setHeader('Content-Type', 'text/html');
       const id = request.url.slice(1);
       const extra = id === 'prefetch'
@@ -125,7 +131,7 @@ if (gone(window) && gone(frame.contentWindow)) document.querySelector('h1').data
     });
     await new Promise(resolve => channelServer.listen(0, '127.0.0.1', resolve));
     try {
-      const channelTargets = ['workers', 'later', 'sockets', 'prefetch'].map(id => ({ id, kind: 'page', title: id, path: `/${id}` }));
+      const channelTargets = ['workers', 'own', 'later', 'sockets', 'prefetch', 'old'].map(id => ({ id, kind: 'page', title: id, path: `/${id}` }));
       await writeFile(configPath, JSON.stringify({ ...base, artifacts: ['screenshot', 'content'], targets: channelTargets,
         sides: { production: { origin: `http://127.0.0.1:${channelServer.address().port}`, remote: true, settle: { waitMs: 800 } } } }));
       const guarded = await capture({ configPath, side: 'production' });
@@ -137,6 +143,18 @@ if (gone(window) && gone(frame.contentWindow)) document.querySelector('h1').data
       assert.equal(probeConnections, 0, `No connection reaches another origin: ${paths.join(', ')}.`);
       assert.equal(turnConnections, 0, 'No WebRTC connection reaches a TURN server.');
       assert.equal(datagrams, 0, 'No WebTransport datagram reaches another port.');
+      assert.equal(ownWrites, 0, 'No shared-worker POST reaches the own origin.');
+      assert.equal(guarded.run.captures.find(row => row.targetId === 'old').finalPath, '/new');
+      // An IP literal other than 127.0.0.1 resolves too, so a permitted redirect there works on both kinds of side.
+      await new Promise(resolve => { channelServer.close(resolve); channelServer.closeAllConnections(); });
+      await new Promise(resolve => channelServer.listen(0, '127.0.0.2', resolve));
+      for (const remote of [true, false]) {
+        await writeFile(configPath, JSON.stringify({ ...base, artifacts: ['screenshot'], targets: [{ id: 'old', kind: 'page', title: 'old', path: '/old' }],
+          sides: { other: { origin: `http://127.0.0.2:${channelServer.address().port}`, ...(remote ? { remote: true } : {}), settle: { waitMs: 0 } } } }));
+        const moved = await capture({ configPath, side: 'other' });
+        assert.equal(moved.run.captures[0].state, 'captured', `${remote ? 'remote' : 'local'}: ${JSON.stringify(moved.run.captures)}`);
+        assert.equal(moved.run.captures[0].finalPath, '/new');
+      }
     } finally {
       await new Promise(resolve => { channelServer.close(resolve); channelServer.closeAllConnections(); });
     }

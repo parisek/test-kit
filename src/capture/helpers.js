@@ -230,10 +230,11 @@ export function allowedOriginStatusFailure({ url, method, resourceType, allowOri
 }
 
 // R3.13: the globals a capture removes from every frame before a page script runs. These channels do not pass the
-// context route: WebRTC, WebTransport and WebSocketStream (the `claude-design` list), and `fetchLater`, which a
-// remote page could aim at its own origin, a host the proxy bypasses. Each name becomes `undefined`, not writable and
+// context route: WebRTC, WebTransport and WebSocketStream (the `claude-design` list), and `fetchLater` and
+// `SharedWorker`, which a page could aim at a host the proxy bypasses (measured 2026-12-06: a shared-worker POST to
+// the own origin of a remote side arrived). A dedicated worker stays: its HTTP requests pass the route. Each name becomes `undefined`, not writable and
 // not configurable. It is a string, so this file stays free of DOM code.
-export const CAPTURE_REMOVED_GLOBALS = Object.freeze([...NETWORK_GLOBALS, 'fetchLater']);
+export const CAPTURE_REMOVED_GLOBALS = Object.freeze([...NETWORK_GLOBALS, 'fetchLater', 'SharedWorker']);
 export const CAPTURE_GLOBALS_SCRIPT = `(() => {
   for (const name of ${JSON.stringify(CAPTURE_REMOVED_GLOBALS)}) {
     try { Object.defineProperty(globalThis, name, { value: undefined, writable: false, configurable: false, enumerable: false }); } catch {}
@@ -251,15 +252,23 @@ export const CAPTURE_GLOBALS_SCRIPT = `(() => {
 // `WebSocketStream`, WebRTC TURN over TCP, WebTransport) reaches no other host. A host name outside the list never
 // resolves, and WebRTC uses no direct UDP. The port comes from the caller's own proxy.
 const LOCAL_BYPASS = Object.freeze(['localhost', '*.localhost', '127.0.0.1/8', '[::1]', '*.ddev.site']);
-const LOCAL_NAMES = Object.freeze(['localhost', '*.localhost', '*.ddev.site']);
-const SAFE_ORIGIN = /^https?:\/\/(?:[a-z0-9.-]+|\[[0-9a-f:.]+\])(?::\d{1,5})?$/;
+// The host resolver rules match a host as text, so an IP literal needs its own EXCLUDE too: `MAP *` maps
+// `127.0.0.2` as well (measured 2026-12-06: a redirect on a `127.0.0.2` side failed until `EXCLUDE 127.0.0.2`).
+const LOCAL_NAMES = Object.freeze(['localhost', '*.localhost', '*.ddev.site', '127.*', '[::1]', '::1']);
+const SAFE_ORIGIN = /^https?:\/\/(?:[a-z0-9._-]+|\[[0-9a-f:.]+\])(?::\d{1,5})?$/;
+const DEFAULT_PORT = Object.freeze({ 'http:': '80', 'https:': '443' });
 export function captureChromiumArgs(proxyPort, side) {
   if (!Number.isSafeInteger(proxyPort) || proxyPort < 1 || proxyPort > 65535) throw new Error('A browser port must be a TCP port number.');
-  const origins = [...(side?.remote === true ? [side.origin] : []), ...(side?.allowOrigins ?? []).map(entry => entry?.origin)]
-    .map(value => { try { return new URL(value); } catch { return null; } })
-    .filter(url => url && SAFE_ORIGIN.test(url.origin));
-  const bypass = [...(side?.remote === true ? [] : LOCAL_BYPASS), ...origins.map(url => url.origin)];
-  const names = [...(side?.remote === true ? [] : LOCAL_NAMES), ...origins.map(url => url.hostname).filter(host => !/^\[|^\d+(?:\.\d+){3}$/.test(host))];
+  const origins = [...(side?.remote === true ? [side.origin] : []), ...(side?.allowOrigins ?? []).map(entry => entry?.origin)].map(value => {
+    let url = null;
+    try { url = new URL(value); } catch { /* Refused below. */ }
+    // A bypass switch takes only a plain origin. The configuration already checks each value, so this is a second guard.
+    if (!url || !SAFE_ORIGIN.test(url.origin)) throw new Error('A side origin or an allowOrigins origin is not a plain HTTP origin. Capture cannot guard it.');
+    return url;
+  });
+  // A bypass entry without a port matches every port of the host, so each entry names its port, the default one too.
+  const bypass = [...(side?.remote === true ? [] : LOCAL_BYPASS), ...origins.map(url => `${url.protocol}//${url.hostname}:${url.port || DEFAULT_PORT[url.protocol]}`)];
+  const names = [...(side?.remote === true ? [] : LOCAL_NAMES), ...origins.map(url => url.hostname)];
   return [`--host-resolver-rules=${['MAP * ~NOTFOUND', 'EXCLUDE 127.0.0.1', ...[...new Set(names)].map(name => `EXCLUDE ${name}`)].join(', ')}`,
     '--force-webrtc-ip-handling-policy=disable_non_proxied_udp',
     `--proxy-server=http://127.0.0.1:${proxyPort}`, `--proxy-bypass-list=${['<-loopback>', ...new Set(bypass)].join(';')}`];

@@ -20,7 +20,7 @@ Versions follow semver. Each release uses an immutable git tag.
 
 - Viewer Home: the hover of a verdict history dot is visible on the page background (#391).
 - Viewer Home: each dot of the verdict history opens its comparison, like its row (R10.3, #391). A dot of an unavailable comparison stays text.
-- `capture` guards the network channels that its request route does not see (R3.13, #423): a proxy that closes every connection, a bypass for the hosts a redirect may reach only, and an init script that removes WebRTC, WebTransport, `WebSocketStream` and `fetchLater`. Before, a shared worker, a worker WebSocket, a prefetch, `fetchLater` or a TURN connection could reach another origin. No settings hash changes.
+- `capture` guards the network channels that its request route does not see (R3.13, #423): a proxy that closes every connection, a bypass for the hosts a redirect may reach only, and an init script that removes WebRTC, WebTransport, `WebSocketStream`, `fetchLater` and `SharedWorker`. Before, a shared worker, a worker WebSocket, a prefetch, `fetchLater` or a TURN connection could reach another origin. A worker WebSocket and a prefetch can still reach a host of the bypass list (residual risk in R3.13). No settings hash changes.
 
 ## [1.5.0] - 2026-11-27
 

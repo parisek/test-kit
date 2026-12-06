@@ -128,7 +128,7 @@ async function captureOne(browser, config, side, target, viewport, runDir, prove
     if (expired) { await context.close(); await verifier?.close().catch(() => {}); throw deadlineError(); }
     if (typeof context.routeWebSocket !== 'function') throw new Error('Playwright WebSocket routing is unavailable');
     await context.routeWebSocket('**/*', socket => socket.close());
-    // R3.13: WebRTC, WebTransport, WebSocketStream and fetchLater do not pass the route. The script removes them from
+    // R3.13: WebRTC, WebTransport, WebSocketStream, fetchLater and shared workers do not pass the route. The script removes them from
     // every frame before a page script runs. The proxy of the browser is the guard in a worker, where no init script runs.
     await context.addInitScript(CAPTURE_GLOBALS_SCRIPT);
     const page = await context.newPage();
@@ -406,6 +406,8 @@ export async function capture({ configPath, side, label = '', runsRoot, artifact
   let config = requested ? normalizeConfig({ ...loaded.config, artifacts: requested }) : loaded.config;
   if (!Object.hasOwn(config.sides, side)) throw new Error(`Unknown side: ${side}`);
   if (config.sides[side].kind === 'design') throw new Error(`Side ${side} is a design side. Use import, not capture.`);
+  // R3.13: the switches are checked before any run directory or browser exists, so a refused origin names its cause.
+  captureChromiumArgs(1, config.sides[side]);
   // R5.13: keep-existing needs a remote side. The command fails before any run directory or browser exists.
   if (keepExisting && config.sides[side].remote !== true) throw new Error('--keep-existing needs a side with remote: true. A local side captures fresh every time.');
   // R13.51: --packs needs a packs key. Without the flag nothing here runs (R5.1).

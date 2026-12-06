@@ -9,28 +9,33 @@ test('a local side bypasses the proxy for loopback and DDEV hosts only', () => {
   const args = captureChromiumArgs(4000, { origin: 'http://127.0.0.1:8080' });
   assert.equal(flag(args, 'proxy-server'), 'http://127.0.0.1:4000');
   assert.equal(flag(args, 'proxy-bypass-list'), '<-loopback>;localhost;*.localhost;127.0.0.1/8;[::1];*.ddev.site');
-  assert.equal(flag(args, 'host-resolver-rules'), 'MAP * ~NOTFOUND, EXCLUDE 127.0.0.1, EXCLUDE localhost, EXCLUDE *.localhost, EXCLUDE *.ddev.site');
+  // Every loopback IP literal resolves, not only 127.0.0.1: a permitted redirect to 127.0.0.2 must work (R3.10).
+  assert.equal(flag(args, 'host-resolver-rules'), 'MAP * ~NOTFOUND, EXCLUDE 127.0.0.1, EXCLUDE localhost, EXCLUDE *.localhost, EXCLUDE *.ddev.site, EXCLUDE 127.*, EXCLUDE [::1], EXCLUDE ::1');
   assert.equal(flag(args, 'force-webrtc-ip-handling-policy'), 'disable_non_proxied_udp');
 });
 
 test('a remote side bypasses the proxy for its own origin and the allowed origins only', () => {
   const args = captureChromiumArgs(4000, { origin: 'https://www.example.com', remote: true,
     allowOrigins: [{ origin: 'https://fonts.example.net', types: ['font'] }] });
-  assert.equal(flag(args, 'proxy-bypass-list'), '<-loopback>;https://www.example.com;https://fonts.example.net');
+  // Each entry names its port, the default one too: an entry without a port matches every port of the host.
+  assert.equal(flag(args, 'proxy-bypass-list'), '<-loopback>;https://www.example.com:443;https://fonts.example.net:443');
   assert.equal(flag(args, 'host-resolver-rules'), 'MAP * ~NOTFOUND, EXCLUDE 127.0.0.1, EXCLUDE www.example.com, EXCLUDE fonts.example.net');
   // A loopback origin keeps its port, so another loopback port still goes to the proxy.
-  assert.equal(flag(captureChromiumArgs(4000, { origin: 'http://127.0.0.1:8080', remote: true }), 'proxy-bypass-list'), '<-loopback>;http://127.0.0.1:8080');
+  const loopback = captureChromiumArgs(4000, { origin: 'http://127.0.0.2:8080', remote: true });
+  assert.equal(flag(loopback, 'proxy-bypass-list'), '<-loopback>;http://127.0.0.2:8080');
+  assert.match(flag(loopback, 'host-resolver-rules'), /, EXCLUDE 127\.0\.0\.2$/);
+  assert.equal(flag(captureChromiumArgs(4000, { origin: 'http://under_score.example', remote: true }), 'proxy-bypass-list'), '<-loopback>;http://under_score.example:80');
 });
 
-test('a value that is not a plain origin never reaches a switch', () => {
-  const args = captureChromiumArgs(4000, { origin: 'https://www.example.com', remote: true,
-    allowOrigins: [{ origin: 'not a url' }, { origin: 'javascript:alert(1)' }, null] });
-  assert.equal(flag(args, 'proxy-bypass-list'), '<-loopback>;https://www.example.com');
+test('a value that is not a plain origin never reaches a switch: the capture refuses it', () => {
+  for (const origin of ['not a url', 'javascript:alert(1)', 'http://a,b.example', 'http://a;b.example', null]) {
+    assert.throws(() => captureChromiumArgs(4000, { origin: 'https://www.example.com', remote: true, allowOrigins: [{ origin }] }), /not a plain HTTP origin/, String(origin));
+  }
   for (const port of [0, 65536, 1.5, '4000', undefined]) assert.throws(() => captureChromiumArgs(port, { origin: 'http://127.0.0.1' }), /TCP port/);
 });
 
-test('the init script removes WebRTC, WebTransport, WebSocketStream and fetchLater', () => {
-  for (const name of ['RTCPeerConnection', 'webkitRTCPeerConnection', 'WebTransport', 'WebSocketStream', 'fetchLater']) {
+test('the init script removes WebRTC, WebTransport, WebSocketStream, fetchLater and SharedWorker', () => {
+  for (const name of ['RTCPeerConnection', 'webkitRTCPeerConnection', 'WebTransport', 'WebSocketStream', 'fetchLater', 'SharedWorker']) {
     assert.ok(CAPTURE_REMOVED_GLOBALS.includes(name), name);
   }
   const scope = { RTCPeerConnection: function () {}, fetchLater: () => {} };
