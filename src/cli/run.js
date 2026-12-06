@@ -295,7 +295,7 @@ export async function dispatch({ command, positions, options }, dependencies = {
     const { queryArtifact } = await import('../query/artifact.js');
     return { output: await queryArtifact(positions[0], { target: options.target, viewport: options.viewport, artifact: options.artifact, maxLines: options.maxLines }), exitCode: 0 };
   }
-  const { serve } = await import('../server/serve.js');
+  const { serve, serveOutput } = await import('../server/serve.js');
   // R10.18: `--live` loads and validates the config as `capture` does. `--config` alone changes nothing.
   if (options.config !== undefined && !options.live) throw new Error('--config needs --live');
   let live = null;
@@ -304,8 +304,7 @@ export async function dispatch({ command, positions, options }, dependencies = {
     live = (await loadConfig(options.config ?? 'test-kit.config.json')).config;
   }
   const result = await serve({ reportPath: positions[0], port: options.port ?? 0, live, liveRemote: options['live-remote'] === true });
-  if (!live) return { output: { url: result.origin }, exitCode: 0 };
-  return { output: result.skipped.length ? { url: result.origin, live: result.live, skipped: result.skipped } : { url: result.origin, live: result.live }, exitCode: 0 };
+  return { output: serveOutput(result), exitCode: 0 };
 }
 const STORE_COMMANDS = ['run', 'before', 'after', 'report', 'history', 'note'];
 const RUNSROOT_COMMANDS = ['capture', 'import', 'diff'];

@@ -9,7 +9,7 @@ import {
   badTarget, crossSiteRefused, forwardHeaders, injectScript, isHtmlPage, liveIndex, liveScript, proxyRefusal, responseHeaders, rewriteLocation, LIVE_SCRIPT_PATH,
 } from '../../src/server/live-rules.js';
 import { startLiveProxies } from '../../src/server/live.js';
-import { serve } from '../../src/server/serve.js';
+import { serve, serveOutput } from '../../src/server/serve.js';
 import { parseCommand } from '../../src/cli/run.js';
 
 const SIDE = 'http://127.0.0.1:9';
@@ -356,4 +356,10 @@ test('serve --live lists only proxied sides in /live.json and names the skipped 
     await remote?.close();
     await rm(dir, { recursive: true, force: true });
   }
+});
+
+test('serve prints skipped only when a remote side has no proxy (R10.18 item 1)', () => {
+  assert.deepEqual(serveOutput({ origin: 'http://127.0.0.1:1' }), { url: 'http://127.0.0.1:1' });
+  assert.deepEqual(serveOutput({ origin: 'http://127.0.0.1:1', live: { a: 'http://127.0.0.1:2' }, skipped: [] }), { url: 'http://127.0.0.1:1', live: { a: 'http://127.0.0.1:2' } });
+  assert.deepEqual(serveOutput({ origin: 'http://127.0.0.1:1', live: { a: 'http://127.0.0.1:2' }, skipped: ['prod'] }), { url: 'http://127.0.0.1:1', live: { a: 'http://127.0.0.1:2' }, skipped: ['prod'] });
 });

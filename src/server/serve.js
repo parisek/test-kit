@@ -10,6 +10,12 @@ const packageRoot = fileURLToPath(new URL('../../', import.meta.url));
 
 const CSP = "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'";
 
+// R10.18 item 1: what `serve` prints. `skipped` names the remote sides without a proxy, only when there is one.
+export function serveOutput({ origin, live, skipped = [] }) {
+	if (!live) return { url: origin };
+	return skipped.length ? { url: origin, live, skipped } : { url: origin, live };
+}
+
 // `live` is a loaded config (R10.18). Without it, `serve` is as before.
 // `liveRemote` also proxies the sides with `remote: true` (R10.18 item 1, #465).
 export async function serve({ reportPath, port = 0, host = '127.0.0.1', live = null, liveRemote = false }) {
