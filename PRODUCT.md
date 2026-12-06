@@ -4,7 +4,7 @@
 
 Tier 3 by the owner's rule of 2026-10-20 (see #151): the owner approves a change to this file.
 
-Status: design authority for viewer 2.0 (milestone 2.0, roadmap #5, gate 5). The owner accepted variant M of the design canvas as the binding design of 2.0 on 2026-12-06 (#515). The viewer in `frontend/` follows the 1.x text of this file (commit `dfcd55b`) until wave 2.0-1 lands. To match, wave 2.0-1 changes R10.2 to R10.5, R10.10, R10.13, R10.14 and R10.17, and wave 2.0-2 changes the viewer part of R9.14. Until then the specification wins where it disagrees (`docs/vision.md`, "Design authority", rule 1).
+Status: design authority for viewer 2.0 (milestone 2.0, roadmap #5, gate 5). The owner accepted variant M of the design canvas as the binding design of 2.0 on 2026-12-06 (#515). The viewer in `frontend/` follows the 1.x text of this file (commit `dfcd55b`) until wave 2.0-1 lands. To match, wave 2.0-1 changes R10.2 to R10.5, R10.10, R10.13, R10.14, R10.17 and R10.18, and wave 2.0-2 changes the viewer part of R9.14. Until then the specification wins where it disagrees (`docs/vision.md`, "Design authority", rule 1).
 
 ## Platform
 
@@ -28,7 +28,7 @@ The tool measures and reports. It does not gate and does not fix (N1, N4). A mis
 
 ## Operating Context
 
-- A project runs `run`, `before` and `after` around a change. The package writes data to a local store. The store viewer refreshes after each command (R10.16).
+- A project runs `run`, `before` and `after` around a change. The package writes data to a local store. The store viewer refreshes after the workflow commands, as R10.16 lists them.
 - During a run the viewer shows progress, an estimate of the end time and the results so far, from a progress file in the store. The progress file is planned for 1.8 (#506, item D2) and is not in the specification yet. The estimate says that it is an estimate and what it is based on.
 - `history --publish DIR` writes a stable static directory. Captured pages can hold client data, so sharing is a project decision (vision, "Static first").
 - The viewer loads under any URL prefix, from any static host.
@@ -68,4 +68,4 @@ These are viewer principles V1 to V6. They refine the numbered principles of `do
 
 ## Accessibility & Inclusion
 
-Keyboard operation for every action (j and k move between items, 1 to 4 pick a decision when an item has focus), a named control for every action and WCAG AA contrast. Color never carries a verdict alone. The viewer has a light and a dark theme. Every control has a 44 px touch area on a coarse pointer.
+Keyboard operation for every action (j and k move between items, 1 to 4 pick a decision when an item has focus, s toggles sync scroll; a single-key shortcut works only when the focus is not in a form control or a frame, as the space bar rule of R10.17, and the help lists every key), a named control for every action and WCAG AA contrast. Color never carries a verdict alone. The viewer has a light and a dark theme. Every control has a 44 px touch area on a coarse pointer.

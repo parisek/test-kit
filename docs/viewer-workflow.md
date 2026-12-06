@@ -1,6 +1,6 @@
 # Viewer workflow and navigation map
 
-Status: design authority for viewer 2.0 (milestone 2.0, roadmap #5, gate 5). The owner accepted variant M of the design canvas as the binding design on 2026-12-06 (#515). `frontend/` follows the 1.x text of this file (commit `dfcd55b`) until wave 2.0-1 lands. The specification wins where it disagrees; wave 2.0-1 changes R10.2 to R10.5, R10.10, R10.13, R10.14 and R10.17, and wave 2.0-2 changes the viewer part of R9.14. A change to a rule or a path in this file is Tier 3. A record of an approved decision is Tier 1 (`docs/vision.md`, Design authority, rule 6). It serves principles 1, 2 and 3 of `docs/vision.md` (V1 to V6 in `PRODUCT.md`). Sample data comes from `example-site`.
+Status: design authority for viewer 2.0 (milestone 2.0, roadmap #5, gate 5). The owner accepted variant M of the design canvas as the binding design on 2026-12-06 (#515). `frontend/` follows the 1.x text of this file (commit `dfcd55b`) until wave 2.0-1 lands. The specification wins where it disagrees; wave 2.0-1 changes R10.2 to R10.5, R10.10, R10.13, R10.14, R10.17 and R10.18, and wave 2.0-2 changes the viewer part of R9.14. A change to a rule or a path in this file is Tier 3. A record of an approved decision is Tier 1 (`docs/vision.md`, Design authority, rule 6). It serves principles 1, 2 and 3 of `docs/vision.md` (V1 to V6 in `PRODUCT.md`). Sample data comes from `example-site`.
 
 A line marked **Open point** is not binding until the owner decides it (`docs/vision.md`, Design authority, rule 1).
 
@@ -86,7 +86,7 @@ flowchart TD
 
 ## Decision actions
 
-The viewer is a static application. It cannot run a command or write a file. A decision therefore produces text for the person to use, and adds it to the Collected tray. Recording stays a command (R5.3, R11.5). The groups are new in 2.0. The actions and their commands are the decided actions of 1.x (#153 D15, owner decisions of 2026-10-22 and 2026-11-06).
+The viewer is a static application. It cannot run a command or write a file. A decision therefore produces text for the person to use, and adds it to the Collected tray. Recording stays a command (R5.3, R11.5). The groups are new in 2.0. The actions and their commands come from the decided actions of 1.x (#153 D15, owner decisions of 2026-10-22 and 2026-11-06). New in 2.0: one command line per viewport, no Known difference on a cell where side B answers with an error status, and the bundle command of R11.10 for Pass on. An id from the report reaches a command only after the id checks of the command (`validId`, the plain id rule of R11.10).
 
 | Group | Action (key) | What the viewer copies | Shown when |
 | --- | --- | --- | --- |
@@ -126,7 +126,7 @@ The Live page shows no class and no verdict. It is a look, not evidence (V3). Th
 
 | Part | Rule |
 | --- | --- |
-| Components panel | A collapsible panel at the left lists the components found on the page (class prefix, #506 item D4). Key `[` shows or hides it. With it on, each frame shows the component names over their boxes. Without the class prefix the panel says "not set up". |
+| Components panel | A collapsible panel at the left lists the components found on the page (class prefix, #506 item D4). Key `[` shows or hides it. **Open point:** the names over the component boxes inside a frame need a new message from the proxy script, which R10.18 item 6 does not allow today. Without the class prefix the panel says "not set up". |
 | Height | `viewport` (default) or `window` (#469, owner decision option A, 2026-11-27). |
 | Last comparison | A line names the last comparison of this page and links to its evidence. It shows no class on the frames. |
 | Header | The page states "live pages, not evidence · no verdict here". |
