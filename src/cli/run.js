@@ -8,15 +8,17 @@ Usage: test-kit <command> [options]
   run|before|after [--config FILE] [--side ID] [--target ID,ID|--path PATH] [--selector CSS] [--viewport ID] [--suite all|visual|content|behavior] [--checks ID,ID] [--contracts NAME,NAME] [--store PATH] [--ddev]
   run [--artifacts screenshot,html,status,content,behavior,layout]   Capture these artifacts for this run only. Do not combine with --suite or --selector.
   after [--allowlist FILE]   Also read the allowlist from FILE. The default is test-kit.allowlist.json beside the config.
+  after [--standing FILE]   Also read the standing known differences from FILE. The default is test-kit.standing.json beside the config.
   report [--config FILE] [--store PATH] [--run ID] [--port N|--export DIR]
   history [--config FILE] [--store PATH] [--port N|--export DIR|--publish DIR]
   history --prune [--keep N] [--reports] [--yes] [--config FILE] [--store PATH]   List the runs it would remove. With --yes, remove the oldest runs beyond --keep (default 20) for each side. With --reports, first the oldest reports beyond --keep for each pair of sides.
   capture --side ID [--config FILE] [--label TEXT] [--artifacts screenshot,html,status,content,behavior,layout] [--target ID,ID] [--viewport ID,ID] [--packs] [--retries 0..2] [--keep-existing]
   import --side ID [--config FILE] [--label TEXT] [--target ID,ID] [--viewport ID,ID]
-  diff RUN_A RUN_B --output DIRECTORY [--config FILE] [--kind KIND] [--checks ID,ID] [--target ID,ID] [--viewport ID,ID] [--allowlist FILE] [--decisions FILE]
+  diff RUN_A RUN_B --output DIRECTORY [--config FILE] [--kind KIND] [--checks ID,ID] [--target ID,ID] [--viewport ID,ID] [--allowlist FILE] [--decisions FILE] [--standing FILE]
   summary REPORT [--max-targets N] [--filter FILTER] [--target ID]
   query REPORT --target ID [--viewport ID] --artifact html|status|content|behavior|layout|lighthouse|lint|a11y [--max-lines N]
   record-known REPORT --config FILE --target ID --viewport ID --artifact screenshot|html|status|content --cause ID --reason TEXT
+  record-known REPORT --standing --target ID --viewport ID --max-ratio N [--max-size-delta PX] --cause ID --reason TEXT --ref TEXT --owner TEXT [--review-by YYYY-MM-DD] [--id ID] [--config FILE] [--standing-file FILE]   Add a standing known difference (R9.15): it explains this cell while the ratio and the size stay inside the bound.
   record-allowed REPORT --target ID --check ID [--viewport ID] [--fingerprint HASH] --reason TEXT --owner TEXT [--expires YYYY-MM-DD] [--config FILE] [--allowlist FILE]
   record-decision REPORT --target ID --viewport ID --part ID --property P --decision implement|report-only --reason TEXT --owner TEXT [--config FILE] [--decisions FILE]
   perf --side ID [--targets ID,ID|--path PATH] [--ddev] [--store PATH] [--config FILE] [--runs 3..5] [--form-factor desktop|mobile] [--throttling simulated|devtools|provided] [--budget METRIC=VALUE] [--consent] [--allow-high-load] [--fail-on-budget]
@@ -40,6 +42,10 @@ FLAGS.diff = [...FLAGS.diff, 'allowlist'];
 FLAGS.diff = [...FLAGS.diff, 'decisions'];
 FLAGS['record-decision'] = ['config', 'target', 'viewport', 'part', 'property', 'decision', 'reason', 'owner', 'decisions'];
 FLAGS.after = [...workflowFlags, 'allowlist'];
+// R9.15: `diff` and `after` read the standing file. In `record-known`, `--standing` is a switch and `--standing-file` the path.
+FLAGS.diff = [...FLAGS.diff, 'standing'];
+FLAGS.after = [...FLAGS.after, 'standing'];
+FLAGS['record-known'] = [...FLAGS['record-known'], 'standing', 'standing-file', 'max-ratio', 'max-size-delta', 'ref', 'owner', 'review-by', 'id'];
 // R5.20: `run` only. A baseline of `before` must match its later `after`, so the two take no `--artifacts`.
 FLAGS.run = [...workflowFlags, 'artifacts'];
 FLAGS.import = ['config', 'side', 'label', 'target', 'viewport'];
@@ -64,7 +70,7 @@ export function parseCommand(argv) {
     const name = argument.slice(2);
     if (!argument.startsWith('--') || !FLAGS[command].includes(name)) throw new Error(`Unknown option: ${argument}`);
     if (Object.hasOwn(options, name)) throw new Error(`Duplicate option: ${argument}`);
-    if (['consent', 'allow-high-load', 'fail-on-budget', 'ddev', 'packs', 'keep-existing', 'prune', 'yes', 'reports', 'live'].includes(name)) { options[name] = true; continue; }
+    if (['consent', 'allow-high-load', 'fail-on-budget', 'ddev', 'packs', 'keep-existing', 'prune', 'yes', 'reports', 'live'].includes(name) || (command === 'record-known' && name === 'standing')) { options[name] = true; continue; }
     const value = args[++index];
     if (value == null || value.startsWith('--') || value === '') throw new Error(`Missing value: ${argument}`);
     options[name] = value;
@@ -89,7 +95,11 @@ export function parseCommand(argv) {
   if (command === 'bundle' && Boolean(options.finding) !== Boolean(options.output)) throw new Error('bundle takes --finding and --output together. Without both, it lists the findings of the report.');
   // An absolute result (lint, a11y) may sit at target scope, so --viewport is optional for it (R9.9).
   if (command === 'query' && (!options.target || (!options.viewport && !['lint', 'a11y'].includes(options.artifact)) || !['html', 'status', 'content', 'behavior', 'layout', 'lighthouse', 'lint', 'a11y'].includes(options.artifact))) throw new Error('query requires --target, --artifact html|status|content|behavior|layout|lighthouse|lint|a11y, and --viewport (optional for lint and a11y)');
-  if (command === 'record-known' && (!options.config || !options.target || !options.viewport || !['screenshot', 'html', 'status', 'content'].includes(options.artifact) || !options.cause || !options.reason)) throw new Error('record-known requires config, target, viewport, artifact, cause, and reason');
+  // R9.15: `record-known --standing` takes its own flags. Without the switch, they are refused.
+  const STANDING_ONLY = ['standing-file', 'max-ratio', 'max-size-delta', 'ref', 'owner', 'review-by', 'id'];
+  if (command === 'record-known' && !options.standing && STANDING_ONLY.some(name => options[name] !== undefined)) throw new Error('--standing-file, --max-ratio, --max-size-delta, --ref, --owner, --review-by and --id need --standing.');
+  if (command === 'record-known' && options.standing && (!options.target || !options.viewport || !options['max-ratio'] || !options.cause || !options.reason || !options.ref || !options.owner)) throw new Error('record-known --standing requires target, viewport, max-ratio, cause, reason, ref and owner');
+  if (command === 'record-known' && !options.standing && (!options.config || !options.target || !options.viewport || !['screenshot', 'html', 'status', 'content'].includes(options.artifact) || !options.cause || !options.reason)) throw new Error('record-known requires config, target, viewport, artifact, cause, and reason');
   if (command === 'record-allowed' && (!options.target || !options.check || !options.reason || !options.owner)) throw new Error('record-allowed requires target, check, reason, and owner');
   if (command === 'record-decision' && (!options.target || !options.viewport || !options.part || !options.property || !['implement', 'report-only'].includes(options.decision) || !options.reason || !options.owner)) throw new Error('record-decision requires target, viewport, part, property, decision implement|report-only, reason, and owner');
   // R4.5: `capture` and `diff` take lists of ids. The same parser as the workflow commands checks them.
@@ -237,7 +247,10 @@ export async function dispatch({ command, positions, options }, dependencies = {
     // R9.14: read the decisions the same way. A bad file fails the run before any report exists.
     const { decisionsPath, readDecisions } = await import('../decisions/file.js');
     const { entries: decisionEntries } = await readDecisions(decisionsPath({ configPath: options.config, override: options.decisions }));
-    const result = await compareRuns({ allowlistEntries, decisionEntries, runsRoot: loaded.runsRoot, runA: positions[0], runB: positions[1], outputDir: resolve(loaded.configDir, options.output), kind: options.kind, rules: loaded.config.rules, known_diffs: loaded.config.known_diffs, contentChecks: options.checks?.split(','), contentExpectedLanguage: loaded.config.content?.expectedLanguage, failOnBudget: options['fail-on-budget'] ?? false, filter: options.target || options.viewport ? { targets: options.target?.split(','), viewports: options.viewport?.split(',') } : undefined });
+    // R9.15: read the standing known differences the same way. An entry must name configured sides.
+    const { standingPath, readStanding } = await import('../standing/file.js');
+    const { entries: standingEntries } = await readStanding(standingPath({ configPath: options.config, override: options.standing }), { sideIds: new Set(Object.keys(loaded.config.sides ?? {})) });
+    const result = await compareRuns({ allowlistEntries, decisionEntries, standingEntries, runsRoot: loaded.runsRoot, runA: positions[0], runB: positions[1], outputDir: resolve(loaded.configDir, options.output), kind: options.kind, rules: loaded.config.rules, known_diffs: loaded.config.known_diffs, contentChecks: options.checks?.split(','), contentExpectedLanguage: loaded.config.content?.expectedLanguage, failOnBudget: options['fail-on-budget'] ?? false, filter: options.target || options.viewport ? { targets: options.target?.split(','), viewports: options.viewport?.split(',') } : undefined });
     return { output: { reportPath: result.reportPath }, exitCode: result.exitCode ?? 0 };
   }
   if (command === 'summary') {
@@ -270,6 +283,10 @@ export async function dispatch({ command, positions, options }, dependencies = {
   if (command === 'record-decision') {
     const { recordDecision } = await import('../decisions/record.js');
     return { output: await recordDecision({ reportPath: positions[0], target: options.target, viewport: options.viewport, part: options.part, property: options.property, decision: options.decision, reason: options.reason, owner: options.owner, configPath: options.config, decisions: options.decisions }), exitCode: 0 };
+  }
+  if (command === 'record-known' && options.standing) {
+    const { recordStanding } = await import('../standing/record.js');
+    return { output: await recordStanding({ reportPath: positions[0], target: options.target, viewport: options.viewport, artifact: options.artifact, maxRatio: options['max-ratio'], maxSizeDelta: options['max-size-delta'], cause: options.cause, reason: options.reason, ref: options.ref, owner: options.owner, reviewBy: options['review-by'], id: options.id, configPath: options.config, standing: options['standing-file'] }), exitCode: 0 };
   }
   if (command === 'record-known') {
     const { recordKnown } = await import('../rules/record.js');
