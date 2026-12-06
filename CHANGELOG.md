@@ -14,6 +14,7 @@ Versions follow semver. Each release uses an immutable git tag.
 
 ### Changed
 
+- Dev pins: `eslint` 10.13.0 and `@eslint/js` 10.0.1 (#404). The peer range stays `^9.39.5 || ^10.0.0`. CI runs the rules on ESLint 10 and, on Node 22.19, on ESLint 9. `typescript` stays 5.9.3: `typescript-eslint` 8 accepts only `<6.1.0`.
 - Docs: the `serve` row of `docs/seam.md` names `--live-remote` and records the owner decision of 2026-12-07: the changes of #465 and #425 ship in 1.6.0 without a major version, as an exception to the freeze rule. R10.17 item 4 records the confirmation of `allow-forms`.
 - Design authority for viewer 2.0 (gate 5, #5, #515): `PRODUCT.md`, `DESIGN.md` and `docs/viewer-workflow.md` now describe variant M (Tests, Runs, Live; exceptions first; decisions grouped as OK, not OK, not sure yet; Collected tray). The viewer of 1.x does not change until wave 2.0-1.
 - Viewer build: Vue 3.5.46, Vite 8.3.8, @vitejs/plugin-vue 6.0.11, Vitest 5.1.1 and @vue/test-utils 2.6.0 (#498). The viewer is rebuilt; it behaves the same.
