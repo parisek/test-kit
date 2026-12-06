@@ -1,6 +1,6 @@
 # Viewer workflow and navigation map
 
-Status: design authority for viewer 2.0 (milestone 2.0, roadmap #5, gate 5). The owner accepted variant M of the design canvas as the binding design on 2026-12-06 (#515). `frontend/` follows the 1.x text of this file (commit `dfcd55b`) until wave 2.0-1 lands. The specification wins where it disagrees; wave 2.0-1 changes R10.2 to R10.5, R10.10, R10.13, R10.14, R10.17 and R10.18, and every other requirement that names a 1.x view (R3.1, R4.5, R5.11, R6.15, R8.18, R9.12, R13.52), and wave 2.0-2 changes the viewer part of R9.14. A change to a rule or a path in this file is Tier 3. A record of an approved decision is Tier 1 (`docs/vision.md`, Design authority, rule 6). It serves principles 1, 2 and 3 of `docs/vision.md` (V1 to V6 in `PRODUCT.md`). Sample data comes from `example-site`.
+Status: design authority for viewer 2.0 (milestone 2.0, roadmap #5, gate 5). The owner accepted variant M of the design canvas as the binding design on 2026-12-06 (#515). `frontend/` follows the 1.x text of this file (commit `dfcd55b`) until wave 2.0-1 lands. The specification wins where it disagrees; wave 2.0-1 changes R10.2 to R10.5, R10.10, R10.13, R10.14, R10.17 and R10.18, and every other requirement that names a 1.x view (R3.1, R4.5, R5.11, R6.15, R8.15, R8.18, R9.12, R13.52), and wave 2.0-2 changes the viewer part of R9.14. A change to a rule or a path in this file is Tier 3. A record of an approved decision is Tier 1 (`docs/vision.md`, Design authority, rule 6). It serves principles 1, 2 and 3 of `docs/vision.md` (V1 to V6 in `PRODUCT.md`). Sample data comes from `example-site`.
 
 A line marked **Open point** is not binding until the owner decides it (`docs/vision.md`, Design authority, rule 1).
 
@@ -15,7 +15,7 @@ A line marked **Open point** is not binding until the owner decides it (`docs/vi
 
 ## Screens
 
-The canvas screen names are in brackets. The data that each screen needs is in #506 (1.8 Data) and #507 (1.9 New layers). A screen whose data does not exist in the report shows the state "not set up" for that part. It never shows sample data.
+The canvas screen names are in brackets. The data that each screen needs is in #506 (1.8 Data) and #507 (1.9 New layers). A screen part whose data does not exist in the report says "not in this report" and names the 1.8 or 1.9 item that adds it. "Not set up" stays reserved for a test the project has not switched on. It never shows sample data.
 
 | Screen | Holds | Reached from |
 | --- | --- | --- |
@@ -89,16 +89,16 @@ flowchart TD
 
 ## Decision actions
 
-The viewer is a static application. It cannot run a command or write a file. A decision therefore produces text for the person to use, and adds it to the Collected tray. Recording stays a command (R5.3, R11.5). The groups are new in 2.0. The actions and their commands come from the decided actions of 1.x (#153 D15, owner decisions of 2026-10-22 and 2026-11-06). New in 2.0: one command line per viewport, no Known difference on a cell where side B answers with an error status, and the bundle command of R11.10 for Pass on. An id from the report reaches a command only as the decision builder of 1.x allows it: the id must be a plain id (letters, digits, `.`, `_`, `-`, and the reserved target `@project`). REPORT is a plain relative path and a fingerprint must have the form of R9.12, as in 1.x. A value that fails is not copied, and the action says why.
+The viewer is a static application. It cannot run a command or write a file. A decision therefore produces text for the person to use, and adds it to the Collected tray. Recording stays a command (R5.3, R11.5). The groups are new in 2.0. The actions and their commands come from the decided actions of 1.x (#153 D15, owner decisions of 2026-10-22 and 2026-11-06). New in 2.0: one command line per viewport, and the bundle command of R11.10 for Pass on. An id from the report reaches a command only as the decision builder of 1.x allows it: the id must be a plain id (letters, digits, `.`, `_`, `-`, and the reserved target `@project`). REPORT is a plain relative path and a fingerprint must have the form of R9.12, as in 1.x. A value that fails is not copied, and the action says why.
 
 | Group | Action (key) | What the viewer copies | Shown when |
 | --- | --- | --- | --- |
-| This is OK | Known difference… (1) | `test-kit record-known REPORT --config FILE --target ID --viewport ID --artifact screenshot\|html\|status\|content --cause ID --reason TEXT`, one line per viewport. `--config`, `--cause` and `--reason` stay placeholders (owner decision of 2026-10-22). The viewer never puts typed text into a command. | A relative finding that a known difference can explain. When side B answers with an error status, only the status finding of that cell gets it (R6.13); the other evidence types are not comparable. |
+| This is OK | Known difference… (1) | `test-kit record-known REPORT --config FILE --target ID --viewport ID --artifact screenshot\|html\|status\|content --cause ID --reason TEXT`, one line per viewport. `--config`, `--cause` and `--reason` stay placeholders (owner decision of 2026-10-22). The viewer never puts typed text into a command. | A relative finding that a known difference can explain. Where 1.x offers it (R6.13). |
 | This is OK | Record decision… (1) | `test-kit record-decision ...` for a layout difference against a design side (R9.14). A layout difference is explained only by a decision. **Open point:** R9.14 says the viewer shows no decision yet; this action needs that part of R9.14 to change in wave 2.0-2. Only the decision `report-only` explains a difference, so only it belongs under "This is OK"; the place of `implement` is part of the same open point. | A layout finding. It takes the place of Known difference. |
 | This is OK | Allowlist entry… | `test-kit record-allowed REPORT --config FILE --target ID --check ID [--viewport ID] --fingerprint HASH --reason TEXT --owner TEXT` (#331, R9.12). The viewer fills in the report, target, check, viewport (none for a finding without one) and the `evidenceFingerprint`. `--config`, `--reason` and `--owner` stay placeholders. | An unexplained absolute finding with an `evidenceFingerprint`. |
 | This is not OK | Fix (2) | The link to the item. | Every finding. |
 | Not sure yet | Pass on (3) | The link, or the bundle command of R11.10 with `--output DIR` as a placeholder. | Every finding. |
-| Not sure yet | Noise or unstable (4) | `test-kit run --config FILE --target ID --viewport ID`. It stores nothing. | Every finding. |
+| Not sure yet | Noise or unstable (4) | `test-kit run --config FILE --target ID --viewport ID`. Copying it stores nothing; the run stores its evidence as any run does. | Every finding. |
 
 **Open point:** the exact flags of `record-decision` in the command box follow R9.14 at the time of wave 2.0-2. `--reason` and `--owner` stay placeholders.
 
@@ -130,7 +130,7 @@ The Live page shows no class and no verdict. It is a look, not evidence (V3). Th
 | Part | Rule |
 | --- | --- |
 | Components panel | A collapsible panel at the left lists the components found on the page (class prefix, #506 item D4). Key `[` shows or hides it. **Open point:** the names over the component boxes inside a frame need a new message from the proxy script, which R10.18 item 6 does not allow today. Without the class prefix the panel says "not set up". |
-| Height | `viewport` (default) or `window` (#469, owner decision option A, 2026-11-27). |
+| Height | `viewport` (default) or `window` (#469, owner decision option A, 2026-11-27). The Live hash holds it as `height=viewport\|window`, so the view stays reproducible (V2). |
 | Last comparison | A line names the last comparison of this page and links to its evidence. It shows no class on the frames. |
 | Header | The page states "live pages, not evidence · no verdict here". |
 

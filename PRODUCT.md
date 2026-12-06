@@ -4,7 +4,7 @@
 
 Tier 3 by the owner's rule of 2026-10-20 (see #151): the owner approves a change to this file.
 
-Status: design authority for viewer 2.0 (milestone 2.0, roadmap #5, gate 5). The owner accepted variant M of the design canvas as the binding design of 2.0 on 2026-12-06 (#515). The viewer in `frontend/` follows the 1.x text of this file (commit `dfcd55b`) until wave 2.0-1 lands. To match, wave 2.0-1 changes R10.2 to R10.5, R10.10, R10.13, R10.14, R10.17 and R10.18, and every other requirement that names a 1.x view (R3.1, R4.5, R5.11, R6.15, R8.18, R9.12, R13.52), and wave 2.0-2 changes the viewer part of R9.14. Until then the specification wins where it disagrees (`docs/vision.md`, "Design authority", rule 1).
+Status: design authority for viewer 2.0 (milestone 2.0, roadmap #5, gate 5). The owner accepted variant M of the design canvas as the binding design of 2.0 on 2026-12-06 (#515). The viewer in `frontend/` follows the 1.x text of this file (commit `dfcd55b`) until wave 2.0-1 lands. To match, wave 2.0-1 changes R10.2 to R10.5, R10.10, R10.13, R10.14, R10.17 and R10.18, and every other requirement that names a 1.x view (R3.1, R4.5, R5.11, R6.15, R8.15, R8.18, R9.12, R13.52), and wave 2.0-2 changes the viewer part of R9.14. Until then the specification wins where it disagrees (`docs/vision.md`, "Design authority", rule 1).
 
 ## Platform
 
@@ -38,7 +38,7 @@ The tool measures and reports. It does not gate and does not fix (N1, N4). A mis
 
 - One result, two readers: the viewer and the query interface use the same classification code (R11.6). Every fact in the viewer exists in the CLI first (parity rule, #5). The viewer does not show the CLI command for a fact.
 - Report data is untrusted. Text goes in as text. A URL attribute stays on the page origin. The one exception is the `src` of a Live frame: `http://127.0.0.1:<port>` from `/live.json` plus a path (R10.17).
-- The viewer writes no file and runs no command. It keeps only view settings (theme, shortcuts on or off) in the browser storage. A decision copies a link or a command and adds it to the Collected tray of the page (R5.3, R11.5). The person runs the command.
+- The viewer writes no file and runs no command. It keeps only view settings (theme, shortcuts on or off, the open or closed side panel) in the browser storage. A decision copies a link or a command and adds it to the Collected tray of the page (R5.3, R11.5). The person runs the command.
 - Decisions group the decision actions by intent:
   - **This is OK:** Known difference (copies `record-known`), or Record decision for a layout difference (copies `record-decision`; an open point, because R9.14 says the viewer shows no decision yet), or Allowlist entry for an unexplained absolute finding (copies `record-allowed`).
   - **This is not OK:** Fix (copies the link).
