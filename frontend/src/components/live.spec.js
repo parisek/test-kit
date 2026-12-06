@@ -22,7 +22,7 @@ describe('the Live page (R10.17)', () => {
 		const frames = wrapper.findAll('iframe');
 		expect(frames.map((frame) => frame.attributes('src'))).toEqual(['http://127.0.0.1:4101/', 'http://127.0.0.1:4102/start']);
 		for (const frame of frames) expect(frame.attributes('sandbox')).toBe('allow-scripts allow-same-origin allow-popups');
-		expect(location.hash).toBe('#live/home/local/production/desktop?layout=swap&zoom=fit&show=a&sync=on');
+		expect(location.hash).toBe('#live/home/local/production/desktop?layout=swap&zoom=fit&show=a&sync=on&height=viewport');
 		expect(wrapper.text()).not.toMatch(/unexplained|explained|match|verdict/i);
 		expect(wrapper.text()).toContain('desktop · 1440 px at');
 		wrapper.unmount();
@@ -33,7 +33,7 @@ describe('the Live page (R10.17)', () => {
 		const wrapper = mount(LiveView, { attachTo: document.body });
 		await flushPromises();
 		const selects = wrapper.findAll('.live-pickers select');
-		expect(selects).toHaveLength(6);
+		expect(selects).toHaveLength(7);
 		for (const select of selects) expect(select.element.parentElement.classList.contains('filter-select')).toBe(true);
 		wrapper.unmount();
 	});
@@ -80,7 +80,7 @@ describe('the Live page (R10.17)', () => {
 		const wrapper = mount(LiveView, { attachTo: document.body });
 		await flushPromises();
 		expect(location.hash).toContain('sync=on');
-		expect(wrapper.findAll('.live-pickers select')).toHaveLength(7);
+		expect(wrapper.findAll('.live-pickers select')).toHaveLength(8);
 		const [a, b] = wrapper.findAll('iframe').map((frame) => frame.element);
 		const toA = vi.spyOn(a.contentWindow, 'postMessage');
 		const toB = vi.spyOn(b.contentWindow, 'postMessage');
@@ -144,6 +144,27 @@ describe('the Live page (R10.17)', () => {
 		expect(wrapper.find('iframe').exists()).toBe(false);
 		expect(wrapper.text()).toContain('fewer than two usable sides');
 		expect(wrapper.text()).toContain('only with --live-remote');
+		wrapper.unmount();
+	});
+
+	it('makes the frame as tall as the window with height window, and says what it changes (#469)', async () => {
+		history.replaceState(null, '', '/#live/home/local/production/desktop?layout=swap&zoom=50&show=a&height=window');
+		vi.stubGlobal('innerHeight', 1048);
+		vi.stubGlobal('fetch', respond(index));
+		const wrapper = mount(LiveView, { attachTo: document.body });
+		await flushPromises();
+		const frame = wrapper.find('iframe').element;
+		expect(frame.style.height).toBe('2000px');
+		expect(frame.style.width).toBe('1440px');
+		expect(frame.parentElement.style.height).toBe('1000px');
+		expect(wrapper.text()).toContain('desktop · 1440 × 2000 px at 50 %');
+		expect(wrapper.text()).toContain('Elements sized by the viewport height');
+		expect(wrapper.text()).toContain('A measurement uses the viewport height of the config');
+		await wrapper.find('.live-pickers label:nth-of-type(6) select').setValue('viewport');
+		expect(frame.style.height).toBe('900px');
+		expect(location.hash).toContain('height=viewport');
+		expect(wrapper.text()).toContain('desktop · 1440 px at 50 %');
+		expect(wrapper.text()).not.toContain('Elements sized by the viewport height');
 		wrapper.unmount();
 	});
 });
