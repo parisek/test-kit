@@ -97,7 +97,7 @@ components:
 
 A change to a rule, a token set or a path in this file is Tier 3. A record of an approved decision is Tier 1 (`docs/vision.md`, Design authority, rule 6). The owner approves the Tier 3 changes (see #151).
 
-Status: design authority for viewer 2.0 (milestone 2.0, roadmap #5, gate 5). The owner accepted variant M of the design canvas "test kit – varianty UI" (test kit: UI variants) as the binding design on 2026-12-06 (#515). The canvas screens named "M" are the reference pictures. This file holds the rules. When a picture and a rule disagree, the rule wins. `frontend/` follows the 1.x text of this file (commit `dfcd55b`) until wave 2.0-1 lands. The specification wins when this file and a requirement disagree (wave 2.0-1 changes R10.2 to R10.5, R10.10, R10.13, R10.14, R10.17 and R10.18, and every other requirement that names a 1.x view (R3.1, R4.5, R5.11, R8.18, R13.52), and wave 2.0-2 changes the viewer part of R9.14).
+Status: design authority for viewer 2.0 (milestone 2.0, roadmap #5, gate 5). The owner accepted variant M of the design canvas "test kit – varianty UI" (test kit: UI variants) as the binding design on 2026-12-06 (#515). The canvas screens named "M" are the reference pictures. This file holds the rules. When a picture and a rule disagree, the rule wins. `frontend/` follows the 1.x text of this file (commit `dfcd55b`) until wave 2.0-1 lands. The specification wins when this file and a requirement disagree (wave 2.0-1 changes R10.2 to R10.5, R10.10, R10.13, R10.14, R10.17 and R10.18, and every other requirement that names a 1.x view (R3.1, R4.5, R5.11, R6.15, R8.18, R9.12, R13.52), and wave 2.0-2 changes the viewer part of R9.14).
 
 Kept from 1.x: the token contract, the verdict colors, the type scale, flat surfaces, the touch size (#194), the verdict wording (#186, #188), the scope line and the cell warning line (#287, #290, #329), the allowlist list and action (#331), the target list signals (#474 point 3), the comparison row thumbnail (#474 point 7) and the favicon. Their 1.x text at commit `dfcd55b` stays valid (for example the limit of 5 warning codes, the 19-character fingerprint, the thumbnail sizes, the touch-size details) and moves into the 2.0 components below without a change of meaning.
 
@@ -165,7 +165,7 @@ Every component below is built from the tokens above. A new component that uses 
 **Navigation and status**
 - **Run chip:** described in Layout.
 - **Progress block:** the steps of the run (`2 of 4 steps done`), the current step and the cells done, and the estimate: "about 1 min left, done around 09:48". Under it, in the label style, the basis of the estimate ("estimate from the previous run with the same settings") and the way to stop ("stop with Ctrl+C in the terminal"). With no basis it says "estimate not ready yet", never a number (principle 8).
-- **Run sentence:** one sentence for the run so far, from the classes and the state: "3 unexplained so far · 22 behavior tests still running on 1 component". "Nothing changed" never shows before the run ends (principle 1). Under it the delta line: "vs 09:12: 2 fixed · 2 new · 1 still open".
+- **Run sentence:** one sentence for the run so far, from the classes and the state: "3 unexplained so far · 22 behavior tests still running on 1 component". "Nothing changed" never shows before the run ends (principle 1). Under it the delta line: "vs 09:12: 2 fixed · 2 new · 1 still open". A delta, "Fixed since" and a change against the previous run show only when both runs have the same kind, targets and viewports, as in R10.13 (#349 item 2). A cell that one run did not measure is "not measured", never "fixed" (principle 1).
 - **Folded line:** "238 match cells are not listed. Open Tests to see them by component." Every list that hides results says how many and where they are.
 
 **Decisions**
@@ -179,7 +179,7 @@ Every component below is built from the tokens above. A new component that uses 
 - **Collected tray:** in the context column. It lists what the person copied in this page view, by kind ("1 record-known · 1 link"), with "Copy all". It lives in the memory of the page only. A reload empties it.
 
 **Tests and history**
-- **Atlas table:** rows are components (tested in the styleguide) and pages (tested as a whole). Columns are test types. A cell shows the result of the last finished run and the coverage of viewports ("explained 1/4"). Cell states: a class word with its dot, "not set up" (hatch), "cannot run" (with the reason in a `title`), and "—" for no instance. A time column shows the time against the median. Filters: Everything, Nothing set up, No design check, Differences, Slower than usual; a viewport segmented control; a search field. Under the table: "Showing 8 of 63".
+- **Atlas table:** rows are components (tested in the styleguide) and pages (tested as a whole). Columns are test types. A cell shows the result of the last finished run and the coverage of viewports ("explained 1/4"). Cell states: a class word with its dot, "not set up" (hatch), "cannot run" (with the reason in a `title`), and "—" for no instance. A time column shows the time against the median. Filters: Everything, Nothing set up, No design check, With differences, Slower than usual; a viewport segmented control; a search field. Under the table: "Showing 8 of 63".
 - **Test list of a component:** type, what it checks, where it runs, last result, a strip of the last 10 runs, time against the median. Sort: type, slowest, least stable.
 - **What is set up:** facts from the config with no score: "You judge if it is enough."
 - **Run strip:** one mark for each of the last N runs of a cell, oldest on the left, with a sentence: "match × 9, then unexplained in this run (last mark)".
@@ -187,7 +187,7 @@ Every component below is built from the tokens above. A new component that uses 
 - **Slower than usual:** a list of steps and tests with the time and the change against the median of the last 8 runs.
 
 **Evidence**
-- **Viewport row:** the four viewports with the class of each (`mobile · differs`, `tablet · match`). The selected one uses the active surface.
+- **Viewport row:** the four viewports with the class of each (`mobile · unexplained`, `tablet · match`). The selected one uses the active surface.
 - **Screenshot comparison:** modes Side by side, Slider, Difference, Blink (the mode values of R10.14 change in wave 2.0-1; Overlay moves to the design overlay). Zoom Fit, 100 %, 200 %. "Mark changed areas" toggle. Sync scroll toggle (default on, key s). The caption names the sides and the size: "A = reference · B = styleguide · 390 × 1180 px". "What changed" lists the areas in words. "Measured" gives the ratio against its limit and the page height change.
 - **Step table (behavior, flow):** step, expected, seen, result, time. A step that did not finish says why in words ("A cookie bar covered the button on tablet, so the click hit the bar"). "Incomplete is not a verdict."
 - **Where it happens grid:** instances by viewport for one check, with the class of each cell. The failing cells come first.
