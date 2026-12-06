@@ -4,7 +4,7 @@
 
 Tier 3 by the owner's rule of 2026-10-20 (see #151): the owner approves a change to this file.
 
-Status: design authority for viewer 2.0 (milestone 2.0, roadmap #5, gate 5). The owner accepted variant M of the design canvas as the binding design of 2.0 on 2026-12-06 (#515). The viewer in `frontend/` follows the 1.x text of this file (commit `dfcd55b`) until wave 2.0-1 lands. To match, wave 2.0-1 changes R10.2 to R10.5, R10.10, R10.13, R10.14, R10.17 and R10.18, and wave 2.0-2 changes the viewer part of R9.14. Until then the specification wins where it disagrees (`docs/vision.md`, "Design authority", rule 1).
+Status: design authority for viewer 2.0 (milestone 2.0, roadmap #5, gate 5). The owner accepted variant M of the design canvas as the binding design of 2.0 on 2026-12-06 (#515). The viewer in `frontend/` follows the 1.x text of this file (commit `dfcd55b`) until wave 2.0-1 lands. To match, wave 2.0-1 changes R10.2 to R10.5, R10.10, R10.13, R10.14, R10.17 and R10.18, and every other requirement that names a 1.x view (R3.1, R5.11, R8.18, R13.52), and wave 2.0-2 changes the viewer part of R9.14. Until then the specification wins where it disagrees (`docs/vision.md`, "Design authority", rule 1).
 
 ## Platform
 
@@ -16,7 +16,7 @@ The viewer is for people only (owner decision, 2026-11-29). An agent reads the s
 
 - **Developer (primary).** Rebuilds or updates a site. Starts a run, watches it, and decides each difference: OK, not OK, or not sure yet. Gets a link to one finding from an agent, a task or a colleague, and sees the same view as the sender.
 - **Project lead.** Checks the state of the latest run and the change since the previous one. Asks "what is still open, and what got slower?"
-- **Designer.** Checks a component against the design file and the colour pairs of the styleguide tokens.
+- **Designer.** Checks a component against the design file and the color pairs of the styleguide tokens.
 
 ## Product Purpose
 
@@ -68,4 +68,4 @@ These are viewer principles V1 to V6. They refine the numbered principles of `do
 
 ## Accessibility & Inclusion
 
-Keyboard operation for every action (j and k move between items, 1 to 4 pick a decision when an item has focus, s toggles sync scroll; a single-key shortcut works only when the focus is not in a form control or a frame, as the space bar rule of R10.17, and the help lists every key), a named control for every action and WCAG AA contrast. Color never carries a verdict alone. The viewer has a light and a dark theme. Every control has a 44 px touch area on a coarse pointer.
+Keyboard operation for every action. Keys: j and k move between items. 1 to 4 pick a decision when an item has focus. s toggles sync scroll. A single-key shortcut works only when the focus is not in a form control or a frame, as the space bar rule of R10.17. The help lists every key and lets the person turn the single-key shortcuts off (WCAG 2.1.4). Every action has a named control. Contrast meets WCAG AA. Color never carries a verdict alone. The viewer has a light and a dark theme with a toggle. The choice stays in the browser storage and the default is light. Following the system theme is a target, not a fact today. Every control has a 44 px touch area on a coarse pointer.

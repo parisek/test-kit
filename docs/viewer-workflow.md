@@ -1,6 +1,6 @@
 # Viewer workflow and navigation map
 
-Status: design authority for viewer 2.0 (milestone 2.0, roadmap #5, gate 5). The owner accepted variant M of the design canvas as the binding design on 2026-12-06 (#515). `frontend/` follows the 1.x text of this file (commit `dfcd55b`) until wave 2.0-1 lands. The specification wins where it disagrees; wave 2.0-1 changes R10.2 to R10.5, R10.10, R10.13, R10.14, R10.17 and R10.18, and wave 2.0-2 changes the viewer part of R9.14. A change to a rule or a path in this file is Tier 3. A record of an approved decision is Tier 1 (`docs/vision.md`, Design authority, rule 6). It serves principles 1, 2 and 3 of `docs/vision.md` (V1 to V6 in `PRODUCT.md`). Sample data comes from `example-site`.
+Status: design authority for viewer 2.0 (milestone 2.0, roadmap #5, gate 5). The owner accepted variant M of the design canvas as the binding design on 2026-12-06 (#515). `frontend/` follows the 1.x text of this file (commit `dfcd55b`) until wave 2.0-1 lands. The specification wins where it disagrees; wave 2.0-1 changes R10.2 to R10.5, R10.10, R10.13, R10.14, R10.17 and R10.18, and every other requirement that names a 1.x view (R3.1, R5.11, R8.18, R13.52), and wave 2.0-2 changes the viewer part of R9.14. A change to a rule or a path in this file is Tier 3. A record of an approved decision is Tier 1 (`docs/vision.md`, Design authority, rule 6). It serves principles 1, 2 and 3 of `docs/vision.md` (V1 to V6 in `PRODUCT.md`). Sample data comes from `example-site`.
 
 A line marked **Open point** is not binding until the owner decides it (`docs/vision.md`, Design authority, rule 1).
 
@@ -10,7 +10,7 @@ A line marked **Open point** is not binding until the owner decides it (`docs/vi
 | --- | --- | --- |
 | Developer (primary) | Starts a run and keeps the viewer open, or gets a link to one finding. Desktop browser, sometimes a phone. | See what needs a decision while the run goes on. Decide each item: OK, not OK, not sure yet. |
 | Project lead | Opens Runs to check the latest run. | Answer "what is still open, what got fixed, what got slower since the previous run?" |
-| Designer | Opens a component or a site layer (contrast). | Check a component against the design file and the token colour pairs. |
+| Designer | Opens a component or a site layer (contrast). | Check a component against the design file and the token color pairs. |
 | Agent | Reads the CLI and bounded JSON (`summary`, `query`, `report.json`, 1.8 commands). | Not a viewer user. The viewer must not change this interface. |
 
 ## Screens
@@ -27,11 +27,13 @@ The canvas screen names are in brackets. The data that each screen needs is in #
 | **Component** (M2) | Tabs Overview, Tests, Where used. The tests of the component, the last 10 runs, time on the component, what is set up. | A row of Tests; a component on a Page |
 | **Page** (M-Page) | Tabs Structure, Tests, History. The page as a whole; the components found by the class prefix; for each component its styleguide result and its behavior contract on this page. | A row of Tests |
 | **Evidence** (M5, M7, M8, M10, M-Flow, M-Map, M-Contrast) | One item of one run: the viewport row, the evidence of the type (screenshot comparison, behavior steps, page evidence tabs, design overlay, flow paths, map checks, contrast texts), the run strip of the cell and the decision group. | A card, a cell of Tests, Component or Page; a finding link |
-| **Site layers** (M-ContrastSite, M-Speed, M-Readability, M-Health) | One fact over all pages: contrast, speed, machine readability, site health. By page, worst first; by cause (colour pair, column of a template); drill-down to one page. Exceptions only; the rest folds. | Tests (a layer column); navigation inside Tests |
+| **Site layers** (M-ContrastSite, M-Speed, M-Readability, M-Health) | One fact over all pages: contrast, speed, machine readability, site health. By page, worst first; by cause (color pair, column of a template); drill-down to one page. Exceptions only; the rest folds. | Tests (a layer column); navigation inside Tests |
 | **Live** (M4) | One page on two sides as live pages. No class, no verdict. | Navigation; "Open in Live" of Evidence and Page; a Live link |
 | **States** (M9) | No data ("Open a report", R10.10), empty store, run failed, side not reachable, loading, Live without the proxy, run seems stalled. | Any screen |
 
 The map of test layers (M-Layers) is a planning picture, not a screen.
+
+A viewer copy next to a `report.json` (a `report --export` directory, R10.11) opens the Finished run of that report directly. It has no Runs list and no Tests history; the header path starts at that run.
 
 ## Map
 
@@ -92,7 +94,7 @@ The viewer is a static application. It cannot run a command or write a file. A d
 | --- | --- | --- | --- |
 | This is OK | Known difference… (1) | `test-kit record-known REPORT --config FILE --target ID --viewport ID --artifact screenshot\|html\|status\|content --cause ID --reason TEXT`, one line per viewport. `--config`, `--cause` and `--reason` stay placeholders (owner decision of 2026-10-22). The viewer never puts typed text into a command. | A relative finding that a known difference can explain. Not on a cell where side B answers with an error status. |
 | This is OK | Record decision… (1) | `test-kit record-decision ...` for a layout difference against a design side (R9.14). A layout difference is explained only by a decision. **Open point:** R9.14 says the viewer shows no decision yet; this action needs that part of R9.14 to change in wave 2.0-2. Only the decision `report-only` explains a difference, so only it belongs under "This is OK"; the place of `implement` is part of the same open point. | A layout finding. It takes the place of Known difference. |
-| This is OK | Allowlist entry… | `test-kit record-allowed REPORT --config FILE --target ID --check ID --viewport ID --fingerprint HASH --reason TEXT --owner TEXT` (#331). | An unexplained absolute finding with an `evidenceFingerprint`. |
+| This is OK | Allowlist entry… | `test-kit record-allowed REPORT --config FILE --target ID --check ID [--viewport ID] --fingerprint HASH --reason TEXT --owner TEXT` (#331, R9.12). The viewer fills in the report, target, check, viewport (none for a finding without one) and the `evidenceFingerprint`. `--config`, `--reason` and `--owner` stay placeholders. | An unexplained absolute finding with an `evidenceFingerprint`. |
 | This is not OK | Fix (2) | The link to the item. | Every finding. |
 | Not sure yet | Pass on (3) | The link, or the bundle command of R11.10 with `--output DIR` as a placeholder. | Every finding. |
 | Not sure yet | Noise or unstable (4) | `test-kit run --config FILE --target ID --viewport ID`. It stores nothing. | Every finding. |
