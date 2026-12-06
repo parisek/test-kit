@@ -1,6 +1,6 @@
 ---
 name: test kit viewer
-description: A calm laboratory notebook for measured differences between two sides of a site.
+description: A calm laboratory notebook that shows only the differences that need a person.
 colors:
   surface: "#ffffff"
   toolbar: "#fafafa"
@@ -67,6 +67,9 @@ spacing:
   control: "2rem"
   control-touch: "2.75rem"
   toolbar: "57px"
+  header: "52px"
+  context-column: "22rem"
+  mobile: "390px"
   sm: "8px"
   md: "16px"
   lg: "24px"
@@ -94,112 +97,142 @@ components:
 
 A change to a rule, a token set or a path in this file is Tier 3. A record of an approved decision is Tier 1 (`docs/vision.md`, Design authority, rule 6). The owner approves the Tier 3 changes (see #151).
 
-Decisions D1 to D15 of #153 are recorded below. The owner accepted the recommended option of each on 2026-10-20, as the choice sheet showed it (the option text and its preview are the decision).
+Status: design authority for viewer 2.0 (milestone 2.0, roadmap #5, gate 5). The owner accepted variant M of the design canvas "test kit – varianty UI" as the binding design on <DATE> (<DECISION LINK>). The canvas screens named "M" are the reference pictures. This file holds the rules. When a picture and a rule disagree, the rule wins. `frontend/` follows the 1.x text of this file (git history before this change) until wave 2.0-1 lands. The specification wins when this file and a requirement disagree (R10.3 to R10.5 and R10.14 change in wave 2.0-1).
 
-Status: design authority for the viewer redesign (issue #148). The specification (R10.3 to R10.5, R10.10, R10.13 to R10.15) adopts it. It is not yet the state of `frontend/`: the viewer work follows in #148. The specification wins when this file and a requirement disagree. The badges and the summary counts use the verdict colors below (#186, #188).
+Kept from 1.x: the token contract, the verdict colors, the type scale, flat surfaces, the touch size (#194), the verdict wording (#186, #188), the scope line and the cell warning line (#287, #290, #329), the allowlist list and action (#331), the target list signals (#474 point 3), the comparison row thumbnail (#474 point 7) and the favicon. Their 1.x text stays valid and moves into the 2.0 components below without a change of meaning.
 
 ## Overview
 
-**Creative North Star: "The Laboratory Notebook"**
+**Creative North Star: "The Laboratory Notebook, open at the exceptions"**
 
-The viewer is a careful record of measurements. Each entry has a time and a short identifier. The page states what was measured, what was not, and what the person may decide. It adds no decoration. It does not hide a gap behind a color.
+The viewer is a careful record of measurements. Each entry has a time and a short identifier. The page states what was measured, what was not, and what the person may decide. It adds no decoration. It does not hide a gap behind a color. Of all results, it shows first the few that need a person, and folds the rest to one line with a count.
 
-The system keeps the shared UI token contract of the styleguide (`frontend/ui-contract`, version 0.1.0): zinc neutrals, the system font, a red focus ring and a `dark` class. The viewer adds to the contract: verdict colors, a touch size of 2.75rem and a type scale. In dark, the active surface is `#f4f4f5` and the active text `#18181b`, as the contract defines.
+The system keeps the shared UI token contract of the styleguide (`frontend/ui-contract`): zinc neutrals, the system font, a red focus ring and a `dark` class. The viewer adds verdict colors, a touch size of 2.75rem and a type scale.
 
 **Key characteristics:**
-- Medium density. A row holds one finding or one comparison.
-- Time is a first-class element: every record shows a local time. The ISO time stays in a `title`.
+- Exceptions first. A list shows what needs a decision. Matching results are a count with a link, never a long list.
+- Time is a first-class element: every record shows a local time. The ISO time stays in a `title`. A duration shows against the median of the earlier runs.
 - A verdict is always a word plus a dot. Color never carries the verdict alone.
 - Flat surfaces. Borders separate, shadows do not.
 
 ## Colors
 
-Neutrals come from the contract, so the viewer matches the other tools. The four verdict colors are the only addition. Each pair passes WCAG AA on its surface (4.5:1 for text).
+Neutrals come from the contract. The four verdict colors are the only addition. Each pair passes WCAG AA on its surface (4.5:1 for text). Values are in the front matter.
 
-- **Surface, toolbar, text, muted, border:** the contract values, light and dark.
-- **Focus red `#dc2626`:** the focus ring only. Never use it for a verdict.
-- **Verdict match (green):** `#15803d`. Light surface. In dark, `#4ade80`.
-- **Verdict unexplained (red):** `#b91c1c`. In dark, `#f87171`. This is the only red that signals a problem.
-- **Verdict explained (blue):** `#1d4ed8`. In dark, `#60a5fa`.
-- **Verdict incomplete (amber):** `#b45309`. In dark, `#fbbf24`. Incomplete is a measurement state (R8.12), shown beside the class, never as a class.
-- **Oracle and unclassified (neutral):** the muted text color with the word. An oracle target (R8.12) is not a pass or a fail. An unclassified target has no class because evidence is missing. Neither gets a verdict color.
+- **Focus red `#dc2626`:** the focus ring only. Never a verdict.
+- **Match (green), unexplained (red), explained (blue):** the class colors. Unexplained red is the only red that signals a problem.
+- **Incomplete (amber):** a measurement state (R8.7), shown beside the class, never as a class. "Incomplete is not a verdict."
+- **Oracle, unclassified, not set up, cannot run, no instance:** the muted text color with the word. None of them gets a verdict color. "Not set up" also has a diagonal hatch in the border color, so an empty cell never looks like a pass.
+- **Evidence marks** on an image (changed areas, declared layout parts, the design file outline) use the border and active colors with a dashed or solid line. They carry a legend in words under the image.
 
-Counts: a count above zero uses its verdict color (an oracle count uses the muted text color). A count of zero uses the muted text color. The classes show first (match, explained, unexplained, and oracle only when above zero). A rule separates the measurement state. Incomplete is a separate count beside it, labelled as a state, never as a class.
-
-Rule: a verdict color appears on a dot, a count or a word. It never fills a whole row or a selected state. A selected row uses the neutral active surface.
+Counts: a count above zero uses its verdict color. A count of zero uses the muted text color. A verdict color appears on a dot, a count or a word. It never fills a row, a card or a selected state.
 
 ## Typography
 
-One system sans for text. One system mono for records: identifiers, times, paths and hashes.
+One system sans for text. One system mono for records: identifiers, times, paths, hashes and measured values.
 
 - **Title** 1.875rem, 600. One per page.
-- **Count** 1.875rem, 600, line height 1.1. The number of a verdict count. A page shows several.
+- **Count** 1.875rem, 600, line height 1.1.
 - **Heading** 1.125rem, 600.
 - **Body** 0.9375rem, 400. Line length stays under 75 characters.
-- **Label** 0.8125rem, 500. Table headers and small captions.
+- **Label** 0.8125rem, 500. Table headers, small captions, the header path.
 - **Record** 0.75rem mono. Text smaller than 0.75rem is not used.
 
 ## Layout
 
-A single content column, 1040px maximum, centered. The home and the report use the same header and the same column. There is no permanent side panel on the home. The Live page (R10.17) is the one exception to the column: its frames use the full window width. On a report, the page offers four views as tabs. The target list is a panel inside the Evidence view only.
+**Header.** One row, 52px high, on every page: the `tk` mark, the project name, the main navigation **Tests · Runs · Live**, the path of the current item (`/ Run 09:40 / Hero · mobile · Visual`), and at the right the run chip and the theme toggle. The path is the way up: each part is a link. The run chip shows a running run as `Run 09:40 · 63 %` and opens the Run review. With no running run it is absent and leaves no space.
 
-On the Evidence view the run summary is one line: the verdict sentence and the counts as text. A "Run details" disclosure opens the run cards, the counts and the warnings. The Overview keeps the full summary. The owner set this rule on 2026-10-24 (#204).
+**Content.** The page uses the window width. A content page has a main column and, where the page has context, a context column of 22rem at the right: decisions of the item in focus, Collected, still running, fixed since the previous run, slower than usual, run details. Below 1024px the context column moves under the main column. A list page (Tests, Runs) may have a filter row at the top of the main column.
 
-When the Evidence view opens without a target, it selects the first target of the worst class: unexplained, then explained, oracle, unclassified, match. Inside a class the list order holds. The active filter limits the candidates. When the filter shows no target, the selection stays. A deep link that names a target wins. A deep link without a target keeps the first target (R10.14). The owner set this rule on 2026-10-24 (#218).
+**Live** uses the full width. Its components panel at the left is collapsible (key `[`). It is the only page with a left panel.
 
-Items in a row wrap by the width of their content. There is no breakpoint rule. Every flex or grid child that holds text has `min-width: 0`. The page never scrolls sideways. Wide tables scroll inside their own box.
+**Mobile, 390px.** The navigation moves to a bottom bar (Tests, Runs, Live). The Run review becomes one column of cards. A card shows the thumbnail, the item, the change against the previous run, the class and three buttons: "OK…", "Not OK…" and "Evidence". Every control keeps its 44px touch area.
+
+Items in a row wrap by the width of their content. Every flex or grid child that holds text has `min-width: 0`. The page never scrolls sideways. Wide tables scroll inside their own box.
 
 ## Elevation & Depth
 
-Flat. Depth comes from a 1px border and a toolbar tint. No shadows. An overlay or a drawer uses a border and the surface color.
+Flat. Depth comes from a 1px border and the toolbar tint. No shadows. A popover, a sheet or a dialog uses a border and the surface color.
 
 ## Shapes
 
-Panels use the contract radius 0.25rem. Pills (segmented control, chips) use the full radius. A verdict dot is a circle. No side-stripe borders on cards or rows.
+Panels, cards and buttons use the contract radius 0.25rem. Pills (segmented control, chips, the run chip) use the full radius. A verdict dot is a circle. No side-stripe borders on cards or rows.
 
 ## Components
 
-- **Button primary:** active surface fill, active text, height 2rem, radius panel. On a coarse pointer the hit area is 2.75rem (44px). The visible size stays.
-- **Touch size:** on a coarse pointer every control takes a 2.75rem (44px) tap area on both axes (`control-touch`). A button, a tab, a summary and a link keep their visible size and take a transparent hit area. A form field (select, text input, range) is at least 2.75rem tall, because a field cannot take a transparent hit area. The owner set this rule on 2026-10-23 (#194).
-- **Button secondary:** surface fill, a 1px control border, text color, the same height and radius as primary. Use it for an action next to a primary one.
-- **Link:** the text color with an underline on hover. In running text it is always underlined. A text action (such as "More filters") is an underlined link.
-- **Segmented control:** the selected segment uses the active surface.
-- **View state and filters:** viewport, evidence type and mode are view state. Show them in one group named "View" for assistive technology, with no visible "View" eyebrow: the label of each control names it (owner decision on #474, point 2, 2026-11-27). A filter narrows the list (All, Unexplained, Match, and "More filters"). Show it in a group labelled "Filter". A view has one filter set. The control for the artifact is labelled "Evidence type". It is a segmented control, like Viewport and Mode (owner decision on #474, point 1). The deep link keeps the part name `artifact`. Modes are Side by side, Overlay and Difference.
-- **Filter group:** a segmented control holds All, Unexplained and Match. "More filters" is an underlined link that opens Measurement, Cause and a second segmented row with Explained, Oracle and Unclassified. The two rows are one class filter. Each class shows once. The owner set this rule on 2026-10-24 (#203).
-- **Verdict count:** a number, a word and a color. Counts stay visible under every filter.
-- **Verdict wording:** a run has a sentence derived from the classes ("Nothing changed", "1 page differs"). A row, a cell and a finding use the class word (match, unexplained).
-- **Comparison row:** a verdict dot, a local time, a verdict word, a short detail, the change against the previous row, and a short identifier in mono, after the word "update" when the kind is shown. A whole row is a link. On hover it takes the toolbar tint. In dark, it also lightens its border from `#27272a` to the dark control border `#3f3f46` (the contract value). It does not underline and changes no opacity. A row whose report has a difference image starts with a thumbnail: the difference image of the worst target (worst class first, as on the Evidence view, then the cell with the largest ratio), 64 × 40 px, cropped from the top left, with the ratio in the record style. The local time is followed by the name of the comparison: the labels of the runs when a person gave both, else the sides (`reference → styleguide`). A row without a name or an image shows nothing in its place (owner decision on #474, point 7).
-- **Latest comparison card:** the first element of the Home. It shows the verdict sentence, the time, the verdict counts and an "Open comparison" button. Under the caption it shows the name of the comparison and the same thumbnail at 160 × 100 px, with the target, the viewport and the ratio as its caption (owner decision on #474, point 7).
-- **Verdict history strip:** one dot for each comparison, oldest on the left, each with a time and a class word under it.
-- **Small heading:** the label style (0.8125rem, 500, muted). It carries a caption such as "Latest comparison". Identifiers inside it use the record style.
-- **Page counter:** "n of N" in the record style, between the older and newer links.
-- **Scope line:** shown when the report has `meta.scope`, `noFixture` or capture warnings. One line under the report time, in the label style (0.8125rem, 500, muted), on every report view: "Scope: 2 of 63 targets, 1 of 4 viewports. 250 cells skipped." It wraps and has no fixed width. A report with no `meta.scope`, no `noFixture` and no valid capture warning shows no line and leaves no space. The full lists (compared targets and viewports, the selection of each run, the filter) sit in "Run details", as a definition list in the record style. On the views where "Run details" is not a disclosure, the same lists sit in their own disclosure "Scope details", closed by default, so those views show only the line. A skipped cell is not a target, so the target list never shows it. The line is the one place for "not compared, and why": a later reason joins it as another sentence with its own list in "Run details" (owner decision of 2026-11-05, #287, option C). The first later reason is the components a `targetSource: styleguide` run skipped as no fixture (`runs[].noFixture`): one sentence in the same line, "Not compared: 3 components have no fixture.", after the scope sentence, with the list "Components without a fixture" in "Run details" or in the closed "Scope details" disclosure. A report without `noFixture` shows nothing new. The count equals the `noFixture.count` of `summary` (owner decision of 2026-11-05, #290). Capture warnings (R5.11) join the same line as a last sentence, which is not a "not compared" reason: "Capture warnings: LAZY_IMAGES_NOT_SWEPT in 3 cells (12 in all)." It names each code with the `cells` and `count` of `summary` (`captureWarnings`), joined by semicolons, at most 5 codes and then "and N more codes". It has no color and no icon. A report without a valid warning shows nothing new (owner decision of 2026-11-06, #329).
-- **Cell warning line:** one line in the record style (0.75rem mono, muted) under the class and the ratio of a cell in the Overview matrix, and under the measurement line of the Evidence view. It names the capture warnings of the two sides: "A: LAZY_IMAGES_NOT_SWEPT (7) · B: none". A side with several codes lists them with commas. A cell with no valid warning on either side shows no line and leaves no space. It wraps and never sets a width. It is a measurement note, not a class: it adds no badge, no verdict color and no filter, and the verdict does not change (owner decision of 2026-11-06, #329).
-- **Allowlist list:** a group named "Allowlist" inside the Checks list (R9.12), under the checks and their overrides. One item for each entry of the target: the check title and its id in the record style, the status as a word (`active`, `stale`, `expired`, `unchecked`, `wrong-basis`) in the neutral text color, the reason, the owner, the expiry when set, the diagnostic when set, and the first 19 characters of the fingerprint in the record style, the full value in a `title`. An entry has no verdict color: only the finding it explains changes class, and the class comes from the report. The group wraps and sets no width. A target with no entry shows no group and leaves no space (owner decision of 2026-11-06, #331).
-- **Allowlist entry action:** the fifth decision action, shown only on an unexplained absolute finding, after "Known difference". It uses the secondary button and the command box of the other actions (owner decision of 2026-11-06, #331).
-- **Target list signals:** a target row names an availability problem in words, "HTTP error" or "Capture error", and a size change of a screenshot pair as "size" after the ratio. Each has a `title` with the full text (owner decision on #474, point 3).
-- **Target list footer:** "Local evidence only", then the hint "Hide" and the key `[` that collapses the list (owner decision on #474, point 4).
-- **Findings list:** inside a cause, one heading for each target and viewport. Each finding under it has its own link to its evidence, so every finding keeps a deep link (owner decision on #474, point 6).
-- **Settings hash line:** shown on a row only when the hash differs from the previous row.
-- **Placeholder frame:** a dashed 1px border for an image that is not loaded.
-- **Page background:** the toolbar color.
-- **Favicon:** the header mark "tk" as a same-origin SVG file, `favicon.svg`, next to `index.html`. It uses fixed colors that read on a light and on a dark browser tab. The server policy allows no inline icon. The owner asked for it on 2026-10-25.
-- **Theme toggle:** a text button at the right of the header: "Dark theme" or "Light theme".
-- **Breadcrumb:** the way back is always the first element in the content column.
-- **Tabs:** for the report views only. Real buttons with `role="tab"`. The selected tab has a 3px bottom border in the active surface color and bold text. The tab never changes by itself. If the app opens a tab for the person, it says why.
-- **Disclosure:** for measurement context, capture details and help. Closed by default. The A and B run cards stay open.
+Every component below is built from the tokens above. A new component that uses only these tokens and follows these rules needs no owner answer (`docs/vision.md`, Design authority, rule 2).
+
+**Navigation and status**
+- **Run chip:** described in Layout.
+- **Progress block:** the steps of the run (`2 of 4 steps done`), the current step and the cells done, and the estimate: "about 1 min left, done around 09:48". Under it, in the label style, the basis of the estimate ("estimate from the previous run with the same settings") and the way to stop ("stop with Ctrl+C in the terminal"). With no basis it says "estimate not ready yet", never a number (principle 8).
+- **Run sentence:** one sentence for the run so far, from the classes and the state: "3 unexplained so far · 22 behavior tests still running on 1 component". "Nothing changed" never shows before the run ends (principle 1). Under it the delta line: "vs 09:12: 2 fixed · 2 new · 1 still open".
+- **Folded line:** "238 match cells are not listed. Open Tests to see them by component." Every list that hides results says how many and where they are.
+
+**Decisions**
+- **Decision card:** one item to decide: a thumbnail, the component or page, the viewport, the class and evidence type, what changed in one sentence, why (the cause when known), and the change against the previous run (new, still open). Keys j and k move between cards. Decisions work only on the card in focus.
+- **Decision group:** three labelled groups, each with its actions and keys:
+  - **This is OK:** "Known difference…" (key 1). For a layout difference "Record decision…" takes its place. For an unexplained absolute finding "Allowlist entry…" is added (#331).
+  - **This is not OK:** "Fix" (key 2).
+  - **Not sure yet:** "Pass on" (key 3) and "Noise or unstable" (key 4).
+  An action with "…" opens a small form for the values the person must give (cause, reason), then shows the command. Under the group: "Each copies a link or a command and adds it to Collected. The viewer stores nothing." An action that cannot apply (Known difference on an HTTP error) is absent and its group says why.
+- **Command box:** the command text in the record style and a Copy button. One command per viewport: the box says how many lines it copies.
+- **Collected tray:** in the context column. It lists what the person copied in this page view, by kind ("1 record-known · 1 link"), with "Copy all". It lives in the memory of the page only. A reload empties it.
+
+**Tests and history**
+- **Atlas table:** rows are components (tested in the styleguide) and pages (tested as a whole). Columns are test types. A cell shows the result of the last finished run and the coverage of viewports ("explained 1/4"). Cell states: a class word with its dot, "not set up" (hatch), "cannot run" (with the reason in a `title`), and "—" for no instance. A time column shows the time against the median. Filters: Everything, Nothing set up, No design check, Differences, Slower than usual; a viewport segmented control; a search field. Under the table: "Showing 8 of 63".
+- **Test list of a component:** type, what it checks, where it runs, last result, a strip of the last 10 runs, time against the median. Sort: type, slowest, least stable.
+- **What is set up:** facts from the config with no score: "You judge if it is enough."
+- **Run strip:** one mark for each of the last N runs of a cell, oldest on the left, with a sentence: "match × 9, then unexplained in this run (last mark)".
+- **Time chart:** the time of a test over the runs, with the run where it changed marked and one sentence that names the step that changed.
+- **Slower than usual:** a list of steps and tests with the time and the change against the median of the last 8 runs.
+
+**Evidence**
+- **Viewport row:** the four viewports with the class of each (`mobile · differs`, `tablet · match`). The selected one uses the active surface.
+- **Screenshot comparison:** modes Side by side, Slider, Difference, Blink. Zoom Fit, 100 %, 200 %. "Mark changed areas" toggle. Sync scroll toggle (default on, key s). The caption names the sides and the size: "A = reference · B = styleguide · 390 × 1180 px". "What changed" lists the areas in words. "Measured" gives the ratio against its limit and the page height change.
+- **Step table (behavior, flow):** step, expected, seen, result, time. A step that did not finish says why in words ("A cookie bar covered the button on tablet, so the click hit the bar"). "Incomplete is not a verdict."
+- **Where it happens grid:** instances by viewport for one check, with the class of each cell. The failing cells come first.
+- **What is different table:** the facts of the failing cells next to the matching cells. Lines that are the same everywhere are hidden.
+- **Evidence type tabs:** Visual, Content, Accessibility, HTTP, Speed, HTML, Behavior, Design (a tab shows only when the run has that artifact). A tab shows its class and a short count. "Only the checks set up in the config run. Nothing runs by default."
+- **Measure bar (speed):** bar = range of the samples, black line = median, red line = budget from the config. "Measured on this machine."
+- **Ratio scale (contrast):** a logarithmic scale 1 to 21 with the limit for the text size. The part below the limit is grey.
+- **Near miss list:** results that match, with the margin to the limit.
+- **Design overlay:** design file, styleguide, overlay, side by side, "Show parts". The legend names each line in words.
+
+**States**
+- **Empty store:** what the config holds and how to start the first run. The start command shows with Copy: it is a how-to for a person, not a fact.
+- **Run failed:** where it stopped, why, how many cells were captured, that no comparison was made, and what to do.
+- **Side not reachable:** which side, the address, and a Retry button.
+- **Loading:** grey rows keep the layout still. No class and no count shows before the data is read.
+- **Live without the proxy:** no frame, and the command that starts it.
+- **Run seems stalled:** the time without progress, the last step and its usual time, and that the run may still continue. Stop it in the terminal.
+
+**Kept from 1.x** (meaning unchanged): button primary and secondary, link, segmented control, verdict count, verdict wording, comparison row with thumbnail, scope line, cell warning line, allowlist list, target list signals, placeholder frame, favicon, theme toggle (an icon button with an `aria-label` in 2.0), disclosure.
+
+**Removed in 2.0:** the report tabs (Overview, Evidence, Findings, Run info) as the main navigation, the breadcrumb as the first element of the content column, the separate filter panel above the tabs, and the four separate command boxes of the decision actions.
+
+## Implementation
+
+Stack: Vue 3, shadcn-vue components copied into `frontend/`, Reka UI, Tailwind 4, unified with `parisek/styleguide` (owner decision, 2026-11-28). `reka-ui` is a new runtime dependency: its own Tier 3 change.
+
+Spike of 2026-12-06 (`main` dfcd55b, reka-ui 2.12.0, measured on one machine):
+- ToggleGroup, Select, Dialog as a sheet, Tooltip, Collapsible and Listbox work under the viewer CSP `style-src 'self'`. They set styles through CSSOM only.
+- `SelectViewport` and `Splitter` add a `<style>` element, which the CSP refuses. Do not use them. Use a viewport with a class from `style.css`, and a collapsible panel instead of a splitter. Do not add `'unsafe-inline'` or a hash to the CSP.
+- The viewer JS grows from 78 KB to about 128 KB gzip with these components, and to about 138 KB with the `cn` helpers (clsx, tailwind-merge, class-variance-authority).
 
 ## Do's and Don'ts
 
 **Do**
-- Show the time of every record in local time and keep the ISO time in a `title`.
+- Show the exceptions first and fold the rest to a count with a link.
+- Show the time of every record in local time and keep the ISO time in a `title`. Show a duration against the median.
 - Put the verdict in words first, the numbers second.
-- Keep a deep link for every finding, with its view state.
+- Keep a link for every item, with its view state.
 - State what was not measured. Show `null` as "not measured", never as 0.
+- Mark an estimate as an estimate and name its basis.
 
 **Don't**
 - Don't use red for anything but "unexplained" and the focus ring.
-- Don't show the same filter twice or with two different words.
-- Don't ask for a file name or a URL when the app already knows the report.
+- Don't show a single health score or a sufficiency score.
+- Don't show raw JSON or the CLI command for a fact. Show a command only for an action the person takes (a decision, starting a run, starting Live).
 - Don't use a side-stripe border, a gradient or a shadow.
-- Don't change the active tab without telling the person.
+- Don't change the active page or item without telling the person.
+- Don't show "Nothing changed" or a pass before the run ends.
