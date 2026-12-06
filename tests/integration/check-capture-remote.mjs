@@ -105,9 +105,10 @@ try { const source = new EventSource('${other}/${tag}-events'); source.onerror =
     const workerScript = `${channels('worker')}\n${transport}\npostMessage('ran');`;
     const scripts = {
       workers: `const worker = new Worker('/worker.js'); worker.onmessage = () => { document.querySelector('h1').dataset.worker = 'ran'; };
-try { new SharedWorker(${blob(channels('shared'))}); } catch {}`,
+try { new SharedWorker('/shared.js'); } catch {}`,
       // A shared worker could reach the own origin, a host the proxy bypasses, so the init script removes it.
-      own: `try { new SharedWorker(${blob("fetch('/submit', { method: 'POST', body: 'x' }).catch(() => {});")}); } catch {}`,
+      // Measured 2026-12-06: with the proxy alone, this POST arrived. A shared worker is a site file, as a `blob:` one does not start.
+      own: `try { new SharedWorker('/shared-own.js'); } catch {}`,
       later: `try { fetchLater('${other}/fetch-later', { activateAfter: 0 }); } catch {}
 try { const popup = window.open(''); popup.fetch('${other}/popup-fetch').catch(() => {}); } catch {}`,
       sockets: `try { const stream = new WebSocketStream('${socketUrl}/stream'); stream.opened.catch(() => {}); } catch {}
@@ -125,7 +126,8 @@ if (gone(window) && gone(frame.contentWindow)) document.querySelector('h1').data
       if (request.method !== 'GET') ownWrites++;
       // R3.10: a redirect on the own origin. The browser follows it itself, through the bypass of the proxy.
       if (request.url === '/old') { response.writeHead(301, { Location: '/new' }); response.end(); return; }
-      if (request.url === '/worker.js') { response.setHeader('Content-Type', 'text/javascript'); response.end(workerScript); return; }
+      const files = { '/worker.js': workerScript, '/shared.js': channels('shared'), '/shared-own.js': "fetch('/submit', { method: 'POST', body: 'x' }).catch(() => {});" };
+      if (Object.hasOwn(files, request.url)) { response.setHeader('Content-Type', 'text/javascript'); response.end(files[request.url]); return; }
       response.setHeader('Content-Type', 'text/html');
       const id = request.url.slice(1);
       const extra = id === 'prefetch'

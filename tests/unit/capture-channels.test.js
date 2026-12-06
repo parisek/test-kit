@@ -1,6 +1,10 @@
 // R3.13, #423: the browser switches and the init script of a capture. Pure: no browser.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { mkdtemp, writeFile, readdir, rm } from 'node:fs/promises';
+import { join } from 'node:path';
+import { tmpdir } from 'node:os';
+import { capture } from '../../src/capture/index.js';
 import { captureChromiumArgs, CAPTURE_REMOVED_GLOBALS, CAPTURE_GLOBALS_SCRIPT } from '../../src/capture/helpers.js';
 
 const flag = (args, name) => args.find(value => value.startsWith(`--${name}=`))?.slice(name.length + 3);
@@ -44,4 +48,17 @@ test('the init script removes WebRTC, WebTransport, WebSocketStream, fetchLater 
   assert.equal(scope.RTCPeerConnection, undefined);
   assert.equal(scope.fetchLater, undefined);
   assert.throws(() => { 'use strict'; Object.defineProperty(scope, 'fetchLater', { value: 1 }); }, TypeError);
+});
+
+test('capture refuses an origin that could split a switch before a run directory or a browser exists', async () => {
+  const directory = await mkdtemp(join(tmpdir(), 'test-kit-channels-'));
+  try {
+    const configPath = join(directory, 'config.json');
+    await writeFile(configPath, JSON.stringify({ schemaVersion: 1, sides: { production: { origin: 'http://a,b.example', remote: true } },
+      targets: [{ id: 'home', kind: 'page', path: '/' }], viewports: [{ id: 'desktop', width: 400, height: 300 }], checks: [], runsRoot: 'runs' }));
+    let started = false;
+    await assert.rejects(capture({ configPath, side: 'production' }, { playwright: async () => { started = true; throw new Error('no browser'); } }), /not a plain HTTP origin/);
+    assert.equal(started, false);
+    assert.deepEqual(await readdir(directory), ['config.json']);
+  } finally { await rm(directory, { recursive: true, force: true }); }
 });

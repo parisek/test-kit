@@ -511,6 +511,8 @@ export async function capture({ configPath, side, label = '', runsRoot, artifact
   } catch (error) {
     if (error.code === 'PLAYWRIGHT_VERSION_UNSUPPORTED') throw error;
     throw new Error(`Capture stops before completion. Evidence remains in ${manifestPath}. Check Chromium installation and local browser resources.`);
-  } finally { if (browser) await browser.close(); await proxy?.close(); }
+  } finally {
+    try { if (browser) await browser.close(); } finally { await proxy?.close(); }
+  }
   return { run, runDir, manifestPath };
 }
