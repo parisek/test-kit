@@ -1,6 +1,6 @@
 # Viewer workflow and navigation map
 
-Status: design authority for viewer 2.0 (milestone 2.0, roadmap #5, gate 5). The owner accepted variant M of the design canvas as the binding design on 2026-12-06 (#515). `frontend/` follows the 1.x text of this file (git history before this change) until wave 2.0-1 lands. The specification wins where it disagrees; wave 2.0-1 changes R10.3 to R10.5 and R10.14. A change to a rule or a path in this file is Tier 3. A record of an approved decision is Tier 1 (`docs/vision.md`, Design authority, rule 6). It serves principles 1, 2 and 3 of `docs/vision.md` (V1 to V6 in `PRODUCT.md`). Sample data comes from `example-site`.
+Status: design authority for viewer 2.0 (milestone 2.0, roadmap #5, gate 5). The owner accepted variant M of the design canvas as the binding design on 2026-12-06 (#515). `frontend/` follows the 1.x text of this file (git history before this change) until wave 2.0-1 lands. The specification wins where it disagrees; wave 2.0-1 changes R10.2 to R10.5, R10.10, R10.14 and the viewer part of R9.14. A change to a rule or a path in this file is Tier 3. A record of an approved decision is Tier 1 (`docs/vision.md`, Design authority, rule 6). It serves principles 1, 2 and 3 of `docs/vision.md` (V1 to V6 in `PRODUCT.md`). Sample data comes from `example-site`.
 
 A line marked **Open point** is not binding until the owner decides it (`docs/vision.md`, Design authority, rule 1).
 
@@ -29,7 +29,7 @@ The canvas screen names are in brackets. The data that each screen needs is in #
 | **Evidence** (M5, M7, M8, M10, M-Flow, M-Map, M-Contrast) | One item of one run: the viewport row, the evidence of the type (screenshot comparison, behavior steps, page evidence tabs, design overlay, flow paths, map checks, contrast texts), the run strip of the cell and the decision group. | A card, a cell of Tests, Component or Page; a finding link |
 | **Site layers** (M-ContrastSite, M-Speed, M-Readability, M-Health) | One fact over all pages: contrast, speed, machine readability, site health. By page, worst first; by cause (colour pair, column of a template); drill-down to one page. Exceptions only; the rest folds. | Tests (a layer column); navigation inside Tests |
 | **Live** (M4) | One page on two sides as live pages. No class, no verdict. | Navigation; "Open in Live" of Evidence and Page; a Live link |
-| **States** (M9) | Empty store, run failed, side not reachable, loading, Live without the proxy, run seems stalled. | Any screen |
+| **States** (M9) | No data ("Open a report", R10.10), empty store, run failed, side not reachable, loading, Live without the proxy, run seems stalled. | Any screen |
 
 The map of test layers (M-Layers) is a planning picture, not a screen.
 
@@ -90,18 +90,18 @@ The viewer is a static application. It cannot run a command or write a file. A d
 
 | Group | Action (key) | What the viewer copies | Shown when |
 | --- | --- | --- | --- |
-| This is OK | Known difference… (1) | `test-kit record-known REPORT --config FILE --target ID --viewport ID --artifact screenshot\|html\|status\|content --cause ID --reason TEXT`, one line per viewport. The form asks for the cause and the reason; `--config` stays a placeholder. | A relative finding that a known difference can explain. Not on an HTTP error. |
-| This is OK | Record decision… (1) | `test-kit record-decision ...` for a layout difference against a design side (R9.13). A layout difference is explained only by a decision. | A layout finding. It takes the place of Known difference. |
+| This is OK | Known difference… (1) | `test-kit record-known REPORT --config FILE --target ID --viewport ID --artifact screenshot\|html\|status\|content --cause ID --reason TEXT`, one line per viewport. `--config`, `--cause` and `--reason` stay placeholders (owner decision of 2026-10-22). The viewer never puts typed text into a command. | A relative finding that a known difference can explain. Not on a cell where side B answers with an error status. |
+| This is OK | Record decision… (1) | `test-kit record-decision ...` for a layout difference against a design side (R9.14). A layout difference is explained only by a decision. **Open point:** R9.14 says the viewer shows no decision yet; this action needs that part of R9.14 to change in wave 2.0-2. | A layout finding. It takes the place of Known difference. |
 | This is OK | Allowlist entry… | `test-kit record-allowed REPORT --config FILE --target ID --check ID --viewport ID --fingerprint HASH --reason TEXT --owner TEXT` (#331). | An unexplained absolute finding with an `evidenceFingerprint`. |
 | This is not OK | Fix (2) | The link to the item. | Every finding. |
 | Not sure yet | Pass on (3) | The link, or the bundle command of R11.10. | Every finding. |
 | Not sure yet | Noise or unstable (4) | `test-kit run --config FILE --target ID --viewport ID`. It stores nothing. | Every finding. |
 
-**Open point:** the exact flags of `record-decision` in the command box follow R9.13 at the time of wave 2.0-2.
+**Open point:** the exact flags of `record-decision` in the command box follow R9.14 at the time of wave 2.0-2. `--reason` and `--owner` stay placeholders.
 
 ## Deep link
 
-**Open point (wave 2.0-1, needs an owner answer and a change to R10.14):** 2.0 adds links for Runs, a run, Tests, a component, a page and a site layer. Proposal: keep `#r-<report id>/<view>/<target id>/<viewport id>/<artifact>/<finding id>?mode=` for the evidence of one finding, so every 1.x finding link still opens its evidence, and add `#runs`, `#run/<run id>`, `#tests`, `#component/<id>`, `#page/<id>` and `#layer/<id>`. Each part is percent-encoded and checked with `validId`. The hash never carries a URL. `#live/...` stays as in R10.17.
+**Open point (wave 2.0-1, needs an owner answer and a change to R10.14):** 2.0 adds links for Runs, a run, Tests, a component, a page and a site layer. Proposal: keep `#r-<report id>/<view>/<target id>/<viewport id>/<artifact>/<finding id>?mode=` for the evidence of one finding, so every 1.x finding link still opens its evidence, and add `#runs`, `#run/<run id>`, `#tests`, `#component/<id>`, `#page/<id>` and `#layer/<id>`. Each part is percent-encoded and checked with `validId`. The hash never carries a URL. `#live/...` stays as in R10.17. The `mode` values change with the screenshot modes of `DESIGN.md` (Side by side, Slider, Difference, Blink); an old link with `mode=overlay` opens Side by side and says so.
 
 ## Live page (R10.17, R10.18)
 
@@ -134,7 +134,7 @@ The Live page shows no class and no verdict. It is a look, not evidence (V3). Th
 
 ## Decided points
 
-These decisions of 1.x stay valid in 2.0 unless this file says otherwise. The 1.x view set (Overview, Evidence, Findings, Run info) and the breadcrumb are replaced by the screens and paths above (gate 5).
+These decisions of 1.x stay valid in 2.0 unless this file says otherwise. Where a line names a 1.x view (the Overview matrix, the Evidence view, Run details), the same text shows in its 2.0 place: a cell of Tests, the Evidence screen, the context column. The 1.x view set (Overview, Evidence, Findings, Run info) and the breadcrumb are replaced by the screens and paths above (gate 5).
 
 The owner decided these on 2026-10-22:
 

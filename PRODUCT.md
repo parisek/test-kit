@@ -4,7 +4,7 @@
 
 Tier 3 by the owner's rule of 2026-10-20 (see #151): the owner approves a change to this file.
 
-Status: design authority for viewer 2.0 (milestone 2.0, roadmap #5, gate 5). The owner accepted variant M of the design canvas as the binding design of 2.0 on 2026-12-06 (#515). The viewer in `frontend/` follows the 1.x text of this file (git history before this change) until wave 2.0-1 lands. Wave 2.0-1 changes R10.3 to R10.5 and R10.14 to match. Until then the specification wins where it disagrees (`docs/vision.md`, "Design authority", rule 1).
+Status: design authority for viewer 2.0 (milestone 2.0, roadmap #5, gate 5). The owner accepted variant M of the design canvas as the binding design of 2.0 on 2026-12-06 (#515). The viewer in `frontend/` follows the 1.x text of this file (git history before this change) until wave 2.0-1 lands. Wave 2.0-1 changes R10.2 to R10.5, R10.10, R10.14 and the viewer part of R9.14 to match. Until then the specification wins where it disagrees (`docs/vision.md`, "Design authority", rule 1).
 
 ## Platform
 
@@ -29,7 +29,7 @@ The tool measures and reports. It does not gate and does not fix (N1, N4). A mis
 ## Operating Context
 
 - A project runs `run`, `before` and `after` around a change. The package writes data to a local store. The store viewer refreshes after each command (R10.16).
-- During a run the viewer shows progress, an estimate of the end time and the results so far, from a progress file in the store (1.8, #506, item D2). The estimate says that it is an estimate and what it is based on.
+- During a run the viewer shows progress, an estimate of the end time and the results so far, from a progress file in the store. The progress file is planned for 1.8 (#506, item D2) and is not in the specification yet. The estimate says that it is an estimate and what it is based on.
 - `history --publish DIR` writes a stable static directory. Captured pages can hold client data, so sharing is a project decision (vision, "Static first").
 - The viewer loads under any URL prefix, from any static host.
 - The main case is a desktop browser. A phone at 390 px shows the run, the items to decide and the evidence of one item.
@@ -39,12 +39,12 @@ The tool measures and reports. It does not gate and does not fix (N1, N4). A mis
 - One result, two readers: the viewer and the query interface use the same classification code (R11.6). Every fact in the viewer exists in the CLI first (parity rule, #5). The viewer does not show the CLI command for a fact.
 - Report data is untrusted. Text goes in as text. A URL attribute stays on the page origin. The one exception is the `src` of a Live frame: `http://127.0.0.1:<port>` from `/live.json` plus a path (R10.17).
 - The viewer writes nothing. A decision copies a link or a command and adds it to the Collected tray of the page (R5.3, R11.5). The person runs the command.
-- Decisions group the four actions of 1.x by intent:
-  - **This is OK:** Known difference (copies `record-known`), or Record decision for a layout difference (copies `record-decision`), or Allowlist entry for an unexplained absolute finding (copies `record-allowed`).
+- Decisions group the decision actions by intent:
+  - **This is OK:** Known difference (copies `record-known`), or Record decision for a layout difference (copies `record-decision`; an open point, because R9.14 says the viewer shows no decision yet), or Allowlist entry for an unexplained absolute finding (copies `record-allowed`).
   - **This is not OK:** Fix (copies the link).
   - **Not sure yet:** Pass on (copies the link or a bundle command, R11.10) and Noise or unstable (copies a re-capture command).
 - Live look before a measurement: the Live page shows one page on two sides as live pages through the local proxy of `serve --live` (R10.17, R10.18). It is not evidence and shows no class.
-- Components are found on pages by an opt-in CSS class prefix, for example `component-<id>` (1.8, #506, item D4). A component is tested in the styleguide. A page is tested as a whole. A difference in the styleguide does not change the class of a page.
+- Components are found on pages by an opt-in CSS class prefix, for example `component-<id>`. The prefix is planned for 1.8 (#506, item D4) and is not in the specification yet. A component is tested in the styleguide. A page is tested as a whole. A difference in the styleguide does not change the class of a page.
 - Terms in use. Classes (R8.12): match, explained, unexplained, oracle. Incomplete is a measurement state, not a class (R8.7). Not set up: the project has not switched the test on (R5.1). Cannot run: no fixture or no styleguide entry. Also: reference (A) and compared side (B); noise floor; known difference; exception (a result that is not match); near miss (a match close to its limit).
 
 ## Brand Commitments

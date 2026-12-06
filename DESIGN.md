@@ -66,7 +66,7 @@ rounded:
 spacing:
   control: "2rem"
   control-touch: "2.75rem"
-  toolbar: "57px"
+  toolbar: "57px" # 1.x header height; 2.0 uses header
   header: "52px"
   context-column: "22rem"
   mobile: "390px"
@@ -97,7 +97,7 @@ components:
 
 A change to a rule, a token set or a path in this file is Tier 3. A record of an approved decision is Tier 1 (`docs/vision.md`, Design authority, rule 6). The owner approves the Tier 3 changes (see #151).
 
-Status: design authority for viewer 2.0 (milestone 2.0, roadmap #5, gate 5). The owner accepted variant M of the design canvas "test kit – varianty UI" as the binding design on 2026-12-06 (#515). The canvas screens named "M" are the reference pictures. This file holds the rules. When a picture and a rule disagree, the rule wins. `frontend/` follows the 1.x text of this file (git history before this change) until wave 2.0-1 lands. The specification wins when this file and a requirement disagree (R10.3 to R10.5 and R10.14 change in wave 2.0-1).
+Status: design authority for viewer 2.0 (milestone 2.0, roadmap #5, gate 5). The owner accepted variant M of the design canvas "test kit – varianty UI" as the binding design on 2026-12-06 (#515). The canvas screens named "M" are the reference pictures. This file holds the rules. When a picture and a rule disagree, the rule wins. `frontend/` follows the 1.x text of this file (git history before this change) until wave 2.0-1 lands. The specification wins when this file and a requirement disagree (R10.2 to R10.5, R10.10, R10.14 and the viewer part of R9.14 change in wave 2.0-1).
 
 Kept from 1.x: the token contract, the verdict colors, the type scale, flat surfaces, the touch size (#194), the verdict wording (#186, #188), the scope line and the cell warning line (#287, #290, #329), the allowlist list and action (#331), the target list signals (#474 point 3), the comparison row thumbnail (#474 point 7) and the favicon. Their 1.x text stays valid and moves into the 2.0 components below without a change of meaning.
 
@@ -171,10 +171,10 @@ Every component below is built from the tokens above. A new component that uses 
 **Decisions**
 - **Decision card:** one item to decide: a thumbnail, the component or page, the viewport, the class and evidence type, what changed in one sentence, why (the cause when known), and the change against the previous run (new, still open). Keys j and k move between cards. Decisions work only on the card in focus.
 - **Decision group:** three labelled groups, each with its actions and keys:
-  - **This is OK:** "Known difference…" (key 1). For a layout difference "Record decision…" takes its place. For an unexplained absolute finding "Allowlist entry…" is added (#331).
+  - **This is OK:** "Known difference…" (key 1). For a layout difference "Record decision…" takes its place (open point until R9.14 changes, `docs/viewer-workflow.md`). For an unexplained absolute finding "Allowlist entry…" is added (#331).
   - **This is not OK:** "Fix" (key 2).
   - **Not sure yet:** "Pass on" (key 3) and "Noise or unstable" (key 4).
-  An action with "…" opens a small form for the values the person must give (cause, reason), then shows the command. Under the group: "Each copies a link or a command and adds it to Collected. The viewer stores nothing." An action that cannot apply (Known difference on an HTTP error) is absent and its group says why.
+  An action with "…" opens the command box. The values the person must give (`--config`, `--cause`, `--reason`, `--owner`) stay placeholders in the copied text, as decided on 2026-10-22. The viewer never puts typed text into a command. Under the group: "Each copies a link or a command and adds it to Collected. The viewer stores nothing." An action that cannot apply is absent and its group says why. Example: Known difference on a cell where side B answers with an error status, because the other types of that cell are not comparable.
 - **Command box:** the command text in the record style and a Copy button. One command per viewport: the box says how many lines it copies.
 - **Collected tray:** in the context column. It lists what the person copied in this page view, by kind ("1 record-known · 1 link"), with "Copy all". It lives in the memory of the page only. A reload empties it.
 
@@ -188,7 +188,7 @@ Every component below is built from the tokens above. A new component that uses 
 
 **Evidence**
 - **Viewport row:** the four viewports with the class of each (`mobile · differs`, `tablet · match`). The selected one uses the active surface.
-- **Screenshot comparison:** modes Side by side, Slider, Difference, Blink. Zoom Fit, 100 %, 200 %. "Mark changed areas" toggle. Sync scroll toggle (default on, key s). The caption names the sides and the size: "A = reference · B = styleguide · 390 × 1180 px". "What changed" lists the areas in words. "Measured" gives the ratio against its limit and the page height change.
+- **Screenshot comparison:** modes Side by side, Slider, Difference, Blink (the mode values of R10.14 change in wave 2.0-1; Overlay moves to the design overlay). Zoom Fit, 100 %, 200 %. "Mark changed areas" toggle. Sync scroll toggle (default on, key s). The caption names the sides and the size: "A = reference · B = styleguide · 390 × 1180 px". "What changed" lists the areas in words. "Measured" gives the ratio against its limit and the page height change.
 - **Step table (behavior, flow):** step, expected, seen, result, time. A step that did not finish says why in words ("A cookie bar covered the button on tablet, so the click hit the bar"). "Incomplete is not a verdict."
 - **Where it happens grid:** instances by viewport for one check, with the class of each cell. The failing cells come first.
 - **What is different table:** the facts of the failing cells next to the matching cells. Lines that are the same everywhere are hidden.
@@ -200,15 +200,16 @@ Every component below is built from the tokens above. A new component that uses 
 
 **States**
 - **Empty store:** what the config holds and how to start the first run. The start command shows with Copy: it is a how-to for a person, not a fact.
+- **No data:** the viewer found no `report.json` and no `index.json`. It shows "Open a report" with the source form of R10.10. This is the only place that asks for a file or a URL.
 - **Run failed:** where it stopped, why, how many cells were captured, that no comparison was made, and what to do.
 - **Side not reachable:** which side, the address, and a Retry button.
 - **Loading:** grey rows keep the layout still. No class and no count shows before the data is read.
 - **Live without the proxy:** no frame, and the command that starts it.
 - **Run seems stalled:** the time without progress, the last step and its usual time, and that the run may still continue. Stop it in the terminal.
 
-**Kept from 1.x** (meaning unchanged): button primary and secondary, link, segmented control, verdict count, verdict wording, comparison row with thumbnail, scope line, cell warning line, allowlist list, target list signals, placeholder frame, favicon, theme toggle (an icon button with an `aria-label` in 2.0), disclosure.
+**Kept from 1.x** (meaning unchanged): button primary and secondary, link, segmented control, verdict count, verdict wording, comparison row with thumbnail, scope line, cell warning line, allowlist list, target list signals, placeholder frame, favicon, theme toggle (an icon button with an `aria-label` in 2.0), disclosure, the "View" group for assistive technology (#474 point 2), the open order "worst class first" for a list of items (#218), the `[` key that hides a side list (#474 point 4, now the components panel of Live). The target list signals (#474 point 3) keep their words on decision cards and Runs rows.
 
-**Removed in 2.0:** the report tabs (Overview, Evidence, Findings, Run info) as the main navigation, the breadcrumb as the first element of the content column, the separate filter panel above the tabs, and the four separate command boxes of the decision actions.
+**Replaced in 2.0:** the report tabs (Overview, Evidence, Findings, Run info) by Tests, Runs and Evidence; the breadcrumb by the header path; the filter group (#203) by the filters of Tests and Runs; the one-line run summary with "Run details" (#204) by the run sentence and the context column; the evidence type segmented control (#474 point 1) by the evidence type tabs; the findings list by target and viewport (#474 point 6) by decision cards; the latest comparison card, the verdict history strip, the page counter and the settings hash line by the Runs page; the four separate command boxes by one command box.
 
 ## Implementation
 
