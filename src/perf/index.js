@@ -3,8 +3,8 @@ import { join, resolve } from 'node:path';
 import { cpus, loadavg, platform } from 'node:os';
 import { createRequire } from 'node:module';
 import { performanceSettings, performanceProvenance, performanceConsent, machineLoad, summarizeSamples, extractMetrics } from './model.js';
-import { reachableLocalAddress, localCertificateSpki } from './network.js';
-import { hostResolverRules, blockedUrlPatterns, requestEvidence, mergeBlocked, finalOriginProblem } from './isolation.js';
+import { reachableLocalAddress, localCertificateSpki, startRefusingProxy } from './network.js';
+import { hostResolverRules, proxyBypassList, blockedUrlPatterns, requestEvidence, mergeBlocked, finalOriginProblem } from './isolation.js';
 export * from './model.js';
 
 const require = createRequire(import.meta.url);
@@ -61,12 +61,16 @@ export async function runPerformance({ targets, runDir, settings: options = {}, 
   const spki = !network.remote && origin.protocol === 'https:' ? await localCertificateSpki(origin, address) : null;
   const { lighthouse, version, launcher } = await tools();
   let chrome;
+  let proxy;
   const results = [];
   try {
+    // R6.18: a proxy that refuses every connection, for the https URLs outside the bypass list (a TURN connection included).
+    proxy = await startRefusingProxy();
     chrome = await launcher.launch({ ...(chromePath ? { chromePath } : {}), chromeFlags: ['--headless=new',
       '--disable-background-networking', '--disable-quic', '--disable-component-update', '--disable-sync',
       '--disable-extensions', '--no-first-run', '--disable-default-apps', '--disable-features=MediaRouter',
-      '--force-webrtc-ip-handling-policy=disable_non_proxied_udp', '--no-proxy-server',
+      '--force-webrtc-ip-handling-policy=disable_non_proxied_udp', `--proxy-server=http://127.0.0.1:${proxy.port}`,
+      `--proxy-bypass-list=${proxyBypassList({ origin: network.origin, allowOrigins: network.allowOrigins })}`,
       `--host-resolver-rules=${hostResolverRules({ origin: network.origin, address, allowOrigins: network.allowOrigins })}`,
       ...(spki ? [`--ignore-certificate-errors-spki-list=${spki}`] : [])] });
     const auditSettings = { ...settings };
@@ -122,5 +126,7 @@ export async function runPerformance({ targets, runDir, settings: options = {}, 
       }
     }
     return { settings, cost: performanceConsent(targets.length, settings, true), results };
-  } finally { if (chrome) await chrome.kill(); }
+  } finally {
+    try { if (chrome) await chrome.kill(); } finally { await proxy?.close(); }
+  }
 }

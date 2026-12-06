@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { audited } from '../../src/perf/index.js';
 import { comparisonSide } from '../../src/perf/compare-artifact.js';
-import { hostResolverRules, blockedUrlPatterns, requestEvidence, mergeBlocked, finalOriginProblem } from '../../src/perf/isolation.js';
+import { hostResolverRules, proxyBypassList, blockedUrlPatterns, requestEvidence, mergeBlocked, finalOriginProblem } from '../../src/perf/isolation.js';
 
 const sent = (requestId, url, type, method = 'GET') => ({ method: 'Network.requestWillBeSent', params: { requestId, type, request: { url, method } } });
 const failed = (requestId, extra) => ({ method: 'Network.loadingFailed', params: { requestId, ...extra } });
@@ -110,4 +110,28 @@ test('the runner reads each audit without the cap; the detail side keeps the che
   assert.deepEqual(side.blocked, [{ resourceType: 'script', origin: 'https://a.example', count: 2 }]);
   assert.equal(side.blockedOmitted, 4);
   assert.equal(Object.hasOwn(comparisonSide({ settings: {}, metrics: {}, suspect: false }), 'blocked'), false);
+});
+
+test('the proxy bypass keeps http and the own https origin, and sends other https to the refusing proxy (R6.18, #426)', () => {
+  assert.equal(proxyBypassList({ origin: 'http://127.0.0.1:8080' }), '<-loopback>;http://*;ws://*;wss://*;https://127.0.0.1:8080');
+  assert.equal(proxyBypassList({ origin: 'https://www.example.com', allowOrigins: ['https://fonts.example.net', 'https://cdn.example.net'] }),
+    '<-loopback>;http://*;ws://*;wss://*;https://www.example.com:443;https://cdn.example.net;https://fonts.example.net');
+  assert.throws(() => proxyBypassList({ origin: 'http://a;b.example' }), /plain host name|Invalid URL/);
+});
+
+test('a refusal of the proxy proves the block of an https request to a blocked host (R6.18)', () => {
+  for (const errorText of ['net::ERR_TUNNEL_CONNECTION_FAILED', 'net::ERR_PROXY_CONNECTION_FAILED']) {
+    const evidence = requestEvidence([sent('1', 'https://cdn.example.net/a.js', 'Script'), failed('1', { errorText }),
+      sent('2', 'https://cdn.example.net/b', 'Fetch', 'POST'), failed('2', { errorText })], { origin: 'http://127.0.0.1:8080' });
+    assert.deepEqual(evidence.blocked, [{ resourceType: 'script', origin: 'https://cdn.example.net', count: 1 }, { resourceType: 'fetch', origin: 'https://cdn.example.net', count: 1 }].sort((a, b) => a.resourceType < b.resourceType ? -1 : 1));
+    assert.equal(evidence.violation, null, errorText);
+  }
+  // An http request never goes to the proxy, so the same text proves nothing there: the write stays a violation.
+  const plain = requestEvidence([sent('1', 'http://cdn.example.net/b', 'Fetch', 'POST'), failed('1', { errorText: 'net::ERR_TUNNEL_CONNECTION_FAILED' })], { origin: 'http://127.0.0.1:8080' });
+  assert.match(plain.violation, /POST fetch request to http:\/\/cdn\.example\.net/);
+  // The own host and an allowed host are never counted as blocked.
+  const allowed = requestEvidence([sent('1', 'https://fonts.example.net/a.woff2', 'Font'), failed('1', { errorText: 'net::ERR_TUNNEL_CONNECTION_FAILED' })],
+    { origin: 'http://127.0.0.1:8080', allowOrigins: ['https://fonts.example.net'] });
+  assert.deepEqual(allowed.blocked, []);
+  assert.match(allowed.violation, /An allowed origin failed/);
 });

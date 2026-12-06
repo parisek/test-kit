@@ -1,5 +1,5 @@
 import { lookup } from 'node:dns/promises';
-import { isIP, connect as tcpConnect } from 'node:net';
+import { isIP, connect as tcpConnect, createServer as createTcpServer } from 'node:net';
 import { connect } from 'node:tls';
 import { X509Certificate, createHash } from 'node:crypto';
 import { isLocalUrl } from '../capture/helpers.js';
@@ -56,4 +56,21 @@ export function localCertificateSpki(url, address, { timeout = 10000 } = {}) {
     socket.on('timeout', () => { socket.destroy(); reject(new Error('The local HTTPS origin does not answer.')); });
     socket.on('error', () => reject(new Error('The local HTTPS origin does not answer.')));
   });
+}
+
+// R6.18, #426: the proxy of a speed run. Chrome sends it the https URLs outside the bypass list as a CONNECT, a TURN
+// connection over TCP included. It answers every connection with one fixed refusal and closes it, so nothing reaches
+// the target, and Chrome reports `net::ERR_TUNNEL_CONNECTION_FAILED`: a code that only this refusal gives in a speed
+// run, so the request log can prove the block (R6.17). It reads at most the first chunk and never parses it.
+export async function startRefusingProxy() {
+  const sockets = new Set();
+  const server = createTcpServer(socket => {
+    sockets.add(socket);
+    socket.on('error', () => {});
+    socket.on('close', () => sockets.delete(socket));
+    socket.once('data', () => socket.end('HTTP/1.1 403 Forbidden\r\nContent-Length: 0\r\nConnection: close\r\n\r\n'));
+    socket.setTimeout(5000, () => socket.destroy());
+  });
+  await new Promise((done, fail) => { server.once('error', fail); server.listen(0, '127.0.0.1', done); });
+  return { port: server.address().port, close: () => new Promise(done => { for (const socket of sockets) socket.destroy(); server.close(() => done()); }) };
 }
