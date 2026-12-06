@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { adaptReport } from '../report/model.js';
 import { boundedRead, reportFiles, readReportFile } from './files.js';
 import { crossSiteRefused, hostMatches, liveIndex } from './live-rules.js';
+import { loopbackHostMatches } from './host.js';
 
 const packageRoot = fileURLToPath(new URL('../../', import.meta.url));
 
@@ -33,10 +34,11 @@ export async function serve({ reportPath, port = 0, host = '127.0.0.1', live = n
 		res.setHeader('Cache-Control', 'no-store');
 		const fail = (code) => { res.statusCode = code; res.end(); };
 		// R10.18 item 3: with `--live`, a foreign Host and a cross-site request are refused. A top-level navigation passes.
+		// R10.19: without `--live`, a Host other than a loopback name with this port is refused (DNS rebinding, #425).
 		if (live) {
 			if (!hostMatches(req.headers, server.address().port)) { fail(400); return; }
 			if (crossSiteRefused(req.headers, { allowNavigation: true })) { fail(403); return; }
-		}
+		} else if (!loopbackHostMatches(req.headers, server.address().port)) { fail(400); return; }
 		if (!['GET', 'HEAD'].includes(req.method)) { res.setHeader('Allow', 'GET, HEAD'); fail(405); return; }
 		try {
 			const raw = req.url ?? '';

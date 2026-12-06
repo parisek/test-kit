@@ -291,7 +291,7 @@ test('serve --live checks the Host, refuses cross-site fetches, serves /live.jso
     plain = await serve({ reportPath });
     assert.equal(plain.live, undefined);
     assert.equal((await get(plain.origin, '/live.json')).status, 404);
-    assert.equal((await get(plain.origin, '/report.json', { host: 'localhost:1' })).status, 200, 'a plain serve is as before');
+    assert.equal((await get(plain.origin, '/report.json', { host: `localhost:${new URL(plain.origin).port}` })).status, 200, 'a plain serve answers localhost (R10.19)');
     live = await serve({ reportPath, live: config });
     const index = await get(live.origin, '/live.json');
     assert.equal(index.status, 200);

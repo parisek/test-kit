@@ -20,6 +20,7 @@ Versions follow semver. Each release uses an immutable git tag.
 
 - Viewer Home: the hover of a verdict history dot is visible on the page background (#391).
 - Viewer Home: each dot of the verdict history opens its comparison, like its row (R10.3, #391). A dot of an unavailable comparison stays text.
+- The report server and the history server answer only a `Host` of `127.0.0.1`, `localhost` or `[::1]` with their own port, and refuse any other with 400 (R10.19, #425). A web page that rebinds its name to `127.0.0.1` can no longer read a report or the history.
 
 ## [1.5.0] - 2026-11-27
 
