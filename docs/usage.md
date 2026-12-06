@@ -47,7 +47,7 @@ Stop the command after review. Client evidence stays local.
   - Local dev servers that trust loopback origins (for example Vite with its default `server.cors`) answer its requests. A script of the page can read their source.
   - Local Network Access treats the page as a local page.
   - Cookies do not separate ports. A script of the page can read and set the cookies of every other service on `127.0.0.1` that are not `HttpOnly`.
-- So use `--live` only with pages that you trust, and stop local dev servers that you do not need. Add `--live-remote` only when you also trust the third-party scripts of the remote side. A frame cannot post a form.
+- So use `--live` only with pages that you trust, and stop local dev servers that you do not need. Add `--live-remote` only when you also trust the third-party scripts of the remote side. A frame cannot submit a form, also not with GET (for example a site search).
 - An HTML page gets one script for the scroll position. A compressed HTML body passes unchanged and gets no script.
 - A proxy writes no file. Its pages are not evidence.
 
