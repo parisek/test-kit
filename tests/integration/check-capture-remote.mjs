@@ -8,7 +8,6 @@ import { createServer as createTcpServer } from 'node:net';
 import { createSocket } from 'node:dgram';
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
-import { readFile } from 'node:fs/promises';
 import { gunzipSync } from 'node:zlib';
 import { mkdtemp, mkdir, writeFile, rm } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -74,11 +73,12 @@ try {
 
   // R3.13, #423: the channels that the context route does not see. A second loopback server on another port is another
   // origin for this remote side, a TCP listener stands for a TURN server and a UDP listener for a WebTransport server.
-  // Measured 2026-12-06 without the guards (Chromium of Playwright 1.65): a dedicated-worker WebSocket (1 connection),
-  // a shared worker's fetch, WebSocket and EventSource (3), a speculation-rules prefetch (1, the GET arrived),
-  // `fetchLater` (1), `WebSocketStream` (1) and WebRTC TURN over TCP (1) reached the listeners, and every capture passed.
-  // With the init script only, the worker, shared-worker, prefetch and `fetchLater` connections still arrived; with
-  // the proxy only, none did. A popup fetch and WebTransport sent nothing in either run. Every listener must see 0.
+  // Measured 2026-12-06 on main before R3.13 (Chromium of Playwright 1.65): a WebSocket from a dedicated worker that the
+  // site serves (1 connection; its fetch and EventSource pass the route), a shared worker's channels, a speculation-rules
+  // prefetch (the GET arrived), `fetchLater`, `WebSocketStream` and WebRTC TURN over TCP reached the listeners, and every
+  // capture passed. With the init script alone, the worker WebSocket and the prefetch still arrived; with both guards,
+  // nothing did. A worker made from a `blob:` URL does not start in a capture, so the worker script is a file of the site,
+  // and the page marks that it ran. Every listener must see 0.
   const paths = [];
   let probeConnections = 0;
   const probe = createServer((request, response) => { paths.push(`${request.method} ${request.url}`); response.end('probe'); });
@@ -101,8 +101,11 @@ try { const source = new EventSource('${other}/${tag}-events'); source.onerror =
     const blob = text => `URL.createObjectURL(new Blob([${JSON.stringify(text)}], { type: 'text/javascript' }))`;
     const transport = `try { const session = new WebTransport('https://127.0.0.1:${quic.address().port}/probe'); session.ready.catch(() => {}); session.closed.catch(() => {}); } catch {}`;
     const relay = `turn:127.0.0.1:${turn.address().port}?transport=tcp`;
+    // The dedicated worker posts a message after it opened its channels, so the check knows that it ran.
+    const workerScript = `${channels('worker')}\n${transport}\npostMessage('ran');`;
     const scripts = {
-      workers: `new Worker(${blob(channels('worker'))}); try { new SharedWorker(${blob(channels('shared'))}); } catch {}`,
+      workers: `const worker = new Worker('/worker.js'); worker.onmessage = () => { document.querySelector('h1').dataset.worker = 'ran'; };
+try { new SharedWorker(${blob(channels('shared'))}); } catch {}`,
       // A shared worker could reach the own origin, a host the proxy bypasses, so the init script removes it.
       own: `try { new SharedWorker(${blob("fetch('/submit', { method: 'POST', body: 'x' }).catch(() => {});")}); } catch {}`,
       later: `try { fetchLater('${other}/fetch-later', { activateAfter: 0 }); } catch {}
@@ -111,7 +114,7 @@ try { const popup = window.open(''); popup.fetch('${other}/popup-fetch').catch((
 (async () => { if (typeof RTCPeerConnection !== 'function') return;
   const peer = new RTCPeerConnection({ iceServers: [{ urls: '${relay}', username: 'user', credential: 'secret' }], iceTransportPolicy: 'relay' });
   peer.createDataChannel('probe'); await peer.setLocalDescription(await peer.createOffer()); })();
-${transport} new Worker(${blob(transport)});
+${transport}
 const frame = document.createElement('iframe'); document.body.append(frame);
 // The page marks itself only when the init script removed the interfaces in the page and in the frame.
 const gone = scope => ['RTCPeerConnection', 'WebTransport', 'WebSocketStream', 'fetchLater', 'SharedWorker'].every(name => scope[name] === undefined);
@@ -122,6 +125,7 @@ if (gone(window) && gone(frame.contentWindow)) document.querySelector('h1').data
       if (request.method !== 'GET') ownWrites++;
       // R3.10: a redirect on the own origin. The browser follows it itself, through the bypass of the proxy.
       if (request.url === '/old') { response.writeHead(301, { Location: '/new' }); response.end(); return; }
+      if (request.url === '/worker.js') { response.setHeader('Content-Type', 'text/javascript'); response.end(workerScript); return; }
       response.setHeader('Content-Type', 'text/html');
       const id = request.url.slice(1);
       const extra = id === 'prefetch'
@@ -137,9 +141,10 @@ if (gone(window) && gone(frame.contentWindow)) document.querySelector('h1').data
       const guarded = await capture({ configPath, side: 'production' });
       await new Promise(resolve => setTimeout(resolve, 800));
       for (const row of guarded.run.captures) assert.equal(row.state, 'captured', JSON.stringify(row));
-      // The content artifact stores the DOM after settlement, so it holds the mark the page script set.
-      const html = gunzipSync(await readFile(join(guarded.runDir, guarded.run.captures.find(row => row.targetId === 'sockets').artifacts.content.bodyPath))).toString('utf8');
-      assert.match(html, /data-guarded="yes"/, 'The init script removes the interfaces in the page and in a frame.');
+      // The content artifact stores the DOM after settlement, so it holds the marks the page scripts set.
+      const dom = id => gunzipSync(readFileSync(join(guarded.runDir, guarded.run.captures.find(row => row.targetId === id).artifacts.content.bodyPath))).toString('utf8');
+      assert.match(dom('sockets'), /data-guarded="yes"/, 'The init script removes the interfaces in the page and in a frame.');
+      assert.match(dom('workers'), /data-worker="ran"/, 'The dedicated worker runs, so its channels are tried.');
       assert.equal(probeConnections, 0, `No connection reaches another origin: ${paths.join(', ')}.`);
       assert.equal(turnConnections, 0, 'No WebRTC connection reaches a TURN server.');
       assert.equal(datagrams, 0, 'No WebTransport datagram reaches another port.');

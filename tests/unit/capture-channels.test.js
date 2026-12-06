@@ -25,6 +25,7 @@ test('a remote side bypasses the proxy for its own origin and the allowed origin
   assert.equal(flag(loopback, 'proxy-bypass-list'), '<-loopback>;http://127.0.0.2:8080');
   assert.match(flag(loopback, 'host-resolver-rules'), /, EXCLUDE 127\.0\.0\.2$/);
   assert.equal(flag(captureChromiumArgs(4000, { origin: 'http://under_score.example', remote: true }), 'proxy-bypass-list'), '<-loopback>;http://under_score.example:80');
+  assert.match(flag(captureChromiumArgs(4000, { origin: 'http://[::1]:8080', remote: true }), 'host-resolver-rules'), /, EXCLUDE \[::1\], EXCLUDE ::1$/);
 });
 
 test('a value that is not a plain origin never reaches a switch: the capture refuses it', () => {

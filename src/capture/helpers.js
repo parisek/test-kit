@@ -268,7 +268,8 @@ export function captureChromiumArgs(proxyPort, side) {
   });
   // A bypass entry without a port matches every port of the host, so each entry names its port, the default one too.
   const bypass = [...(side?.remote === true ? [] : LOCAL_BYPASS), ...origins.map(url => `${url.protocol}//${url.hostname}:${url.port || DEFAULT_PORT[url.protocol]}`)];
-  const names = [...(side?.remote === true ? [] : LOCAL_NAMES), ...origins.map(url => url.hostname)];
+  // An IPv6 literal goes in with and without its brackets, as the local list does for the loopback address.
+  const names = [...(side?.remote === true ? [] : LOCAL_NAMES), ...origins.flatMap(url => url.hostname.startsWith('[') ? [url.hostname, url.hostname.slice(1, -1)] : [url.hostname])];
   return [`--host-resolver-rules=${['MAP * ~NOTFOUND', 'EXCLUDE 127.0.0.1', ...[...new Set(names)].map(name => `EXCLUDE ${name}`)].join(', ')}`,
     '--force-webrtc-ip-handling-policy=disable_non_proxied_udp',
     `--proxy-server=http://127.0.0.1:${proxyPort}`, `--proxy-bypass-list=${['<-loopback>', ...new Set(bypass)].join(';')}`];
