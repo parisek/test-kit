@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 
 // Reads the real workflow file, so the test cannot drift from it (R13.26, R13.45).
 const workflow = readFileSync(new URL('../../.github/workflows/release.yml', import.meta.url), 'utf8');
@@ -45,4 +45,40 @@ test('the trigger starts a run for stable and rc tags and not for dev tags', () 
 
 test('only an rc tag creates a prerelease', () => {
   assert.match(workflow, /case "\$\{RELEASE_TAG\}" in \*-rc\.\*\) flags\+=\(--prerelease\)/);
+});
+
+// Issue #427: no dependency code runs next to a write token.
+const jobs = () => {
+  const parts = workflow.slice(workflow.indexOf('\njobs:\n')).split(/^ {2}(?=[a-z][\w-]*:\n)/m).slice(1);
+  return Object.fromEntries(parts.map(part => [part.slice(0, part.indexOf(':')), part]));
+};
+
+test('the release workflow reads by default and writes only in a job without npm', () => {
+  assert.match(workflow, /^permissions:\n {2}contents: read$/m);
+  const all = jobs();
+  assert.deepEqual(Object.keys(all).sort(), ['release', 'test']);
+  assert.match(all.test, /permissions:\n {6}contents: read/);
+  assert.doesNotMatch(all.test, /contents: write/);
+  assert.match(all.test, /run: npm ci --ignore-scripts$/m);
+  assert.doesNotMatch(all.test, /run: npm ci$/m);
+  assert.match(all.release, /needs: test/);
+  assert.match(all.release, /contents: write/);
+  assert.doesNotMatch(all.release, /\bnpm\b|\bnpx\b|setup-node/);
+});
+
+test('every checkout of the release workflow keeps no credentials', () => {
+  const checkouts = [...workflow.matchAll(/uses: actions\/checkout@[^\n]*\n {8}with:\n((?: {10}[^\n]*\n)+)/g)];
+  assert.equal(checkouts.length, (workflow.match(/uses: actions\/checkout@/g) || []).length);
+  for (const [, options] of checkouts) assert.match(options, /persist-credentials: false/);
+});
+
+test('every action in every workflow is pinned by a commit SHA', () => {
+  const dir = new URL('../../.github/workflows/', import.meta.url);
+  for (const name of readdirSync(dir).filter(file => /\.ya?ml$/.test(file))) {
+    const text = readFileSync(new URL(name, dir), 'utf8');
+    for (const [, ref] of text.matchAll(/^\s*-?\s*uses:\s*(\S+)/gm)) {
+      if (ref.startsWith('./')) continue;
+      assert.match(ref, /^[\w.-]+\/[\w./-]+@[0-9a-f]{40}$/, `${name}: ${ref}`);
+    }
+  }
 });
