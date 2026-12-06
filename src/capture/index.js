@@ -90,6 +90,8 @@ async function captureOne(browser, config, side, target, viewport, runDir, prove
   };
   const remote = config.sides[side].remote === true;
   const allowedUrl = value => remote ? isOwnOrigin(value, config.sides[side].origin) : isLocalUrl(value);
+  // R13.13, #436: with --ddev the page must also end on the side origin, so each gate on the page URL checks the origin itself.
+  const onSide = value => allowedUrl(value) && (!originBound || isOwnOrigin(value, config.sides[side].origin));
   provenance = targetProvenance(config, side, target, provenance);
   let artifacts = {};
   let statusCode;
@@ -172,6 +174,15 @@ async function captureOne(browser, config, side, target, viewport, runDir, prove
       let topLevel = true;
       try { topLevel = !request.isNavigationRequest() ? false : request.frame().parentFrame() === null; } catch { /* A popup requests its first URL before its frame exists. Fail closed. */ }
       const decision = decideRequest(droppedLog, { url: request.url(), method: request.method(), topLevel, navigation: request.isNavigationRequest(), origin: config.sides[side].origin, remote, challenge: config.sides[side].challenge, resourceType: request.resourceType(), allowOrigins: config.sides[side].allowOrigins, thirdParty: config.sides[side].thirdParty });
+      // R13.13, #436: on a --ddev side a top-level navigation must stay on the side origin, also when it is not an HTTP
+      // redirect (a meta refresh, `location.replace`, a `target=_top` link). Only a navigation that the policy allows gets
+      // this code; a refused one keeps the R3.7 code.
+      if (decision === 'allow' && originBound && topLevel && request.isNavigationRequest() && !isOwnOrigin(request.url(), config.sides[side].origin)) {
+        blocked = true;
+        if (!firstBlocked) leftOrigin ??= new URL(request.url()).origin;
+        await route.abort('blockedbyclient');
+        return;
+      }
       if (decision !== 'allow') {
         if (decision === 'block') {
           blocked = true;
@@ -299,12 +310,12 @@ async function captureOne(browser, config, side, target, viewport, runDir, prove
     if (edge) throw new Error('Remote edge stop');
     artifacts = await storeResponse({ response, origin: config.sides[side].origin, requested: config.artifacts, runDir, targetId: target.id, viewportId: viewport.id, provenance, assets, active: () => !expired, artifacts });
     if (!config.artifacts.includes('screenshot') && !config.artifacts.includes('content') && !config.artifacts.includes('behavior') && !(config.artifacts.includes('layout') && target.layout) && !packRun?.ids.length) {
-      if (edge || blocked || unexpectedNavigation || !allowedUrl(page.url())) throw new Error('Nonlocal navigation');
+      if (edge || blocked || unexpectedNavigation || !onSide(page.url())) throw new Error('Nonlocal navigation');
       return { ...identity, state: 'captured', statusCode, finalPath, ...stored(), artifacts, ...droppedFields(droppedLog) };
     }
     phase = 'settlement';
     await settlePage({ page, recipe, active: () => !expired && !edge && !blocked && !unexpectedNavigation, progress: settleProgress });
-    if (edge || blocked || unexpectedNavigation || !allowedUrl(page.url())) throw new Error('Nonlocal navigation');
+    if (edge || blocked || unexpectedNavigation || !onSide(page.url())) throw new Error('Nonlocal navigation');
     if (config.artifacts.includes('content')) {
       phase = 'content';
       const index = { kind: 'content', ...provenance.content };
@@ -322,7 +333,7 @@ async function captureOne(browser, config, side, target, viewport, runDir, prove
         const bodyBytes = Buffer.from(body);
         if (bodyBytes.length > 2 * 1024 * 1024) throw new Error('DOM body exceeds its limit.');
         const bytes = Buffer.from(JSON.stringify(snapshot));
-        if (bytes.length > 2 * 1024 * 1024 || expired || blocked || unexpectedNavigation || !allowedUrl(page.url())) throw new Error('Content capture is unavailable.');
+        if (bytes.length > 2 * 1024 * 1024 || expired || blocked || unexpectedNavigation || !onSide(page.url())) throw new Error('Content capture is unavailable.');
         const path = `content/${target.id}/${viewport.id}.json.gz`;
         contentFile = join(runDir, path);
         const bodyPath = `content/${target.id}/${viewport.id}.body.html.gz`;
@@ -332,7 +343,7 @@ async function captureOne(browser, config, side, target, viewport, runDir, prove
         const compressed = gzipSync(bytes);
         await writeFile(contentFile, compressed, { mode: 0o600 });
         await writeFile(bodyFile, gzipSync(bodyBytes), { mode: 0o600 });
-        if (expired || blocked || unexpectedNavigation || !allowedUrl(page.url())) throw new Error('Content capture is unavailable.');
+        if (expired || blocked || unexpectedNavigation || !onSide(page.url())) throw new Error('Content capture is unavailable.');
         artifacts.content = { ...index, state: 'captured', path, bodyPath, bodyBytes: bodyBytes.length, bytes: compressed.length }; 
       } catch {
         if (contentFile) await unlink(contentFile).catch(() => {});
@@ -346,7 +357,7 @@ async function captureOne(browser, config, side, target, viewport, runDir, prove
       phase = 'packs';
       Object.assign(artifacts, await runPagePacks({ page, ids: packRun.ids, runDir, targetId: target.id, viewportId: viewport.id,
         timeoutMs: config.screenshot.timeoutMs, settingsHash: packRun.settingsHash, browserVersion: packRun.browserVersion }));
-      if (expired || edge || blocked || unexpectedNavigation || !allowedUrl(page.url())) throw new Error('Nonlocal navigation');
+      if (expired || edge || blocked || unexpectedNavigation || !onSide(page.url())) throw new Error('Nonlocal navigation');
     };
     // R6.14: the layout read runs after the screenshot, so its probe element cannot change the pixels.
     const captureLayout = async () => {
@@ -357,7 +368,7 @@ async function captureOne(browser, config, side, target, viewport, runDir, prove
       let layoutFile;
       try {
         const bytes = Buffer.from(JSON.stringify(await extractLayoutSnapshot(page, partsForSide(target.layout, side))));
-        if (bytes.length > MAX_LAYOUT_BYTES || expired || blocked || unexpectedNavigation || !allowedUrl(page.url())) throw new Error('Layout capture is unavailable.');
+        if (bytes.length > MAX_LAYOUT_BYTES || expired || blocked || unexpectedNavigation || !onSide(page.url())) throw new Error('Layout capture is unavailable.');
         layoutFile = join(runDir, path);
         await mkdir(dirname(layoutFile), { recursive: true });
         await writeFile(layoutFile, bytes, { mode: 0o600 });
@@ -383,7 +394,7 @@ async function captureOne(browser, config, side, target, viewport, runDir, prove
       } catch { artifacts.behavior = { kind: 'behavior', ...provenance.behavior, state: 'failed', error: { code: 'BEHAVIOR_CAPTURE_FAILED', message: 'Behavior evidence is unavailable or exceeds its limit.' } }; }
     };
     if (!config.artifacts.includes('screenshot')) {
-      if (edge || blocked || expired || !allowedUrl(page.url())) throw new Error('Capture is unavailable.');
+      if (edge || blocked || expired || !onSide(page.url())) throw new Error('Capture is unavailable.');
       await captureLayout();
       await runPackStep();
       await captureBehavior();
@@ -425,7 +436,7 @@ async function captureOne(browser, config, side, target, viewport, runDir, prove
     const width = bytes.readUInt32BE(16);
     const height = bytes.readUInt32BE(20);
     assertImageBounds(width, height);
-    if (edge || blocked || unexpectedNavigation || !allowedUrl(page.url())) throw new Error('Nonlocal navigation');
+    if (edge || blocked || unexpectedNavigation || !onSide(page.url())) throw new Error('Nonlocal navigation');
     const final = new URL(page.url());
     await captureLayout();
     await runPackStep();

@@ -25,6 +25,9 @@ const server = createServer((request, response) => {
     '/popup': '<script>window.open("https://example.invalid/")</script>',
     '/post': '<script>fetch("/submit",{method:"POST"}).catch(()=>{})</script>',
     '/socket': '<script>new WebSocket(`ws://${location.host}/socket-stream`)</script>',
+    '/meta': `<meta http-equiv="refresh" content="0;url=http://127.0.0.1:${router.address().port}/">`,
+    '/replace': `<script>location.replace('http://127.0.0.1:${router.address().port}/')</script>`,
+    '/top-link': `<a id="away" target="_top" href="http://127.0.0.1:${router.address().port}/">away</a><script>document.getElementById('away').click()</script>`,
     '/timeout': '<script>document.fonts.load=()=>new Promise(()=>{});Object.defineProperty(document.fonts,"ready",{value:new Promise(()=>{})})</script>',
   };
   response.end(`<!doctype html><body><h1>Example site</h1>${bodies[request.url] ?? ''}</body>`);
@@ -82,7 +85,20 @@ try {
   // R3.7: a redirect that leaves the local environment keeps its own code, also with --ddev.
   assert.equal(bound.run.captures.find(row => row.targetId === 'external').error.code, 'LOCAL_NAVIGATION_REQUIRED');
   assert.equal(routerRequests, 1);
-  console.log('Capture guards pass: assets, frames, popups, redirects, submissions, sockets, font deadline, DDEV origin redirect.');
+  // R13.13, #436: with --ddev a top-level navigation that is not an HTTP redirect also fails before it reaches another origin.
+  const clientConfig = join(directory, 'client.json');
+  await writeFile(clientConfig, JSON.stringify({ schemaVersion: 1, sides: { local: { origin, settle: { waitMs: 300 } } },
+    targets: ['meta', 'replace', 'top-link'].map(id => ({ id, kind: 'page', path: `/${id}` })),
+    viewports: [{ id: 'desktop', width: 400, height: 300 }], artifacts: ['screenshot', 'status'], checks: [], runsRoot: 'runs-client', screenshot: { timeoutMs: 3000 } }));
+  const client = await capture({ configPath: clientConfig, side: 'local', originBound: true });
+  for (const id of ['meta', 'replace', 'top-link']) {
+    const row = client.run.captures.find(item => item.targetId === id);
+    assert.equal(row.state, 'failed', `${id}: ${JSON.stringify(row)}`);
+    assert.equal(row.error.code, 'DDEV_REDIRECT_LEFT_ORIGIN', `${id}: ${JSON.stringify(row)}`);
+    assert.match(row.error.message, new RegExp(`to http://127\\.0\\.0\\.1:${router.address().port}\\.`));
+  }
+  assert.equal(routerRequests, 1, 'No client navigation reaches the router.');
+  console.log('Capture guards pass: assets, frames, popups, redirects, submissions, sockets, font deadline, DDEV origin redirect and client navigation.');
 } finally {
   await rm(directory, { recursive: true, force: true });
   await new Promise(resolve => { server.close(resolve); server.closeAllConnections(); });
