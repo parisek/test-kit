@@ -78,14 +78,17 @@ function handler({ side, sideOrigin, viewerOrigin, state, limits }) {
   };
 }
 
-// Starts one proxy for each side with an origin. Returns `{ origins, close }`.
+// Starts one proxy for each side with an origin. A side with `remote: true` gets a proxy only with
+// `remote` (`--live-remote`, R10.18 item 1, #465). Returns `{ origins, skipped, close }`: `skipped` lists the remote sides without a proxy.
 // `limits` exists for tests only; `serve` always uses the limits of R10.18 item 8.
-export async function startLiveProxies(config, { viewerOrigin, limits = LIMITS }) {
+export async function startLiveProxies(config, { viewerOrigin, remote = false, limits = LIMITS }) {
   const servers = [];
   const origins = {};
+  const skipped = [];
   try {
     for (const [id, side] of Object.entries(config.sides)) {
       if (side.kind === 'design' || typeof side.origin !== 'string') continue;
+      if (side.remote === true && remote !== true) { skipped.push(id); continue; }
       const state = { port: 0, origin: '', cleared: false };
       const server = http.createServer(handler({ side, sideOrigin: side.origin, viewerOrigin, state, limits }));
       await new Promise((accept, reject) => { server.once('error', reject); server.listen(0, '127.0.0.1', accept); });
@@ -99,5 +102,5 @@ export async function startLiveProxies(config, { viewerOrigin, limits = LIMITS }
     throw error;
   }
   const close = () => Promise.all(servers.map(server => new Promise((accept) => { server.closeAllConnections?.(); server.close(() => accept()); })));
-  return { origins, close };
+  return { origins, skipped, close };
 }

@@ -313,3 +313,47 @@ test('the command line takes --live as a flag and --config with it', () => {
   assert.deepEqual(parseCommand(['serve', 'report.json', '--live', '--config', 'c.json']).options, { live: true, config: 'c.json' });
   assert.deepEqual(parseCommand(['serve', 'report.json']).options, {});
 });
+
+test('--live-remote is a flag that needs --live (R10.18 item 1, #465)', () => {
+  assert.deepEqual(parseCommand(['serve', 'report.json', '--live', '--live-remote']).options, { live: true, 'live-remote': true });
+  assert.throws(() => parseCommand(['serve', 'report.json', '--live-remote']), /--live-remote needs --live/);
+  assert.throws(() => parseCommand(['serve', 'report.json', '--live', '--live-remote', 'x']), /positional/);
+});
+
+test('a remote side gets a proxy only with remote (R10.18 item 1, #465)', async () => {
+  const sides = { local: { origin: SIDE }, prod: { origin: 'https://www.example.com', remote: true }, d: { kind: 'design' } };
+  const plain = await startLiveProxies({ sides }, { viewerOrigin: 'http://127.0.0.1:6000' });
+  try {
+    assert.deepEqual(Object.keys(plain.origins), ['local']);
+    assert.deepEqual(plain.skipped, ['prod']);
+  } finally { await plain.close(); }
+  const both = await startLiveProxies({ sides }, { viewerOrigin: 'http://127.0.0.1:6000', remote: true });
+  try {
+    assert.deepEqual(Object.keys(both.origins), ['local', 'prod']);
+    assert.deepEqual(both.skipped, []);
+  } finally { await both.close(); }
+});
+
+test('serve --live lists only proxied sides in /live.json and names the skipped remote sides', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'test-kit-live-'));
+  const reportPath = join(dir, 'report.json');
+  await writeFile(reportPath, JSON.stringify({ schemaVersion: 1, rows: [] }));
+  const config = { sides: { a: { origin: SIDE }, prod: { origin: 'https://www.example.com', remote: true } }, targets: [{ id: 'home', path: '/' }], viewports: [{ id: 'desktop', width: 1440, height: 900 }] };
+  let local;
+  let remote;
+  try {
+    local = await serve({ reportPath, live: config });
+    assert.deepEqual(Object.keys(local.live), ['a']);
+    assert.deepEqual(local.skipped, ['prod']);
+    assert.deepEqual(JSON.parse((await get(local.origin, '/live.json')).body).sides.map(({ id }) => id), ['a']);
+    remote = await serve({ reportPath, live: config, liveRemote: true });
+    assert.deepEqual(Object.keys(remote.live), ['a', 'prod']);
+    assert.deepEqual(remote.skipped, []);
+    assert.deepEqual(JSON.parse((await get(remote.origin, '/live.json')).body).sides.map(({ id }) => id), ['a', 'prod']);
+    await assert.rejects(serve({ reportPath, liveRemote: true }), /liveRemote needs live/);
+  } finally {
+    await local?.close();
+    await remote?.close();
+    await rm(dir, { recursive: true, force: true });
+  }
+});

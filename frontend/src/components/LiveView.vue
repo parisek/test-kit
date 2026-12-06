@@ -190,7 +190,7 @@ const select = 'min-w-0 rounded border border-ui-control-border bg-ui-surface px
 			<p>The live proxy does not run for this viewer. Start the report server with the live proxy:</p>
 			<pre><code>test-kit serve REPORT --live</code></pre>
 		</div>
-		<p v-else-if="unusable" class="viewer-notice" role="status">The live proxy runs, but it lists fewer than two usable sides, or no target or viewport. The Live page needs two sides.</p>
+		<p v-else-if="unusable" class="viewer-notice" role="status">The live proxy runs, but it lists fewer than two usable sides, or no target or viewport. The Live page needs two sides. A side with <code>remote: true</code> gets a proxy only with <code>--live-remote</code>.</p>
 		<template v-else-if="index?.usable">
 			<p v-if="notice" class="viewer-notice" role="status">{{ notice }}</p>
 			<form class="live-pickers" @submit.prevent>
@@ -213,7 +213,7 @@ const select = 'min-w-0 rounded border border-ui-control-border bg-ui-surface px
 				<figure v-for="side in ['a', 'b']" :key="side" class="live-pane" :hidden="choice.layout === 'swap' && choice.show !== side">
 					<figcaption>Side {{ side === 'a' ? 'A' : 'B' }}: {{ side === 'a' ? choice.sideA : choice.sideB }}</figcaption>
 					<div class="live-box" :style="boxStyle">
-						<iframe v-if="sources[side]" :ref="setFrame(side)" :key="sources[side] + choice.viewportId" class="live-frame" :style="frameStyle" :src="sources[side]" :title="`Side ${side === 'a' ? 'A' : 'B'}: ${side === 'a' ? choice.sideA : choice.sideB}`" sandbox="allow-scripts allow-same-origin allow-forms allow-popups" referrerpolicy="no-referrer" @load="loaded(side)"></iframe>
+						<iframe v-if="sources[side]" :ref="setFrame(side)" :key="sources[side] + choice.viewportId" class="live-frame" :style="frameStyle" :src="sources[side]" :title="`Side ${side === 'a' ? 'A' : 'B'}: ${side === 'a' ? choice.sideA : choice.sideB}`" sandbox="allow-scripts allow-same-origin allow-popups" referrerpolicy="no-referrer" @load="loaded(side)"></iframe>
 					</div>
 				</figure>
 			</div>

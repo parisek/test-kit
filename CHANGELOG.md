@@ -13,6 +13,7 @@ Versions follow semver. Each release uses an immutable git tag.
 
 ### Changed
 
+- `serve --live` proxies a side with `remote: true` only with the new flag `--live-remote`, and a Live frame can no longer post a form (R10.17 item 4, R10.18 item 1, #465). The specification, `serve --help` and `docs/usage.md` name the loopback risk.
 - Dev pins: `stylelint` 18.1.0 and `stylelint-config-standard` 41.1.0 (#459). The peer range stays `^17.15.0 || ^18.0.0` and `^40.0.0 || ^41.0.0`. CI runs the rules on Stylelint 18 (Node 22.22.2 and 24) and on Stylelint 17 (Node 22.19, the `engines` floor).
 - Viewer (#471, owner decision on #474): the evidence type is a segmented control, like Viewport and Mode, and the "View" eyebrow is gone. The target list says "HTTP error", "Capture error" and "size" with a `title`, in place of `HTTP !`, `Capture !` and `Size Δ` (R8.18). The footer hint reads "Hide [". The Findings view shows one heading for each target and viewport, and one evidence link for each finding.
 
