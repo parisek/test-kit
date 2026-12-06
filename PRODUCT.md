@@ -4,7 +4,7 @@
 
 Tier 3 by the owner's rule of 2026-10-20 (see #151): the owner approves a change to this file.
 
-Status: design authority for viewer 2.0 (milestone 2.0, roadmap #5, gate 5). The owner accepted variant M of the design canvas as the binding design of 2.0 on <DATE> (<DECISION LINK>). The viewer in `frontend/` follows the 1.x text of this file (git history before this change) until wave 2.0-1 lands. Wave 2.0-1 changes R10.3 to R10.5 and R10.14 to match. Until then the specification wins where it disagrees (`docs/vision.md`, "Design authority", rule 1).
+Status: design authority for viewer 2.0 (milestone 2.0, roadmap #5, gate 5). The owner accepted variant M of the design canvas as the binding design of 2.0 on 2026-12-06 (#515). The viewer in `frontend/` follows the 1.x text of this file (git history before this change) until wave 2.0-1 lands. Wave 2.0-1 changes R10.3 to R10.5 and R10.14 to match. Until then the specification wins where it disagrees (`docs/vision.md`, "Design authority", rule 1).
 
 ## Platform
 

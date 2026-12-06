@@ -13,7 +13,7 @@ Versions follow semver. Each release uses an immutable git tag.
 
 ### Changed
 
-- Design authority for viewer 2.0 (gate 5, #5): `PRODUCT.md`, `DESIGN.md` and `docs/viewer-workflow.md` now describe variant M (Tests, Runs, Live; exceptions first; decisions grouped as OK, not OK, not sure yet; Collected tray). The viewer of 1.x does not change until wave 2.0-1.
+- Design authority for viewer 2.0 (gate 5, #5, #515): `PRODUCT.md`, `DESIGN.md` and `docs/viewer-workflow.md` now describe variant M (Tests, Runs, Live; exceptions first; decisions grouped as OK, not OK, not sure yet; Collected tray). The viewer of 1.x does not change until wave 2.0-1.
 - Dev pins: `stylelint` 18.1.0 and `stylelint-config-standard` 41.1.0 (#459). The peer range stays `^17.15.0 || ^18.0.0` and `^40.0.0 || ^41.0.0`. CI runs the rules on Stylelint 18 (Node 22.22.2 and 24) and on Stylelint 17 (Node 22.19, the `engines` floor).
 - Viewer (#471, owner decision on #474): the evidence type is a segmented control, like Viewport and Mode, and the "View" eyebrow is gone. The target list says "HTTP error", "Capture error" and "size" with a `title`, in place of `HTTP !`, `Capture !` and `Size Δ` (R8.18). The footer hint reads "Hide [". The Findings view shows one heading for each target and viewport, and one evidence link for each finding.
 

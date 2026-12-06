@@ -1,6 +1,6 @@
 # Viewer workflow and navigation map
 
-Status: design authority for viewer 2.0 (milestone 2.0, roadmap #5, gate 5). The owner accepted variant M of the design canvas as the binding design on <DATE> (<DECISION LINK>). `frontend/` follows the 1.x text of this file (git history before this change) until wave 2.0-1 lands. The specification wins where it disagrees; wave 2.0-1 changes R10.3 to R10.5 and R10.14. A change to a rule or a path in this file is Tier 3. A record of an approved decision is Tier 1 (`docs/vision.md`, Design authority, rule 6). It serves principles 1, 2 and 3 of `docs/vision.md` (V1 to V6 in `PRODUCT.md`). Sample data comes from `example-site`.
+Status: design authority for viewer 2.0 (milestone 2.0, roadmap #5, gate 5). The owner accepted variant M of the design canvas as the binding design on 2026-12-06 (#515). `frontend/` follows the 1.x text of this file (git history before this change) until wave 2.0-1 lands. The specification wins where it disagrees; wave 2.0-1 changes R10.3 to R10.5 and R10.14. A change to a rule or a path in this file is Tier 3. A record of an approved decision is Tier 1 (`docs/vision.md`, Design authority, rule 6). It serves principles 1, 2 and 3 of `docs/vision.md` (V1 to V6 in `PRODUCT.md`). Sample data comes from `example-site`.
 
 A line marked **Open point** is not binding until the owner decides it (`docs/vision.md`, Design authority, rule 1).
 

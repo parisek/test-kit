@@ -97,7 +97,7 @@ components:
 
 A change to a rule, a token set or a path in this file is Tier 3. A record of an approved decision is Tier 1 (`docs/vision.md`, Design authority, rule 6). The owner approves the Tier 3 changes (see #151).
 
-Status: design authority for viewer 2.0 (milestone 2.0, roadmap #5, gate 5). The owner accepted variant M of the design canvas "test kit – varianty UI" as the binding design on <DATE> (<DECISION LINK>). The canvas screens named "M" are the reference pictures. This file holds the rules. When a picture and a rule disagree, the rule wins. `frontend/` follows the 1.x text of this file (git history before this change) until wave 2.0-1 lands. The specification wins when this file and a requirement disagree (R10.3 to R10.5 and R10.14 change in wave 2.0-1).
+Status: design authority for viewer 2.0 (milestone 2.0, roadmap #5, gate 5). The owner accepted variant M of the design canvas "test kit – varianty UI" as the binding design on 2026-12-06 (#515). The canvas screens named "M" are the reference pictures. This file holds the rules. When a picture and a rule disagree, the rule wins. `frontend/` follows the 1.x text of this file (git history before this change) until wave 2.0-1 lands. The specification wins when this file and a requirement disagree (R10.3 to R10.5 and R10.14 change in wave 2.0-1).
 
 Kept from 1.x: the token contract, the verdict colors, the type scale, flat surfaces, the touch size (#194), the verdict wording (#186, #188), the scope line and the cell warning line (#287, #290, #329), the allowlist list and action (#331), the target list signals (#474 point 3), the comparison row thumbnail (#474 point 7) and the favicon. Their 1.x text stays valid and moves into the 2.0 components below without a change of meaning.
 
