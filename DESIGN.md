@@ -97,7 +97,7 @@ components:
 
 A change to a rule, a token set or a path in this file is Tier 3. A record of an approved decision is Tier 1 (`docs/vision.md`, Design authority, rule 6). The owner approves the Tier 3 changes (see #151).
 
-Status: design authority for viewer 2.0 (milestone 2.0, roadmap #5, gate 5). The owner accepted variant M of the design canvas "test kit – varianty UI" (test kit: UI variants) as the binding design on 2026-12-06 (#515). The canvas screens named "M" are the reference pictures. This file holds the rules. When a picture and a rule disagree, the rule wins. `frontend/` follows the 1.x text of this file (commit `dfcd55b`) until wave 2.0-1 lands. The specification wins when this file and a requirement disagree (wave 2.0-1 changes R10.2 to R10.5, R10.10, R10.13, R10.14, R10.17 and R10.18, and every other requirement that names a 1.x view (R3.1, R5.11, R8.18, R13.52), and wave 2.0-2 changes the viewer part of R9.14).
+Status: design authority for viewer 2.0 (milestone 2.0, roadmap #5, gate 5). The owner accepted variant M of the design canvas "test kit – varianty UI" (test kit: UI variants) as the binding design on 2026-12-06 (#515). The canvas screens named "M" are the reference pictures. This file holds the rules. When a picture and a rule disagree, the rule wins. `frontend/` follows the 1.x text of this file (commit `dfcd55b`) until wave 2.0-1 lands. The specification wins when this file and a requirement disagree (wave 2.0-1 changes R10.2 to R10.5, R10.10, R10.13, R10.14, R10.17 and R10.18, and every other requirement that names a 1.x view (R3.1, R4.5, R5.11, R8.18, R13.52), and wave 2.0-2 changes the viewer part of R9.14).
 
 Kept from 1.x: the token contract, the verdict colors, the type scale, flat surfaces, the touch size (#194), the verdict wording (#186, #188), the scope line and the cell warning line (#287, #290, #329), the allowlist list and action (#331), the target list signals (#474 point 3), the comparison row thumbnail (#474 point 7) and the favicon. Their 1.x text at commit `dfcd55b` stays valid (for example the limit of 5 warning codes, the 19-character fingerprint, the thumbnail sizes, the touch-size details) and moves into the 2.0 components below without a change of meaning.
 
@@ -146,7 +146,7 @@ One system sans for text. One system mono for records: identifiers, times, paths
 
 **Live** uses the full width. Its components panel at the left is collapsible (key `[`). It is the only page with a left panel.
 
-**Mobile, 390px.** The navigation moves to a bottom bar (Tests, Runs, Live). The Run review becomes one column of cards. A card shows the thumbnail, the item, the change against the previous run, the class and three buttons: "OK…", "Not OK…" and "Evidence". Every control keeps its 44px touch area.
+**Mobile, 390px.** The navigation moves to a bottom bar (Tests, Runs, Live). The Run review becomes one column of cards. A card shows the thumbnail, the item, the change against the previous run, the class and three buttons: "OK…", "Not OK…" and "Evidence". "OK…" and "Not OK…" open a sheet with the decision group of the card, "Not sure yet" included. Every control keeps its 44px touch area.
 
 Items in a row wrap by the width of their content. Every flex or grid child that holds text has `min-width: 0`. The page never scrolls sideways. Wide tables scroll inside their own box.
 
@@ -174,7 +174,7 @@ Every component below is built from the tokens above. A new component that uses 
   - **This is OK:** "Known difference…" (key 1). For a layout difference "Record decision…" takes its place (open point until R9.14 changes, `docs/viewer-workflow.md`). For an unexplained absolute finding "Allowlist entry…" is added (#331).
   - **This is not OK:** "Fix" (key 2).
   - **Not sure yet:** "Pass on" (key 3) and "Noise or unstable" (key 4).
-  An action with "…" opens the command box. The values the person must give (`--config`, `--cause`, `--reason`, `--owner`, `--output`) stay placeholders in the copied text, as decided on 2026-10-22. The viewer never puts typed text into a command. Under the group: "Each copies a link or a command and adds it to Collected. The viewer stores nothing." An action that cannot apply is absent and its group says why. Example: Known difference on a cell where side B answers with an error status, because the other types of that cell are not comparable.
+  An action with "…" opens the command box. The values the person must give (`--config`, `--cause`, `--reason`, `--owner`, `--output`) stay placeholders in the copied text, as decided on 2026-10-22. The viewer never puts typed text into a command. Under the group: "Each copies a link or a command and adds it to Collected. The viewer stores nothing." An action that cannot apply is absent and its group says why. Example: when side B answers with an error status, the other evidence types of that cell are not comparable and get no Known difference; the status finding itself keeps it (R6.13).
 - **Command box:** the command text in the record style and a Copy button. One command per viewport: the box says how many lines it copies.
 - **Collected tray:** in the context column. It lists what the person copied in this page view, by kind ("1 record-known · 1 link"), with "Copy all". It lives in the memory of the page only. A reload empties it.
 
@@ -213,7 +213,7 @@ Every component below is built from the tokens above. A new component that uses 
 
 ## Implementation
 
-Stack: Vue 3, shadcn-vue components copied into `frontend/`, Reka UI, Tailwind 4, unified with `parisek/styleguide` (owner decision, 2026-11-28). `reka-ui` is a new runtime dependency: its own Tier 3 change.
+Stack: Vue 3, shadcn-vue components copied into `frontend/`, Reka UI, Tailwind 4, unified with `parisek/styleguide` (owner direction, 2026-11-28). Pending: the `reka-ui` dependency is not approved until its own Tier 3 change merges. `reka-ui` is a new runtime dependency: its own Tier 3 change.
 
 Spike of 2026-12-06 (`main` dfcd55b, reka-ui 2.12.0, measured on one machine):
 - ToggleGroup, Select, Dialog as a sheet, Tooltip, Collapsible and Listbox work under the viewer CSP `style-src 'self'`. They set styles through CSSOM only.
