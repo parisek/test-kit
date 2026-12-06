@@ -113,7 +113,8 @@ test('the runner reads each audit without the cap; the detail side keeps the che
 });
 
 test('the proxy bypass keeps http and the own https origin, and sends other https to the refusing proxy (R6.18, #426)', () => {
-  assert.equal(proxyBypassList({ origin: 'http://127.0.0.1:8080' }), '<-loopback>;http://*;ws://*;wss://*;https://127.0.0.1:8080');
+  assert.equal(proxyBypassList({ origin: 'http://127.0.0.1:8080' }), '<-loopback>;http://*;ws://*;wss://*');
+  assert.equal(proxyBypassList({ origin: 'https://localhost:8443' }), '<-loopback>;http://*;ws://*;wss://*;https://localhost:8443');
   assert.equal(proxyBypassList({ origin: 'https://www.example.com', allowOrigins: ['https://fonts.example.net', 'https://cdn.example.net'] }),
     '<-loopback>;http://*;ws://*;wss://*;https://www.example.com:443;https://cdn.example.net;https://fonts.example.net');
   assert.throws(() => proxyBypassList({ origin: 'http://a;b.example' }), /plain host name|Invalid URL/);

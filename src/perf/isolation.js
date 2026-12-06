@@ -42,13 +42,14 @@ export function hostResolverRules({ origin, address = null, allowOrigins = [] })
 // proxy for a WebRTC TURN connection over TCP as for an `https://<host>:<port>` URL, and the host resolver rules
 // cannot stop an IP literal of the own host (measured 2026-12-06: a TURN server on another port of the own loopback
 // address got 4 connections and the run passed). So every `http`, `ws` and `wss` URL skips the proxy as before, and an
-// `https` URL skips it only for the own origin with its port and for the hosts of `allowOrigins` (every port, R6.16).
+// `https` URL skips it only for an https own origin with its port and for the hosts of `allowOrigins` (every port, R6.16).
 // Every other `https` URL, a TURN connection included, goes to the proxy, which closes it.
 export function proxyBypassList({ origin, allowOrigins = [] }) {
   const own = new URL(origin);
   const name = host(own.origin);
-  const port = own.port || (own.protocol === 'https:' ? '443' : '80');
-  const entries = ['<-loopback>', 'http://*', 'ws://*', 'wss://*', `https://${name}:${port}`];
+  const port = own.port || '443';
+  // An http own origin needs no https entry: it would only let a TURN connection to the own port skip the proxy.
+  const entries = ['<-loopback>', 'http://*', 'ws://*', 'wss://*', ...(own.protocol === 'https:' ? [`https://${name}:${port}`] : [])];
   for (const allowed of [...new Set(allowOrigins.map(host))].sort()) entries.push(`https://${allowed}`);
   return entries.join(';');
 }
