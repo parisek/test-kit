@@ -6,6 +6,8 @@ const tone = computed(
 		({
 			match: 'badge-match',
 			explained: 'badge-explained',
+			// R9.15: a standing known difference is its own state of the explained class, in the same color.
+			'explained (standing)': 'badge-explained',
 			unexplained: 'badge-unexplained',
 			// DESIGN.md: a measurement state that is not complete is amber, never red.
 			failed: 'badge-incomplete',
