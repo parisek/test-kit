@@ -18,6 +18,7 @@ Versions follow semver. Each release uses an immutable git tag.
 
 ### Fixed
 
+- Dev lockfile: `cross-spawn` 7.1.2, from ESLint (Dependabot alerts 17 and 20, command injection on Windows). It does not reach users of the package.
 - Viewer Home: the hover of a verdict history dot is visible on the page background (#391).
 - Viewer Home: each dot of the verdict history opens its comparison, like its row (R10.3, #391). A dot of an unavailable comparison stays text.
 
