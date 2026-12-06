@@ -72,5 +72,7 @@ export async function startRefusingProxy() {
     socket.setTimeout(5000, () => socket.destroy());
   });
   await new Promise((done, fail) => { server.once('error', fail); server.listen(0, '127.0.0.1', done); });
+  // A later accept error (for example no file descriptor left) must not end the speed run as an uncaught exception.
+  server.on('error', () => {});
   return { port: server.address().port, close: () => new Promise(done => { for (const socket of sockets) socket.destroy(); server.close(() => done()); }) };
 }

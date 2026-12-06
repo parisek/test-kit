@@ -178,7 +178,7 @@ try {
   // A POST to a block path is blocked too: it never reaches the server and does not fail the target.
   assert.deepEqual(byId['path-blocked-page'].blocked, [{ resourceType: 'fetch', origin, count: 6 }]);
   assert.equal(blockedWrites, 0);
-  assert.deepEqual(isolated.settings.networkPolicy, { version: 'host-allowlist-v1', blockPaths: ['/analytics/*'] });
+  assert.deepEqual(isolated.settings.networkPolicy, { version: 'host-allowlist-v2', blockPaths: ['/analytics/*'] });
   // R6.18, #426: a WebRTC TURN connection over TCP to an IP literal. The host rules cannot stop the own loopback address,
   // and the connection writes no request event. Measured 2026-12-06 before R6.18: a TURN server on another port of the
   // own address got 4 connections, and the target passed. The refusing proxy must leave it at 0.
