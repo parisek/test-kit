@@ -2,7 +2,9 @@
 # Codex review gate (docs/process.md, section 5). Codex reviews the PR head in its sandbox without network.
 # This script checks the result with check-record.mjs, posts it as the review record and sets `review/codex` on the SHA.
 # Usage: scripts/process/codex-gate.sh <pr-number> [<worktree-dir>]
-# Env: GH, CODEX (binaries); CODEX_GATE_HEAD_TIMEOUT (default 60) and CODEX_GATE_HEAD_INTERVAL (default 5), in seconds.
+# Env: GH, CODEX (binaries); CODEX_GATE_HEAD_TIMEOUT (default 60) and CODEX_GATE_HEAD_INTERVAL (default 5), in seconds;
+#   CODEX_HOME (default ~/.codex): the Codex sign-in, the one folder of the owner's home that Codex gets by name;
+#   CODEX_GATE_KEEP_ENV: more names of environment variables that Codex keeps (for tests; empty by default).
 # Exit: 0 the record is an approval, 1 the record is posted but is no approval, 2 the gate could not run.
 set -euo pipefail
 
@@ -102,9 +104,24 @@ status() {
 
 status pending "Codex review running"
 
+# Issue #424: tests of the PR head run inside the Codex sandbox, which limits writes and network but not reads.
+# Codex starts with a clean environment (no GH_TOKEN, no NPM_TOKEN) and an empty HOME, so `~/.config/gh`,
+# `~/.npmrc` and `~/.ssh` of the owner are not where a test looks. Only CODEX_HOME (the Codex sign-in) is named.
+# This does not stop a read by absolute path; the secret scan below is the last check before anything is posted.
+CODEX_DIR=${CODEX_HOME:-$HOME/.codex}
+mkdir -p "$OUT/home"
+KEEP=(PATH LANG LC_ALL LC_CTYPE TERM USER LOGNAME SHELL TMPDIR
+	HTTPS_PROXY HTTP_PROXY NO_PROXY https_proxy http_proxy no_proxy SSL_CERT_FILE NODE_EXTRA_CA_CERTS)
+for name in ${CODEX_GATE_KEEP_ENV:-}; do KEEP+=("$name"); done
+CODEX_ENV=(HOME="$OUT/home" CODEX_HOME="$CODEX_DIR")
+for name in "${KEEP[@]}"; do
+	case "$name" in '' | [0-9]* | *[!A-Za-z0-9_]*) fail "unexpected environment variable name '$name'" ;; esac
+	[ -n "${!name+x}" ] && CODEX_ENV+=("$name=${!name}")
+done
+
 # The network stays off: the flag pins it, so no user or project Codex configuration turns it on.
 # project_doc_max_bytes=0: Codex loads no AGENTS.md of the PR head by itself; the prompt names the base copies.
-if ! "$CODEX" exec -C "$WT" -s workspace-write -c approval_policy='"never"' -c project_doc_max_bytes=0 \
+if ! env -i "${CODEX_ENV[@]}" "$CODEX" exec -C "$WT" -s workspace-write -c approval_policy='"never"' -c project_doc_max_bytes=0 \
 	-c sandbox_workspace_write.network_access=false \
 	--output-schema "$HERE/codex-review.schema.json" -o "$OUT/result.json" - < "$OUT/prompt.md" > "$OUT/codex.log" 2>&1; then
 	status error "Codex review failed to run"
@@ -158,6 +175,23 @@ if ! RESULT=$("${CHECK[@]}" 2>&1); then
 	status error "Codex record is invalid"
 	printf '%s\n' "$RESULT" >&2
 	fail "the Codex result is no valid record; nothing posted"
+fi
+
+# Issue #424: the record is public. Hold it when it looks like a secret: a token pattern, or the literal
+# token of the gh sign-in that posts it. The match itself is never printed.
+SECRETS='gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|npm_[A-Za-z0-9]{30,}|-----BEGIN [A-Z ]*PRIVATE KEY|xox[abeprs]-[A-Za-z0-9-]{10,}|(^|[^A-Za-z0-9_-])sk-[A-Za-z0-9_-]{20,}|AKIA[0-9A-Z]{16}'
+held=""
+if grep -Eq -- "$SECRETS" "$OUT/comment.md"; then
+	held="a token pattern on line(s) $(grep -En -- "$SECRETS" "$OUT/comment.md" | cut -d: -f1 | paste -sd, -)"
+else
+	TOKEN=$("$GH" auth token 2>/dev/null) || TOKEN=""
+	if [ "${#TOKEN}" -ge 20 ] && grep -qF -- "$TOKEN" "$OUT/comment.md"; then held="the gh token of this machine"; fi
+	TOKEN=""
+fi
+if [ -n "$held" ]; then
+	status error "Codex record held: it looks like a secret"
+	"$HERE/gate-label.sh" "$PR" owner >/dev/null || echo "codex-gate: could not set gate/owner on #$PR" >&2
+	fail "the Codex record of #$PR holds $held; nothing posted, gate/owner set. Read the PR head before any rerun."
 fi
 
 URL=$("$GH" pr comment "$PR" --body-file "$OUT/comment.md") || { status error "Could not post the Codex record"; fail "could not post the record on #$PR"; }
