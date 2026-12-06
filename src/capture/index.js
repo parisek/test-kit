@@ -24,7 +24,8 @@ import { promisify } from 'node:util';
 import { readComponents } from '../styleguide/index.js';
 import { loadConfig, normalizeConfig, captureSettings, settingsHash } from '../config/index.js';
 import { recordSelection, cellSelected, withoutSkippedTargets } from './selection.js';
-import { isLocalUrl, isOwnOrigin, isAllowedOriginRequest, allowedOriginFailure, allowedOriginStatusFailure, decideRequest, redirectPermitted, redirectLeavesOrigin, originBoundMessage, describeBlockedRequest, blockedRequestMessage, createDroppedLog, droppedFields, edgeStop, userAgentOption, createRunId, assertImageBounds, targetPath, ddevMatchesOrigin, ddevStatusProblem } from './helpers.js';
+import { isLocalUrl, isOwnOrigin, isAllowedOriginRequest, allowedOriginFailure, allowedOriginStatusFailure, decideRequest, redirectPermitted, redirectLeavesOrigin, originBoundMessage, describeBlockedRequest, blockedRequestMessage, createDroppedLog, droppedFields, edgeStop, userAgentOption, createRunId, assertImageBounds, targetPath, ddevMatchesOrigin, ddevStatusProblem, captureChromiumArgs, CAPTURE_GLOBALS_SCRIPT } from './helpers.js';
+import { startDeadProxy } from '../design/claude-design.js';
 import { planPackRun } from '../packs/select.js';
 import { runPagePacks } from './packs.js';
 import { gitSha } from './git.js';
@@ -127,6 +128,9 @@ async function captureOne(browser, config, side, target, viewport, runDir, prove
     if (expired) { await context.close(); await verifier?.close().catch(() => {}); throw deadlineError(); }
     if (typeof context.routeWebSocket !== 'function') throw new Error('Playwright WebSocket routing is unavailable');
     await context.routeWebSocket('**/*', socket => socket.close());
+    // R3.13: WebRTC, WebTransport, WebSocketStream and fetchLater do not pass the route. The script removes them from
+    // every frame before a page script runs. The proxy of the browser is the guard in a worker, where no init script runs.
+    await context.addInitScript(CAPTURE_GLOBALS_SCRIPT);
     const page = await context.newPage();
     context.on('page', extra => {
       if ((recipe.reveal?.length || recipe.lazyImages) && phase !== 'behavior') {
@@ -446,8 +450,11 @@ export async function capture({ configPath, side, label = '', runsRoot, artifact
     captureSettings: effectiveSettings, settingsHash: hash, ...(selection ? { selection } : {}), tools: [{ name: 'playwright', version: tool.version, settingsHash: hash }], captures: [] };
   await writeManifest(manifestPath, run);
   let browser;
+  let proxy;
   try {
-    browser = await tool.chromium.launch({ headless: true });
+    // R3.13: a proxy that closes every connection. The browser reaches no server without the context route.
+    proxy = await startDeadProxy();
+    browser = await tool.chromium.launch({ headless: true, args: captureChromiumArgs(proxy.port, config.sides[side]) });
     const probe = await browser.newContext();
     try {
       if (typeof probe.routeWebSocket !== 'function') {
@@ -502,6 +509,6 @@ export async function capture({ configPath, side, label = '', runsRoot, artifact
   } catch (error) {
     if (error.code === 'PLAYWRIGHT_VERSION_UNSUPPORTED') throw error;
     throw new Error(`Capture stops before completion. Evidence remains in ${manifestPath}. Check Chromium installation and local browser resources.`);
-  } finally { if (browser) await browser.close(); }
+  } finally { if (browser) await browser.close(); await proxy?.close(); }
   return { run, runDir, manifestPath };
 }

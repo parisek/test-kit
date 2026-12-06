@@ -1,3 +1,5 @@
+import { NETWORK_GLOBALS } from '../design/claude-design-refs.js';
+
 export function isLocalUrl(value) {
   let url;
   try { url = new URL(value); } catch { return false; }
@@ -225,4 +227,40 @@ export function allowedOriginStatusFailure({ url, method, resourceType, allowOri
   if (!isAllowedOriginRequest({ url, resourceType, allowOrigins })) return null;
   if (!Number.isInteger(status) || (status >= 200 && status < 400)) return null;
   return describeBlockedRequest({ url, method, resourceType, topLevel: false, navigation: false, failure: `HTTP ${status}` });
+}
+
+// R3.13: the globals a capture removes from every frame before a page script runs. These channels do not pass the
+// context route: WebRTC, WebTransport and WebSocketStream (the `claude-design` list), and `fetchLater`, which a
+// remote page could aim at its own origin, a host the proxy bypasses. Each name becomes `undefined`, not writable and
+// not configurable. It is a string, so this file stays free of DOM code.
+export const CAPTURE_REMOVED_GLOBALS = Object.freeze([...NETWORK_GLOBALS, 'fetchLater']);
+export const CAPTURE_GLOBALS_SCRIPT = `(() => {
+  for (const name of ${JSON.stringify(CAPTURE_REMOVED_GLOBALS)}) {
+    try { Object.defineProperty(globalThis, name, { value: undefined, writable: false, configurable: false, enumerable: false }); } catch {}
+  }
+})();`;
+
+// R3.13, #423: the Chromium switches of a capture. Every request that the context route allows goes out through
+// `route.fetch` in Node and returns through `route.fulfill`, so the browser needs no connection for it. One exception:
+// Playwright routes only the first URL of a redirect, so the browser follows a permitted redirect itself (measured
+// 2026-12-06, Playwright 1.65: the route saw `/a` only and the browser asked the network for `/b`). The proxy closes
+// every connection at once. The bypass list names the hosts that a redirect may reach (R3.3, R3.9, R3.10): on a local
+// side the loopback and DDEV hosts, on a remote side its own origin, and on both the `allowOrigins` origins.
+// `<-loopback>` removes the implicit loopback bypass of Chromium, so only these entries skip the proxy. A channel that
+// the route does not see (a shared worker, a worker WebSocket, a speculation-rules prefetch, `fetchLater`,
+// `WebSocketStream`, WebRTC TURN over TCP, WebTransport) reaches no other host. A host name outside the list never
+// resolves, and WebRTC uses no direct UDP. The port comes from the caller's own proxy.
+const LOCAL_BYPASS = Object.freeze(['localhost', '*.localhost', '127.0.0.1/8', '[::1]', '*.ddev.site']);
+const LOCAL_NAMES = Object.freeze(['localhost', '*.localhost', '*.ddev.site']);
+const SAFE_ORIGIN = /^https?:\/\/(?:[a-z0-9.-]+|\[[0-9a-f:.]+\])(?::\d{1,5})?$/;
+export function captureChromiumArgs(proxyPort, side) {
+  if (!Number.isSafeInteger(proxyPort) || proxyPort < 1 || proxyPort > 65535) throw new Error('A browser port must be a TCP port number.');
+  const origins = [...(side?.remote === true ? [side.origin] : []), ...(side?.allowOrigins ?? []).map(entry => entry?.origin)]
+    .map(value => { try { return new URL(value); } catch { return null; } })
+    .filter(url => url && SAFE_ORIGIN.test(url.origin));
+  const bypass = [...(side?.remote === true ? [] : LOCAL_BYPASS), ...origins.map(url => url.origin)];
+  const names = [...(side?.remote === true ? [] : LOCAL_NAMES), ...origins.map(url => url.hostname).filter(host => !/^\[|^\d+(?:\.\d+){3}$/.test(host))];
+  return [`--host-resolver-rules=${['MAP * ~NOTFOUND', 'EXCLUDE 127.0.0.1', ...[...new Set(names)].map(name => `EXCLUDE ${name}`)].join(', ')}`,
+    '--force-webrtc-ip-handling-policy=disable_non_proxied_udp',
+    `--proxy-server=http://127.0.0.1:${proxyPort}`, `--proxy-bypass-list=${['<-loopback>', ...new Set(bypass)].join(';')}`];
 }

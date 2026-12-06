@@ -4,8 +4,12 @@
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
 import { createServer as createSecureServer } from 'node:https';
+import { createServer as createTcpServer } from 'node:net';
+import { createSocket } from 'node:dgram';
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
+import { readFile } from 'node:fs/promises';
+import { gunzipSync } from 'node:zlib';
 import { mkdtemp, mkdir, writeFile, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
@@ -67,6 +71,80 @@ try {
   assert.doesNotMatch(JSON.stringify(row('script')), /tag\.js/);
   assert.equal(remote.run.settings.sides.production.remote, true);
   assert.equal(submissions, 0);
+
+  // R3.13, #423: the channels that the context route does not see. A second loopback server on another port is another
+  // origin for this remote side, a TCP listener stands for a TURN server and a UDP listener for a WebTransport server.
+  // Measured 2026-12-06 without the guards (Chromium of Playwright 1.65): a dedicated-worker WebSocket (1 connection),
+  // a shared worker's fetch, WebSocket and EventSource (3), a speculation-rules prefetch (1, the GET arrived),
+  // `fetchLater` (1), `WebSocketStream` (1) and WebRTC TURN over TCP (1) reached the listeners, and every capture passed.
+  // With the init script only, the worker, shared-worker, prefetch and `fetchLater` connections still arrived; with
+  // the proxy only, none did. A popup fetch and WebTransport sent nothing in either run. Every listener must see 0.
+  const paths = [];
+  let probeConnections = 0;
+  const probe = createServer((request, response) => { paths.push(`${request.method} ${request.url}`); response.end('probe'); });
+  probe.on('connection', () => { probeConnections++; });
+  probe.on('upgrade', (request, socket) => { paths.push(`UPGRADE ${request.url}`); socket.destroy(); });
+  let turnConnections = 0;
+  const turn = createTcpServer(socket => { turnConnections++; socket.on('error', () => {}); socket.destroy(); });
+  let datagrams = 0;
+  const quic = createSocket('udp4');
+  quic.on('message', () => { datagrams++; });
+  await new Promise(resolve => probe.listen(0, '127.0.0.1', resolve));
+  await new Promise(resolve => turn.listen(0, '127.0.0.1', resolve));
+  await new Promise(resolve => quic.bind(0, '127.0.0.1', resolve));
+  try {
+    const other = `http://127.0.0.1:${probe.address().port}`;
+    const socketUrl = `ws://127.0.0.1:${probe.address().port}`;
+    const channels = tag => `fetch('${other}/${tag}-fetch').catch(() => {});
+try { const socket = new WebSocket('${socketUrl}/${tag}-socket'); socket.onerror = () => {}; } catch {}
+try { const source = new EventSource('${other}/${tag}-events'); source.onerror = () => source.close(); } catch {}`;
+    const blob = text => `URL.createObjectURL(new Blob([${JSON.stringify(text)}], { type: 'text/javascript' }))`;
+    const transport = `try { const session = new WebTransport('https://127.0.0.1:${quic.address().port}/probe'); session.ready.catch(() => {}); session.closed.catch(() => {}); } catch {}`;
+    const relay = `turn:127.0.0.1:${turn.address().port}?transport=tcp`;
+    const scripts = {
+      workers: `new Worker(${blob(channels('worker'))}); new SharedWorker(${blob(channels('shared'))});`,
+      later: `try { fetchLater('${other}/fetch-later', { activateAfter: 0 }); } catch {}
+try { const popup = window.open(''); popup.fetch('${other}/popup-fetch').catch(() => {}); } catch {}`,
+      sockets: `try { const stream = new WebSocketStream('${socketUrl}/stream'); stream.opened.catch(() => {}); } catch {}
+(async () => { if (typeof RTCPeerConnection !== 'function') return;
+  const peer = new RTCPeerConnection({ iceServers: [{ urls: '${relay}', username: 'user', credential: 'secret' }], iceTransportPolicy: 'relay' });
+  peer.createDataChannel('probe'); await peer.setLocalDescription(await peer.createOffer()); })();
+${transport} new Worker(${blob(transport)});
+const frame = document.createElement('iframe'); document.body.append(frame);
+// The page marks itself only when the init script removed the interfaces in the page and in the frame.
+const gone = scope => ['RTCPeerConnection', 'WebTransport', 'WebSocketStream', 'fetchLater'].every(name => scope[name] === undefined);
+if (gone(window) && gone(frame.contentWindow)) document.querySelector('h1').dataset.guarded = 'yes';`,
+    };
+    const channelServer = createServer((request, response) => {
+      response.setHeader('Content-Type', 'text/html');
+      const id = request.url.slice(1);
+      const extra = id === 'prefetch'
+        ? `<script type="speculationrules">${JSON.stringify({ prefetch: [{ source: 'list', urls: [`${other}/prefetch`] }] })}</script>`
+        : `<script>${scripts[id] ?? ''}</script>`;
+      response.end(`<!doctype html><body><h1>Example site</h1>${extra}</body>`);
+    });
+    await new Promise(resolve => channelServer.listen(0, '127.0.0.1', resolve));
+    try {
+      const channelTargets = ['workers', 'later', 'sockets', 'prefetch'].map(id => ({ id, kind: 'page', title: id, path: `/${id}` }));
+      await writeFile(configPath, JSON.stringify({ ...base, artifacts: ['screenshot', 'content'], targets: channelTargets,
+        sides: { production: { origin: `http://127.0.0.1:${channelServer.address().port}`, remote: true, settle: { waitMs: 800 } } } }));
+      const guarded = await capture({ configPath, side: 'production' });
+      await new Promise(resolve => setTimeout(resolve, 800));
+      for (const row of guarded.run.captures) assert.equal(row.state, 'captured', JSON.stringify(row));
+      // The content artifact stores the DOM after settlement, so it holds the mark the page script set.
+      const html = gunzipSync(await readFile(join(guarded.runDir, guarded.run.captures.find(row => row.targetId === 'sockets').artifacts.content.bodyPath))).toString('utf8');
+      assert.match(html, /data-guarded="yes"/, 'The init script removes the interfaces in the page and in a frame.');
+      assert.equal(probeConnections, 0, `No connection reaches another origin: ${paths.join(', ')}.`);
+      assert.equal(turnConnections, 0, 'No WebRTC connection reaches a TURN server.');
+      assert.equal(datagrams, 0, 'No WebTransport datagram reaches another port.');
+    } finally {
+      await new Promise(resolve => { channelServer.close(resolve); channelServer.closeAllConnections(); });
+    }
+  } finally {
+    await new Promise(resolve => { probe.close(resolve); probe.closeAllConnections(); });
+    await new Promise(resolve => turn.close(resolve));
+    await new Promise(resolve => quic.close(resolve));
+  }
 
   // R3.4: without userAgent the capture sends the Playwright default. With it, every request sends the value.
   const named = 'Mozilla/5.0 (X11; Linux x86_64) example test-kit/1.0';
@@ -157,7 +235,7 @@ try {
   } finally {
     await new Promise(resolve => { secure.close(resolve); secure.closeAllConnections(); });
   }
-  console.log('Remote side passes: own origin read, third party dropped, submission, off-origin write, redirect and popup blocked, User-Agent sent when set, challenge POST passed only when set, edge stop ends the run, local side unchanged, certificates verified.');
+  console.log('Remote side passes: own origin read, side channels guarded (R3.13), third party dropped, submission, off-origin write, redirect and popup blocked, User-Agent sent when set, challenge POST passed only when set, edge stop ends the run, local side unchanged, certificates verified.');
 } finally {
   await rm(directory, { recursive: true, force: true });
   await new Promise(resolve => { server.close(resolve); server.closeAllConnections(); });
