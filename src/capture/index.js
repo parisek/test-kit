@@ -177,6 +177,8 @@ async function captureOne(browser, config, side, target, viewport, runDir, prove
       } else {
         // Fetch one response without following redirects. Check Location before
         // the browser can issue a request to its destination.
+        // `current` is the URL of the last hop that capture fetched in Node (R3.13), so a failure names that hop.
+        let current = request.url();
         try {
           // R3.9: a local context ignores certificate errors. A request to an allowed origin goes through
           // a context that verifies them, so a bad certificate of a third party fails the request.
@@ -208,13 +210,40 @@ async function captureOne(browser, config, side, target, viewport, runDir, prove
             firstBlocked ??= describeBlockedRequest({ url: target, method: request.method(), resourceType: request.resourceType(), topLevel, navigation: request.isNavigationRequest(), redirect: true });
             await route.abort('blockedbyclient');
           } else {
+            // R3.13: the browser follows a redirect itself, and only the hosts that a redirect may reach on this side skip
+            // the closing proxy. An `allowOrigins` origin is not one of them (Codex review of #510): a permitted redirect to
+            // it is followed here, in Node, one hop at a time, with the checks of R3.9 on each hop, and the browser gets
+            // the final answer. A chain longer than 5 hops fails the capture.
+            let final = response;
+            let from = request.url();
+            for (let hop = 0; final.status() >= 300 && final.status() < 400 && final.headers().location; hop++) {
+              const next = new URL(final.headers().location, from).href;
+              // The first hop to the own side stays with the browser, as R3.10 permits. After a hop to an allowed
+              // origin, `redirectPermitted` refuses a return to the own side.
+              if (hop === 0 && allowedUrl(next)) break;
+              if (hop === 5 || !redirectPermitted({ from, to: next, ownTarget: false, navigation: request.isNavigationRequest(), resourceType: request.resourceType(), allowOrigins: config.sides[side].allowOrigins })) {
+                const error = new Error('redirect refused');
+                error.refusedTarget = next;
+                throw error;
+              }
+              const options = { method: request.method(), headers: request.headers(), maxRedirects: 0, timeout: config.screenshot.timeoutMs };
+              current = next;
+              final = verifier ? await verifier.request.fetch(next, options) : await route.fetch({ url: next, maxRedirects: 0, timeout: config.screenshot.timeoutMs });
+              from = next;
+            }
             // R3.9: an HTTP error answer of an allowed origin fails the capture, so a missing font does not pass in silence.
-            const httpFailure = allowedOriginStatusFailure({ url: request.url(), method: request.method(), resourceType: request.resourceType(), allowOrigins: config.sides[side].allowOrigins, status: response.status() });
-            if (httpFailure) { blocked = true; firstBlocked ??= httpFailure; await route.abort('blockedbyclient'); } else await route.fulfill({ response });
+            const httpFailure = allowedOriginStatusFailure({ url: from, method: request.method(), resourceType: request.resourceType(), allowOrigins: config.sides[side].allowOrigins, status: final.status() });
+            if (httpFailure) { blocked = true; firstBlocked ??= httpFailure; await route.abort('blockedbyclient'); } else await route.fulfill({ response: final });
           }
         } catch (error) {
+          if (error?.refusedTarget) {
+            blocked = true;
+            firstBlocked ??= describeBlockedRequest({ url: error.refusedTarget, method: request.method(), resourceType: request.resourceType(), topLevel, navigation: request.isNavigationRequest(), redirect: true });
+            await route.abort('blockedbyclient').catch(() => {});
+            return;
+          }
           // R3.9: any failed fetch of an allowed origin fails the capture, so no page renders in silence without its font.
-          const failed = allowedOriginFailure({ url: request.url(), method: request.method(), resourceType: request.resourceType(), allowOrigins: config.sides[side].allowOrigins, error });
+          const failed = allowedOriginFailure({ url: current, method: request.method(), resourceType: request.resourceType(), allowOrigins: config.sides[side].allowOrigins, error });
           if (failed) { blocked = true; firstBlocked ??= failed; }
           // R5.14: a failed fetch of the page itself reaches Chromium as a named network error, so the retry check can tell a reset from other faults.
           await route.abort(request.isNavigationRequest() ? navigationAbortCode(error) : 'failed').catch(() => {});

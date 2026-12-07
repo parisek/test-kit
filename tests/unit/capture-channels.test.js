@@ -18,12 +18,15 @@ test('a local side bypasses the proxy for loopback and DDEV hosts only', () => {
   assert.equal(flag(args, 'force-webrtc-ip-handling-policy'), 'disable_non_proxied_udp');
 });
 
-test('a remote side bypasses the proxy for its own origin and the allowed origins only', () => {
+test('a remote side bypasses the proxy for its own origin only, not for the allowed origins', () => {
   const args = captureChromiumArgs(4000, { origin: 'https://www.example.com', remote: true,
     allowOrigins: [{ origin: 'https://fonts.example.net', types: ['font'] }] });
   // Each entry names its port, the default one too: an entry without a port matches every port of the host.
-  assert.equal(flag(args, 'proxy-bypass-list'), '<-loopback>;https://www.example.com:443;https://fonts.example.net:443');
-  assert.equal(flag(args, 'host-resolver-rules'), 'MAP * ~NOTFOUND, EXCLUDE 127.0.0.1, EXCLUDE www.example.com, EXCLUDE fonts.example.net');
+  // An allowed origin is a third party: capture follows a redirect to it in Node with the checks of R3.9 (Codex review of #510).
+  assert.equal(flag(args, 'proxy-bypass-list'), '<-loopback>;https://www.example.com:443');
+  assert.equal(flag(args, 'host-resolver-rules'), 'MAP * ~NOTFOUND, EXCLUDE 127.0.0.1, EXCLUDE www.example.com');
+  const local = captureChromiumArgs(4000, { origin: 'http://127.0.0.1:8080', allowOrigins: [{ origin: 'https://fonts.example.net', types: ['font'] }] });
+  assert.doesNotMatch(args.concat(local).join(' '), /fonts\.example\.net/);
   // A loopback origin keeps its port, so another loopback port still goes to the proxy.
   const loopback = captureChromiumArgs(4000, { origin: 'http://127.0.0.2:8080', remote: true });
   assert.equal(flag(loopback, 'proxy-bypass-list'), '<-loopback>;http://127.0.0.2:8080');
@@ -34,7 +37,7 @@ test('a remote side bypasses the proxy for its own origin and the allowed origin
 
 test('a value that is not a plain origin never reaches a switch: the capture refuses it', () => {
   for (const origin of ['not a url', 'javascript:alert(1)', 'http://a,b.example', 'http://a;b.example', null]) {
-    assert.throws(() => captureChromiumArgs(4000, { origin: 'https://www.example.com', remote: true, allowOrigins: [{ origin }] }), /not a plain HTTP origin/, String(origin));
+    assert.throws(() => captureChromiumArgs(4000, { origin, remote: true }), /not a plain HTTP origin/, String(origin));
   }
   for (const port of [0, 65536, 1.5, '4000', undefined]) assert.throws(() => captureChromiumArgs(port, { origin: 'http://127.0.0.1' }), /TCP port/);
 });

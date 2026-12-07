@@ -245,8 +245,9 @@ export const CAPTURE_GLOBALS_SCRIPT = `(() => {
 // `route.fetch` in Node and returns through `route.fulfill`, so the browser needs no connection for it. One exception:
 // Playwright routes only the first URL of a redirect, so the browser follows a permitted redirect itself (measured
 // 2026-12-06, Playwright 1.65: the route saw `/a` only and the browser asked the network for `/b`). The proxy closes
-// every connection at once. The bypass list names the hosts that a redirect may reach (R3.3, R3.9, R3.10): on a local
-// side the loopback and DDEV hosts, on a remote side its own origin, and on both the `allowOrigins` origins.
+// every connection at once. The bypass list names the own hosts that a redirect may reach (R3.3, R3.10): on a local
+// side the loopback and DDEV hosts, on a remote side its own origin. An `allowOrigins` origin is a third party: it is
+// not on the list, and capture follows a redirect to it in Node with the checks of R3.9 (see the route handler).
 // `<-loopback>` removes the implicit loopback bypass of Chromium, so only these entries skip the proxy. A channel that
 // the route does not see (a shared worker, a worker WebSocket, a speculation-rules prefetch, `fetchLater`,
 // `WebSocketStream`, WebRTC TURN over TCP, WebTransport) reaches no other host. A host name outside the list never
@@ -259,11 +260,11 @@ const SAFE_ORIGIN = /^https?:\/\/(?:[a-z0-9._-]+|\[[0-9a-f:.]+\])(?::\d{1,5})?$/
 const DEFAULT_PORT = Object.freeze({ 'http:': '80', 'https:': '443' });
 export function captureChromiumArgs(proxyPort, side) {
   if (!Number.isSafeInteger(proxyPort) || proxyPort < 1 || proxyPort > 65535) throw new Error('A browser port must be a TCP port number.');
-  const origins = [...(side?.remote === true ? [side.origin] : []), ...(side?.allowOrigins ?? []).map(entry => entry?.origin)].map(value => {
+  const origins = [...(side?.remote === true ? [side.origin] : [])].map(value => {
     let url = null;
     try { url = new URL(value); } catch { /* Refused below. */ }
     // A bypass switch takes only a plain origin. The configuration already checks each value, so this is a second guard.
-    if (!url || !SAFE_ORIGIN.test(url.origin)) throw new Error('A side origin or an allowOrigins origin is not a plain HTTP origin. Capture cannot guard it.');
+    if (!url || !SAFE_ORIGIN.test(url.origin)) throw new Error('A side origin is not a plain HTTP origin. Capture cannot guard it.');
     return url;
   });
   // A bypass entry without a port matches every port of the host, so each entry names its port, the default one too.
