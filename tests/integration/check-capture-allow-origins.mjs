@@ -30,6 +30,7 @@ if (process.env.ALLOW_ORIGINS_CHILD) {
   const cookies = [];
   const referers = [];
   let ownHops = 0;
+  const afters = [];
   const fontHost = createSecureServer(tls, (request, response) => {
     hits.push(`font${request.url}`);
     if (request.headers.cookie) cookies.push(`${request.url} ${request.headers.cookie}`);
@@ -37,6 +38,7 @@ if (process.env.ALLOW_ORIGINS_CHILD) {
     const loop = request.url.match(/^\/l(\d+)\.css$/);
     if (loop) { response.writeHead(302, { Location: `/l${Number(loop[1]) + 1}.css` }); response.end(); return; }
     if (request.url === '/missing.css') { response.setHeader('Content-Type', 'text/css'); response.end(`@font-face{font-family:Ex;src:url(https://${ADDRESS}:${fontHost.address().port}/gone.woff2)}`); return; }
+    if (request.url === '/cookie.woff2') { response.writeHead(200, { 'Content-Type': 'font/woff2', 'Access-Control-Allow-Origin': '*', 'Set-Cookie': 'tp=third; Path=/' }); response.end(Buffer.alloc(32)); return; }
     if (request.url === '/rel.css') { response.setHeader('Content-Type', 'text/css'); response.end('@font-face{font-family:Ex;src:url(f.woff2)}'); return; }
     if (request.url === '/seven.css') { response.setHeader('Content-Type', 'text/css'); response.end(''); return; }
     if (request.url === '/a.css') { response.setHeader('Content-Type', 'text/css'); response.end(`@font-face{font-family:Ex;src:url(https://${ADDRESS}:${fontHost.address().port}/f.woff2)}`); return; }
@@ -57,9 +59,12 @@ if (process.env.ALLOW_ORIGINS_CHILD) {
       ...Object.fromEntries([1, 2, 3, 4, 5, 6].map(n => [`/o${n}.css`, `/o${n + 1}.css`])), '/o7.css': `${fontOrigin}/seven.css`,
       // The allowed stylesheet has a relative font URL, which the browser would resolve against the own side.
       '/torel.css': `${fontOrigin}/rel.css`,
+      // A font of the allowed origin that sets a cookie: the browser must not file it under the own side.
+      '/gofont.woff2': `${fontOrigin}/cookie.woff2`,
       // A chain that stays on the own side.
       '/p1.css': '/p2.css', '/p2.css': '/p3.css' };
     if (request.url === '/p2.css') ownHops += 1;
+    if (request.url.startsWith('/after.png')) { afters.push(request.url); response.statusCode = 404; response.end(); return; }
     if (redirects[request.url]) { response.writeHead(302, { Location: redirects[request.url], 'Set-Cookie': 'sid=own-secret; Path=/' }); response.end(); return; }
     if (request.url === '/x.css') { hits.push('own/x.css'); response.setHeader('Content-Type', 'text/css'); response.end(''); return; }
     const bodies = {
@@ -78,6 +83,7 @@ if (process.env.ALLOW_ORIGINS_CHILD) {
       '/own-seven': `<link rel="stylesheet" href="/o1.css">`,
       '/own-only': `<link rel="stylesheet" href="/p1.css">`,
       '/torel': `<link rel="stylesheet" href="/torel.css"><p style="font-family:Ex,serif">Hello</p>`,
+      '/fontcookie': `<style>@font-face{font-family:Q;src:url(/gofont.woff2)}</style><p style="font-family:Q">Hello</p><script>document.fonts.load('16px Q').catch(() => {}).then(() => { new Image().src = '/after.png?c=' + encodeURIComponent(document.cookie); })</script>`,
       '/': '',
       '/font': `<link rel="stylesheet" href="${fontOrigin}/a.css"><p style="font-family:Ex,serif">Hello</p>`,
       '/redirect': `<link rel="stylesheet" href="${fontOrigin}/r.css">`,
@@ -89,7 +95,7 @@ if (process.env.ALLOW_ORIGINS_CHILD) {
   });
   await new Promise(resolve => local.listen(0, '127.0.0.1', resolve));
   try {
-    const targets = ['home', 'font', 'redirect', 'script', 'other', 'missing', 'via-own', 'back', 'own-own', 'round', 'long', 'lost', 'own-seven', 'own-only', 'torel'].map(id => ({ id, kind: 'page', title: id, path: id === 'home' ? '/' : `/${id}` }));
+    const targets = ['home', 'font', 'redirect', 'script', 'other', 'missing', 'via-own', 'back', 'own-own', 'round', 'long', 'lost', 'own-seven', 'own-only', 'torel', 'fontcookie'].map(id => ({ id, kind: 'page', title: id, path: id === 'home' ? '/' : `/${id}` }));
     const base = { schemaVersion: 1, targets, viewports: [{ id: 'desktop', width: 400, height: 300 }], artifacts: ['screenshot', 'status'], checks: [], runsRoot: 'runs', screenshot: { timeoutMs: 5000 } };
     const side = (list, remote) => ({ local: { origin: `http://127.0.0.1:${local.address().port}`, settle: { waitMs: 100 }, ...(remote ? { remote: true } : {}), ...(list ? { allowOrigins: list } : {}) } });
     const configPath = join(directory, `config-${process.env.ALLOW_ORIGINS_CHILD}.json`);
@@ -135,8 +141,12 @@ if (process.env.ALLOW_ORIGINS_CHILD) {
       assert.equal(row('own-seven').state, 'captured', JSON.stringify(row('own-seven')));
       assert.ok(hits.includes('font/seven.css'), `the long own chain reaches the allowed origin: ${hits}`);
       const ownOrigin = `http://127.0.0.1:${local.address().port}/`;
-      assert.equal(row('torel').state, 'failed', 'an allowed stylesheet with a relative URL fails the capture');
-      assert.match(row('torel').error.message, /failed \(relative URL\)/);
+      // The stylesheet imports the final URL, so its relative font URL resolves against the allowed origin.
+      assert.equal(row('torel').state, 'captured', JSON.stringify(row('torel')));
+      assert.ok(hits.filter(hit => hit === 'font/rel.css').length === 2 && hits.filter(hit => hit === 'font/f.woff2').length >= 2, `the relative font loads from the allowed origin: ${hits}`);
+      assert.equal(row('fontcookie').state, 'captured', JSON.stringify(row('fontcookie')));
+      assert.ok(hits.includes('font/cookie.woff2'), `the font chain reaches the allowed origin: ${hits}`);
+      assert.ok(afters.length >= 1 && afters.every(value => !value.includes('tp')), `no cookie of the allowed origin lands on the own side: ${afters}`);
       assert.ok(referers.length >= 3 && referers.every(value => value === ownOrigin), `a hop sends the own origin as Referer, no path: ${referers}`);
     } else {
       assert.equal(hits.length, 0, `the capture verifies the certificate, so no request completes: ${hits}`);

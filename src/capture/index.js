@@ -24,7 +24,7 @@ import { promisify } from 'node:util';
 import { readComponents } from '../styleguide/index.js';
 import { loadConfig, normalizeConfig, captureSettings, settingsHash } from '../config/index.js';
 import { recordSelection, cellSelected, withoutSkippedTargets } from './selection.js';
-import { isLocalUrl, isOwnOrigin, isAllowedOriginRequest, allowedOriginFailure, allowedOriginStatusFailure, hasRelativeCssReference, decideRequest, redirectPermitted, redirectLeavesOrigin, originBoundMessage, describeBlockedRequest, blockedRequestMessage, createDroppedLog, droppedFields, edgeStop, userAgentOption, createRunId, assertImageBounds, targetPath, ddevMatchesOrigin, ddevStatusProblem, captureChromiumArgs, CAPTURE_GLOBALS_SCRIPT } from './helpers.js';
+import { isLocalUrl, isOwnOrigin, isAllowedOriginRequest, allowedOriginFailure, allowedOriginStatusFailure, cssImportOf, thirdPartyResponseHeaders, decideRequest, redirectPermitted, redirectLeavesOrigin, originBoundMessage, describeBlockedRequest, blockedRequestMessage, createDroppedLog, droppedFields, edgeStop, userAgentOption, createRunId, assertImageBounds, targetPath, ddevMatchesOrigin, ddevStatusProblem, captureChromiumArgs, CAPTURE_GLOBALS_SCRIPT } from './helpers.js';
 import { startDeadProxy } from '../design/claude-design.js';
 import { planPackRun } from '../packs/select.js';
 import { runPagePacks } from './packs.js';
@@ -266,13 +266,13 @@ async function captureOne(browser, config, side, target, viewport, runDir, prove
             if (!crossed) { final = response; from = request.url(); }
             // R3.9: an HTTP error answer of an allowed origin fails the capture, so a missing font does not pass in silence.
             const httpFailure = allowedOriginStatusFailure({ url: from, method: request.method(), resourceType: request.resourceType(), allowOrigins: config.sides[side].allowOrigins, status: final.status() });
-            // R3.13: the browser resolves a relative reference in the final answer against the first URL, the own side. So a
-            // stylesheet of an allowed origin with a relative reference fails the capture, and no font goes missing in silence.
-            const body = crossed && !httpFailure && request.resourceType() === 'stylesheet' ? await final.body() : null;
-            const relative = body && hasRelativeCssReference(body.toString('utf8'))
-              ? describeBlockedRequest({ url: from, method: request.method(), resourceType: request.resourceType(), topLevel: false, navigation: false, failure: 'relative URL' }) : null;
-            const failure = httpFailure ?? relative;
-            if (failure) { blocked = true; firstBlocked ??= failure; await route.abort('blockedbyclient'); } else await route.fulfill(body ? { response: final, body } : { response: final });
+            // R3.13: the browser request belongs to the own side. A stylesheet imports the final URL, so the browser asks the
+            // allowed origin for it again through the route and resolves its references against it. A font gets the final
+            // body without the headers that would act on the own side (a cookie, Clear-Site-Data).
+            if (httpFailure) { blocked = true; firstBlocked ??= httpFailure; await route.abort('blockedbyclient'); }
+            else if (crossed && request.resourceType() === 'stylesheet') await route.fulfill({ status: 200, contentType: 'text/css', body: cssImportOf(from) });
+            else if (crossed) await route.fulfill({ response: final, headers: thirdPartyResponseHeaders(final.headers()) });
+            else await route.fulfill({ response: final });
           }
         } catch (error) {
           if (error?.refusedTarget) {

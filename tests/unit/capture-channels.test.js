@@ -5,7 +5,7 @@ import { mkdtemp, writeFile, readdir, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { capture } from '../../src/capture/index.js';
-import { captureChromiumArgs, hasRelativeCssReference, CAPTURE_REMOVED_GLOBALS, CAPTURE_GLOBALS_SCRIPT } from '../../src/capture/helpers.js';
+import { captureChromiumArgs, cssImportOf, thirdPartyResponseHeaders, CAPTURE_REMOVED_GLOBALS, CAPTURE_GLOBALS_SCRIPT } from '../../src/capture/helpers.js';
 
 const flag = (args, name) => args.find(value => value.startsWith(`--${name}=`))?.slice(name.length + 3);
 
@@ -66,20 +66,15 @@ test('capture refuses an origin that could split a switch before a run directory
   } finally { await rm(directory, { recursive: true, force: true }); }
 });
 
-test('a stylesheet with a relative reference is found, so it cannot lose a font in silence (R3.13)', () => {
-  for (const text of ['a{src:url(f.woff2)}', 'a{src:url("/f.woff2")}', "@import 'x.css';", 'a{src:url( ../f )}', 'a{src:url( "f.woff2")}', '@import "  x.css";',
-    '@import"x.css";', "@import'x.css';", '@import/**/"x.css";', 'a{src:\\75 rl(f.woff2)}', 'a{b:image-set("x.png" 1x)}',
-    'a{b:url("\'x")}', 'a{src:url(//h.example/f)}', 'a{src:url("//x.example/f")}', 'a{content:"/*"} a{src:url(f.woff2)} a{content:"*/"}', 'a{b:URL(x)}']) assert.equal(hasRelativeCssReference(text), true, text);
-  for (const text of ['a{src:url(https://x.example/f)}', 'a{src:url(data:font/woff2;base64,AA)}', 'a{b:url(#m)}', '@import url("https://x.example/a.css");', 'a{}',
-    'a{src:url( "https://x.example/f")}', 'a{src:url(\n https://x.example/f)}', 'a{b:url( #m)}', '@import url(  data:x);', '@import " https://x.example/a.css";',
-    'a{b:url()}', 'a{b:url("")}', 'a{content:"\\f101"}', 'a{b:image-set("https://h.example/x.png" 1x, url(https://h.example/y.png) 2x)}',
-    'a{src:local("X"),url(https://h.example/f) format("woff2")}']) assert.equal(hasRelativeCssReference(text), false, text);
+test('a redirected stylesheet of an allowed origin imports the final URL, so its references keep their base (R3.13)', () => {
+  assert.equal(cssImportOf('https://fonts.example.net/css/a.css?x=1'), '@import url("https://fonts.example.net/css/a.css?x=1");\n');
+  // A quote or a backslash in the query cannot end the string.
+  assert.equal(cssImportOf('https://fonts.example.net/a.css?q=a\\b'), '@import url("https://fonts.example.net/a.css?q=a\\5c b");\n');
+  assert.doesNotMatch(cssImportOf('https://fonts.example.net/a.css?q="x'), /[^\\]"x/);
+  assert.throws(() => cssImportOf('not a url'));
 });
 
-test('the CSS check stays linear on long hostile input', () => {
-  for (const text of ['image-set(x '.repeat(100000), 'url(/**/'.repeat(100000), '@import/**/'.repeat(100000), '/*'.repeat(500000)]) {
-    const start = Date.now();
-    hasRelativeCssReference(text);
-    assert.ok(Date.now() - start < 2000, text.slice(0, 20));
-  }
+test('a redirected font of an allowed origin loses the headers that would act on the own side (R3.13)', () => {
+  assert.deepEqual(thirdPartyResponseHeaders({ 'content-type': 'font/woff2', 'Set-Cookie': 'a=1', 'clear-site-data': '"cookies"', location: '/x', refresh: '0', link: '<x>; rel=preload', 'access-control-allow-origin': '*' }),
+    { 'content-type': 'font/woff2', 'access-control-allow-origin': '*' });
 });
