@@ -143,6 +143,10 @@ test('the standing file: missing is empty, invalid fails, a link is refused, a r
 		const link = join(dir, 'link.json');
 		await symlink(file, link);
 		await assert.rejects(readStanding(link), /not a regular file/);
+		await mkdir(join(dir, 'folder.json'));
+		await assert.rejects(readStanding(join(dir, 'folder.json')), /not a regular file/);
+		const { spawnSync } = await import('node:child_process');
+		if (spawnSync('mkfifo', [join(dir, 'fifo.json')]).status === 0) await assert.rejects(readStanding(join(dir, 'fifo.json')), /not a regular file/);
 	} finally { await rm(dir, { recursive: true, force: true }); }
 });
 
@@ -213,6 +217,14 @@ test('a recorded standing entry explains the next comparison until the differenc
 		assert.equal(targetClass(second.report, second.report.entries[0]), 'explained');
 		assert.deepEqual(second.report.findings[0].standing, { id: 'grid-desktop', ratio: 2.5, maxRatio: 3 });
 		assert.deepEqual(summarizeReport(JSON.parse(await readFile(second.reportPath, 'utf8'))).standing, { active: 1, due: 0, 'out-of-bound': 0, unused: 0, unchecked: 0 });
+		// query: a cell with another queried artifact carries the counts and names the entry with "ratio of max".
+		const { queryArtifact } = await import('../../src/query/artifact.js');
+		const withHtml = JSON.parse(await readFile(second.reportPath, 'utf8'));
+		withHtml.entries[0].viewports[0].artifacts.html = { state: 'missing', diagnostic: 'Not captured.' };
+		await writeFile(join(dir, 'reports', 'second', 'with-html.json'), JSON.stringify(withHtml));
+		const answer = await queryArtifact(join(dir, 'reports', 'second', 'with-html.json'), { target: 'grid', viewport: 'desktop', artifact: 'html' });
+		assert.deepEqual(answer.standing, { active: 1, due: 0, 'out-of-bound': 0, unused: 0, unchecked: 0 });
+		assert.deepEqual(answer.standingExplained, [{ viewport: 'desktop', id: 'grid-desktop', ratio: 2.5, maxRatio: 3, status: 'active', text: 'ratio 2.5 % of max 3 %' }]);
 		// 40 px is 3.33 %, above the bound: unexplained again.
 		const third = await compareRuns({ runsRoot: join(dir, 'runs'), runA: A, runB: D, outputDir: join(dir, 'reports', 'third'), standingEntries, now: NOW });
 		assert.equal(targetClass(third.report, third.report.entries[0]), 'unexplained');
@@ -274,6 +286,8 @@ test('diff and after read the standing file before any report, and a bad file st
 		await writeFile(join(dir, 'test-kit.standing.json'), JSON.stringify({ schemaVersion: 1, entries: [good] }));
 		await runWorkflow('after', options, { capture: async () => ({ run: { id: 'after-1', state: 'complete' } }), compareRuns: async (input) => { entries = input.standingEntries; return { reportPath: join(input.outputDir, 'report.json') }; } });
 		assert.deepEqual(entries, [good]);
+		await writeFile(join(dir, 'test-kit.standing.json'), JSON.stringify({ schemaVersion: 1, entries: [entry()] }));
+		await assert.rejects(runWorkflow('after', options, { capture: () => assert.fail('no capture'), compareRuns: () => assert.fail('no compare') }), /configured sides/);
 		await runWorkflow('after', { ...options, standing: join(dir, 'missing.json') }, { capture: async () => ({ run: { id: 'after-2', state: 'complete' } }), compareRuns: async (input) => { entries = input.standingEntries; return { reportPath: join(input.outputDir, 'report.json') }; } });
 		assert.deepEqual(entries, [], '--standing overrides the path; a missing file is empty');
 	} finally { await rm(dir, { recursive: true, force: true }); }
