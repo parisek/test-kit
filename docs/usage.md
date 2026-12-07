@@ -39,13 +39,17 @@ Stop the command after review. Client evidence stays local.
 
 ### Live proxy
 
-`test-kit serve <report.json> --live [--config FILE]` also starts one loopback proxy for each side with an `origin` (R10.18). It prints `{ url, live }`: `live` maps each side to its proxy origin. The config defaults to `test-kit.config.json`. The Live page of the viewer (R10.17) shows the pages through these proxies.
+`test-kit serve <report.json> --live [--live-remote] [--config FILE]` also starts one loopback proxy for each side with an `origin` (R10.18). A side with `remote: true` gets a proxy only with `--live-remote`. It prints `{ url, live }`: `live` maps each side to its proxy origin. When it skips a remote side, it also prints `skipped` with the side ids. The config defaults to `test-kit.config.json`. The Live page of the viewer (R10.17) shows the pages through these proxies.
 
 - Open the viewer at the printed `127.0.0.1` address. Under `--live`, `localhost` gets 400.
 - A proxy answers GET and HEAD only. It sends no cookie and no `Authorization`, and it drops `Set-Cookie`. A page that needs a login does not work.
 - A proxy refuses a request from another web site and a service worker.
 - A local side accepts any certificate, as its capture does. A remote side verifies it.
-- Known risk (#465): the page and its third-party scripts run on a `127.0.0.1` origin. Local dev servers (for example Vite) and other services on `127.0.0.1` trust that origin, and the page shares their cookies. Use `--live` only with pages that you trust, and stop local dev servers that you do not need. A fix is planned for 1.5.1.
+- Known risk (#465): the page and its third-party scripts run on a `127.0.0.1` origin, not on the origin of the side. Three things trust that origin:
+  - Local dev servers that trust loopback origins (for example Vite with its default `server.cors`) answer its requests. A script of the page can read their source.
+  - Local Network Access treats the page as a local page.
+  - Cookies do not separate ports. A script of the page can read and set the cookies of every other service on `127.0.0.1` that are not `HttpOnly`.
+- So use `--live` only with pages that you trust, and stop local dev servers that you do not need. Add `--live-remote` only when you also trust the third-party scripts of the remote side. A frame cannot submit a form, also not with GET (for example a site search).
 - An HTML page gets one script for the scroll position. A compressed HTML body passes unchanged and gets no script.
 - A proxy writes no file. Its pages are not evidence.
 
