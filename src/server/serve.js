@@ -10,10 +10,18 @@ const packageRoot = fileURLToPath(new URL('../../', import.meta.url));
 
 const CSP = "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'";
 
+// R10.18 item 1: what `serve` prints. `skipped` names the remote sides without a proxy, only when there is one.
+export function serveOutput({ origin, live, skipped = [] }) {
+	if (!live) return { url: origin };
+	return skipped.length ? { url: origin, live, skipped } : { url: origin, live };
+}
+
 // `live` is a loaded config (R10.18). Without it, `serve` is as before.
-export async function serve({ reportPath, port = 0, host = '127.0.0.1', live = null }) {
+// `liveRemote` also proxies the sides with `remote: true` (R10.18 item 1, #465).
+export async function serve({ reportPath, port = 0, host = '127.0.0.1', live = null, liveRemote = false }) {
 	if (!['127.0.0.1', '::1', 'localhost'].includes(host)) throw new Error('The report server must bind to loopback.');
 	if (live && host !== '127.0.0.1') throw new Error('The live proxy needs the host 127.0.0.1.');
+	if (liveRemote && !live) throw new Error('liveRemote needs live.');
 	if (!Number.isInteger(port) || port < 0 || port > 65535) throw new Error('Invalid server port.');
 	const reportFile = await realpath(reportPath);
 	const reportRoot = dirname(reportFile);
@@ -71,8 +79,8 @@ export async function serve({ reportPath, port = 0, host = '127.0.0.1', live = n
 	let proxies;
 	try {
 		const { startLiveProxies } = await import('./live.js');
-		proxies = await startLiveProxies(live, { viewerOrigin: origin });
+		proxies = await startLiveProxies(live, { viewerOrigin: origin, remote: liveRemote === true });
 	} catch (error) { await closeServer(); throw error; }
 	liveState = { origins: proxies.origins, index: Buffer.from(JSON.stringify(liveIndex(live, proxies.origins))) };
-	return { server, origin, live: proxies.origins, close: async () => { await proxies.close(); await closeServer(); } };
+	return { server, origin, live: proxies.origins, skipped: proxies.skipped, close: async () => { await proxies.close(); await closeServer(); } };
 }

@@ -21,7 +21,7 @@ describe('the Live page (R10.17)', () => {
 		await flushPromises();
 		const frames = wrapper.findAll('iframe');
 		expect(frames.map((frame) => frame.attributes('src'))).toEqual(['http://127.0.0.1:4101/', 'http://127.0.0.1:4102/start']);
-		for (const frame of frames) expect(frame.attributes('sandbox')).toBe('allow-scripts allow-same-origin allow-forms allow-popups');
+		for (const frame of frames) expect(frame.attributes('sandbox')).toBe('allow-scripts allow-same-origin allow-popups');
 		expect(location.hash).toBe('#live/home/local/production/desktop?layout=swap&zoom=fit&show=a&sync=on');
 		expect(wrapper.text()).not.toMatch(/unexplained|explained|match|verdict/i);
 		expect(wrapper.text()).toContain('desktop · 1440 px at');
@@ -143,6 +143,7 @@ describe('the Live page (R10.17)', () => {
 		await flushPromises();
 		expect(wrapper.find('iframe').exists()).toBe(false);
 		expect(wrapper.text()).toContain('fewer than two usable sides');
+		expect(wrapper.text()).toContain('only with --live-remote');
 		wrapper.unmount();
 	});
 });
