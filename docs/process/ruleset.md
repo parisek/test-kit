@@ -16,7 +16,7 @@
 - No approving review is required (`required_approving_review_count` is 0). The project has one human account, and GitHub does not let the author approve their own pull request. The review rule of `docs/vision.md` ("Review and merge") stays a rule of the process (`docs/process-skills.md`).
 - `strict_required_status_checks_policy` is false. A pull request need not be up to date with `main` before it merges. A true value makes each pull request rebase after every merge.
 - `review-gate` is not required. It is advisory (`docs/process-skills.md`, "Trade-off of the advisory gate").
-- `tier-3-gate` and `pr-fields-check` do not exist yet (issue #491). Add them to the list when they run on every pull request. A required check that never reports blocks every merge.
+- `tier-3-gate` and `pr-fields-check` exist since issue #491 (workflow `PR fields`). Add them to the list after they have run on every open pull request. A required check that never reports blocks every merge.
 - Tags are not in scope. The release tags stay with the owner.
 
 ## Apply it
