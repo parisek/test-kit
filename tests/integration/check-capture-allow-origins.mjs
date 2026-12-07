@@ -181,6 +181,9 @@ if (process.env.ALLOW_ORIGINS_CHILD) {
       assert.equal(remoteRow('via-own').state, 'failed', 'a remote side also fails on a bad certificate of a redirect hop');
       // The stylesheet hop itself fails, not only the font that the stylesheet would load next.
       assert.match(remoteRow('via-own').error.message, /allowed origin \(allowOrigins\) failed \(certificate\): .*, stylesheet\.$/);
+      // A font has no import after it: only the certificate check of the hop itself stops it (R3.13).
+      assert.equal(remoteRow('fontcookie').state, 'failed', 'a redirected font with a bad certificate fails on a remote side');
+      assert.match(remoteRow('fontcookie').error.message, /allowed origin \(allowOrigins\) failed \(certificate\): .*, font\.$/);
     }
     console.log(`Local side with allowOrigins (${process.env.ALLOW_ORIGINS_CHILD} certificate) passes.`);
   } finally {
