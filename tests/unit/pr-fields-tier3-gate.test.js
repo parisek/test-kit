@@ -65,8 +65,14 @@ test('text after the value and bold markup do not change the value', () => {
 	assert.deepEqual([result.ok, result.tier, result.principle, result.requirements], [true, 3, 10, ['R13.46', 'R13.48']]);
 });
 
-test('a field inside an HTML comment does not count', () => {
+test('a field inside an HTML comment does not count, also when the comment is not closed', () => {
 	assert.equal(fieldValue('<!--\n- Tier (1, 2 or 3): 2\n-->', 'Tier'), undefined);
+	assert.equal(fieldValue('<!--\n- Tier (1, 2 or 3): 2\n', 'Tier'), undefined);
+});
+
+test('the label text "1, 2 or 3" is not a tier', () => {
+	assert.match(checkFields(body({ tier: '1, 2 or 3' })).errors.join(' '), /1, 2 or 3/);
+	assert.match(checkFields(body({ tier: '2 or 3' })).errors.join(' '), /1, 2 or 3/);
 });
 
 test('acceptance: a Tier 3 body without the owner label fails tier-3-gate', () => {

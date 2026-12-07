@@ -13,7 +13,8 @@ import { requirementIdsFrom } from './records.mjs';
 
 // The value after the colon of the first list line that starts with the label. HTML comments are removed first.
 export function fieldValue(body, label) {
-	const text = String(body ?? '').replace(/<!--[\s\S]*?-->/g, '');
+	// An unclosed comment hides the rest of the body, as it does in the rendered page.
+	const text = String(body ?? '').replace(/<!--[\s\S]*?(?:-->|$(?![\s\S]))/g, '');
 	const line = new RegExp(`^\\s*[-*]\\s+\\*{0,2}${label}\\b[^:\\n]*:\\*{0,2}[ \\t]*(.*)$`, 'im').exec(text);
 	return line ? line[1].trim() : undefined;
 }
@@ -30,7 +31,8 @@ export function principleCount(visionText) {
 export function checkFields(body, { principles = 0, requirementIds } = {}) {
 	const errors = [];
 	const tierText = fieldValue(body, 'Tier');
-	const tier = /^\**([123])\b/.exec(tierText ?? '')?.[1];
+	// One tier only: "1, 2 or 3" copied from the label is not a value.
+	const tier = /^\**([123])\b(?!\s*(?:,|or\b))/.exec(tierText ?? '')?.[1];
 	if (tierText === undefined) errors.push('No "Tier" line.');
 	else if (!tier) errors.push('The tier must be 1, 2 or 3.');
 
