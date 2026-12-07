@@ -1,0 +1,129 @@
+diff --git a/.github/workflows/ci.yml b/.github/workflows/ci.yml
+index fbdb6d6..2fa880a 100644
+--- a/.github/workflows/ci.yml
++++ b/.github/workflows/ci.yml
+@@ -27,9 +27,9 @@ jobs:
+             stylelint: '17.16.0'
+             stylelint-config: '40.0.0'
+     steps:
+-      - uses: actions/checkout@v7
++      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+ 
+-      - uses: actions/setup-node@v7
++      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+         with:
+           node-version: ${{ matrix.node }}
+ 
+@@ -54,8 +54,8 @@ jobs:
+     name: Local screenshot pipeline
+     runs-on: ubuntu-latest
+     steps:
+-      - uses: actions/checkout@v7
+-      - uses: actions/setup-node@v7
++      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
++      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+         with:
+           node-version: '22'
+       - run: npm ci
+diff --git a/.github/workflows/owner-paths.yml b/.github/workflows/owner-paths.yml
+index 159a3cc..ceec656 100644
+--- a/.github/workflows/owner-paths.yml
++++ b/.github/workflows/owner-paths.yml
+@@ -14,12 +14,12 @@ jobs:
+     name: owner-paths
+     runs-on: ubuntu-latest
+     steps:
+-      - uses: actions/checkout@v7
++      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+         with:
+           fetch-depth: 0
+           persist-credentials: false
+ 
+-      - uses: actions/setup-node@v7
++      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+         with:
+           node-version: '22.19'
+ 
+diff --git a/.github/workflows/release.yml b/.github/workflows/release.yml
+index e14b61f..1dc617c 100644
+--- a/.github/workflows/release.yml
++++ b/.github/workflows/release.yml
+@@ -8,21 +8,26 @@ on:
+       - 'v[0-9]+.[0-9]+.[0-9]+'
+       - 'v[0-9]+.[0-9]+.[0-9]+-rc.[0-9]+'
+ 
++# Issue #427: the job that installs and tests holds a read token only. Install scripts do not run, the
++# checkout keeps no credentials, and every action is pinned by commit. Only the last job may write, and it
++# installs no package.
+ permissions:
+-  contents: write
++  contents: read
+ 
+ jobs:
+-  release:
++  test:
+     runs-on: ubuntu-latest
++    permissions:
++      contents: read
+     steps:
+-      - uses: actions/checkout@v7
++      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+         with:
+           fetch-depth: 0
++          persist-credentials: false
+ 
+-      - uses: actions/setup-node@v7
++      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+         with:
+           node-version: '22'
+-          cache: npm
+ 
+       - name: Validate the immutable release tag
+         env:
+@@ -41,9 +46,20 @@ jobs:
+           git fetch origin main
+           git merge-base --is-ancestor "${GITHUB_SHA}" origin/main
+ 
+-      - run: npm ci
++      - run: npm ci --ignore-scripts
+       - run: npm test
+ 
++  release:
++    needs: test
++    runs-on: ubuntu-latest
++    permissions:
++      contents: write
++    steps:
++      # No package install in this job: no dependency code runs next to the write token.
++      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
++        with:
++          persist-credentials: false
++
+       - name: Extract exact changelog notes
+         env:
+           RELEASE_TAG: ${{ github.ref_name }}
+@@ -66,4 +82,4 @@ jobs:
+         run: |
+           flags=()
+           case "${RELEASE_TAG}" in *-rc.*) flags+=(--prerelease) ;; esac
+-          gh release create "${RELEASE_TAG}" --verify-tag --title "${RELEASE_TAG}" --notes-file notes.md "${flags[@]}"
++          gh release create "${RELEASE_TAG}" --repo "${GITHUB_REPOSITORY}" --verify-tag --title "${RELEASE_TAG}" --notes-file notes.md "${flags[@]}"
+diff --git a/.github/workflows/test-integrity.yml b/.github/workflows/test-integrity.yml
+index 8b95c5a..d72c1da 100644
+--- a/.github/workflows/test-integrity.yml
++++ b/.github/workflows/test-integrity.yml
+@@ -14,12 +14,12 @@ jobs:
+     name: test-integrity
+     runs-on: ubuntu-latest
+     steps:
+-      - uses: actions/checkout@v7
++      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+         with:
+           fetch-depth: 0
+           persist-credentials: false
+ 
+-      - uses: actions/setup-node@v7
++      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+         with:
+           node-version: '22.19'
+ 
