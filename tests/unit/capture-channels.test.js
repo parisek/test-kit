@@ -67,7 +67,19 @@ test('capture refuses an origin that could split a switch before a run directory
 });
 
 test('a stylesheet with a relative reference is found, so it cannot lose a font in silence (R3.13)', () => {
-  for (const text of ['a{src:url(f.woff2)}', 'a{src:url("/f.woff2")}', "@import 'x.css';", 'a{src:url( ../f )}', 'a{src:url( "f.woff2")}', '@import "  x.css";']) assert.equal(hasRelativeCssReference(text), true, text);
-  for (const text of ['a{src:url(https://x.example/f)}', 'a{src:url("//x.example/f")}', 'a{src:url(data:font/woff2;base64,AA)}', 'a{b:url(#m)}', '@import url("https://x.example/a.css");', 'a{}',
-    'a{src:url( "https://x.example/f")}', 'a{src:url(\n https://x.example/f)}', 'a{b:url( #m)}', '@import url(  data:x);', '@import " https://x.example/a.css";']) assert.equal(hasRelativeCssReference(text), false, text);
+  for (const text of ['a{src:url(f.woff2)}', 'a{src:url("/f.woff2")}', "@import 'x.css';", 'a{src:url( ../f )}', 'a{src:url( "f.woff2")}', '@import "  x.css";',
+    '@import"x.css";', "@import'x.css';", '@import/**/"x.css";', 'a{src:\\75 rl(f.woff2)}', 'a{b:image-set("x.png" 1x)}',
+    'a{b:url("\'x")}', 'a{src:url(//h.example/f)}', 'a{src:url("//x.example/f")}', 'a{content:"/*"} a{src:url(f.woff2)} a{content:"*/"}', 'a{b:URL(x)}']) assert.equal(hasRelativeCssReference(text), true, text);
+  for (const text of ['a{src:url(https://x.example/f)}', 'a{src:url(data:font/woff2;base64,AA)}', 'a{b:url(#m)}', '@import url("https://x.example/a.css");', 'a{}',
+    'a{src:url( "https://x.example/f")}', 'a{src:url(\n https://x.example/f)}', 'a{b:url( #m)}', '@import url(  data:x);', '@import " https://x.example/a.css";',
+    'a{b:url()}', 'a{b:url("")}', 'a{content:"\\f101"}', 'a{b:image-set("https://h.example/x.png" 1x, url(https://h.example/y.png) 2x)}',
+    'a{src:local("X"),url(https://h.example/f) format("woff2")}']) assert.equal(hasRelativeCssReference(text), false, text);
+});
+
+test('the CSS check stays linear on long hostile input', () => {
+  for (const text of ['image-set(x '.repeat(100000), 'url(/**/'.repeat(100000), '@import/**/'.repeat(100000), '/*'.repeat(500000)]) {
+    const start = Date.now();
+    hasRelativeCssReference(text);
+    assert.ok(Date.now() - start < 2000, text.slice(0, 20));
+  }
 });

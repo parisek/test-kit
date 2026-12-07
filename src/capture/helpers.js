@@ -224,14 +224,52 @@ export function allowedOriginFailure({ url, method, resourceType, allowOrigins, 
 // R3.9: an HTTP error answer of an allowed origin (below 200 or 400 and above) also fails the capture.
 // A 2xx and a 3xx answer pass: a redirect keeps the rule of its own (redirectPermitted).
 // R3.13: capture follows a redirect to an allowed origin in Node, and the browser gets the final answer under the first
-// URL of the chain. A relative reference in that stylesheet then resolves against the own side, so a font of the
-// allowed origin goes missing in silence. Such a stylesheet fails the capture instead (R3.9). A reference is relative
-// when it has no scheme and does not start with `//` or `#`. A comment that holds `url(` counts too: the check fails
-// closed.
-// The lookahead holds the white space too, so `url( "https://…")` cannot match by a shorter `\s*`.
-const RELATIVE_CSS_REFERENCE = /url\((?!\s*(?:[a-z][a-z0-9+.-]*:|\/\/|#|\)|$)|\s*["']\s*(?:[a-z][a-z0-9+.-]*:|\/\/|#|["']))|@import\s+["'](?!\s*(?:[a-z][a-z0-9+.-]*:|\/\/))/i;
+// URL of the chain. A relative reference in that stylesheet then resolves against that first URL, so a font of the
+// allowed origin goes missing in silence. Such a stylesheet fails the capture instead (R3.9). The check fails closed:
+// - CSS escapes are decoded first, so `\75 rl(` is `url(`;
+// - a reference is absolute only with a scheme (`https:`, `data:`) or as a fragment (`#id`); `//host` counts as
+//   relative, because the browser gives it the scheme of the first URL;
+// - each `url(`, each `@import` (also without white space: `@import"x.css"`) and each bare string in `image-set(`
+//   must be absolute; an empty `url()` passes;
+// - the check runs twice, on the text with its comments removed and on the text as it is, so a comment cannot hide a
+//   reference and a `/*` in a string cannot hide one either. A comment between the parts may then fail a good
+//   stylesheet: that fails closed;
+// - an `image-set(` with no `;` or `}` in the next 4096 characters fails closed too, so the check stays linear.
+const CSS_ABSOLUTE = String.raw`(?:[a-z][a-z0-9+.-]*:|#)`;
+const CSS_URL_OK = new RegExp(String.raw`\s*(?:\)|(["'])\s*(?:${CSS_ABSOLUTE}|\1)|${CSS_ABSOLUTE})`, 'iy');
+const CSS_IMPORT_OK = new RegExp(String.raw`\s*(?:url\(|["']\s*${CSS_ABSOLUTE})`, 'iy');
+const CSS_STRING_OK = new RegExp(String.raw`^\s*${CSS_ABSOLUTE}`, 'i');
+const IMAGE_SET_SPAN = 4096;
+function decodeCssEscapes(text) {
+  return text.replace(/\\(?:([0-9a-f]{1,6})[ \t\n\r\f]?|\r\n|[\n\r\f]|([\s\S]))/gi, (_, hex, other) => {
+    if (hex) { const code = parseInt(hex, 16); return code > 0 && code <= 0x10ffff && (code < 0xd800 || code > 0xdfff) ? String.fromCodePoint(code) : '�'; }
+    return other ?? '';
+  });
+}
+function followedBy(css, pattern, sticky) {
+  for (const match of css.matchAll(pattern)) {
+    sticky.lastIndex = match.index + match[0].length;
+    if (!sticky.test(css)) return false;
+  }
+  return true;
+}
+function imageSetsAbsolute(css) {
+  for (const match of css.matchAll(/image-set\(/gi)) {
+    const from = match.index + match[0].length;
+    const window = css.slice(from, from + IMAGE_SET_SPAN);
+    const stop = window.search(/[;}]/);
+    if (stop < 0) return false;
+    for (const string of window.slice(0, stop).matchAll(/(url\(\s*)?(["'])([^"']*)\2/gi)) if (!string[1] && !CSS_STRING_OK.test(string[3])) return false;
+  }
+  return true;
+}
+function cssAbsolute(css) {
+  return followedBy(css, /url\(/gi, CSS_URL_OK) && followedBy(css, /@import/gi, CSS_IMPORT_OK) && imageSetsAbsolute(css);
+}
 export function hasRelativeCssReference(text) {
-  return typeof text === 'string' && RELATIVE_CSS_REFERENCE.test(text);
+  if (typeof text !== 'string') return false;
+  const css = decodeCssEscapes(text);
+  return !cssAbsolute(css.replace(/\/\*[\s\S]*?(?:\*\/|$)/g, ' ')) || !cssAbsolute(css);
 }
 
 export function allowedOriginStatusFailure({ url, method, resourceType, allowOrigins, status }) {
