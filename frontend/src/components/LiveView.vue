@@ -3,7 +3,7 @@
 // It shows no class and no verdict: a live look is not evidence (V3).
 import { computed, nextTick, onMounted, onUnmounted, reactive, ref, watch } from 'vue';
 import {
-	LAYOUTS, SYNCS, ZOOMS, buildLiveHash, frameSource, measureCommand, parseLiveHash, readLiveIndex, resolveLive, scaleFactor, syncSettle, syncStep, targetsFor, validRatio,
+	HEIGHTS, LAYOUTS, SYNCS, ZOOMS, buildLiveHash, frameHeight, frameSource, measureCommand, parseLiveHash, readLiveIndex, resolveLive, scaleFactor, syncSettle, syncStep, targetsFor, validRatio,
 } from '../state/live-link.js';
 
 const props = defineProps({ back: Object });
@@ -11,10 +11,11 @@ const emit = defineEmits(['back']);
 const index = ref(null);
 const failed = ref(false);
 const unusable = ref(false);
-const choice = reactive({ targetId: null, sideA: null, sideB: null, viewportId: null, layout: 'swap', zoom: 'fit', show: 'a', sync: 'on' });
+const choice = reactive({ targetId: null, sideA: null, sideB: null, viewportId: null, layout: 'swap', zoom: 'fit', show: 'a', sync: 'on', height: 'viewport' });
 const notice = ref(null);
 const stage = ref(null);
 const stageWidth = ref(0);
+const windowHeight = ref(typeof window === 'undefined' ? 0 : window.innerHeight);
 // Function refs: a ref object inside v-for would collect an array.
 const frames = { a: null, b: null };
 const setFrame = (side) => (element) => { frames[side] = element; };
@@ -43,8 +44,10 @@ const percent = computed(() => Math.round(factor.value * 100));
 const command = computed(() => measureCommand(choice));
 const syncing = computed(() => choice.layout === 'side-by-side' && choice.sync === 'on');
 const scrollBlocked = computed(() => (choice.layout === 'swap' || syncing.value) && (blocked.a || blocked.b));
-const frameStyle = computed(() => (viewport.value ? { width: `${viewport.value.width}px`, height: `${viewport.value.height}px`, transform: `scale(${factor.value})` } : {}));
-const boxStyle = computed(() => (viewport.value ? { width: `${Math.round(viewport.value.width * factor.value)}px`, height: `${Math.round(viewport.value.height * factor.value)}px` } : {}));
+// R10.17 item 3 (#469): `window` makes the frame as tall as the window allows at this scale.
+const height = computed(() => (viewport.value ? frameHeight(choice.height, viewport.value.height, windowHeight.value, factor.value) : 0));
+const frameStyle = computed(() => (viewport.value ? { width: `${viewport.value.width}px`, height: `${height.value}px`, transform: `scale(${factor.value})` } : {}));
+const boxStyle = computed(() => (viewport.value ? { width: `${Math.round(viewport.value.width * factor.value)}px`, height: `${Math.round(height.value * factor.value)}px` } : {}));
 
 function readHash() {
 	if (!index.value?.usable) return;
@@ -139,10 +142,12 @@ watch(() => [choice.targetId, choice.sideA, choice.sideB, choice.viewportId], ()
 });
 watch(() => [choice.layout, choice.sync], () => { guard = { a: null, b: null }; clearTimeout(timers.settle); });
 const onHash = () => readHash();
+const onResize = () => { windowHeight.value = window.innerHeight; };
 onMounted(async () => {
 	window.addEventListener('message', onMessage);
 	window.addEventListener('hashchange', onHash);
 	window.addEventListener('popstate', onHash);
+	window.addEventListener('resize', onResize);
 	document.addEventListener('keydown', onKey);
 	try {
 		const response = await fetch(new URL('live.json', location.href), { credentials: 'same-origin', cache: 'no-store', redirect: 'error' });
@@ -165,6 +170,7 @@ onUnmounted(() => {
 	window.removeEventListener('message', onMessage);
 	window.removeEventListener('hashchange', onHash);
 	window.removeEventListener('popstate', onHash);
+	window.removeEventListener('resize', onResize);
 	document.removeEventListener('keydown', onKey);
 	observer?.disconnect();
 	for (const timer of Object.values(timers)) clearTimeout(timer);
@@ -190,7 +196,7 @@ const select = 'min-w-0 rounded border border-ui-control-border bg-ui-surface px
 			<p>The live proxy does not run for this viewer. Start the report server with the live proxy:</p>
 			<pre><code>test-kit serve REPORT --live</code></pre>
 		</div>
-		<p v-else-if="unusable" class="viewer-notice" role="status">The live proxy runs, but it lists fewer than two usable sides, or no target or viewport. The Live page needs two sides.</p>
+		<p v-else-if="unusable" class="viewer-notice" role="status">The live proxy runs, but it lists fewer than two usable sides, or no target or viewport. The Live page needs two sides. A side with <code>remote: true</code> gets a proxy only with <code>--live-remote</code>.</p>
 		<template v-else-if="index?.usable">
 			<p v-if="notice" class="viewer-notice" role="status">{{ notice }}</p>
 			<form class="live-pickers" @submit.prevent>
@@ -200,26 +206,28 @@ const select = 'min-w-0 rounded border border-ui-control-border bg-ui-surface px
 				<label>Viewport <span class="filter-select"><select :class="select" :value="choice.viewportId" @change="change('viewportId', $event.target.value)"><option v-for="entry in index.viewports" :key="entry.id" :value="entry.id">{{ entry.id }}</option></select></span></label>
 				<label>Layout <span class="filter-select"><select :class="select" :value="choice.layout" @change="change('layout', $event.target.value)"><option v-for="layout in LAYOUTS" :key="layout" :value="layout">{{ layout }}</option></select></span></label>
 				<label v-if="choice.layout === 'side-by-side'">Scroll sync <span class="filter-select"><select :class="select" :value="choice.sync" @change="change('sync', $event.target.value)"><option v-for="sync in SYNCS" :key="sync" :value="sync">{{ sync }}</option></select></span></label>
+				<label>Height <span class="filter-select"><select :class="select" :value="choice.height" @change="change('height', $event.target.value)"><option v-for="entry in HEIGHTS" :key="entry" :value="entry">{{ entry }}</option></select></span></label>
 				<label>Zoom <span class="filter-select"><select :class="select" :value="choice.zoom" @change="change('zoom', $event.target.value)"><option v-for="zoom in ZOOMS" :key="zoom" :value="zoom">{{ zoom === 'fit' ? 'fit' : zoom + ' %' }}</option></select></span></label>
 			</form>
 			<div class="live-bar">
-				<p v-if="viewport" class="live-scale">{{ viewport.id }} · {{ viewport.width }} px at {{ percent }} %</p>
+				<p v-if="viewport" class="live-scale">{{ viewport.id }} · {{ viewport.width }}<template v-if="choice.height === 'window'"> × {{ height }}</template> px at {{ percent }} %</p>
 				<p v-if="choice.layout === 'swap'" class="live-showing">Showing side {{ choice.show === 'a' ? 'A' : 'B' }}: {{ choice.show === 'a' ? choice.sideA : choice.sideB }}</p>
 				<button v-if="choice.layout === 'swap'" type="button" :class="[pill, idle]" @click="swap">Swap sides <kbd>Space</kbd></button>
 			</div>
 			<p v-if="scrollBlocked" class="live-note">The page does not answer the scroll script (its policy blocks it, or it left the side), so {{ choice.layout === 'swap' ? 'a swap does not carry the scroll position' : 'the scroll does not sync' }}.</p>
+			<p v-if="choice.height === 'window' && viewport && height > viewport.height" class="live-note">The frame is {{ height }} px tall, not {{ viewport.height }} px. Elements sized by the viewport height (<code>100vh</code>) grow with it.</p>
 			<p v-if="!targets.length" class="live-note">No target has a path on both picked sides.</p>
 			<div ref="stage" class="live-stage" :data-layout="choice.layout">
 				<figure v-for="side in ['a', 'b']" :key="side" class="live-pane" :hidden="choice.layout === 'swap' && choice.show !== side">
 					<figcaption>Side {{ side === 'a' ? 'A' : 'B' }}: {{ side === 'a' ? choice.sideA : choice.sideB }}</figcaption>
 					<div class="live-box" :style="boxStyle">
-						<iframe v-if="sources[side]" :ref="setFrame(side)" :key="sources[side] + choice.viewportId" class="live-frame" :style="frameStyle" :src="sources[side]" :title="`Side ${side === 'a' ? 'A' : 'B'}: ${side === 'a' ? choice.sideA : choice.sideB}`" sandbox="allow-scripts allow-same-origin allow-forms allow-popups" referrerpolicy="no-referrer" @load="loaded(side)"></iframe>
+						<iframe v-if="sources[side]" :ref="setFrame(side)" :key="sources[side] + choice.viewportId" class="live-frame" :style="frameStyle" :src="sources[side]" :title="`Side ${side === 'a' ? 'A' : 'B'}: ${side === 'a' ? choice.sideA : choice.sideB}`" sandbox="allow-scripts allow-same-origin allow-popups" referrerpolicy="no-referrer" @load="loaded(side)"></iframe>
 					</div>
 				</figure>
 			</div>
 			<section v-if="command" class="live-measure" aria-labelledby="measure-title">
 				<h2 id="measure-title">Measure this view</h2>
-				<p>Copy the command and run it in the project. <code>before</code> replaces the stored baseline of this selection. Copying runs nothing and stores nothing.</p>
+				<p>Copy the command and run it in the project. <code>before</code> replaces the stored baseline of this selection. Copying runs nothing and stores nothing.<template v-if="choice.height === 'window'"> A measurement uses the viewport height of the config, not the frame height.</template></p>
 				<pre><code>{{ command }}</code></pre>
 				<button type="button" :class="[pill, idle]" @click="copy">Copy command</button>
 				<span role="status" class="live-copied">{{ copied }}</span>

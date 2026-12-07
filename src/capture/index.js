@@ -24,7 +24,8 @@ import { promisify } from 'node:util';
 import { readComponents } from '../styleguide/index.js';
 import { loadConfig, normalizeConfig, captureSettings, settingsHash } from '../config/index.js';
 import { recordSelection, cellSelected, withoutSkippedTargets } from './selection.js';
-import { isLocalUrl, isOwnOrigin, isAllowedOriginRequest, allowedOriginFailure, allowedOriginStatusFailure, decideRequest, redirectPermitted, redirectLeavesOrigin, originBoundMessage, describeBlockedRequest, blockedRequestMessage, createDroppedLog, droppedFields, edgeStop, userAgentOption, createRunId, assertImageBounds, targetPath, ddevMatchesOrigin, ddevStatusProblem } from './helpers.js';
+import { isLocalUrl, isOwnOrigin, isAllowedOriginRequest, allowedOriginFailure, allowedOriginStatusFailure, cssImportOf, thirdPartyResponseHeaders, decideRequest, redirectPermitted, redirectLeavesOrigin, originBoundMessage, describeBlockedRequest, blockedRequestMessage, createDroppedLog, droppedFields, edgeStop, userAgentOption, createRunId, assertImageBounds, targetPath, ddevMatchesOrigin, ddevStatusProblem, captureChromiumArgs, CAPTURE_GLOBALS_SCRIPT } from './helpers.js';
+import { startDeadProxy } from '../design/claude-design.js';
 import { planPackRun } from '../packs/select.js';
 import { runPagePacks } from './packs.js';
 import { gitSha } from './git.js';
@@ -89,6 +90,15 @@ async function captureOne(browser, config, side, target, viewport, runDir, prove
   };
   const remote = config.sides[side].remote === true;
   const allowedUrl = value => remote ? isOwnOrigin(value, config.sides[side].origin) : isLocalUrl(value);
+  // R13.13, #436: with --ddev the page must also end on the side origin, so each gate on the page URL checks the origin itself.
+  // A page that ends on another origin names it as the failure (DDEV_REDIRECT_LEFT_ORIGIN), unless R3.7 already named a
+  // blocked request.
+  const onSide = value => {
+    if (!allowedUrl(value)) return false;
+    if (!originBound || isOwnOrigin(value, config.sides[side].origin)) return true;
+    if (!firstBlocked) { try { leftOrigin ??= new URL(value).origin; } catch { leftOrigin ??= 'another origin'; } }
+    return false;
+  };
   provenance = targetProvenance(config, side, target, provenance);
   let artifacts = {};
   let statusCode;
@@ -96,6 +106,8 @@ async function captureOne(browser, config, side, target, viewport, runDir, prove
   let unexpectedNavigation = false;
   let context;
   let verifier;
+  // R3.13: a context with no cookie of the own side, for the redirect hops that capture follows to an allowed origin.
+  let hopContext;
   let blocked = false;
   // The first blocked request, for the error text. Later ones do not replace it.
   let firstBlocked = null;
@@ -124,9 +136,14 @@ async function captureOne(browser, config, side, target, viewport, runDir, prove
     });
     // R3.9: a local context ignores certificate errors, so an allowed origin gets a verifying context.
     if (config.sides[side].allowOrigins?.length && ignoreHTTPSErrors(config, side)) verifier = await browser.newContext({ ignoreHTTPSErrors: false });
-    if (expired) { await context.close(); await verifier?.close().catch(() => {}); throw deadlineError(); }
+    // R3.13: the hops of a redirect to an allowed origin go out without the own cookies. A verifying context also checks the certificate.
+    if (config.sides[side].allowOrigins?.length) hopContext = verifier ?? await browser.newContext({ ignoreHTTPSErrors: false });
+    if (expired) { await context.close(); await verifier?.close().catch(() => {}); await hopContext?.close().catch(() => {}); throw deadlineError(); }
     if (typeof context.routeWebSocket !== 'function') throw new Error('Playwright WebSocket routing is unavailable');
     await context.routeWebSocket('**/*', socket => socket.close());
+    // R3.13: WebRTC, WebTransport, WebSocketStream, fetchLater and shared workers do not pass the route. The script removes them from
+    // every frame before a page script runs. The proxy of the browser is the guard in a worker, where no init script runs.
+    await context.addInitScript(CAPTURE_GLOBALS_SCRIPT);
     const page = await context.newPage();
     context.on('page', extra => {
       if ((recipe.reveal?.length || recipe.lazyImages) && phase !== 'behavior') {
@@ -164,6 +181,15 @@ async function captureOne(browser, config, side, target, viewport, runDir, prove
       let topLevel = true;
       try { topLevel = !request.isNavigationRequest() ? false : request.frame().parentFrame() === null; } catch { /* A popup requests its first URL before its frame exists. Fail closed. */ }
       const decision = decideRequest(droppedLog, { url: request.url(), method: request.method(), topLevel, navigation: request.isNavigationRequest(), origin: config.sides[side].origin, remote, challenge: config.sides[side].challenge, resourceType: request.resourceType(), allowOrigins: config.sides[side].allowOrigins, thirdParty: config.sides[side].thirdParty });
+      // R13.13, #436: on a --ddev side a top-level navigation must stay on the side origin, also when it is not an HTTP
+      // redirect (a meta refresh, `location.replace`, a `target=_top` link). Only a navigation that the policy allows gets
+      // this code; a refused one keeps the R3.7 code.
+      if (decision === 'allow' && originBound && topLevel && request.isNavigationRequest() && !isOwnOrigin(request.url(), config.sides[side].origin)) {
+        blocked = true;
+        if (!firstBlocked) leftOrigin ??= new URL(request.url()).origin;
+        await route.abort('blockedbyclient');
+        return;
+      }
       if (decision !== 'allow') {
         if (decision === 'block') {
           blocked = true;
@@ -173,6 +199,8 @@ async function captureOne(browser, config, side, target, viewport, runDir, prove
       } else {
         // Fetch one response without following redirects. Check Location before
         // the browser can issue a request to its destination.
+        // `current` is the URL of the last hop that capture fetched in Node (R3.13), so a failure names that hop.
+        let current = request.url();
         try {
           // R3.9: a local context ignores certificate errors. A request to an allowed origin goes through
           // a context that verifies them, so a bad certificate of a third party fails the request.
@@ -204,13 +232,75 @@ async function captureOne(browser, config, side, target, viewport, runDir, prove
             firstBlocked ??= describeBlockedRequest({ url: target, method: request.method(), resourceType: request.resourceType(), topLevel, navigation: request.isNavigationRequest(), redirect: true });
             await route.abort('blockedbyclient');
           } else {
+            // R3.13: the browser follows a redirect itself, and only the own hosts that a redirect may reach skip the closing
+            // proxy. An `allowOrigins` origin is not one of them (Codex review of #510). So capture looks ahead: for a
+            // subresource on a side with `allowOrigins` it follows the chain in Node, one hop at a time: at most 20 hops in all
+            // (the limit of Chromium) and at most 5 of them on allowed origins. Each hop passes
+            // `redirectPermitted`. A chain that stays on the own side goes back to the browser unchanged, so a relative URL in
+            // its answer keeps its base. A chain that reaches an allowed origin continues there with the checks of R3.9 (a
+            // verifying context, the HTTP status), and the browser gets the final answer. A hop to an allowed origin carries
+            // no cookie of the own side: it goes out through `hopContext` with a minimal set of headers and the own origin
+            // as Referer, as a browser sends it to a third party. A navigation never reaches an allowed origin (R3.9), so
+            // the browser follows its redirect.
+            let final = response;
+            let from = request.url();
+            let crossed = false;
+            const original = request.headers();
+            const hopHeaders = {
+              ...Object.fromEntries(['accept', 'accept-language', 'user-agent'].filter(name => original[name]).map(name => [name, original[name]])),
+              referer: `${new URL(config.sides[side].origin).origin}/`,
+            };
+            // The look-ahead runs only on a side with `allowOrigins`. Elsewhere no redirect can reach an allowed origin, and
+            // the browser alone requests the own hops, as before R3.13.
+            const lookAhead = !request.isNavigationRequest() && config.sides[side].allowOrigins?.length > 0;
+            for (let hop = 0, crossedHops = 0; lookAhead && final.status() >= 300 && final.status() < 400 && final.headers().location; hop++) {
+              const next = new URL(final.headers().location, from).href;
+              const own = !crossed && allowedUrl(next);
+              if (!redirectPermitted({ from, to: next, ownTarget: own, navigation: false, resourceType: request.resourceType(), allowOrigins: config.sides[side].allowOrigins })) {
+                const error = new Error('redirect refused');
+                error.refusedTarget = next;
+                throw error;
+              }
+              // Chromium follows at most 20 redirects, so an own chain that is longer never reaches an allowed origin in
+              // the browser either. It goes back to the browser, which stops it itself.
+              if (own && hop === 20) break;
+              if (!own && (crossedHops === 5 || hop >= 20)) {
+                const error = new Error('too many redirects');
+                error.refusedTarget = next;
+                error.failure = 'too many redirects';
+                throw error;
+              }
+              current = next;
+              if (!crossed && allowedUrl(next)) {
+                final = await route.fetch({ url: next, maxRedirects: 0, timeout: config.screenshot.timeoutMs });
+              } else {
+                crossed = true;
+                crossedHops += 1;
+                final = await hopContext.request.fetch(next, { method: request.method(), headers: hopHeaders, maxRedirects: 0, timeout: config.screenshot.timeoutMs });
+              }
+              from = next;
+            }
+            // A chain that stays on the own side goes back to the browser as it came.
+            if (!crossed) { final = response; from = request.url(); }
             // R3.9: an HTTP error answer of an allowed origin fails the capture, so a missing font does not pass in silence.
-            const httpFailure = allowedOriginStatusFailure({ url: request.url(), method: request.method(), resourceType: request.resourceType(), allowOrigins: config.sides[side].allowOrigins, status: response.status() });
-            if (httpFailure) { blocked = true; firstBlocked ??= httpFailure; await route.abort('blockedbyclient'); } else await route.fulfill({ response });
+            const httpFailure = allowedOriginStatusFailure({ url: from, method: request.method(), resourceType: request.resourceType(), allowOrigins: config.sides[side].allowOrigins, status: final.status() });
+            // R3.13: the browser request belongs to the own side. A stylesheet imports the final URL, so the browser asks the
+            // allowed origin for it again through the route and resolves its references against it. A font gets the final
+            // body without the headers that would act on the own side (a cookie, Clear-Site-Data).
+            if (httpFailure) { blocked = true; firstBlocked ??= httpFailure; await route.abort('blockedbyclient'); }
+            else if (crossed && request.resourceType() === 'stylesheet') await route.fulfill({ status: 200, contentType: 'text/css', body: cssImportOf(from) });
+            else if (crossed) await route.fulfill({ response: final, headers: thirdPartyResponseHeaders(final.headers()) });
+            else await route.fulfill({ response: final });
           }
         } catch (error) {
+          if (error?.refusedTarget) {
+            blocked = true;
+            firstBlocked ??= describeBlockedRequest({ url: error.refusedTarget, method: request.method(), resourceType: request.resourceType(), topLevel, navigation: request.isNavigationRequest(), redirect: true, failure: error.failure ?? null });
+            await route.abort('blockedbyclient').catch(() => {});
+            return;
+          }
           // R3.9: any failed fetch of an allowed origin fails the capture, so no page renders in silence without its font.
-          const failed = allowedOriginFailure({ url: request.url(), method: request.method(), resourceType: request.resourceType(), allowOrigins: config.sides[side].allowOrigins, error });
+          const failed = allowedOriginFailure({ url: current, method: request.method(), resourceType: request.resourceType(), allowOrigins: config.sides[side].allowOrigins, error });
           if (failed) { blocked = true; firstBlocked ??= failed; }
           // R5.14: a failed fetch of the page itself reaches Chromium as a named network error, so the retry check can tell a reset from other faults.
           await route.abort(request.isNavigationRequest() ? navigationAbortCode(error) : 'failed').catch(() => {});
@@ -225,14 +315,17 @@ async function captureOne(browser, config, side, target, viewport, runDir, prove
     finalPath = new URL(response.url()).pathname;
     if (remote) edge ??= edgeStop({ status: statusCode, headers: response.headers(), main: true });
     if (edge) throw new Error('Remote edge stop');
+    // R13.13, #436: the browser follows the later hops of a redirect chain outside the route (#511). With --ddev, a page
+    // that ends on another origin fails here, before any artifact of it is stored.
+    if (originBound && !onSide(response.url())) throw new Error('Nonlocal navigation');
     artifacts = await storeResponse({ response, origin: config.sides[side].origin, requested: config.artifacts, runDir, targetId: target.id, viewportId: viewport.id, provenance, assets, active: () => !expired, artifacts });
     if (!config.artifacts.includes('screenshot') && !config.artifacts.includes('content') && !config.artifacts.includes('behavior') && !(config.artifacts.includes('layout') && target.layout) && !packRun?.ids.length) {
-      if (edge || blocked || unexpectedNavigation || !allowedUrl(page.url())) throw new Error('Nonlocal navigation');
+      if (edge || blocked || unexpectedNavigation || !onSide(page.url())) throw new Error('Nonlocal navigation');
       return { ...identity, state: 'captured', statusCode, finalPath, ...stored(), artifacts, ...droppedFields(droppedLog) };
     }
     phase = 'settlement';
     await settlePage({ page, recipe, active: () => !expired && !edge && !blocked && !unexpectedNavigation, progress: settleProgress });
-    if (edge || blocked || unexpectedNavigation || !allowedUrl(page.url())) throw new Error('Nonlocal navigation');
+    if (edge || blocked || unexpectedNavigation || !onSide(page.url())) throw new Error('Nonlocal navigation');
     if (config.artifacts.includes('content')) {
       phase = 'content';
       const index = { kind: 'content', ...provenance.content };
@@ -250,7 +343,7 @@ async function captureOne(browser, config, side, target, viewport, runDir, prove
         const bodyBytes = Buffer.from(body);
         if (bodyBytes.length > 2 * 1024 * 1024) throw new Error('DOM body exceeds its limit.');
         const bytes = Buffer.from(JSON.stringify(snapshot));
-        if (bytes.length > 2 * 1024 * 1024 || expired || blocked || unexpectedNavigation || !allowedUrl(page.url())) throw new Error('Content capture is unavailable.');
+        if (bytes.length > 2 * 1024 * 1024 || expired || blocked || unexpectedNavigation || !onSide(page.url())) throw new Error('Content capture is unavailable.');
         const path = `content/${target.id}/${viewport.id}.json.gz`;
         contentFile = join(runDir, path);
         const bodyPath = `content/${target.id}/${viewport.id}.body.html.gz`;
@@ -260,7 +353,7 @@ async function captureOne(browser, config, side, target, viewport, runDir, prove
         const compressed = gzipSync(bytes);
         await writeFile(contentFile, compressed, { mode: 0o600 });
         await writeFile(bodyFile, gzipSync(bodyBytes), { mode: 0o600 });
-        if (expired || blocked || unexpectedNavigation || !allowedUrl(page.url())) throw new Error('Content capture is unavailable.');
+        if (expired || blocked || unexpectedNavigation || !onSide(page.url())) throw new Error('Content capture is unavailable.');
         artifacts.content = { ...index, state: 'captured', path, bodyPath, bodyBytes: bodyBytes.length, bytes: compressed.length }; 
       } catch {
         if (contentFile) await unlink(contentFile).catch(() => {});
@@ -274,7 +367,7 @@ async function captureOne(browser, config, side, target, viewport, runDir, prove
       phase = 'packs';
       Object.assign(artifacts, await runPagePacks({ page, ids: packRun.ids, runDir, targetId: target.id, viewportId: viewport.id,
         timeoutMs: config.screenshot.timeoutMs, settingsHash: packRun.settingsHash, browserVersion: packRun.browserVersion }));
-      if (expired || edge || blocked || unexpectedNavigation || !allowedUrl(page.url())) throw new Error('Nonlocal navigation');
+      if (expired || edge || blocked || unexpectedNavigation || !onSide(page.url())) throw new Error('Nonlocal navigation');
     };
     // R6.14: the layout read runs after the screenshot, so its probe element cannot change the pixels.
     const captureLayout = async () => {
@@ -285,7 +378,7 @@ async function captureOne(browser, config, side, target, viewport, runDir, prove
       let layoutFile;
       try {
         const bytes = Buffer.from(JSON.stringify(await extractLayoutSnapshot(page, partsForSide(target.layout, side))));
-        if (bytes.length > MAX_LAYOUT_BYTES || expired || blocked || unexpectedNavigation || !allowedUrl(page.url())) throw new Error('Layout capture is unavailable.');
+        if (bytes.length > MAX_LAYOUT_BYTES || expired || blocked || unexpectedNavigation || !onSide(page.url())) throw new Error('Layout capture is unavailable.');
         layoutFile = join(runDir, path);
         await mkdir(dirname(layoutFile), { recursive: true });
         await writeFile(layoutFile, bytes, { mode: 0o600 });
@@ -305,13 +398,16 @@ async function captureOne(browser, config, side, target, viewport, runDir, prove
           artifactDir: join(runDir, relativeDir), relativeDir, timeoutMs: config.behavior.timeoutMs, maxInstances: config.behavior.maxInstances, trace: config.behavior.trace });
         const bytes = Buffer.byteLength(JSON.stringify(result));
         if (bytes > 2 * 1024 * 1024) throw new Error('Behavior result exceeds its limit.');
+        // R13.13, #436: with --ddev a behavior that ends on another origin is not evidence of the side.
+        const away = originBound && !isOwnOrigin(page.url(), config.sides[side].origin);
+        const complete = result.state === 'complete' && !blocked && !away;
         artifacts.behavior = { kind: 'behavior', tool: result.tool, version: result.version, settingsHash: result.settingsHash,
-          browserVersion: provenance.behavior.browserVersion, state: result.state === 'complete' && !blocked ? 'captured' : 'failed', path: `${relativeDir}/results.json`, bytes,
-          ...(result.state === 'complete' && !blocked ? {} : { error: { code: 'BEHAVIOR_INCOMPLETE', message: blocked ? 'A behavior request leaves the local environment or submits data.' : 'Behavior steps are failed, skipped, or incompatible.' } }) };
+          browserVersion: provenance.behavior.browserVersion, state: complete ? 'captured' : 'failed', path: `${relativeDir}/results.json`, bytes,
+          ...(complete ? {} : { error: { code: 'BEHAVIOR_INCOMPLETE', message: blocked ? 'A behavior request leaves the local environment or submits data.' : away ? 'A behavior step leaves the DDEV origin.' : 'Behavior steps are failed, skipped, or incompatible.' } }) };
       } catch { artifacts.behavior = { kind: 'behavior', ...provenance.behavior, state: 'failed', error: { code: 'BEHAVIOR_CAPTURE_FAILED', message: 'Behavior evidence is unavailable or exceeds its limit.' } }; }
     };
     if (!config.artifacts.includes('screenshot')) {
-      if (edge || blocked || expired || !allowedUrl(page.url())) throw new Error('Capture is unavailable.');
+      if (edge || blocked || expired || !onSide(page.url())) throw new Error('Capture is unavailable.');
       await captureLayout();
       await runPackStep();
       await captureBehavior();
@@ -353,7 +449,7 @@ async function captureOne(browser, config, side, target, viewport, runDir, prove
     const width = bytes.readUInt32BE(16);
     const height = bytes.readUInt32BE(20);
     assertImageBounds(width, height);
-    if (edge || blocked || unexpectedNavigation || !allowedUrl(page.url())) throw new Error('Nonlocal navigation');
+    if (edge || blocked || unexpectedNavigation || !onSide(page.url())) throw new Error('Nonlocal navigation');
     const final = new URL(page.url());
     await captureLayout();
     await runPackStep();
@@ -369,12 +465,13 @@ async function captureOne(browser, config, side, target, viewport, runDir, prove
     const error = caught?.code === DEADLINE_CODE && phase === 'settlement' && settleProgress.afterSweep !== undefined ? afterSweepError(settleProgress.afterSweep) : caught;
     if (context) await context.close().catch(() => {});
     if (verifier) await verifier.close().catch(() => {});
+    if (hopContext && hopContext !== verifier) await hopContext.close().catch(() => {});
     await unlink(file).catch(() => {});
     // R5.14: the verdict on the real error, before the message is generalized. The mark stays out of run.json.
     const transient = isTransientFailure({ error, edge, blocked, unexpectedNavigation, phase, statusCode });
     return markTransient({ ...identity, state: 'failed', artifacts, statusCode, finalPath, ...droppedFields(droppedLog), error: edge ? { code: 'REMOTE_EDGE_STOP', message: `The remote edge challenges or limits the capture (${edge}). The run stops.` } : leftOrigin ? { code: 'DDEV_REDIRECT_LEFT_ORIGIN', message: originBoundMessage(leftOrigin) } : { code: unexpectedNavigation ? 'SETTLEMENT_NAVIGATION_REQUIRED' : blocked ? 'LOCAL_NAVIGATION_REQUIRED' : `CAPTURE_${phase.toUpperCase()}_FAILED`,
       message: unexpectedNavigation ? 'A settlement action requests another page. Capture keeps one navigation.' : blocked ? blockedRequestMessage(firstBlocked) : ['PIN_NO_MATCH', 'AFTER_SWEEP_NOT_VISIBLE', 'LAZY_PAGE_GROWS'].includes(error?.code) ? error.message : `The ${phase} step fails. Check the local page and capture recipe.` } }, transient);
-  } finally { clearTimeout(timer); if (context) await context.close().catch(() => {}); if (verifier) await verifier.close().catch(() => {}); }
+  } finally { clearTimeout(timer); if (context) await context.close().catch(() => {}); if (verifier) await verifier.close().catch(() => {}); if (hopContext && hopContext !== verifier) await hopContext.close().catch(() => {}); }
 }
 
 // R13.3: one GET to the side origin for the component list. Same certificate policy as the capture contexts.
@@ -402,6 +499,8 @@ export async function capture({ configPath, side, label = '', runsRoot, artifact
   let config = requested ? normalizeConfig({ ...loaded.config, artifacts: requested }) : loaded.config;
   if (!Object.hasOwn(config.sides, side)) throw new Error(`Unknown side: ${side}`);
   if (config.sides[side].kind === 'design') throw new Error(`Side ${side} is a design side. Use import, not capture.`);
+  // R3.13: the switches are checked before any run directory or browser exists, so a refused origin names its cause.
+  captureChromiumArgs(1, config.sides[side]);
   // R5.13: keep-existing needs a remote side. The command fails before any run directory or browser exists.
   if (keepExisting && config.sides[side].remote !== true) throw new Error('--keep-existing needs a side with remote: true. A local side captures fresh every time.');
   // R13.51: --packs needs a packs key. Without the flag nothing here runs (R5.1).
@@ -446,8 +545,11 @@ export async function capture({ configPath, side, label = '', runsRoot, artifact
     captureSettings: effectiveSettings, settingsHash: hash, ...(selection ? { selection } : {}), tools: [{ name: 'playwright', version: tool.version, settingsHash: hash }], captures: [] };
   await writeManifest(manifestPath, run);
   let browser;
+  let proxy;
   try {
-    browser = await tool.chromium.launch({ headless: true });
+    // R3.13: a proxy that closes every connection. The browser reaches no server without the context route.
+    proxy = await startDeadProxy();
+    browser = await tool.chromium.launch({ headless: true, args: captureChromiumArgs(proxy.port, config.sides[side]) });
     const probe = await browser.newContext();
     try {
       if (typeof probe.routeWebSocket !== 'function') {
@@ -502,6 +604,8 @@ export async function capture({ configPath, side, label = '', runsRoot, artifact
   } catch (error) {
     if (error.code === 'PLAYWRIGHT_VERSION_UNSUPPORTED') throw error;
     throw new Error(`Capture stops before completion. Evidence remains in ${manifestPath}. Check Chromium installation and local browser resources.`);
-  } finally { if (browser) await browser.close(); }
+  } finally {
+    try { if (browser) await browser.close(); } finally { await proxy?.close(); }
+  }
   return { run, runDir, manifestPath };
 }

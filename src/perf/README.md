@@ -18,8 +18,12 @@ Only `failOnBudget` changes the budget exit code.
 This is separate from a comparison between two environments.
 
 The runner measures a local or a remote side over HTTP or HTTPS (R6.16, #383).
-It uses no proxy. `isolation.js` builds the Chrome flag `--host-resolver-rules`:
+`isolation.js` builds the Chrome flag `--host-resolver-rules`:
 every host resolves to "not found", except the own host and the hosts of `allowOrigins`.
+R6.18 (#426): Chrome also runs behind `startRefusingProxy` of `network.js`, a loopback proxy that refuses every connection.
+`proxyBypassList` lets every `http`, `ws` and `wss` URL, the own `https` origin and the `https` hosts of `allowOrigins` skip it,
+so only another `https` URL goes there, and a WebRTC TURN connection over TCP too. `requestEvidence` counts the refusal of an
+`https` request to a blocked host as blocked, as it counts "name not resolved".
 `network.js` checks that a local side resolves only to loopback. The rules pin the own host to that address.
 A local HTTPS side passes the public key hash of its own certificate (`--ignore-certificate-errors-spki-list`).
 Chrome accepts that one certificate and verifies every other one.

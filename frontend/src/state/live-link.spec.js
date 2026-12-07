@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { SYNC_HOLD_MS, SYNC_MAX_MS, SYNC_SETTLE_MS, buildLiveHash, syncSettle, syncStep, frameSource, isLiveHash, measureCommand, parseLiveHash, readLiveIndex, resolveLive, scaleFactor, targetsFor, validRatio } from './live-link.js';
+import { WINDOW_MARGIN, frameHeight, SYNC_HOLD_MS, SYNC_MAX_MS, SYNC_SETTLE_MS, buildLiveHash, syncSettle, syncStep, frameSource, isLiveHash, measureCommand, parseLiveHash, readLiveIndex, resolveLive, scaleFactor, targetsFor, validRatio } from './live-link.js';
 
 const raw = {
 	sides: [{ id: 'local', origin: 'http://127.0.0.1:4101' }, { id: 'production', origin: 'http://127.0.0.1:4102' }, { id: 'staging', origin: 'http://127.0.0.1:4103' }],
@@ -14,20 +14,21 @@ describe('the Live hash (R10.14, R10.17 item 5)', () => {
 		for (const hash of ['#lively', '#r-live', '', '#overview', 'live']) expect(isLiveHash(hash)).toBe(false);
 	});
 	it('parses, resolves and builds the same state', () => {
-		const state = { targetId: 'old', sideA: 'local', sideB: 'staging', viewportId: 'phone', layout: 'side-by-side', zoom: '75', show: 'b', sync: 'off' };
+		const state = { targetId: 'old', sideA: 'local', sideB: 'staging', viewportId: 'phone', layout: 'side-by-side', zoom: '75', show: 'b', sync: 'off', height: 'window' };
 		const hash = buildLiveHash(state);
-		expect(hash).toBe('#live/old/local/staging/phone?layout=side-by-side&zoom=75&show=b&sync=off');
+		expect(hash).toBe('#live/old/local/staging/phone?layout=side-by-side&zoom=75&show=b&sync=off&height=window');
 		expect(resolveLive(parseLiveHash(hash), index)).toEqual({ ...state, notice: null });
 	});
 	it('fills an omitted part with the first valid value; side B is the first side that is not A', () => {
-		expect(resolveLive(parseLiveHash('#live'), index)).toEqual({ targetId: 'home', sideA: 'local', sideB: 'production', viewportId: 'desktop', layout: 'swap', zoom: 'fit', show: 'a', sync: 'on', notice: null });
+		expect(resolveLive(parseLiveHash('#live'), index)).toEqual({ targetId: 'home', sideA: 'local', sideB: 'production', viewportId: 'desktop', layout: 'swap', zoom: 'fit', show: 'a', sync: 'on', height: 'viewport', notice: null });
 		expect(resolveLive(parseLiveHash('#live//production'), index).sideB).toBe('local');
 		// #468: a link from before the sync key opens with sync on and no notice.
-		expect(resolveLive(parseLiveHash('#live/home/local/production/desktop?layout=side-by-side&zoom=fit&show=a'), index)).toMatchObject({ sync: 'on', notice: null });
-		expect(buildLiveHash({ targetId: 'home', sideA: 'local', sideB: 'production', viewportId: 'desktop', layout: 'swap', zoom: 'fit', show: 'a' })).toBe('#live/home/local/production/desktop?layout=swap&zoom=fit&show=a&sync=on');
+		expect(resolveLive(parseLiveHash('#live/home/local/production/desktop?layout=side-by-side&zoom=fit&show=a'), index)).toMatchObject({ sync: 'on', height: 'viewport', notice: null });
+		expect(buildLiveHash({ targetId: 'home', sideA: 'local', sideB: 'production', viewportId: 'desktop', layout: 'swap', zoom: 'fit', show: 'a' })).toBe('#live/home/local/production/desktop?layout=swap&zoom=fit&show=a&sync=on&height=viewport');
 	});
 	it('replaces an unknown part and says so, without repeating the link', () => {
 		expect(resolveLive(parseLiveHash('#live?sync=maybe'), index)).toMatchObject({ sync: 'on', notice: expect.stringMatching(/unknown part/) });
+		expect(resolveLive(parseLiveHash('#live?height=page'), index)).toMatchObject({ height: 'viewport', notice: expect.stringMatching(/unknown part/) });
 		const resolved = resolveLive(parseLiveHash('#live/<script>/local/nope/desktop?layout=grid&extra=1'), index);
 		expect(resolved).toMatchObject({ targetId: 'home', sideA: 'local', sideB: 'production', layout: 'swap' });
 		expect(resolved.notice).toMatch(/unknown part/);
@@ -40,6 +41,7 @@ describe('the Live hash (R10.14, R10.17 item 5)', () => {
 	it('never builds a hash from an id that is not valid', () => {
 		expect(buildLiveHash({ targetId: 'a/b', sideA: 'x', sideB: 'y', viewportId: 'd', layout: 'swap', zoom: 'fit', show: 'a' })).toBe('#live');
 		expect(buildLiveHash({ targetId: 'home', sideA: 'x', sideB: 'y', viewportId: 'd', layout: 'swap', zoom: 'fit', show: 'a', sync: 'yes' })).toBe('#live');
+		expect(buildLiveHash({ targetId: 'home', sideA: 'x', sideB: 'y', viewportId: 'd', layout: 'swap', zoom: 'fit', show: 'a', height: 'page' })).toBe('#live');
 		expect(buildLiveHash({ targetId: 'https://evil.example', sideA: 'x', sideB: 'y', viewportId: 'd', layout: 'swap', zoom: 'fit', show: 'a' })).toBe('#live');
 	});
 });
@@ -159,5 +161,22 @@ describe('the scroll sync of side-by-side (R10.17 item 2, #468)', () => {
 	it('ignores a ratio outside 0 to 1 and an unknown side', () => {
 		expect(syncStep(none, 'a', 2, 0)).toEqual({ guard: none, post: null });
 		expect(syncStep(none, 'c', 0.5, 0)).toEqual({ guard: none, post: null });
+	});
+});
+
+describe('the frame height (R10.17 item 3, #469)', () => {
+	it('is the viewport height with viewport, and for any invalid input', () => {
+		expect(frameHeight('viewport', 900, 1200, 0.5)).toBe(900);
+		expect(frameHeight('window', 900, NaN, 0.5)).toBe(900);
+		expect(frameHeight('window', 900, 1200, 0)).toBe(900);
+		expect(frameHeight('window', 900, WINDOW_MARGIN, 0.5)).toBe(900);
+		expect(frameHeight('other', 900, 1200, 0.5)).toBe(900);
+		expect(frameHeight('window', -1, 1200, 0.5)).toBe(0);
+	});
+	it('with window, fills the window at the current scale, never less than the viewport and never more than 20000 px', () => {
+		expect(frameHeight('window', 900, 1248, 0.5)).toBe(2400);
+		expect(frameHeight('window', 900, 1248 + WINDOW_MARGIN - WINDOW_MARGIN, 1)).toBe(1200);
+		expect(frameHeight('window', 900, 600, 1)).toBe(900);
+		expect(frameHeight('window', 900, 100000, 0.01)).toBe(20000);
 	});
 });
