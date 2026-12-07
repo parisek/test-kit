@@ -31,7 +31,7 @@ test('performance CLI plan accepts a local HTTPS side (R6.16, #383)', () => {
   const plan = planPerfCommand(config, { side: 'other', targetIds: ['home'] });
   assert.deepEqual(plan.urls, [{ id: 'home', url: 'https://localhost:8443/' }]);
   assert.deepEqual(plan.network, { origin: 'https://localhost:8443', remote: false, allowOrigins: [], blockPaths: [] });
-  assert.deepEqual(plan.settings.networkPolicy, { version: 'host-allowlist-v1' });
+  assert.deepEqual(plan.settings.networkPolicy, { version: 'host-allowlist-v2' });
 });
 test('performance CLI plan measures a remote side; production waits for consent (R3.3, R6.5, #383)', () => {
   const side = { origin: 'https://example.com', remote: true, userAgent: 'example-agent/1.0', challenge: 'cloudflare',
@@ -41,7 +41,7 @@ test('performance CLI plan measures a remote side; production waits for consent 
   assert.deepEqual(plan.network, { origin: 'https://example.com', remote: true, allowOrigins: ['https://fonts.example.net'],
     blockPaths: ['/analytics/*'], userAgent: 'example-agent/1.0', challenge: 'cloudflare' });
   // R6.9: the policy enters the settings; the User-Agent does not (R3.4).
-  assert.deepEqual(plan.settings.networkPolicy, { version: 'host-allowlist-v1', allowOrigins: ['https://fonts.example.net'], blockPaths: ['/analytics/*'] });
+  assert.deepEqual(plan.settings.networkPolicy, { version: 'host-allowlist-v2', allowOrigins: ['https://fonts.example.net'], blockPaths: ['/analytics/*'] });
   assert.doesNotMatch(JSON.stringify(plan.settings), /example-agent/);
   const production = { ...config, sides: { live: { ...side, production: true } } };
   assert.throws(() => planPerfCommand(production, { side: 'live', targetIds: ['home'] }), (error) => error.code === 'PERFORMANCE_COST_CONSENT_REQUIRED');
