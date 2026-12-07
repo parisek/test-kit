@@ -198,6 +198,8 @@ test('a recorded standing entry explains the next comparison until the differenc
 		};
 		await assert.rejects(recordStanding({ ...args, reportPath: await edited('taller', copy => { copy.entries[0].viewports[0].artifacts.screenshot.diff.size.b.height = 31; }) }), /above --max-size-delta 0/);
 		await assert.rejects(recordStanding({ ...args, reportPath: await edited('oracle', copy => { copy.entries[0].judge = 'oracle'; }) }), /oracle/);
+		await assert.rejects(recordStanding({ ...args, reportPath: await edited('incomplete', copy => { copy.entries[0].viewports[0].artifacts.screenshot.state = 'missing'; }) }), /not complete/);
+		await assert.rejects(recordStanding({ ...args, reportPath: await edited('unprinted', copy => { delete copy.findings[0].evidenceFingerprint; }) }), /no evidence fingerprint/);
 		await assert.rejects(recordStanding({ reportPath: first.reportPath, target: 'grid', viewport: 'desktop', maxRatio: '3', cause: 'c', reason: 'r', ref: 'x', owner: 'o', reviewBy: '2020-01-01', configPath }), /has not passed/);
 		await writeFile(join(dir, 'other.config.json'), JSON.stringify({ ...config, sides: { staging: { origin: 'http://localhost:8081' } } }));
 		await assert.rejects(recordStanding({ reportPath: first.reportPath, target: 'grid', viewport: 'desktop', maxRatio: '3', cause: 'c', reason: 'r', ref: 'x', owner: 'o', id: 'second', configPath: join(dir, 'other.config.json') }), /does not hold the sides/);
@@ -289,3 +291,30 @@ test('the classifier checks the state and the size of the cell again (R9.15)', (
 	assert.equal(findingIsExplained(broken, broken.findings[0]), false, 'a cell that is not complete');
 });
 
+
+test('each binding condition of a copied item is checked, so a forged item never explains (R9.15)', () => {
+	const base = report();
+	base.standing = decide(base).standing;
+	assert.equal(isStanding(base, base.findings[0]), true);
+	const forged = (change) => { const input = structuredClone(base); change(input.standing[0], input); return isStanding(input, input.findings[0]); };
+	assert.equal(forged((item) => { item.status = 'unused'; }), false, 'status');
+	assert.equal(forged((item) => { item.kind = 'deploy'; }), false, 'pair kind');
+	assert.equal(forged((item) => { item.sideA = 'other'; }), false, 'side A');
+	assert.equal(forged((item) => { item.sideB = 'other'; }), false, 'side B');
+	assert.equal(forged((item) => { item.artifact = 'html'; }), false, 'artifact');
+	assert.equal(forged((item) => { item.ratio = 3; }), false, 'a ratio that differs from the cell');
+	assert.equal(forged((item) => { item.maxRatio = 500; }), false, 'maxRatio out of range');
+	assert.equal(forged((item, input) => { item.maxSizeDelta = 99999; input.entries[0].viewports[0].artifacts.screenshot.diff.size.b.height = 250; }), false, 'maxSizeDelta out of range');
+	assert.equal(forged((item) => { item.targetId = 'other'; }), false, 'target');
+});
+
+test('compareRuns refuses a bad standing list, and a file over 1 MB is refused (R9.15)', async () => {
+	const { compareRuns } = await import('../../src/compare/runs.js').catch(() => ({}));
+	if (compareRuns) await assert.rejects(compareRuns({ runsRoot: '/nonexistent', runA: 'a', runB: 'b', outputDir: '/nonexistent/out', standingEntries: [{ id: 'x' }] }), /Invalid standing known differences/);
+	const dir = await mkdtemp(join(tmpdir(), 'test-kit-standing-big-'));
+	try {
+		const file = join(dir, 'test-kit.standing.json');
+		await writeFile(file, JSON.stringify({ schemaVersion: 1, entries: [] }) + ' '.repeat(1024 * 1024));
+		await assert.rejects(readStanding(file), /larger than 1 MB/);
+	} finally { await rm(dir, { recursive: true, force: true }); }
+});
