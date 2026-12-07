@@ -67,6 +67,7 @@ test('capture refuses an origin that could split a switch before a run directory
 });
 
 test('a stylesheet with a relative reference is found, so it cannot lose a font in silence (R3.13)', () => {
-  for (const text of ['a{src:url(f.woff2)}', 'a{src:url("/f.woff2")}', "@import 'x.css';", 'a{src:url( ../f )}']) assert.equal(hasRelativeCssReference(text), true, text);
-  for (const text of ['a{src:url(https://x.example/f)}', 'a{src:url("//x.example/f")}', 'a{src:url(data:font/woff2;base64,AA)}', 'a{b:url(#m)}', '@import url("https://x.example/a.css");', 'a{}']) assert.equal(hasRelativeCssReference(text), false, text);
+  for (const text of ['a{src:url(f.woff2)}', 'a{src:url("/f.woff2")}', "@import 'x.css';", 'a{src:url( ../f )}', 'a{src:url( "f.woff2")}', '@import "  x.css";']) assert.equal(hasRelativeCssReference(text), true, text);
+  for (const text of ['a{src:url(https://x.example/f)}', 'a{src:url("//x.example/f")}', 'a{src:url(data:font/woff2;base64,AA)}', 'a{b:url(#m)}', '@import url("https://x.example/a.css");', 'a{}',
+    'a{src:url( "https://x.example/f")}', 'a{src:url(\n https://x.example/f)}', 'a{b:url( #m)}', '@import url(  data:x);', '@import " https://x.example/a.css";']) assert.equal(hasRelativeCssReference(text), false, text);
 });

@@ -228,7 +228,8 @@ export function allowedOriginFailure({ url, method, resourceType, allowOrigins, 
 // allowed origin goes missing in silence. Such a stylesheet fails the capture instead (R3.9). A reference is relative
 // when it has no scheme and does not start with `//` or `#`. A comment that holds `url(` counts too: the check fails
 // closed.
-const RELATIVE_CSS_REFERENCE = /url\(\s*(["']?)\s*(?![a-z][a-z0-9+.-]*:|\/\/|#|["')])|@import\s+(["'])\s*(?![a-z][a-z0-9+.-]*:|\/\/)/i;
+// The lookahead holds the white space too, so `url( "https://…")` cannot match by a shorter `\s*`.
+const RELATIVE_CSS_REFERENCE = /url\((?!\s*(?:[a-z][a-z0-9+.-]*:|\/\/|#|\)|$)|\s*["']\s*(?:[a-z][a-z0-9+.-]*:|\/\/|#|["']))|@import\s+["'](?!\s*(?:[a-z][a-z0-9+.-]*:|\/\/))/i;
 export function hasRelativeCssReference(text) {
   return typeof text === 'string' && RELATIVE_CSS_REFERENCE.test(text);
 }
