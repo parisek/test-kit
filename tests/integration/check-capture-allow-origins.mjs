@@ -27,8 +27,12 @@ if (process.env.ALLOW_ORIGINS_CHILD) {
   const otherHost = createSecureServer(tls, (request, response) => { hits.push(`other${request.url}`); response.setHeader('Content-Type', 'text/css'); response.end(''); });
   await new Promise(resolve => otherHost.listen(0, '0.0.0.0', resolve));
   const otherOrigin = `https://${ADDRESS}:${otherHost.address().port}`;
+  const cookies = [];
   const fontHost = createSecureServer(tls, (request, response) => {
     hits.push(`font${request.url}`);
+    if (request.headers.cookie) cookies.push(`${request.url} ${request.headers.cookie}`);
+    const loop = request.url.match(/^\/l(\d+)\.css$/);
+    if (loop) { response.writeHead(302, { Location: `/l${Number(loop[1]) + 1}.css` }); response.end(); return; }
     if (request.url === '/missing.css') { response.setHeader('Content-Type', 'text/css'); response.end(`@font-face{font-family:Ex;src:url(https://${ADDRESS}:${fontHost.address().port}/gone.woff2)}`); return; }
     if (request.url === '/a.css') { response.setHeader('Content-Type', 'text/css'); response.end(`@font-face{font-family:Ex;src:url(https://${ADDRESS}:${fontHost.address().port}/f.woff2)}`); return; }
     // R3.13: a chain on the allowed origin, and a redirect back to the own side, which R3.9 refuses.
@@ -41,13 +45,22 @@ if (process.env.ALLOW_ORIGINS_CHILD) {
   await new Promise(resolve => fontHost.listen(0, '0.0.0.0', resolve));
   const fontOrigin = `https://${ADDRESS}:${fontHost.address().port}`;
   const local = createServer((request, response) => {
-    if (request.url === '/go.css') { response.writeHead(302, { Location: `${fontOrigin}/hop.css` }); response.end(); return; }
+    // The own side sets a cookie for every path. A hop to the allowed origin must not carry it (R3.13).
+    const redirects = { '/go.css': `${fontOrigin}/hop.css`, '/own-own.css': '/own-own2.css', '/own-own2.css': `${fontOrigin}/a.css`,
+      '/round.css': `${fontOrigin}/back.css`, '/long.css': `${fontOrigin}/l1.css` };
+    if (redirects[request.url]) { response.writeHead(302, { Location: redirects[request.url], 'Set-Cookie': 'sid=own-secret; Path=/' }); response.end(); return; }
     if (request.url === '/x.css') { hits.push('own/x.css'); response.setHeader('Content-Type', 'text/css'); response.end(''); return; }
     const bodies = {
       // R3.13 (Codex review of #510): an own stylesheet that redirects to the allowed origin. The allowed origin is not on
       // the bypass list of the browser, so capture follows the hops in Node with the checks of R3.9.
       '/via-own': `<link rel="stylesheet" href="/go.css"><p style="font-family:Ex,serif">Hello</p>`,
       '/back': `<link rel="stylesheet" href="${fontOrigin}/back.css">`,
+      // A chain on the own side that ends at the allowed origin: the browser cannot follow the second hop itself.
+      '/own-own': `<link rel="stylesheet" href="/own-own.css">`,
+      // own -> allowed -> own: the hop back from the allowed origin is refused inside the chain.
+      '/round': `<link rel="stylesheet" href="/round.css">`,
+      // A chain longer than 5 hops fails the capture.
+      '/long': `<link rel="stylesheet" href="/long.css">`,
       '/': '',
       '/font': `<link rel="stylesheet" href="${fontOrigin}/a.css"><p style="font-family:Ex,serif">Hello</p>`,
       '/redirect': `<link rel="stylesheet" href="${fontOrigin}/r.css">`,
@@ -55,11 +68,11 @@ if (process.env.ALLOW_ORIGINS_CHILD) {
       '/script': `<script src="${fontOrigin}/a.js"></script>`,
       '/other': `<link rel="stylesheet" href="${otherOrigin}/a.css">`,
     };
-    response.setHeader('Content-Type', 'text/html'); response.end(`<!doctype html><body><h1>Example site</h1>${bodies[request.url] ?? ''}</body>`);
+    response.setHeader('Content-Type', 'text/html'); response.setHeader('Set-Cookie', 'sid=own-secret; Path=/'); response.end(`<!doctype html><body><h1>Example site</h1>${bodies[request.url] ?? ''}</body>`);
   });
   await new Promise(resolve => local.listen(0, '127.0.0.1', resolve));
   try {
-    const targets = ['home', 'font', 'redirect', 'script', 'other', 'missing', 'via-own', 'back'].map(id => ({ id, kind: 'page', title: id, path: id === 'home' ? '/' : `/${id}` }));
+    const targets = ['home', 'font', 'redirect', 'script', 'other', 'missing', 'via-own', 'back', 'own-own', 'round', 'long'].map(id => ({ id, kind: 'page', title: id, path: id === 'home' ? '/' : `/${id}` }));
     const base = { schemaVersion: 1, targets, viewports: [{ id: 'desktop', width: 400, height: 300 }], artifacts: ['screenshot', 'status'], checks: [], runsRoot: 'runs', screenshot: { timeoutMs: 5000 } };
     const side = list => ({ local: { origin: `http://127.0.0.1:${local.address().port}`, settle: { waitMs: 100 }, ...(list ? { allowOrigins: list } : {}) } });
     const configPath = join(directory, `config-${process.env.ALLOW_ORIGINS_CHILD}.json`);
@@ -88,7 +101,14 @@ if (process.env.ALLOW_ORIGINS_CHILD) {
       assert.equal(row('via-own').state, 'captured', JSON.stringify(row('via-own')));
       assert.ok(hits.includes('font/hop.css'), `capture follows the chain on the allowed origin: ${hits}`);
       assert.equal(row('back').state, 'failed', 'a redirect from an allowed origin back to the own side fails the capture');
+      assert.equal(row('round').state, 'failed', 'a chain own -> allowed -> own fails the capture');
       assert.ok(!hits.includes('own/x.css'), 'the own side receives no request from that redirect');
+      assert.equal(row('own-own').state, 'captured', JSON.stringify(row('own-own')));
+      assert.equal(hits.filter(hit => hit === 'font/a.css').length >= 2, true, `the own chain reaches the allowed origin: ${hits}`);
+      assert.equal(row('long').state, 'failed', 'a chain longer than 5 hops fails the capture');
+      assert.match(row('long').error.message, /failed \(too many redirects\)/);
+      assert.ok(!hits.includes('font/l6.css'), `capture stops after 5 hops: ${hits}`);
+      assert.deepEqual(cookies, [], 'no cookie of the own side reaches the allowed origin');
     } else {
       assert.equal(hits.length, 0, `the capture verifies the certificate, so no request completes: ${hits}`);
       assert.equal(row('font').state, 'failed', 'a certificate failure of an allowed origin fails the capture');
