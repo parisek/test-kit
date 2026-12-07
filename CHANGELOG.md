@@ -13,6 +13,7 @@ Versions follow semver. Each release uses an immutable git tag.
 
 ### Changed
 
+- Docs: the `serve` row of `docs/seam.md` names `--live-remote` and records the owner decision of 2026-12-07: the changes of #465 and #425 ship in 1.6.0 without a major version. R10.17 item 4 records the confirmation of `allow-forms`.
 - Design authority for viewer 2.0 (gate 5, #5, #515): `PRODUCT.md`, `DESIGN.md` and `docs/viewer-workflow.md` now describe variant M (Tests, Runs, Live; exceptions first; decisions grouped as OK, not OK, not sure yet; Collected tray). The viewer of 1.x does not change until wave 2.0-1.
 - Viewer build: Vue 3.5.46, Vite 8.3.8, @vitejs/plugin-vue 6.0.11, Vitest 5.1.1 and @vue/test-utils 2.6.0 (#498). The viewer is rebuilt; it behaves the same.
 - Dev pin: `@playwright/test` 1.65.1 (Chromium 159, revision 1255; 1.65.0 had Chromium 158, revision 1254; #497). A comparison of a run captured with 1.65.0 and a run of 1.65.1 is `incompatible` (tool versions, R8.9). `docs/rc-trial.md` installs the same version. The peer range stays `>=1.49`.
