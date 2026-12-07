@@ -37,7 +37,7 @@ The package is not on an npm registry (specification section 13.2). A project in
 
 ```sh
 npm install -D github:parisek/test-kit#v1.0.0
-npm install -D @playwright/test@1.65.0
+npm install -D @playwright/test@1.65.1
 npx playwright install chromium
 ```
 
@@ -45,7 +45,7 @@ You can pin a commit instead of the tag: `npm install -D github:parisek/test-kit
 
 One consumer project saw this once, with npm 11.19 and 11.20. `package-lock.json` held a `git+ssh://git@github.com/...` URL for this dependency. The spec was `git+https`. This is npm behaviour, not a choice of this package. A project whose rules require HTTPS can set the `resolved` scheme to `git+https://github.com/parisek/test-kit.git#<commit>` by hand. Then install with `npm ci`. Verified once on one consumer project on 2026-10-19: `GIT_SSH_COMMAND=false npm ci` in a clean cache installs and leaves the lockfile unchanged, and `npm ls` shows the https URL. `npm ci`, `npm ls` and `npx test-kit --version` leave the scheme alone. `npm install` and `npm install --package-lock-only` write `git+ssh://` back (measured on a copy). One project script that runs npm commands also rewrote it, and the cause is not found. Run `git diff package-lock.json` before every commit.
 
-`@playwright/test@1.65.0` is the version that CI uses and the tested one. It is not a requirement. The peer range is `>=1.49`. One consumer project ran `1.63.0` without a problem.
+`@playwright/test@1.65.1` is the version that CI uses and the tested one. It is not a requirement. The peer range is `>=1.49`. One consumer project ran `1.63.0` without a problem.
 
 Check it:
 
