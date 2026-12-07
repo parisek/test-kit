@@ -1,92 +1,110 @@
 # Viewer workflow and navigation map
 
-Status: design authority for issue #148. The specification adopts the decided rules through R10.3 to R10.5, R10.10 and R10.13 to R10.15. It is not yet the state of `frontend/`; implementation follows in issue #148. A change to a rule or a path in this file is Tier 3. A record of an approved decision is Tier 1 (`docs/vision.md`, Design authority, rule 6). It serves principles 1, 2 and 3 of `docs/vision.md` (V1 to V4 in `PRODUCT.md`) and R10.1, R10.11, R10.13. Sample data comes from `example-site`.
+Status: design authority for viewer 2.0 (milestone 2.0, roadmap #5, gate 5). The owner accepted variant M of the design canvas as the binding design on 2026-12-06 (#515). `frontend/` follows the 1.x text of this file (commit `dfcd55b`) until wave 2.0-1 lands. The specification wins where it disagrees; wave 2.0-1 changes R10.2 to R10.5, R10.10, R10.13, R10.14, R10.17 and R10.18, and every other requirement that names a 1.x view (R3.1, R4.5, R5.11, R6.15, R8.15, R8.18, R9.12, R13.52), and wave 2.0-2 changes the viewer part of R9.14. A change to a rule or a path in this file is Tier 3. A record of an approved decision is Tier 1 (`docs/vision.md`, Design authority, rule 6). It serves principles 1, 2 and 3 of `docs/vision.md` (V1 to V6 in `PRODUCT.md`). Sample data comes from `example-site`.
+
+A line marked **Open point** is not binding until the owner decides it (`docs/vision.md`, Design authority, rule 1).
 
 ## Who uses the viewer
 
-| Reader | Situation | Job | What goes wrong today |
-| --- | --- | --- | --- |
-| Developer (primary) | Gets a link from an agent, a task or a colleague. Opens it in a desktop browser. | See the exact finding. Decide: fix, mark as a known difference, mark as noise, pass it on. | The link opens a report, not the finding. The report title is always "before → after". The capture date sits inside a closed "Capture details". |
-| Project lead (secondary) | Opens the home to check the state of the latest run. | Answer "is the latest run clean, and what changed since the last one?" | The list has no verdicts. The answer needs two reports opened. |
-| Agent | Reads bounded JSON (`summary`, `query`, `report.json`). | Find a difference, verify it, fix it, measure again. | Not a viewer user. The viewer must not change this interface. |
+| Reader | Situation | Job |
+| --- | --- | --- |
+| Developer (primary) | Starts a run and keeps the viewer open, or gets a link to one finding. Desktop browser, sometimes a phone. | See what needs a decision while the run goes on. Decide each item: OK, not OK, not sure yet. |
+| Project lead | Opens Runs to check the latest run. | Answer "what is still open, what got fixed, what got slower since the previous run?" |
+| Designer | Opens a component or a site layer (contrast). | Check a component against the design file and the token color pairs. |
+| Agent | Reads the CLI and bounded JSON (`summary`, `query`, `report.json`, 1.8 commands). | Not a viewer user. The viewer must not change this interface. |
 
-## Entry points
+## Screens
 
-1. **Finding link.** The developer opens a link to one finding. The page shows that finding with the same view state as the sender. This is the main entry.
-2. **Report link.** A link to one comparison opens its Overview.
-3. **Directory root.** The publish directory opens the Home (history of comparisons).
-4. **Viewer with no data.** The viewer loads the adjacent `report.json` first. It reads `index.json` only when `report.json` is missing: HTTP 404, or HTTP 2xx with an HTML body (R10.10, R10.13). When both are missing, it shows an empty state, "Open a report", with the source form of R10.10. This is the only place that asks for a file or a URL. A viewer copy with an adjacent `report.json` (a `report --export` directory) opens that report directly and has no Home.
-5. **Live link.** A link with the hash `#live/...` opens the Live page with the same target, sides, viewport, layout, zoom and scroll sync as the sender (R10.17). The frames show only when the viewer runs under `serve --live` (R10.18). Otherwise the page shows the command that starts it.
+The canvas screen names are in brackets. The data that each screen needs is in #506 (1.8 Data) and #507 (1.9 New layers). A screen part whose data does not exist in the report says "not in this report" and names the 1.8 or 1.9 item that adds it. "Not set up" stays reserved for a test the project has not switched on. It never shows sample data.
+
+| Screen | Holds | Reached from |
+| --- | --- | --- |
+| **Runs** (M0) | The running run with progress and results so far; finished runs, newest first, with result, delta against the previous run and time; unexplained over the last 8 runs; run time over the same runs. Filters: All, With differences, pair. | Navigation; directory root |
+| **Run review** (M3) | The run sentence and delta; progress while running; "To decide" cards with decision groups; "Still running"; "Fixed since"; "Slower than usual"; Collected. | Run chip; a row of Runs |
+| **Finished run** (M3b) | Unexplained and explained items, each with "Open evidence"; the folded match line; fixed since; slower than usual. | A finished row of Runs |
+| **Exceptions** (M-Exceptions) | Only the exceptions of a run, sorted by how narrow, how new, how many places; near misses; for the item in focus: where it happens, what is different about the failing case, the decision group. | Run review, Finished run |
+| **Tests** (M1, atlas) | Components and pages by test type, with the result of the last finished run and the time against the median. | Navigation |
+| **Component** (M2) | Tabs Overview, Tests, Where used. The tests of the component, the last 10 runs, time on the component, what is set up. | A row of Tests; a component on a Page |
+| **Page** (M-Page) | Tabs Structure, Tests, History. The page as a whole; the components found by the class prefix; for each component its styleguide result and its behavior contract on this page. | A row of Tests |
+| **Evidence** (M5, M7, M8, M10, M-Flow, M-Map, M-Contrast) | One item of one run: the viewport row, the evidence of the type (screenshot comparison, behavior steps, page evidence tabs, design overlay, flow paths, map checks, contrast texts), the run strip of the cell and the decision group. | A card, a cell of Tests, Component or Page; a finding link |
+| **Site layers** (M-ContrastSite, M-Speed, M-Readability, M-Health) | One fact over all pages: contrast, speed, machine readability, site health. By page, worst first; by cause (color pair, column of a template); drill-down to one page. Exceptions only; the rest folds. | Tests (a layer column); navigation inside Tests |
+| **Live** (M4) | One page on two sides as live pages. No class, no verdict. | Navigation; "Open in Live" of Evidence and Page; a Live link |
+| **States** (M9) | No data ("Open a report", R10.10), empty store, run failed, side not reachable, loading, Live without the proxy, run seems stalled. | Any screen |
+
+The map of test layers (M-Layers) is a planning picture, not a screen.
+
+A viewer copy next to a `report.json` (a `report --export` directory, R10.11) opens the Finished run of that report directly. It has no Runs list and no Tests history; the header path starts at that run.
 
 ## Map
 
 ```mermaid
 flowchart TD
-  F[Finding link] --> EV
-  R[Report link] --> OV
-  D[Directory root] --> HOME
-  S[Viewer with no data] --> OPEN[Open a report]
-  OPEN --> OV
+  ROOT[Directory root] --> RUNS
+  FL[Finding link] --> EV
+  LL[Live link] --> LIVE
+  RL[Report link] --> DONE
 
-  HOME[Home: history of comparisons] -->|open a row| OV
-  OV[Report: Overview] -->|open a page cell| EV
-  OV --> FD[Report: Findings]
-  OV --> RI[Report: Run info]
-  FD -->|open a finding| EV
-  EV[Report: Evidence for one finding] -->|change viewport, artifact, mode| EV
-  EV -->|copy link, copy command, copy bundle| DEC[Decision actions]
+  NAV{{Header: Tests · Runs · Live · run chip}}
+  NAV --> TESTS
+  NAV --> RUNS
+  NAV --> LIVE
+  NAV -->|run chip| REV
 
-  OV -->|breadcrumb| HOME
-  FD -->|breadcrumb| HOME
-  RI -->|breadcrumb| HOME
-  EV -->|breadcrumb: Overview| OV
-  OV -->|older or newer| OV
+  RUNS[Runs] -->|running row| REV[Run review]
+  RUNS -->|finished row| DONE[Finished run]
+  REV -->|Exceptions| EXC[Exceptions]
+  DONE -->|Exceptions| EXC
+  REV -->|card: Open evidence| EV
+  DONE -->|Open evidence| EV
+  EXC -->|item| EV
 
-  L[Live link] --> LIVE
-  HOME -->|header: Live| LIVE
-  OV -->|header: Live| LIVE
-  FD -->|header: Live| LIVE
-  RI -->|header: Live| LIVE
-  EV -->|header: Live| LIVE
-  LIVE[Live: one target, two sides, one viewport] -->|change target, side, viewport, layout, zoom, scroll sync| LIVE
-  LIVE -->|swap: space bar or button| LIVE
-  LIVE -->|copy: Measure this view| MEAS[Measurement command]
-  LIVE -->|breadcrumb| HOME
-  LIVE -->|breadcrumb in a viewer copy| OV
+  TESTS[Tests atlas] -->|component row| COMP[Component]
+  TESTS -->|page row| PAGE[Page]
+  TESTS -->|layer| LAYER[Site layer]
+  TESTS -->|cell| EV
+  COMP -->|test row| EV
+  PAGE -->|component| COMP
+  PAGE -->|test| EV
+  LAYER -->|page row| EV
+
+  EV[Evidence of one item] -->|viewport, type, mode| EV
+  EV -->|j / k| EV
+  EV -->|decision group| DEC[Copy link or command, add to Collected]
+  REV -->|decision group| DEC
+  EV -->|Open in Live| LIVE
+  PAGE -->|Open in Live| LIVE
+  LIVE[Live] -->|Measure this view| MEAS[Copy measurement command]
+  LIVE -->|Last comparison of this page| EV
 ```
 
 ## Rules for every path
 
-- One way home: the breadcrumb, always first in the content column. A viewer copy with an adjacent `report.json` has no Home item.
-- One way sideways: older and newer comparison, in time order.
-- One way up: from Evidence, the breadcrumb returns to the Overview.
-- From Live, the breadcrumb returns to the Home, or to the Overview in a viewer copy with an adjacent `report.json`.
-- Browser Back steps through views. A view change adds a history entry.
-- The app never changes the active view without saying why.
+- One way up: the path in the header. Each part is a link to its level.
+- One way across: the navigation Tests, Runs, Live, always in the header (in the bottom bar at 390 px).
+- One way to the current run: the run chip, while a run is running.
+- j and k move to the next and previous item inside a list of items to decide. The page says "1 of 3 to decide".
+- Browser Back steps through views. A view change adds a history entry. A swap on the Live page replaces the entry.
+- The app never changes the active page or item without saying why. A run that ends does not move the person: the Run review shows "finished" and keeps the item in focus.
+- A finished result names its run: "results of the last finished run (09:12)". During a run, Tests, Component and Page show the last finished run and say so.
 
 ## Decision actions
 
-On a finding the page shows four labelled actions: Fix (copy the link), Known difference (copy the command), Noise or unstable (copy a re-capture command) and Pass on (copy the link). Decided by the owner on 2026-10-20 (#153, D15).
+The viewer is a static application. It cannot run a command or write a file. A decision therefore produces text for the person to use, and adds it to the Collected tray. Recording stays a command (R5.3, R11.5). The groups are new in 2.0. The actions and their commands come from the decided actions of 1.x (#153 D15, owner decisions of 2026-10-22 and 2026-11-06). New in 2.0: one command line per viewport, and the bundle command of R11.10 for Pass on. An id from the report reaches a command only as the decision builder of 1.x allows it: the id must be a plain id (letters, digits, `.`, `_`, `-`, and the reserved target `@project`). REPORT is a plain relative path and a fingerprint must have the form of R9.12, as in 1.x. A value that fails is not copied, and the action says why.
 
-The viewer is a static application. It cannot run a command or write a file. A decision action therefore produces text for the person to use:
+| Group | Action (key) | What the viewer copies | Shown when |
+| --- | --- | --- | --- |
+| This is OK | Known difference… (1) | `test-kit record-known REPORT --config FILE --target ID --viewport ID --artifact screenshot\|html\|status\|content --cause ID --reason TEXT`, one line per viewport. `--config`, `--cause` and `--reason` stay placeholders (owner decision of 2026-10-22). The viewer never puts typed text into a command. | A relative finding that a known difference can explain. Where 1.x offers it (R6.13). |
+| This is OK | Record decision… (1) | `test-kit record-decision ...` for a layout difference against a design side (R9.14). A layout difference is explained only by a decision. **Open point:** R9.14 says the viewer shows no decision yet; this action needs that part of R9.14 to change in wave 2.0-2. Only the decision `report-only` explains a difference, so only it belongs under "This is OK"; the place of `implement` is part of the same open point. | A layout finding. It takes the place of Known difference. |
+| This is OK | Allowlist entry… | `test-kit record-allowed REPORT --config FILE --target ID --check ID [--viewport ID] --fingerprint HASH --reason TEXT --owner TEXT` (#331, R9.12). The viewer fills in the report, target, check, viewport (none for a finding without one) and the `evidenceFingerprint`. `--config`, `--reason` and `--owner` stay placeholders. | An unexplained absolute finding with an `evidenceFingerprint`. |
+| This is not OK | Fix (2) | The link to the item. | Every finding. |
+| Not sure yet | Pass on (3) | The link, or the bundle command of R11.10 with `--output DIR` as a placeholder. | Every finding. |
+| Not sure yet | Noise or unstable (4) | `test-kit run --config FILE --target ID --viewport ID`. Copying it stores nothing; the run stores its evidence as any run does. | Every finding. |
 
-| Decision | What the viewer offers | What exists today |
-| --- | --- | --- |
-| Fix | Copy the link. The task or the agent gets the same view. | The link holds only `#r-<id>`. |
-| Known difference | Copy the command `test-kit record-known REPORT --config FILE --target ID --viewport ID --artifact screenshot|html|status|content --cause ID --reason TEXT`. The viewer fills in the report, target, viewport and artifact. `--config`, `--cause` and `--reason` stay placeholders. The person adds them and runs the command. R5.3 and R11.5 say recording must not be a viewer action: copying text does not record anything. Decided by the owner on 2026-10-22. | The command exists. The viewer does not build it. |
-| Allowlist entry (an unexplained absolute finding only) | Copy the command `test-kit record-allowed REPORT --config FILE --target ID --check ID --viewport ID --fingerprint HASH --reason TEXT --owner TEXT`. The viewer fills in the report, target, check, viewport and the `evidenceFingerprint` of the finding (no `--viewport` for a finding that has none). The fingerprint selects exactly that finding, so two findings of one check, target and viewport each get their own text. `--config`, `--reason` and `--owner` stay placeholders. Copying text records nothing: recording stays a command (R5.3, R9.12). A finding that is already explained gets no such action. The action shows its reason, and no text, for a finding with no `evidenceFingerprint` (a `lighthouse-budget` finding: change the budget in the config). Owner decision of 2026-11-06 (#331). | The command exists. The viewer does not build it. |
-| Noise or unstable | Copy the command `test-kit run --config FILE --target ID --viewport ID` with the target and viewport filled in. The person runs it and sees whether the difference stays. Copying the command stores nothing. The run stores its evidence as any run does. A stored noise mark is not part of 1.0. Decided by the owner on 2026-10-22. | The command exists. The viewer does not build it. |
-| Pass on | Copy the link. Later: an evidence bundle (issue #149). | None. |
+**Open point:** the exact flags of `record-decision` in the command box follow R9.14 at the time of wave 2.0-2. `--reason` and `--owner` stay placeholders.
 
-## Deep link grammar (R10.14)
+## Deep link
 
-`#r-<report id>/<view>/<target id>/<viewport id>/<artifact>/<finding id>?mode=<mode>`
-
-Each part is percent-encoded. In an export with an adjacent `report.json` the `r-<report id>` part is dropped.
-
-- `view`: `overview`, `evidence`, `findings`, `info`.
-- A missing or empty part takes the first valid value for its position. The report id must pass `validId`. The viewer matches target, viewport and finding ids against the open report, so the reserved target id `@project` is valid. A present but unknown part shows a message and opens the Overview of that report. A finding id selects the first finding with that id in report order (report data is untrusted).
-- The hash stays under the page origin. It never carries a URL.
+**Open point (wave 2.0-1, needs an owner answer and a change to R10.14):** 2.0 adds links for Runs, a run, Tests, a component, a page and a site layer. Proposal: keep `#r-<report id>/<view>/<target id>/<viewport id>/<artifact>/<finding id>?mode=` for the evidence of one finding, so every 1.x finding link still opens its evidence, and add `#runs`, `#run/<run id>`, `#tests`, `#component/<id>`, `#page/<id>` and `#layer/<id>`. Each part is percent-encoded. A report id passes `validId`; the other ids are matched against the report data, as in R10.14, so `@project` works. The hash never carries a URL. `#live/...` stays as in R10.17. The `mode` values change with the screenshot modes of `DESIGN.md` (Side by side, Slider, Difference, Blink); an old link with `mode=overlay` opens Side by side and says so.
 
 ## Live page (R10.17, R10.18)
 
@@ -98,7 +116,7 @@ The developer rebuilds a page and wants to click through the reference and the n
 | --- | --- |
 | Pickers | Target, side A, side B, viewport. The lists come from the config through `/live.json`. The viewer checks each id and drops an entry that fails. A design side is not offered. A target with a `null` path on a picked side is not offered. |
 | Layout | `swap` (default): one frame. The space bar and a button swap the sides. The space bar swaps only when the focus is not in a form control and not in a frame. The scroll position carries over as a ratio of the page height. `side-by-side`: two frames. Scroll sync `on` (default) or `off`: with `on`, a scroll of one frame scrolls the other to the same ratio of the page height (#468). The control shows only side by side. When a frame does not answer the scroll script, the page says that the scroll does not sync. |
-| Scale | Each frame lays out at the viewport width and height in CSS px, then scales down as a whole. Side by side, one factor for both. The factor shows next to the viewport: `desktop · 1440 px at 46 %`. Zoom: fit (default), 50 %, 75 %, 100 %. The Live page uses the full window width, not the content column (`DESIGN.md`, Layout). |
+| Scale | Each frame lays out at the viewport width and height in CSS px, then scales down as a whole. Side by side, one factor for both. The factor shows next to the viewport: `desktop · 1440 px at 46 %`. Zoom: fit (default), 50 %, 75 %, 100 %. The Live page uses the full window width (`DESIGN.md`, Layout). |
 | Frames | Each frame is sandboxed with no top navigation. Its `src` is the proxy origin from `/live.json` (`http://127.0.0.1:<port>` only) plus the target path. This is the one URL attribute that leaves the page origin. |
 | State | The hash `#live/<target>/<side A>/<side B>/<viewport>?layout=&zoom=&show=&sync=` holds it. An omitted side B is the first side that is not side A. A swap replaces the current history entry. Any other change adds one. |
 | Measure this view | Copies `test-kit before ... && test-kit after ...` for exactly the shown cell. The button says that `before` replaces the stored baseline of that selection. It runs nothing. A server route follows later as its own Tier 3 change. |
@@ -107,7 +125,19 @@ The developer rebuilds a page and wants to click through the reference and the n
 
 The Live page shows no class and no verdict. It is a look, not evidence (V3). The copied command makes the measurement.
 
+**Added in 2.0** (canvas M4):
+
+| Part | Rule |
+| --- | --- |
+| Components panel | A collapsible panel at the left lists the components found on the page (class prefix, #506 item D4). Key `[` shows or hides it. **Open point:** the names over the component boxes inside a frame need a new message from the proxy script, which R10.18 item 6 does not allow today. Without the class prefix the panel says "not set up". |
+| Height | `viewport` (default) or `window` (#469, owner decision option A, 2026-11-27). The Live hash holds it as `height=viewport\|window`, so the view stays reproducible (V2). |
+| Last comparison | A line names the last comparison of this page and links to its evidence. It shows no class on the frames. |
+| Header | The page states "live pages, not evidence · no verdict here". |
+
+
 ## Decided points
+
+These decisions of 1.x stay valid in 2.0 unless this file says otherwise. Where a line names a 1.x view (the Overview matrix, the Evidence view, Run details), the same text shows in its 2.0 place: a cell of Tests, the Evidence screen, the context column. The 1.x view set (Overview, Evidence, Findings, Run info) and the breadcrumb are replaced by the screens and paths above (gate 5).
 
 The owner decided these on 2026-10-22:
 
