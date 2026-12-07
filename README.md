@@ -592,8 +592,11 @@ and the optional `lighthouse` peer. The development dependency
 is pinned to 13.6.0. Measurement accepts page targets on a local or a remote
 side, over HTTP or HTTPS. Component targets fail explicitly.
 
-Speed isolates its requests without a proxy (R6.16). Chrome resolves only the
+Speed isolates its requests with host rules (R6.16). Chrome resolves only the
 own host and the hosts of `allowOrigins`. Every other host does not resolve.
+A loopback proxy that refuses every connection takes each `https` URL outside
+the own https origin and `allowOrigins`, so WebRTC TURN over TCP reaches no
+other port (R6.18).
 A local side must resolve to loopback. A local HTTPS side with a self-signed or
 mkcert certificate works: Chrome accepts that one certificate and verifies all
 others. A blocked request does not fail the measurement. The run lists it as

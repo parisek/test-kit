@@ -31,7 +31,9 @@ The report server binds to loopback. It serves a fixed compiled viewer, the chos
 report, and indexed PNG or response sidecar paths. Shared classification logic
 is bundled into the viewer. Assets must reside inside the report directory. It does not list directories
 or expose project configuration, arbitrary JSON, or files outside that directory.
-Only GET and HEAD are supported. Response sidecars have a 2 MiB size limit.
+Only GET and HEAD are supported. The report and history servers answer only the
+host names `127.0.0.1`, `localhost` and `[::1]` with their own port; any other `Host` gets 400 (R10.19).
+Response sidecars have a 2 MiB size limit.
 Other served files have an 80,000,000 byte size limit.
 Stop the command after review. Client evidence stays local.
 
