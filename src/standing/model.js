@@ -195,7 +195,8 @@ export function standingForReport(entries, report, now) {
 }
 
 // The standing item that explains a finding, or null. The classifier reads only the report (R4.4), and it checks the
-// scope and the bound again against the cell, so a report that was edited after production cannot widen it.
+// measured ratio and size of the cell again, so an edited copy of a measured value never explains. It trusts the copied
+// maxRatio and maxSizeDelta inside their ranges (at most 50 % and 2000 px), as R9.15 Binding specifies.
 // A finding of another artifact, an absolute finding, a subject report or a cell that is not complete is never explained.
 export function standingFor(report, finding) {
 	if (!isPlain(finding) || finding.artifact !== 'screenshot' || finding.runId !== undefined) return null;
