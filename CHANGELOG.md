@@ -10,6 +10,7 @@ Versions follow semver. Each release uses an immutable git tag.
 - Live page: side by side, a scroll of one frame scrolls the other frame to the same ratio of the page height (R10.17, #468). The control `Scroll sync` and the hash key `sync=on|off` hold the choice. The default is `on`. The proxy does not change.
 - Viewer Home (#391, owner decision on #474 point 7): each comparison row and the latest comparison card show a name and a thumbnail. The name is `reference → styleguide` (the sides) unless a person labelled both runs. The thumbnail is the difference image of the worst target (worst class first, then the largest ratio), with its ratio. `index.json` adds `title` and `preview` to each report (R10.13). A reader that does not know them ignores them.
 - `history --prune --reports [--keep N] [--yes]` removes old reports too (R12.5, item 8, #392). The newest N reports of each pair of sides stay, a report whose pair has a known difference stays, and the latest report of the workflow stays. Then the runs that only removed reports named are free for the normal run rules. Without `--yes` it lists and removes nothing. Without `--reports` nothing changes.
+- Live page: a height control `viewport | window` (R10.17 items 3 and 5, #469). `window` makes each frame as tall as the window at the current scale. The page then says that elements sized by the viewport height grow. The default `viewport` stays as before. Hash key `height=viewport|window`.
 
 ### Changed
 
