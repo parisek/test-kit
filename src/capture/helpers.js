@@ -223,6 +223,16 @@ export function allowedOriginFailure({ url, method, resourceType, allowOrigins, 
 
 // R3.9: an HTTP error answer of an allowed origin (below 200 or 400 and above) also fails the capture.
 // A 2xx and a 3xx answer pass: a redirect keeps the rule of its own (redirectPermitted).
+// R3.13: capture follows a redirect to an allowed origin in Node, and the browser gets the final answer under the first
+// URL of the chain. A relative reference in that stylesheet then resolves against the own side, so a font of the
+// allowed origin goes missing in silence. Such a stylesheet fails the capture instead (R3.9). A reference is relative
+// when it has no scheme and does not start with `//` or `#`. A comment that holds `url(` counts too: the check fails
+// closed.
+const RELATIVE_CSS_REFERENCE = /url\(\s*(["']?)\s*(?![a-z][a-z0-9+.-]*:|\/\/|#|["')])|@import\s+(["'])\s*(?![a-z][a-z0-9+.-]*:|\/\/)/i;
+export function hasRelativeCssReference(text) {
+  return typeof text === 'string' && RELATIVE_CSS_REFERENCE.test(text);
+}
+
 export function allowedOriginStatusFailure({ url, method, resourceType, allowOrigins, status }) {
   if (!isAllowedOriginRequest({ url, resourceType, allowOrigins })) return null;
   if (!Number.isInteger(status) || (status >= 200 && status < 400)) return null;

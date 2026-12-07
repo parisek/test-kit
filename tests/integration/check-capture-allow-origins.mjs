@@ -37,6 +37,7 @@ if (process.env.ALLOW_ORIGINS_CHILD) {
     const loop = request.url.match(/^\/l(\d+)\.css$/);
     if (loop) { response.writeHead(302, { Location: `/l${Number(loop[1]) + 1}.css` }); response.end(); return; }
     if (request.url === '/missing.css') { response.setHeader('Content-Type', 'text/css'); response.end(`@font-face{font-family:Ex;src:url(https://${ADDRESS}:${fontHost.address().port}/gone.woff2)}`); return; }
+    if (request.url === '/rel.css') { response.setHeader('Content-Type', 'text/css'); response.end('@font-face{font-family:Ex;src:url(f.woff2)}'); return; }
     if (request.url === '/seven.css') { response.setHeader('Content-Type', 'text/css'); response.end(''); return; }
     if (request.url === '/a.css') { response.setHeader('Content-Type', 'text/css'); response.end(`@font-face{font-family:Ex;src:url(https://${ADDRESS}:${fontHost.address().port}/f.woff2)}`); return; }
     // R3.13: a chain on the allowed origin, and a redirect back to the own side, which R3.9 refuses.
@@ -54,6 +55,8 @@ if (process.env.ALLOW_ORIGINS_CHILD) {
       '/round.css': `${fontOrigin}/back.css`, '/long.css': `${fontOrigin}/l1.css`, '/lost.css': `${fontOrigin}/nothing.css`,
       // Seven own hops, then the allowed origin: the own limit is the 20 hops of Chromium, not the 5 hops of allowed origins.
       ...Object.fromEntries([1, 2, 3, 4, 5, 6].map(n => [`/o${n}.css`, `/o${n + 1}.css`])), '/o7.css': `${fontOrigin}/seven.css`,
+      // The allowed stylesheet has a relative font URL, which the browser would resolve against the own side.
+      '/torel.css': `${fontOrigin}/rel.css`,
       // A chain that stays on the own side.
       '/p1.css': '/p2.css', '/p2.css': '/p3.css' };
     if (request.url === '/p2.css') ownHops += 1;
@@ -74,6 +77,7 @@ if (process.env.ALLOW_ORIGINS_CHILD) {
       '/lost': `<link rel="stylesheet" href="/lost.css">`,
       '/own-seven': `<link rel="stylesheet" href="/o1.css">`,
       '/own-only': `<link rel="stylesheet" href="/p1.css">`,
+      '/torel': `<link rel="stylesheet" href="/torel.css"><p style="font-family:Ex,serif">Hello</p>`,
       '/': '',
       '/font': `<link rel="stylesheet" href="${fontOrigin}/a.css"><p style="font-family:Ex,serif">Hello</p>`,
       '/redirect': `<link rel="stylesheet" href="${fontOrigin}/r.css">`,
@@ -85,12 +89,12 @@ if (process.env.ALLOW_ORIGINS_CHILD) {
   });
   await new Promise(resolve => local.listen(0, '127.0.0.1', resolve));
   try {
-    const targets = ['home', 'font', 'redirect', 'script', 'other', 'missing', 'via-own', 'back', 'own-own', 'round', 'long', 'lost', 'own-seven', 'own-only'].map(id => ({ id, kind: 'page', title: id, path: id === 'home' ? '/' : `/${id}` }));
+    const targets = ['home', 'font', 'redirect', 'script', 'other', 'missing', 'via-own', 'back', 'own-own', 'round', 'long', 'lost', 'own-seven', 'own-only', 'torel'].map(id => ({ id, kind: 'page', title: id, path: id === 'home' ? '/' : `/${id}` }));
     const base = { schemaVersion: 1, targets, viewports: [{ id: 'desktop', width: 400, height: 300 }], artifacts: ['screenshot', 'status'], checks: [], runsRoot: 'runs', screenshot: { timeoutMs: 5000 } };
-    const side = list => ({ local: { origin: `http://127.0.0.1:${local.address().port}`, settle: { waitMs: 100 }, ...(list ? { allowOrigins: list } : {}) } });
+    const side = (list, remote) => ({ local: { origin: `http://127.0.0.1:${local.address().port}`, settle: { waitMs: 100 }, ...(remote ? { remote: true } : {}), ...(list ? { allowOrigins: list } : {}) } });
     const configPath = join(directory, `config-${process.env.ALLOW_ORIGINS_CHILD}.json`);
-    const run = async list => {
-      await writeFile(configPath, JSON.stringify({ ...base, sides: side(list) }));
+    const run = async (list, remote = false) => {
+      await writeFile(configPath, JSON.stringify({ ...base, sides: side(list, remote) }));
       const { run: result } = await capture({ configPath, side: 'local' });
       return id => result.captures.find(row => row.targetId === id);
     };
@@ -102,6 +106,9 @@ if (process.env.ALLOW_ORIGINS_CHILD) {
     assert.equal(ownHops, 1, 'without the list, only the browser requests an own redirect hop: capture does not look ahead');
     const row = await run([{ origin: fontOrigin, types: ['stylesheet', 'font'] }]);
     assert.equal(row('home').state, 'captured');
+    // With the list, the look-ahead and then the browser request each own hop of a chain that stays on the own side.
+    assert.equal(ownHops, 3, 'an own chain goes back to the browser, which follows it itself');
+    assert.equal(row('own-only').state, 'captured');
     assert.equal(row('script').state, 'failed', 'a script is not on the list of types');
     assert.equal(row('other').state, 'failed', 'an origin that is not named stays blocked');
     if (trusted) {
@@ -128,6 +135,8 @@ if (process.env.ALLOW_ORIGINS_CHILD) {
       assert.equal(row('own-seven').state, 'captured', JSON.stringify(row('own-seven')));
       assert.ok(hits.includes('font/seven.css'), `the long own chain reaches the allowed origin: ${hits}`);
       const ownOrigin = `http://127.0.0.1:${local.address().port}/`;
+      assert.equal(row('torel').state, 'failed', 'an allowed stylesheet with a relative URL fails the capture');
+      assert.match(row('torel').error.message, /failed \(relative URL\)/);
       assert.ok(referers.length >= 3 && referers.every(value => value === ownOrigin), `a hop sends the own origin as Referer, no path: ${referers}`);
     } else {
       assert.equal(hits.length, 0, `the capture verifies the certificate, so no request completes: ${hits}`);
@@ -137,6 +146,11 @@ if (process.env.ALLOW_ORIGINS_CHILD) {
       // R3.13: the certificate check also holds for a redirect from the own side to the allowed origin.
       assert.equal(row('via-own').state, 'failed', 'a redirect to an allowed origin with a bad certificate fails the capture');
       assert.match(row('via-own').error.message, /allowed origin \(allowOrigins\) failed \(certificate\)/);
+      // A remote side verifies certificates in its own context. The hops that capture follows in Node verify them too.
+      const remoteRow = await run([{ origin: fontOrigin, types: ['stylesheet', 'font'] }], true);
+      assert.equal(remoteRow('via-own').state, 'failed', 'a remote side also fails on a bad certificate of a redirect hop');
+      // The stylesheet hop itself fails, not only the font that the stylesheet would load next.
+      assert.match(remoteRow('via-own').error.message, /allowed origin \(allowOrigins\) failed \(certificate\): .*, stylesheet\.$/);
     }
     console.log(`Local side with allowOrigins (${process.env.ALLOW_ORIGINS_CHILD} certificate) passes.`);
   } finally {

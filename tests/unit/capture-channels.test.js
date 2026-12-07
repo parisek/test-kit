@@ -5,7 +5,7 @@ import { mkdtemp, writeFile, readdir, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { capture } from '../../src/capture/index.js';
-import { captureChromiumArgs, CAPTURE_REMOVED_GLOBALS, CAPTURE_GLOBALS_SCRIPT } from '../../src/capture/helpers.js';
+import { captureChromiumArgs, hasRelativeCssReference, CAPTURE_REMOVED_GLOBALS, CAPTURE_GLOBALS_SCRIPT } from '../../src/capture/helpers.js';
 
 const flag = (args, name) => args.find(value => value.startsWith(`--${name}=`))?.slice(name.length + 3);
 
@@ -64,4 +64,9 @@ test('capture refuses an origin that could split a switch before a run directory
     assert.equal(started, false);
     assert.deepEqual(await readdir(directory), ['config.json']);
   } finally { await rm(directory, { recursive: true, force: true }); }
+});
+
+test('a stylesheet with a relative reference is found, so it cannot lose a font in silence (R3.13)', () => {
+  for (const text of ['a{src:url(f.woff2)}', 'a{src:url("/f.woff2")}', "@import 'x.css';", 'a{src:url( ../f )}']) assert.equal(hasRelativeCssReference(text), true, text);
+  for (const text of ['a{src:url(https://x.example/f)}', 'a{src:url("//x.example/f")}', 'a{src:url(data:font/woff2;base64,AA)}', 'a{b:url(#m)}', '@import url("https://x.example/a.css");', 'a{}']) assert.equal(hasRelativeCssReference(text), false, text);
 });
