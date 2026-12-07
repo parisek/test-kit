@@ -1,6 +1,6 @@
 # Process skills: design
 
-Status: decided by the owner on 2026-10-18. Skill 1 (`vision-check`) is built: `.claude/skills/vision-check/SKILL.md`, `docs/skills/vision-check.md`, and the record parser `scripts/milestone/records.js` with `check-record.js`. Nothing else in this document is built yet. Each skill and each check ships in its own pull request.
+Status: decided by the owner on 2026-10-18. Skill 1 (`vision-check`) is built: `.claude/skills/vision-check/SKILL.md`, `docs/skills/vision-check.md`, and the record parser `scripts/milestone/records.js` with `check-record.js`. Since then, parts of milestone 1.7 are built; each section says so (for example "As built" for `pr-fields-check` and `tier-3-gate`, issue #491). Each skill and each check ships in its own pull request.
 
 Decisions of 2026-10-18:
 
@@ -256,7 +256,7 @@ The agent record of a pull request template holds fields that the author fills a
 As built (issue #491). The workflow `.github/workflows/pr-fields.yml` (name `PR fields`) runs the job `pr-fields-check` with `scripts/process/pr-fields.mjs`. What differs from the design below:
 - Trigger: `pull_request` with types `opened`, `edited`, `synchronize`, `reopened`, `ready_for_review`, `labeled` and `unlabeled`. The result is a check run (the job), not a commit status. Permissions: `contents: read` only.
 - It loads the script, `records.mjs`, `docs/vision.md` and `docs/specification.md` from the base branch. The pull request body reaches the job only through an environment variable and a file. GitHub runs the workflow file of the pull request, so a pull request that edits `pr-fields.yml` can change the check; that edit is an owner path.
-- It checks three fields: `tier` (one of 1, 2 or 3), `principle` (a number in the "Principles" list of `docs/vision.md`) and `requirements` (R-numbers of the base specification, or `none` and a reason). These are the three list lines of the current template. It does not compare the fields with the records. The other rows of the table are not built.
+- It reads only the section `## Tier, principle and requirement` of the body, without HTML comments and code blocks. It checks three fields: `tier` (one of 1, 2 or 3), `principle` (a number in the "Principles" list of `docs/vision.md`) and `requirements` (R-numbers of the base specification, or `none` and a reason). These are the three list lines of the current template. It does not compare the fields with the records. The other rows of the table are not built.
 
 The design follows. `pr-fields-check` (a status check; required only after the ruleset lists it) reads the template from the pull request body and the diff from the API. It never runs code from the pull request. Trigger: `pull_request_target` with types `opened`, `edited`, `synchronize`, `reopened` and `ready_for_review`. Permissions: `contents: read`, `pull-requests: read`, `statuses: write`. It runs from the base branch and reads `scripts/milestone/security-paths.json` from the base branch, because a pull request could edit that list. Each field has one checker:
 
@@ -284,7 +284,7 @@ Both events run the workflow file from the default branch. The workflow does not
 ### Tier 3 gate
 
 As built (issue #491). The same workflow runs the job `tier-3-gate` with `scripts/process/tier3-gate.mjs`. What differs from the design below:
-- It fails when the body says Tier 3 (the `Tier` line of the template), or when the diff touches a path of `scripts/process/owner-paths.txt`, and the pull request has no label `owner-approved`. It shares the label and the path list with `owner-paths`. It does not detect a new runtime dependency.
+- It fails when the body says Tier 3 (the `Tier` line of the template), or when the diff touches a path of `scripts/process/owner-paths.txt`, and the pull request has no label `owner-approved`. It shares the label and the path list with `owner-paths`. It does not detect a new runtime dependency. An owner path is not always Tier 3 (a typo fix in a design file is Tier 1); the gate is stricter than the vision and asks the owner for every owner path.
 - It uses `owner-approved`, not `tier-3-approved`. It does not read the label events and does not bind the label to the head SHA: the label stays valid after a later push, as for `owner-paths`.
 - The result is a check run of the `pull_request` workflow, with `contents: read` only. It removes no label.
 
@@ -383,7 +383,7 @@ The vision lists seven Tier 3 categories. The table splits one of them ("a stabl
 | --- | --- |
 | Any change to `docs/vision.md` | CI: `owner-paths` and `tier-3-gate` (an owner path) |
 | A change to a principle, goal or non-goal | Reviewers. CI sees it only when the change is in `docs/vision.md` |
-| A new runtime dependency | Planned for CI (diff of the `dependencies` field in `package.json` and of the lockfile); not built. Today: reviewers (the record) and the owner label `dependency-approved` by hand |
+| A new runtime dependency | Planned for CI (diff of the `dependencies` field in `package.json` and of the lockfile); not built. Today: reviewers judge it (the record) and send it to the owner |
 | A change to a default, to retention, or to the default check set | Reviewers (the record field `default_behavior`) |
 | A stable release tag or an rc tag | Not detected by a workflow: `release.yml` runs after the tag exists. The control is the tag ruleset, which does not exist yet. The script never pushes a stable tag or an rc tag (R13.45). The audit checks every stable tag |
 | A merge of a milestone into `main` | Does not apply. There is no milestone branch (vision, "Milestones and releases"). Each pull request merges into `main` on its own |

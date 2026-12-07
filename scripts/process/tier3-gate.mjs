@@ -45,9 +45,9 @@ function main(argv) {
 	const files = changedPathsZ(git(...DIFF_ARGS, mergeBase, head));
 	const result = evaluate({ body: readFileSync(bodyFile, 'utf8'), files, patterns, labels });
 	for (const reason of result.reasons) console.log(`- ${reason}`);
-	if (!result.tier3) console.log('No Tier 3 item found.');
-	else if (result.approved) console.log(`The label ${APPROVAL_LABEL} allows this Tier 3 change.`);
-	else console.log(`This is a Tier 3 change. The owner can allow it with the label ${APPROVAL_LABEL}.`);
+	if (!result.tier3) console.log('No Tier 3 body and no owner path found.');
+	else if (result.approved) console.log(`The label ${APPROVAL_LABEL} allows this change.`);
+	else console.log(`This change needs the owner. The owner can allow it with the label ${APPROVAL_LABEL}.`);
 	return result.ok ? 0 : 1;
 }
 

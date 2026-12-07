@@ -49,6 +49,19 @@ test('the empty template fails on all three fields', () => {
 	assert.equal(result.errors.length, 3, result.errors.join(' | '));
 });
 
+test('a list line outside the record section or in a code block cannot hide a field', () => {
+	const owner = ['## Review focus', '', '- Tier 2 is what I hoped for, see: x', '', '```', '- Tier (1, 2 or 3): 1', '```', ''].join('\n');
+	const result = checkFields(owner + body({ tier: '3' }), { principles, requirementIds });
+	assert.equal(result.tier, 3);
+	assert.equal(evaluate({ body: owner + body({ tier: '3' }), files: [], patterns, labels: [] }).ok, false);
+});
+
+test('a body without the record section fails', () => {
+	const result = checkFields('- Tier (1, 2 or 3): 2\n- Principle: 8\n- Requirement: R13.46\n', { principles, requirementIds });
+	assert.equal(result.ok, false);
+	assert.match(result.errors.join(' '), /No section/);
+});
+
 test('a tier outside 1 to 3, a principle outside the list and an unknown R-number fail', () => {
 	assert.match(checkFields(body({ tier: '4' })).errors.join(' '), /1, 2 or 3/);
 	assert.match(checkFields(body({ principle: String(principles + 1) }), { principles }).errors.join(' '), /not in docs\/vision\.md/);

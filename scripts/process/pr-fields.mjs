@@ -11,10 +11,23 @@ import { readFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 import { requirementIdsFrom } from './records.mjs';
 
-// The value after the colon of the first list line that starts with the label. HTML comments are removed first.
-export function fieldValue(body, label) {
+// The agent record section of the template. Only this section counts, so a line in the owner part or in a code block cannot hide a field.
+export const SECTION = '## Tier, principle and requirement';
+
+// The text of the agent record section, without HTML comments and fenced code. Empty when the section is missing.
+export function recordSection(body) {
 	// An unclosed comment hides the rest of the body, as it does in the rendered page.
-	const text = String(body ?? '').replace(/<!--[\s\S]*?(?:-->|$(?![\s\S]))/g, '');
+	const text = String(body ?? '').replace(/\r\n?/g, '\n').replace(/<!--[\s\S]*?(?:-->|$(?![\s\S]))/g, '').replace(/^```[\s\S]*?(?:^```|(?![\s\S]))/gm, '');
+	const start = text.indexOf(`${SECTION}\n`);
+	if (start < 0) return '';
+	const rest = text.slice(start + SECTION.length + 1);
+	const end = rest.search(/^#{1,2} /m);
+	return end < 0 ? rest : rest.slice(0, end);
+}
+
+// The value after the colon of the first list line of the record section that starts with the label.
+export function fieldValue(body, label) {
+	const text = recordSection(body);
 	const line = new RegExp(`^\\s*[-*]\\s+\\*{0,2}${label}\\b[^:\\n]*:\\*{0,2}[ \\t]*(.*)$`, 'im').exec(text);
 	return line ? line[1].trim() : undefined;
 }
@@ -33,6 +46,7 @@ export function checkFields(body, { principles = 0, requirementIds } = {}) {
 	const tierText = fieldValue(body, 'Tier');
 	// One tier only: "1, 2 or 3" copied from the label is not a value.
 	const tier = /^\**([123])\b(?!\s*(?:,|or\b))/.exec(tierText ?? '')?.[1];
+	if (!recordSection(body)) errors.push(`No section "${SECTION}".`);
 	if (tierText === undefined) errors.push('No "Tier" line.');
 	else if (!tier) errors.push('The tier must be 1, 2 or 3.');
 
