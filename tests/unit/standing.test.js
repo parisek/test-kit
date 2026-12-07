@@ -306,6 +306,7 @@ test('each binding condition of a copied item is checked, so a forged item never
 	assert.equal(forged((item) => { item.maxRatio = 500; }), false, 'maxRatio out of range');
 	assert.equal(forged((item, input) => { item.maxSizeDelta = 99999; input.entries[0].viewports[0].artifacts.screenshot.diff.size.b.height = 250; }), false, 'maxSizeDelta out of range');
 	assert.equal(forged((item) => { item.targetId = 'other'; }), false, 'target');
+	assert.equal(forged((item) => { item.viewportId = 'mobile'; }), false, 'viewport');
 });
 
 test('compareRuns refuses a bad standing list, and a file over 1 MB is refused (R9.15)', async () => {
