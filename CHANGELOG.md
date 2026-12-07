@@ -13,6 +13,7 @@ Versions follow semver. Each release uses an immutable git tag.
 
 ### Changed
 
+- Design authority for viewer 2.0 (gate 5, #5, #515): `PRODUCT.md`, `DESIGN.md` and `docs/viewer-workflow.md` now describe variant M (Tests, Runs, Live; exceptions first; decisions grouped as OK, not OK, not sure yet; Collected tray). The viewer of 1.x does not change until wave 2.0-1.
 - Viewer build: Vue 3.5.46, Vite 8.3.8, @vitejs/plugin-vue 6.0.11, Vitest 5.1.1 and @vue/test-utils 2.6.0 (#498). The viewer is rebuilt; it behaves the same.
 - Dev pin: `@playwright/test` 1.65.1 (Chromium 159, revision 1255; 1.65.0 had Chromium 158, revision 1254; #497). A comparison of a run captured with 1.65.0 and a run of 1.65.1 is `incompatible` (tool versions, R8.9). `docs/rc-trial.md` installs the same version. The peer range stays `>=1.49`.
 - Dev pins: `stylelint` 18.1.0 and `stylelint-config-standard` 41.1.0 (#459). The peer range stays `^17.15.0 || ^18.0.0` and `^40.0.0 || ^41.0.0`. CI runs the rules on Stylelint 18 (Node 22.22.2 and 24) and on Stylelint 17 (Node 22.19, the `engines` floor).
