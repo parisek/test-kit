@@ -186,6 +186,18 @@ test('a recorded standing entry explains the next comparison until the differenc
 		await assert.rejects(recordStanding({ reportPath: first.reportPath, target: 'grid', viewport: 'desktop', maxRatio: '1.5', cause: 'own-breakpoints', reason: 'Own breakpoints.', ref: 'docs/breakpoints.md', owner: 'team', configPath }), /above --max-ratio/);
 		const recorded = await recordStanding({ reportPath: first.reportPath, target: 'grid', viewport: 'desktop', maxRatio: '3', cause: 'own-breakpoints', reason: 'Own breakpoints.', ref: 'docs/breakpoints.md', owner: 'team', configPath });
 		assert.equal(recorded.ratio, 2);
+		// Refusals: another artifact, a size above the bound, an oracle target. Each reads an edited copy of the report.
+		const args = { target: 'grid', viewport: 'desktop', maxRatio: '3', cause: 'c', reason: 'r', ref: 'x', owner: 'o', id: 'refused', configPath };
+		await assert.rejects(recordStanding({ ...args, reportPath: first.reportPath, artifact: 'html' }), /screenshot artifact only/);
+		const edited = async (name, change) => {
+			const copy = JSON.parse(await readFile(first.reportPath, 'utf8'));
+			change(copy);
+			await mkdir(join(dir, 'reports', name), { recursive: true });
+			await writeFile(join(dir, 'reports', name, 'report.json'), JSON.stringify(copy));
+			return join(dir, 'reports', name, 'report.json');
+		};
+		await assert.rejects(recordStanding({ ...args, reportPath: await edited('taller', copy => { copy.entries[0].viewports[0].artifacts.screenshot.diff.size.b.height = 31; }) }), /above --max-size-delta 0/);
+		await assert.rejects(recordStanding({ ...args, reportPath: await edited('oracle', copy => { copy.entries[0].judge = 'oracle'; }) }), /oracle/);
 		await assert.rejects(recordStanding({ reportPath: first.reportPath, target: 'grid', viewport: 'desktop', maxRatio: '3', cause: 'c', reason: 'r', ref: 'x', owner: 'o', reviewBy: '2020-01-01', configPath }), /has not passed/);
 		await writeFile(join(dir, 'other.config.json'), JSON.stringify({ ...config, sides: { staging: { origin: 'http://localhost:8081' } } }));
 		await assert.rejects(recordStanding({ reportPath: first.reportPath, target: 'grid', viewport: 'desktop', maxRatio: '3', cause: 'c', reason: 'r', ref: 'x', owner: 'o', id: 'second', configPath: join(dir, 'other.config.json') }), /does not hold the sides/);
@@ -264,3 +276,16 @@ test('diff and after read the standing file before any report, and a bad file st
 		assert.deepEqual(entries, [], '--standing overrides the path; a missing file is empty');
 	} finally { await rm(dir, { recursive: true, force: true }); }
 });
+
+test('the classifier checks the state and the size of the cell again (R9.15)', () => {
+	const input = report();
+	input.standing = decide(input).standing;
+	assert.equal(findingIsExplained(input, input.findings[0]), true);
+	const grown = structuredClone(input);
+	grown.entries[0].viewports[0].artifacts.screenshot.diff.size.b.height = 201;
+	assert.equal(findingIsExplained(grown, grown.findings[0]), false, 'a 1 px size change above maxSizeDelta 0');
+	const broken = structuredClone(input);
+	broken.entries[0].viewports[0].artifacts.screenshot.state = 'incompatible';
+	assert.equal(findingIsExplained(broken, broken.findings[0]), false, 'a cell that is not complete');
+});
+
