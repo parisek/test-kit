@@ -15,6 +15,9 @@ const server = createServer((request, response) => {
   if (request.url === '/port-redirect') {
     response.writeHead(301, { Location: `http://127.0.0.1:${router.address().port}/port-redirect` }); response.end(); return;
   }
+  // R13.13, #436: a chain whose second hop leaves the origin. The browser follows that hop outside the route (#511).
+  if (request.url === '/chain') { response.writeHead(302, { Location: '/chain2' }); response.end(); return; }
+  if (request.url === '/chain2') { response.writeHead(302, { Location: `http://127.0.0.1:${router.address().port}/` }); response.end(); return; }
   if (request.url === '/external-redirect') {
     response.writeHead(302, { Location: 'https://example.invalid/' }); response.end(); return;
   }
@@ -98,6 +101,17 @@ try {
     assert.match(row.error.message, new RegExp(`to http://127\\.0\\.0\\.1:${router.address().port}\\.`));
   }
   assert.equal(routerRequests, 1, 'No client navigation reaches the router.');
+  // The chain reaches the router (#511), but it fails with the same code before any artifact of the router is stored.
+  const chainConfig = join(directory, 'chain.json');
+  await writeFile(chainConfig, JSON.stringify({ schemaVersion: 1, sides: { local: { origin, settle: { waitMs: 0 } } },
+    targets: [{ id: 'chain', kind: 'page', path: '/chain' }], viewports: [{ id: 'desktop', width: 400, height: 300 }],
+    artifacts: ['status', 'html'], checks: [], runsRoot: 'runs-chain', screenshot: { timeoutMs: 3000 } }));
+  const chain = (await capture({ configPath: chainConfig, side: 'local', originBound: true })).run.captures[0];
+  assert.equal(chain.state, 'failed', JSON.stringify(chain));
+  assert.equal(chain.error.code, 'DDEV_REDIRECT_LEFT_ORIGIN', JSON.stringify(chain));
+  assert.ok(!chain.artifacts?.html || chain.artifacts.html.state !== 'captured', `no html of the router is stored: ${JSON.stringify(chain.artifacts)}`);
+  const plainChain = (await capture({ configPath: chainConfig, side: 'local' })).run.captures[0];
+  assert.equal(plainChain.state, 'captured', 'without --ddev the chain stays allowed (R3.10)');
   console.log('Capture guards pass: assets, frames, popups, redirects, submissions, sockets, font deadline, DDEV origin redirect and client navigation.');
 } finally {
   await rm(directory, { recursive: true, force: true });

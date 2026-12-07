@@ -91,7 +91,14 @@ async function captureOne(browser, config, side, target, viewport, runDir, prove
   const remote = config.sides[side].remote === true;
   const allowedUrl = value => remote ? isOwnOrigin(value, config.sides[side].origin) : isLocalUrl(value);
   // R13.13, #436: with --ddev the page must also end on the side origin, so each gate on the page URL checks the origin itself.
-  const onSide = value => allowedUrl(value) && (!originBound || isOwnOrigin(value, config.sides[side].origin));
+  // A page that ends on another origin names it as the failure (DDEV_REDIRECT_LEFT_ORIGIN), unless R3.7 already named a
+  // blocked request.
+  const onSide = value => {
+    if (!allowedUrl(value)) return false;
+    if (!originBound || isOwnOrigin(value, config.sides[side].origin)) return true;
+    if (!firstBlocked) { try { leftOrigin ??= new URL(value).origin; } catch { leftOrigin ??= 'another origin'; } }
+    return false;
+  };
   provenance = targetProvenance(config, side, target, provenance);
   let artifacts = {};
   let statusCode;
@@ -308,6 +315,9 @@ async function captureOne(browser, config, side, target, viewport, runDir, prove
     finalPath = new URL(response.url()).pathname;
     if (remote) edge ??= edgeStop({ status: statusCode, headers: response.headers(), main: true });
     if (edge) throw new Error('Remote edge stop');
+    // R13.13, #436: the browser follows the later hops of a redirect chain outside the route (#511). With --ddev, a page
+    // that ends on another origin fails here, before any artifact of it is stored.
+    if (originBound && !onSide(response.url())) throw new Error('Nonlocal navigation');
     artifacts = await storeResponse({ response, origin: config.sides[side].origin, requested: config.artifacts, runDir, targetId: target.id, viewportId: viewport.id, provenance, assets, active: () => !expired, artifacts });
     if (!config.artifacts.includes('screenshot') && !config.artifacts.includes('content') && !config.artifacts.includes('behavior') && !(config.artifacts.includes('layout') && target.layout) && !packRun?.ids.length) {
       if (edge || blocked || unexpectedNavigation || !onSide(page.url())) throw new Error('Nonlocal navigation');
