@@ -2,6 +2,7 @@ import { createServer } from 'node:http';
 import { open, readdir, realpath } from 'node:fs/promises';
 import { resolve, relative, isAbsolute } from 'node:path';
 import { serve } from '../server/serve.js';
+import { loopbackHostMatches } from '../server/host.js';
 import { validId } from './valid-id.js';
 import { DEFAULT_STORE } from '../config/store.js';
 
@@ -86,6 +87,8 @@ export async function startHistory({ root = process.cwd(), local = resolve(root,
     response.setHeader('Content-Security-Policy', "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'");
     response.setHeader('X-Content-Type-Options', 'nosniff');
     try {
+      // R10.19: a Host other than a loopback name with this port is refused (DNS rebinding, #425).
+      if (!loopbackHostMatches(request.headers, server.address().port)) { response.writeHead(400); response.end(); return; }
       if (!['GET', 'HEAD'].includes(request.method)) { response.writeHead(405, { Allow: 'GET, HEAD' }); response.end(); return; }
       const raw = request.url || '';
       if (!raw.startsWith('/') || raw.startsWith('//') || /[\\\u0000]/.test(raw)) { response.writeHead(400); response.end(); return; }

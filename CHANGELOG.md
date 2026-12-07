@@ -26,6 +26,7 @@ Versions follow semver. Each release uses an immutable git tag.
 - Viewer Home: the hover of a verdict history dot is visible on the page background (#391).
 - Viewer Home: each dot of the verdict history opens its comparison, like its row (R10.3, #391). A dot of an unavailable comparison stays text.
 - `perf` stops a WebRTC TURN connection over TCP to the own address (R6.18, #426): Chrome runs behind a loopback proxy that refuses every `https` connection outside the own origin and `allowOrigins`. `http` requests do not change. An `https` request to a blocked host still counts as blocked evidence. The speed network policy moves to `host-allowlist-v2`, so a new speed run is not compared with an older one (owner decision).
+- The report server and the history server answer only a `Host` of `127.0.0.1`, `localhost` or `[::1]` with their own port, and refuse any other with 400 (R10.19, #425). A web page that rebinds its name to `127.0.0.1` can no longer read a report or the history. Migration: a tunnel or port forward must keep the port number and use a loopback name (for example `ssh -L 8080:127.0.0.1:8080`, then open `http://localhost:8080`).
 
 ## [1.5.0] - 2026-11-27
 
