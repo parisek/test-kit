@@ -1,3 +1,5 @@
+import { NETWORK_GLOBALS } from '../design/claude-design-refs.js';
+
 export function isLocalUrl(value) {
   let url;
   try { url = new URL(value); } catch { return false; }
@@ -221,8 +223,73 @@ export function allowedOriginFailure({ url, method, resourceType, allowOrigins, 
 
 // R3.9: an HTTP error answer of an allowed origin (below 200 or 400 and above) also fails the capture.
 // A 2xx and a 3xx answer pass: a redirect keeps the rule of its own (redirectPermitted).
+// R3.13: capture follows a redirect to an allowed origin in Node. The browser request belongs to the first URL of the
+// chain, the own side, so the browser must not take the final answer as an answer of that URL:
+// - a stylesheet gets a one-line stylesheet that imports the final URL. The browser then asks the allowed origin for it
+//   as a new request, which the route checks again (R3.9), and it resolves each relative reference against the final
+//   URL, as it would after a redirect;
+// - a font has no references. It gets the final body, without the headers that would act on the own side.
+// The URL comes from a `URL` object, so it has no line break; a quote and a backslash are escaped.
+export function cssImportOf(url) {
+  const href = new URL(url).href.replace(/["\\]/g, character => `\\${character.charCodeAt(0).toString(16)} `);
+  return `@import url("${href}");\n`;
+}
+// A list of the headers that describe the body keeps out every header that could act on the own side (a cookie,
+// Clear-Site-Data, HSTS, Set-Login and headers that do not exist yet).
+const FONT_HEADERS = new Set(['content-type', 'content-length', 'content-encoding', 'cache-control', 'expires', 'last-modified', 'etag', 'access-control-allow-origin', 'timing-allow-origin', 'cross-origin-resource-policy', 'x-content-type-options']);
+export function thirdPartyResponseHeaders(headers) {
+  return Object.fromEntries(Object.entries(headers ?? {}).filter(([name]) => FONT_HEADERS.has(String(name).toLowerCase())));
+}
+
 export function allowedOriginStatusFailure({ url, method, resourceType, allowOrigins, status }) {
   if (!isAllowedOriginRequest({ url, resourceType, allowOrigins })) return null;
   if (!Number.isInteger(status) || (status >= 200 && status < 400)) return null;
   return describeBlockedRequest({ url, method, resourceType, topLevel: false, navigation: false, failure: `HTTP ${status}` });
+}
+
+// R3.13: the globals a capture removes from every frame before a page script runs. These channels do not pass the
+// context route: WebRTC, WebTransport and WebSocketStream (the `claude-design` list), and `fetchLater` and
+// `SharedWorker`, which a page could aim at a host the proxy bypasses (measured 2026-12-06: a shared-worker POST to
+// the own origin of a remote side arrived). A dedicated worker stays: its HTTP requests pass the route. Each name becomes `undefined`, not writable and
+// not configurable. It is a string, so this file stays free of DOM code.
+export const CAPTURE_REMOVED_GLOBALS = Object.freeze([...NETWORK_GLOBALS, 'fetchLater', 'SharedWorker']);
+export const CAPTURE_GLOBALS_SCRIPT = `(() => {
+  for (const name of ${JSON.stringify(CAPTURE_REMOVED_GLOBALS)}) {
+    try { Object.defineProperty(globalThis, name, { value: undefined, writable: false, configurable: false, enumerable: false }); } catch {}
+  }
+})();`;
+
+// R3.13, #423: the Chromium switches of a capture. Every request that the context route allows goes out through
+// `route.fetch` in Node and returns through `route.fulfill`, so the browser needs no connection for it. One exception:
+// Playwright routes only the first URL of a redirect, so the browser follows a permitted redirect itself (measured
+// 2026-12-06, Playwright 1.65: the route saw `/a` only and the browser asked the network for `/b`). The proxy closes
+// every connection at once. The bypass list names the own hosts that a redirect may reach (R3.3, R3.10): on a local
+// side the loopback and DDEV hosts, on a remote side its own origin. An `allowOrigins` origin is a third party: it is
+// not on the list, and capture follows a redirect to it in Node with the checks of R3.9 (see the route handler).
+// `<-loopback>` removes the implicit loopback bypass of Chromium, so only these entries skip the proxy. A channel that
+// the route does not see (a shared worker, a worker WebSocket, a speculation-rules prefetch, `fetchLater`,
+// `WebSocketStream`, WebRTC TURN over TCP, WebTransport) reaches no other host. A host name outside the list never
+// resolves, and WebRTC uses no direct UDP. The port comes from the caller's own proxy.
+const LOCAL_BYPASS = Object.freeze(['localhost', '*.localhost', '127.0.0.1/8', '[::1]', '*.ddev.site']);
+// The host resolver rules match a host as text, so an IP literal needs its own EXCLUDE too: `MAP *` maps
+// `127.0.0.2` as well (measured 2026-12-06: a redirect on a `127.0.0.2` side failed until `EXCLUDE 127.0.0.2`).
+const LOCAL_NAMES = Object.freeze(['localhost', '*.localhost', '*.ddev.site', '127.*', '[::1]', '::1']);
+const SAFE_ORIGIN = /^https?:\/\/(?:[a-z0-9._-]+|\[[0-9a-f:.]+\])(?::\d{1,5})?$/;
+const DEFAULT_PORT = Object.freeze({ 'http:': '80', 'https:': '443' });
+export function captureChromiumArgs(proxyPort, side) {
+  if (!Number.isSafeInteger(proxyPort) || proxyPort < 1 || proxyPort > 65535) throw new Error('A browser port must be a TCP port number.');
+  const origins = [...(side?.remote === true ? [side.origin] : [])].map(value => {
+    let url = null;
+    try { url = new URL(value); } catch { /* Refused below. */ }
+    // A bypass switch takes only a plain origin. The configuration already checks each value, so this is a second guard.
+    if (!url || !SAFE_ORIGIN.test(url.origin)) throw new Error('A side origin is not a plain HTTP origin. Capture cannot guard it.');
+    return url;
+  });
+  // A bypass entry without a port matches every port of the host, so each entry names its port, the default one too.
+  const bypass = [...(side?.remote === true ? [] : LOCAL_BYPASS), ...origins.map(url => `${url.protocol}//${url.hostname}:${url.port || DEFAULT_PORT[url.protocol]}`)];
+  // An IPv6 literal goes in with and without its brackets, as the local list does for the loopback address.
+  const names = [...(side?.remote === true ? [] : LOCAL_NAMES), ...origins.flatMap(url => url.hostname.startsWith('[') ? [url.hostname, url.hostname.slice(1, -1)] : [url.hostname])];
+  return [`--host-resolver-rules=${['MAP * ~NOTFOUND', 'EXCLUDE 127.0.0.1', ...[...new Set(names)].map(name => `EXCLUDE ${name}`)].join(', ')}`,
+    '--force-webrtc-ip-handling-policy=disable_non_proxied_udp',
+    `--proxy-server=http://127.0.0.1:${proxyPort}`, `--proxy-bypass-list=${['<-loopback>', ...new Set(bypass)].join(';')}`];
 }
