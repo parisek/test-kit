@@ -13,14 +13,20 @@ Versions follow semver. Each release uses an immutable git tag.
 
 ### Changed
 
+- Design authority for viewer 2.0 (gate 5, #5, #515): `PRODUCT.md`, `DESIGN.md` and `docs/viewer-workflow.md` now describe variant M (Tests, Runs, Live; exceptions first; decisions grouped as OK, not OK, not sure yet; Collected tray). The viewer of 1.x does not change until wave 2.0-1.
+- Viewer build: Vue 3.5.46, Vite 8.3.8, @vitejs/plugin-vue 6.0.11, Vitest 5.1.1 and @vue/test-utils 2.6.0 (#498). The viewer is rebuilt; it behaves the same.
+- Dev pin: `@playwright/test` 1.65.1 (Chromium 159, revision 1255; 1.65.0 had Chromium 158, revision 1254; #497). A comparison of a run captured with 1.65.0 and a run of 1.65.1 is `incompatible` (tool versions, R8.9). `docs/rc-trial.md` installs the same version. The peer range stays `>=1.49`.
+- `serve --live` proxies a side with `remote: true` only with the new flag `--live-remote`, and a Live frame can no longer submit a form, also not with GET (R10.17 item 4, R10.18 item 1, #465). The specification, `serve --help` and `docs/usage.md` name the loopback risk.
 - Dev pins: `stylelint` 18.1.0 and `stylelint-config-standard` 41.1.0 (#459). The peer range stays `^17.15.0 || ^18.0.0` and `^40.0.0 || ^41.0.0`. CI runs the rules on Stylelint 18 (Node 22.22.2 and 24) and on Stylelint 17 (Node 22.19, the `engines` floor).
 - Viewer (#471, owner decision on #474): the evidence type is a segmented control, like Viewport and Mode, and the "View" eyebrow is gone. The target list says "HTTP error", "Capture error" and "size" with a `title`, in place of `HTTP !`, `Capture !` and `Size Δ` (R8.18). The footer hint reads "Hide [". The Findings view shows one heading for each target and viewport, and one evidence link for each finding.
 
 ### Fixed
 
+- Dev lockfile: `cross-spawn` 7.1.2, from ESLint (Dependabot alerts 17 and 20, command injection on Windows). It does not reach users of the package.
 - Viewer Home: the hover of a verdict history dot is visible on the page background (#391).
 - Viewer Home: each dot of the verdict history opens its comparison, like its row (R10.3, #391). A dot of an unavailable comparison stays text.
 - `capture` guards the network channels that its request route does not see (R3.13, #423): a proxy that closes every connection, a bypass for the own hosts a redirect may reach only (a redirect to an `allowOrigins` origin is followed in Node with the checks of R3.9 and without the own cookies; on a side with `allowOrigins` the own server gets each own redirect hop of a subresource twice; a redirected stylesheet of an allowed origin reaches the browser as an `@import` of its final URL, and a redirected font without its cookie headers), and an init script that removes WebRTC, WebTransport, `WebSocketStream`, `fetchLater` and `SharedWorker`. Before, a shared worker, a worker WebSocket, a prefetch, `fetchLater` or a TURN connection could reach another origin. A worker WebSocket and a prefetch can still reach a host of the bypass list (residual risk in R3.13). No settings hash changes.
+- The report server and the history server answer only a `Host` of `127.0.0.1`, `localhost` or `[::1]` with their own port, and refuse any other with 400 (R10.19, #425). A web page that rebinds its name to `127.0.0.1` can no longer read a report or the history. Migration: a tunnel or port forward must keep the port number and use a loopback name (for example `ssh -L 8080:127.0.0.1:8080`, then open `http://localhost:8080`).
 
 ## [1.5.0] - 2026-11-27
 
