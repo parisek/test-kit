@@ -4,7 +4,8 @@
 # Usage: scripts/process/codex-gate.sh <pr-number> [<worktree-dir>]
 # Env: GH, CODEX (binaries); CODEX_GATE_HEAD_TIMEOUT (default 60) and CODEX_GATE_HEAD_INTERVAL (default 5), in seconds;
 #   CODEX_HOME (default ~/.codex): the Codex sign-in, the one folder of the owner's home that Codex gets by name;
-#   CODEX_GATE_KEEP_ENV: more names of environment variables that Codex keeps (for tests; empty by default).
+#   CODEX_GATE_KEEP_ENV: more names of environment variables that Codex keeps (empty by default). Each one is
+#   readable by the tests of the PR head: never name a token here.
 # Exit: 0 the record is an approval, 1 the record is posted but is no approval, 2 the gate could not run.
 set -euo pipefail
 
@@ -102,22 +103,23 @@ status() {
 		|| echo "codex-gate: could not set review/codex to $state" >&2
 }
 
-status pending "Codex review running"
-
 # Issue #424: tests of the PR head run inside the Codex sandbox, which limits writes and network but not reads.
 # Codex starts with a clean environment (no GH_TOKEN, no NPM_TOKEN) and an empty HOME, so `~/.config/gh`,
 # `~/.npmrc` and `~/.ssh` of the owner are not where a test looks. Only CODEX_HOME (the Codex sign-in) is named.
-# This does not stop a read by absolute path; the secret scan below is the last check before anything is posted.
+# This does not stop a read by absolute path, also of CODEX_HOME: the secret scan below is the last check before
+# anything is posted. It catches an accidental leak, not a deliberate encoding (docs/codex-gate.md).
 CODEX_DIR=${CODEX_HOME:-$HOME/.codex}
 mkdir -p "$OUT/home"
 KEEP=(PATH LANG LC_ALL LC_CTYPE TERM USER LOGNAME SHELL TMPDIR
-	HTTPS_PROXY HTTP_PROXY NO_PROXY https_proxy http_proxy no_proxy SSL_CERT_FILE NODE_EXTRA_CA_CERTS)
+	HTTPS_PROXY HTTP_PROXY NO_PROXY ALL_PROXY https_proxy http_proxy no_proxy all_proxy SSL_CERT_FILE NODE_EXTRA_CA_CERTS)
 for name in ${CODEX_GATE_KEEP_ENV:-}; do KEEP+=("$name"); done
 CODEX_ENV=(HOME="$OUT/home" CODEX_HOME="$CODEX_DIR")
 for name in "${KEEP[@]}"; do
 	case "$name" in '' | [0-9]* | *[!A-Za-z0-9_]*) fail "unexpected environment variable name '$name'" ;; esac
 	[ -n "${!name+x}" ] && CODEX_ENV+=("$name=${!name}")
 done
+
+status pending "Codex review running"
 
 # The network stays off: the flag pins it, so no user or project Codex configuration turns it on.
 # project_doc_max_bytes=0: Codex loads no AGENTS.md of the PR head by itself; the prompt names the base copies.
@@ -177,16 +179,23 @@ if ! RESULT=$("${CHECK[@]}" 2>&1); then
 	fail "the Codex result is no valid record; nothing posted"
 fi
 
-# Issue #424: the record is public. Hold it when it looks like a secret: a token pattern, or the literal
-# token of the gh sign-in that posts it. The match itself is never printed.
-SECRETS='gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|npm_[A-Za-z0-9]{30,}|-----BEGIN [A-Z ]*PRIVATE KEY|xox[abeprs]-[A-Za-z0-9-]{10,}|(^|[^A-Za-z0-9_-])sk-[A-Za-z0-9_-]{20,}|AKIA[0-9A-Z]{16}'
+# Issue #424: the record is public. Hold it when it looks like a secret: a token pattern, or a literal secret of
+# this machine (the gh token that posts it, every long string of the Codex sign-in file). The scan runs on the record
+# and on a copy without white space and zero-width characters, so a split token is found too. No match is printed.
+SECRETS='gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|npm_[A-Za-z0-9]{30,}|-----BEGIN[A-Z ]*PRIVATE ?KEY|xox[abeprs]-[A-Za-z0-9-]{10,}|(^|[^A-Za-z0-9_-])sk-[A-Za-z0-9_-]{20,}|AKIA[0-9A-Z]{16}|eyJ[A-Za-z0-9_-]{10,}\.eyJ[A-Za-z0-9_-]{10,}'
+perl -CSD -pe 's/[\s\x{200B}-\x{200D}\x{2060}\x{FEFF}]+//g' "$OUT/comment.md" > "$OUT/comment.flat" || fail "cannot prepare the secret scan"
 held=""
-if grep -Eq -- "$SECRETS" "$OUT/comment.md"; then
-	held="a token pattern on line(s) $(grep -En -- "$SECRETS" "$OUT/comment.md" | cut -d: -f1 | paste -sd, -)"
+if grep -Eq -- "$SECRETS" "$OUT/comment.md" "$OUT/comment.flat"; then
+	held="a token pattern"
+	lines=$(grep -En -- "$SECRETS" "$OUT/comment.md" | cut -d: -f1 | paste -sd, -) || lines=""
+	[ -z "$lines" ] || held="$held on line(s) $lines"
 else
-	TOKEN=$("$GH" auth token 2>/dev/null) || TOKEN=""
-	if [ "${#TOKEN}" -ge 20 ] && grep -qF -- "$TOKEN" "$OUT/comment.md"; then held="the gh token of this machine"; fi
-	TOKEN=""
+	# The literals go to grep through a file, never as an argument, so they do not show in the process list.
+	(umask 077 && : > "$OUT/literals")
+	{ "$GH" auth token 2>/dev/null || true; } | awk 'length($0) >= 20' >> "$OUT/literals"
+	[ ! -f "$CODEX_DIR/auth.json" ] || jq -r '.. | strings | select(length >= 20)' "$CODEX_DIR/auth.json" 2>/dev/null >> "$OUT/literals" || true
+	if [ -s "$OUT/literals" ] && grep -qFf "$OUT/literals" "$OUT/comment.md" "$OUT/comment.flat"; then held="a literal secret of this machine (gh or Codex sign-in)"; fi
+	rm -f "$OUT/literals"
 fi
 if [ -n "$held" ]; then
 	status error "Codex record held: it looks like a secret"
