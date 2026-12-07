@@ -398,9 +398,12 @@ async function captureOne(browser, config, side, target, viewport, runDir, prove
           artifactDir: join(runDir, relativeDir), relativeDir, timeoutMs: config.behavior.timeoutMs, maxInstances: config.behavior.maxInstances, trace: config.behavior.trace });
         const bytes = Buffer.byteLength(JSON.stringify(result));
         if (bytes > 2 * 1024 * 1024) throw new Error('Behavior result exceeds its limit.');
+        // R13.13, #436: with --ddev a behavior that ends on another origin is not evidence of the side.
+        const away = originBound && !isOwnOrigin(page.url(), config.sides[side].origin);
+        const complete = result.state === 'complete' && !blocked && !away;
         artifacts.behavior = { kind: 'behavior', tool: result.tool, version: result.version, settingsHash: result.settingsHash,
-          browserVersion: provenance.behavior.browserVersion, state: result.state === 'complete' && !blocked ? 'captured' : 'failed', path: `${relativeDir}/results.json`, bytes,
-          ...(result.state === 'complete' && !blocked ? {} : { error: { code: 'BEHAVIOR_INCOMPLETE', message: blocked ? 'A behavior request leaves the local environment or submits data.' : 'Behavior steps are failed, skipped, or incompatible.' } }) };
+          browserVersion: provenance.behavior.browserVersion, state: complete ? 'captured' : 'failed', path: `${relativeDir}/results.json`, bytes,
+          ...(complete ? {} : { error: { code: 'BEHAVIOR_INCOMPLETE', message: blocked ? 'A behavior request leaves the local environment or submits data.' : away ? 'A behavior step leaves the DDEV origin.' : 'Behavior steps are failed, skipped, or incompatible.' } }) };
       } catch { artifacts.behavior = { kind: 'behavior', ...provenance.behavior, state: 'failed', error: { code: 'BEHAVIOR_CAPTURE_FAILED', message: 'Behavior evidence is unavailable or exceeds its limit.' } }; }
     };
     if (!config.artifacts.includes('screenshot')) {
