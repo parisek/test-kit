@@ -107,8 +107,8 @@ test('performance snapshots bind settings, summaries and complete report counts'
 
 test('the network policy is canonical, bounded and rebuilds from a stored artifact (R6.9, R6.16)', () => {
   const policy = networkPolicy({ allowOrigins: ['https://b.example.com', 'https://a.example.com'], blockPaths: ['/z', '/a*'] });
-  assert.deepEqual(policy, { version: 'host-allowlist-v1', allowOrigins: ['https://a.example.com', 'https://b.example.com'], blockPaths: ['/a*', '/z'] });
-  assert.deepEqual(networkPolicy(), { version: 'host-allowlist-v1' });
+  assert.deepEqual(policy, { version: 'host-allowlist-v2', allowOrigins: ['https://a.example.com', 'https://b.example.com'], blockPaths: ['/a*', '/z'] });
+  assert.deepEqual(networkPolicy(), { version: 'host-allowlist-v2' });
   for (const input of [{ allowOrigins: ['http://a.example.com'] }, { allowOrigins: ['https://a.example.com/x'] }, { blockPaths: ['no-slash'] },
     { blockPaths: ['/a b'] }, { blockPaths: ['/a', '/a'] }, { allowOrigins: Array.from({ length: 21 }, (_, i) => `https://a${i}.example.com`) }]) {
     assert.throws(() => networkPolicy(input));
@@ -121,6 +121,11 @@ test('the network policy is canonical, bounded and rebuilds from a stored artifa
   assert.notEqual(performanceProvenance(legacy, '13.6.0', 'b').settingsHash, performanceProvenance(performanceSettings(), '13.6.0', 'b').settingsHash);
   assert.notEqual(performanceProvenance(settings, '13.6.0', 'b').settingsHash, performanceProvenance(performanceSettings(), '13.6.0', 'b').settingsHash);
   assert.throws(() => rebuildPerformanceSettings({ ...settings, networkPolicy: { version: 'other' } }));
+  // R6.18: a run before the refusing proxy holds v1. It rebuilds as v1, so its hash checks, and it never equals a v2 run.
+  const before = { ...settings, networkPolicy: { ...settings.networkPolicy, version: 'host-allowlist-v1' } };
+  assert.deepEqual(rebuildPerformanceSettings(before), before);
+  assert.notEqual(performanceProvenance(before, '13.6.0', 'b').settingsHash, performanceProvenance(settings, '13.6.0', 'b').settingsHash);
+  assert.throws(() => networkPolicy({}, 'host-allowlist-v3'));
 });
 
 test('performance comparison validator keeps bounded structured evidence and rejects invalid metrics and findings', () => {

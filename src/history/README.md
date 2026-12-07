@@ -16,6 +16,7 @@ SIGINT and SIGTERM also close these servers.
 
 Metadata paths must stay in the local store after symlink resolution.
 The server does not expose arbitrary files or accept writes.
+It answers only a `Host` of `127.0.0.1`, `localhost` or `[::1]` with its own port, else 400 (R10.19, DNS rebinding).
 
 `pruneHistory({ local, keep, yes })` (`prune.js`) removes the oldest runs beyond `keep` for each side (R12.5).
 `planPrune` and `collectReferences` are pure. Without `yes` the function writes nothing.
