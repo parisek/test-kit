@@ -8,7 +8,9 @@ import { normalizeStanding, standingForReport, standingFor, isStanding, standing
 import { readStanding, appendStanding, standingPath } from '../../src/standing/file.js';
 import { PAIR_KINDS } from '../../src/report/model.js';
 import { findingIsExplained } from '../../src/rules/classify.js';
-import { parseCommand } from '../../src/cli/run.js';
+import { parseCommand, dispatch } from '../../src/cli/run.js';
+import { runWorkflow } from '../../src/workflow/index.js';
+import { readdir } from 'node:fs/promises';
 
 const HASH = 'sha256:' + 'a'.repeat(64);
 const entry = (extra = {}) => ({ id: 'grid-desktop', kind: 'update', sideA: 'reference', sideB: 'local', targetId: 'grid', viewportId: 'desktop', artifact: 'screenshot',
@@ -204,5 +206,61 @@ test('a recorded standing entry explains the next comparison until the differenc
 		assert.equal(Object.hasOwn(third.report.findings[0], 'standing'), false);
 		// Without a standing file nothing changes: the summary has no `standing` key.
 		assert.equal(Object.hasOwn(summarizeReport(JSON.parse(await readFile(first.reportPath, 'utf8'))), 'standing'), false);
+	} finally { await rm(dir, { recursive: true, force: true }); }
+});
+
+test('a size that R8.18 calls invalid never explains (R9.15)', () => {
+	for (const [a, b] of [[[0, 0], [0, 0]], [[200000, 10], [200000, 10]], [[1.5, 10], [1.5, 10]]]) {
+		const input = report({ row: cell({ a, b }) });
+		input.standing = decide(input).standing;
+		assert.equal(input.standing[0].status, 'unchecked', JSON.stringify(a));
+		assert.equal(findingIsExplained(input, input.findings[0]), false);
+	}
+});
+
+test('a known difference is checked first, and query names it (R9.15)', () => {
+	// A legacy unscoped known cause explains the finding without the standing entry.
+	const input = report();
+	input.causes = [{ id: 'screenshot-changed', title: 'Changed', known: true }];
+	input.standing = decide(input).standing;
+	assert.equal(input.standing[0].status, 'active', 'the entry keeps its status');
+	const known = (finding) => findingIsExplained({ ...input, standing: undefined }, finding);
+	assert.equal(known(input.findings[0]), true);
+	assert.deepEqual(standingExplained(input, 'grid', null, known), [{ viewport: 'desktop', knownDifference: 'screenshot-changed' }]);
+	assert.equal(standingExplained(input, 'grid')[0].id, 'grid-desktop', 'without a known difference the entry is named');
+});
+
+test('diff and after read the standing file before any report, and a bad file stops them (R9.15)', async () => {
+	const dir = await mkdtemp(join(tmpdir(), 'test-kit-standing-cli-'));
+	try {
+		const configPath = join(dir, 'test-kit.config.json');
+		await writeFile(configPath, JSON.stringify({ schemaVersion: 1, sides: { local: { origin: 'http://127.0.0.1:8000' } }, targets: [{ id: 'grid', kind: 'page', path: '/' }], viewports: [{ id: 'desktop', width: 1280, height: 900 }], artifacts: ['screenshot'], checks: [], runsRoot: 'runs' }));
+		const output = join(dir, 'out');
+		const diff = (options) => dispatch({ command: 'diff', positions: ['run-a', 'run-b'], options: { config: configPath, output, ...options } });
+		await writeFile(join(dir, 'test-kit.standing.json'), '{"schemaVersion":1,"entries":[{"id":"x"}]}');
+		await assert.rejects(diff({}), /Invalid standing known differences/);
+		// An entry that names a side the config does not hold makes the file invalid.
+		await writeFile(join(dir, 'other.json'), JSON.stringify({ schemaVersion: 1, entries: [entry()] }));
+		await assert.rejects(diff({ standing: join(dir, 'other.json') }), /configured sides/);
+		assert.equal((await readdir(dir)).includes('out'), false, 'no report directory exists');
+		const local = entry({ sideA: 'local', sideB: 'local' });
+		await writeFile(join(dir, 'test-kit.standing.json'), JSON.stringify({ schemaVersion: 1, entries: [local] }));
+		let passed;
+		await dispatch({ command: 'diff', positions: ['run-a', 'run-b'], options: { config: configPath, output } }, { compareRuns: async (input) => { passed = input.standingEntries; return { reportPath: join(output, 'report.json') }; } });
+		assert.deepEqual(passed, [local], 'diff passes the entries to the comparison');
+		// `after` reads the same file before it captures.
+		const options = { config: configPath };
+		await mkdir(join(dir, 'test-kit/runs/before-1'), { recursive: true });
+		await writeFile(join(dir, 'test-kit/runs/before-1/run.json'), '{}');
+		await runWorkflow('before', options, { capture: async () => ({ run: { id: 'before-1', state: 'complete' } }) });
+		await writeFile(join(dir, 'test-kit.standing.json'), '{"schemaVersion":1,"entries":[{"id":"x"}]}');
+		await assert.rejects(runWorkflow('after', options, { capture: () => assert.fail('no capture'), compareRuns: () => assert.fail('no compare') }), /Invalid standing known differences/);
+		let entries;
+		const good = entry({ sideA: 'local', sideB: 'local' });
+		await writeFile(join(dir, 'test-kit.standing.json'), JSON.stringify({ schemaVersion: 1, entries: [good] }));
+		await runWorkflow('after', options, { capture: async () => ({ run: { id: 'after-1', state: 'complete' } }), compareRuns: async (input) => { entries = input.standingEntries; return { reportPath: join(input.outputDir, 'report.json') }; } });
+		assert.deepEqual(entries, [good]);
+		await runWorkflow('after', { ...options, standing: join(dir, 'missing.json') }, { capture: async () => ({ run: { id: 'after-2', state: 'complete' } }), compareRuns: async (input) => { entries = input.standingEntries; return { reportPath: join(input.outputDir, 'report.json') }; } });
+		assert.deepEqual(entries, [], '--standing overrides the path; a missing file is empty');
 	} finally { await rm(dir, { recursive: true, force: true }); }
 });

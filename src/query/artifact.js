@@ -8,6 +8,7 @@ import { ABSOLUTE_ARTIFACTS } from '../report/catalog.js';
 import { allowlistCounts } from '../allowlist/model.js';
 import { decisionCounts, decisionKey } from '../decisions/model.js';
 import { standingCounts, standingExplained } from '../standing/model.js';
+import { findingIsExplained } from '../report/classify.js';
 import { OUTPUT_BYTE_LIMIT, outputBytes, clip, markCut, wasCut, fitLists } from './bound.js';
 
 const isPlain = value => value !== null && typeof value === 'object' && !Array.isArray(value);
@@ -83,7 +84,8 @@ export async function queryArtifact(reportPath, { target, viewport, artifact, ma
   // R9.15: the standing entries of this target, counted by status, and the screenshot findings they explain. The keys appear only when there is one.
   const standing = standingCounts(report, target);
   if (Object.values(standing).some(count => count > 0)) result.standing = standing;
-  const standingList = standingExplained(report, target, viewport);
+  // R9.15: a known difference is checked first. When it explains the finding, the item names it, not the entry.
+  const standingList = standingExplained(report, target, viewport, finding => findingIsExplained({ ...report, standing: undefined }, finding));
   if (standingList.length) result.standingExplained = standingList.map(item => ({ ...item, viewport: markCut(item.viewport) }));
   if (absolute || report.subject) {
     // An absolute index has one piece of evidence and a bounded result. The sidecar format belongs to the pack that wrote it.

@@ -14,6 +14,7 @@ export const MAX_FILE_BYTES = 1024 * 1024;
 export const MAX_REPORT_ENTRIES = 100;
 export const MAX_RATIO = 50;
 export const MAX_SIZE_DELTA = 2000;
+const MAX_PX = 100_000;
 // The pair kinds of section 3. `report/model.js` holds the same list as PAIR_KINDS; a unit test keeps them equal.
 // A copy, because `report/model.js` imports this file.
 export const STANDING_KINDS = Object.freeze(['convergence', 'self-baseline', 'update', 'migration', 'deploy', 'adhoc', 'drift']);
@@ -143,7 +144,8 @@ export function cellMeasure(index) {
 	const size = index?.diff?.size;
 	const dimension = (side, key) => size?.[side]?.[key];
 	const values = [dimension('a', 'width'), dimension('a', 'height'), dimension('b', 'width'), dimension('b', 'height')];
-	if (typeof ratio !== 'number' || !Number.isFinite(ratio) || !values.every((value) => Number.isSafeInteger(value) && value >= 0)) return null;
+	// A valid size is that of R8.18: each length a whole number from 1 to 100000 (`src/report/size.js`).
+	if (typeof ratio !== 'number' || !Number.isFinite(ratio) || !values.every((value) => Number.isSafeInteger(value) && value > 0 && value <= MAX_PX)) return null;
 	return { ratio, width: Math.abs(values[0] - values[2]), height: Math.abs(values[1] - values[3]) };
 }
 
@@ -262,11 +264,15 @@ export function standingCounts(report, targetId) {
 }
 
 // The relative `screenshot` findings of a target that a standing entry explains, for `query` (R9.15).
-// Each item names the entry and `ratio of maxRatio`.
-export function standingExplained(report, targetId, viewportId) {
+// Each item names the entry and `ratio of maxRatio`. `knownExplains(finding)` tells when a known difference explains
+// the finding: then the item names the known difference instead, because it is checked first. The caller passes it,
+// because the classifier imports this file.
+export function standingExplained(report, targetId, viewportId, knownExplains = () => false) {
 	if (!Array.isArray(report?.findings)) return [];
 	return report.findings.filter((finding) => isPlain(finding) && finding.targetId === targetId && (viewportId == null || finding.viewportId === viewportId))
 		.map((finding) => ({ finding, item: standingFor(report, finding) })).filter(({ item }) => item !== null).slice(0, MAX_REPORT_ENTRIES)
-		.map(({ finding, item }) => ({ viewport: finding.viewportId, id: item.id, ratio: item.ratio, maxRatio: item.maxRatio, status: item.status,
-			text: `ratio ${percent(item.ratio)} of max ${percent(item.maxRatio)}` }));
+		.map(({ finding, item }) => knownExplains(finding)
+			? { viewport: finding.viewportId, knownDifference: typeof finding.causeId === 'string' ? finding.causeId.slice(0, 64) : null }
+			: { viewport: finding.viewportId, id: item.id, ratio: item.ratio, maxRatio: item.maxRatio, status: item.status,
+				text: `ratio ${percent(item.ratio)} of max ${percent(item.maxRatio)}` });
 }

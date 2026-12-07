@@ -235,7 +235,8 @@ export async function dispatch({ command, positions, options }, dependencies = {
   }
   if (command === 'diff') {
     const { loadConfig } = await import('../config/index.js');
-    const { compareRuns } = await import('../compare/runs.js');
+    // A test may pass `compareRuns`, as for `perf` and `capture`.
+    const compareRuns = dependencies.compareRuns ?? (await import('../compare/runs.js')).compareRuns;
     const { resolve } = await import('node:path');
     const loaded = await loadConfig(options.config ?? 'test-kit.config.json');
     // R12.6: the comparison output never goes into `inputs/` of the default store.
