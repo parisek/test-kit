@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import http from 'node:http';
 import https from 'node:https';
+import { createServer as createTcpServer } from 'node:net';
 import { execFileSync } from 'node:child_process';
 import { mkdtemp, readFile, rm, cp, writeFile, readdir } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -177,7 +178,29 @@ try {
   // A POST to a block path is blocked too: it never reaches the server and does not fail the target.
   assert.deepEqual(byId['path-blocked-page'].blocked, [{ resourceType: 'fetch', origin, count: 6 }]);
   assert.equal(blockedWrites, 0);
-  assert.deepEqual(isolated.settings.networkPolicy, { version: 'host-allowlist-v1', blockPaths: ['/analytics/*'] });
+  assert.deepEqual(isolated.settings.networkPolicy, { version: 'host-allowlist-v2', blockPaths: ['/analytics/*'] });
+  // R6.18, #426: a WebRTC TURN connection over TCP to an IP literal. The host rules cannot stop the own loopback address,
+  // and the connection writes no request event. Measured 2026-12-06 before R6.18: a TURN server on another port of the
+  // own address got 4 connections, and the target passed. The refusing proxy must leave it at 0.
+  let turnConnections = 0;
+  const turn = createTcpServer(socket => { turnConnections++; socket.on('error', () => {}); socket.destroy(); });
+  await new Promise(resolve => turn.listen(0, '127.0.0.1', resolve));
+  const relay = http.createServer((req, res) => {
+    res.setHeader('content-type', 'text/html');
+    res.end(`<!doctype html><html lang="en"><head><title>Example site</title></head><body><h1>Example site</h1><script>(async () => {
+const peer = new RTCPeerConnection({ iceServers: [{ urls: 'turn:127.0.0.1:${turn.address().port}?transport=tcp', username: 'user', credential: 'secret' }], iceTransportPolicy: 'relay' });
+peer.createDataChannel('probe'); await peer.setLocalDescription(await peer.createOffer()); })();</script></body></html>`);
+  });
+  await new Promise(resolve => relay.listen(0, '127.0.0.1', resolve));
+  try {
+    const relayed = await runPerformance({ chromePath, allowHighLoad: true, runDir: join(root, 'turn-run'),
+      targets: [{ id: 'example-site', url: `http://127.0.0.1:${relay.address().port}/` }] });
+    assert.equal(relayed.results[0].artifact.state, 'captured', JSON.stringify(relayed.results[0].artifact.error));
+    assert.equal(turnConnections, 0, 'No TURN connection leaves a speed run.');
+  } finally {
+    relay.closeAllConnections(); await new Promise(resolve => relay.close(resolve));
+    await new Promise(resolve => turn.close(resolve));
+  }
   // R6.16: a local HTTPS origin with a self-signed certificate measures. Only that certificate is accepted.
   const certificates = await mkdtemp(join(tmpdir(), 'test-kit-perf-tls-'));
   execFileSync('openssl', ['req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-keyout', join(certificates, 'key.pem'), '-out', join(certificates, 'cert.pem'),
@@ -197,7 +220,7 @@ try {
     secure.closeAllConnections(); await new Promise(resolve => secure.close(resolve));
     await rm(certificates, { recursive: true, force: true });
   }
-  console.log('Host isolation, blocked-request evidence, write and redirect failures, local HTTPS, three real desktop Lighthouse audits, immutable CLI manifests and pair evidence validation pass.');
+  console.log('Host isolation, TURN over TCP refused, blocked-request evidence, write and redirect failures, local HTTPS, three real desktop Lighthouse audits, immutable CLI manifests and pair evidence validation pass.');
 } finally {
   fixture.closeAllConnections(); await new Promise(resolve => fixture.close(resolve));
   await rm(root, { recursive: true, force: true });

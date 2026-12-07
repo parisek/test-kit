@@ -24,7 +24,8 @@ import { promisify } from 'node:util';
 import { readComponents } from '../styleguide/index.js';
 import { loadConfig, normalizeConfig, captureSettings, settingsHash } from '../config/index.js';
 import { recordSelection, cellSelected, withoutSkippedTargets } from './selection.js';
-import { isLocalUrl, isOwnOrigin, isAllowedOriginRequest, allowedOriginFailure, allowedOriginStatusFailure, decideRequest, redirectPermitted, redirectLeavesOrigin, originBoundMessage, describeBlockedRequest, blockedRequestMessage, createDroppedLog, droppedFields, edgeStop, userAgentOption, createRunId, assertImageBounds, targetPath, ddevMatchesOrigin, ddevStatusProblem } from './helpers.js';
+import { isLocalUrl, isOwnOrigin, isAllowedOriginRequest, allowedOriginFailure, allowedOriginStatusFailure, cssImportOf, thirdPartyResponseHeaders, decideRequest, redirectPermitted, redirectLeavesOrigin, originBoundMessage, describeBlockedRequest, blockedRequestMessage, createDroppedLog, droppedFields, edgeStop, userAgentOption, createRunId, assertImageBounds, targetPath, ddevMatchesOrigin, ddevStatusProblem, captureChromiumArgs, CAPTURE_GLOBALS_SCRIPT } from './helpers.js';
+import { startDeadProxy } from '../design/claude-design.js';
 import { planPackRun } from '../packs/select.js';
 import { runPagePacks } from './packs.js';
 import { gitSha } from './git.js';
@@ -96,6 +97,8 @@ async function captureOne(browser, config, side, target, viewport, runDir, prove
   let unexpectedNavigation = false;
   let context;
   let verifier;
+  // R3.13: a context with no cookie of the own side, for the redirect hops that capture follows to an allowed origin.
+  let hopContext;
   let blocked = false;
   // The first blocked request, for the error text. Later ones do not replace it.
   let firstBlocked = null;
@@ -124,9 +127,14 @@ async function captureOne(browser, config, side, target, viewport, runDir, prove
     });
     // R3.9: a local context ignores certificate errors, so an allowed origin gets a verifying context.
     if (config.sides[side].allowOrigins?.length && ignoreHTTPSErrors(config, side)) verifier = await browser.newContext({ ignoreHTTPSErrors: false });
-    if (expired) { await context.close(); await verifier?.close().catch(() => {}); throw deadlineError(); }
+    // R3.13: the hops of a redirect to an allowed origin go out without the own cookies. A verifying context also checks the certificate.
+    if (config.sides[side].allowOrigins?.length) hopContext = verifier ?? await browser.newContext({ ignoreHTTPSErrors: false });
+    if (expired) { await context.close(); await verifier?.close().catch(() => {}); await hopContext?.close().catch(() => {}); throw deadlineError(); }
     if (typeof context.routeWebSocket !== 'function') throw new Error('Playwright WebSocket routing is unavailable');
     await context.routeWebSocket('**/*', socket => socket.close());
+    // R3.13: WebRTC, WebTransport, WebSocketStream, fetchLater and shared workers do not pass the route. The script removes them from
+    // every frame before a page script runs. The proxy of the browser is the guard in a worker, where no init script runs.
+    await context.addInitScript(CAPTURE_GLOBALS_SCRIPT);
     const page = await context.newPage();
     context.on('page', extra => {
       if ((recipe.reveal?.length || recipe.lazyImages) && phase !== 'behavior') {
@@ -173,6 +181,8 @@ async function captureOne(browser, config, side, target, viewport, runDir, prove
       } else {
         // Fetch one response without following redirects. Check Location before
         // the browser can issue a request to its destination.
+        // `current` is the URL of the last hop that capture fetched in Node (R3.13), so a failure names that hop.
+        let current = request.url();
         try {
           // R3.9: a local context ignores certificate errors. A request to an allowed origin goes through
           // a context that verifies them, so a bad certificate of a third party fails the request.
@@ -204,13 +214,75 @@ async function captureOne(browser, config, side, target, viewport, runDir, prove
             firstBlocked ??= describeBlockedRequest({ url: target, method: request.method(), resourceType: request.resourceType(), topLevel, navigation: request.isNavigationRequest(), redirect: true });
             await route.abort('blockedbyclient');
           } else {
+            // R3.13: the browser follows a redirect itself, and only the own hosts that a redirect may reach skip the closing
+            // proxy. An `allowOrigins` origin is not one of them (Codex review of #510). So capture looks ahead: for a
+            // subresource on a side with `allowOrigins` it follows the chain in Node, one hop at a time: at most 20 hops in all
+            // (the limit of Chromium) and at most 5 of them on allowed origins. Each hop passes
+            // `redirectPermitted`. A chain that stays on the own side goes back to the browser unchanged, so a relative URL in
+            // its answer keeps its base. A chain that reaches an allowed origin continues there with the checks of R3.9 (a
+            // verifying context, the HTTP status), and the browser gets the final answer. A hop to an allowed origin carries
+            // no cookie of the own side: it goes out through `hopContext` with a minimal set of headers and the own origin
+            // as Referer, as a browser sends it to a third party. A navigation never reaches an allowed origin (R3.9), so
+            // the browser follows its redirect.
+            let final = response;
+            let from = request.url();
+            let crossed = false;
+            const original = request.headers();
+            const hopHeaders = {
+              ...Object.fromEntries(['accept', 'accept-language', 'user-agent'].filter(name => original[name]).map(name => [name, original[name]])),
+              referer: `${new URL(config.sides[side].origin).origin}/`,
+            };
+            // The look-ahead runs only on a side with `allowOrigins`. Elsewhere no redirect can reach an allowed origin, and
+            // the browser alone requests the own hops, as before R3.13.
+            const lookAhead = !request.isNavigationRequest() && config.sides[side].allowOrigins?.length > 0;
+            for (let hop = 0, crossedHops = 0; lookAhead && final.status() >= 300 && final.status() < 400 && final.headers().location; hop++) {
+              const next = new URL(final.headers().location, from).href;
+              const own = !crossed && allowedUrl(next);
+              if (!redirectPermitted({ from, to: next, ownTarget: own, navigation: false, resourceType: request.resourceType(), allowOrigins: config.sides[side].allowOrigins })) {
+                const error = new Error('redirect refused');
+                error.refusedTarget = next;
+                throw error;
+              }
+              // Chromium follows at most 20 redirects, so an own chain that is longer never reaches an allowed origin in
+              // the browser either. It goes back to the browser, which stops it itself.
+              if (own && hop === 20) break;
+              if (!own && (crossedHops === 5 || hop >= 20)) {
+                const error = new Error('too many redirects');
+                error.refusedTarget = next;
+                error.failure = 'too many redirects';
+                throw error;
+              }
+              current = next;
+              if (!crossed && allowedUrl(next)) {
+                final = await route.fetch({ url: next, maxRedirects: 0, timeout: config.screenshot.timeoutMs });
+              } else {
+                crossed = true;
+                crossedHops += 1;
+                final = await hopContext.request.fetch(next, { method: request.method(), headers: hopHeaders, maxRedirects: 0, timeout: config.screenshot.timeoutMs });
+              }
+              from = next;
+            }
+            // A chain that stays on the own side goes back to the browser as it came.
+            if (!crossed) { final = response; from = request.url(); }
             // R3.9: an HTTP error answer of an allowed origin fails the capture, so a missing font does not pass in silence.
-            const httpFailure = allowedOriginStatusFailure({ url: request.url(), method: request.method(), resourceType: request.resourceType(), allowOrigins: config.sides[side].allowOrigins, status: response.status() });
-            if (httpFailure) { blocked = true; firstBlocked ??= httpFailure; await route.abort('blockedbyclient'); } else await route.fulfill({ response });
+            const httpFailure = allowedOriginStatusFailure({ url: from, method: request.method(), resourceType: request.resourceType(), allowOrigins: config.sides[side].allowOrigins, status: final.status() });
+            // R3.13: the browser request belongs to the own side. A stylesheet imports the final URL, so the browser asks the
+            // allowed origin for it again through the route and resolves its references against it. A font gets the final
+            // body without the headers that would act on the own side (a cookie, Clear-Site-Data).
+            if (httpFailure) { blocked = true; firstBlocked ??= httpFailure; await route.abort('blockedbyclient'); }
+            else if (crossed && request.resourceType() === 'stylesheet') await route.fulfill({ status: 200, contentType: 'text/css', body: cssImportOf(from) });
+            else if (crossed) await route.fulfill({ response: final, headers: thirdPartyResponseHeaders(final.headers()) });
+            else await route.fulfill({ response: final });
           }
         } catch (error) {
+          if (error?.refusedTarget) {
+            blocked = true;
+            firstBlocked ??= describeBlockedRequest({ url: error.refusedTarget, method: request.method(), resourceType: request.resourceType(), topLevel, navigation: request.isNavigationRequest(), redirect: true, failure: error.failure ?? null });
+            await route.abort('blockedbyclient').catch(() => {});
+            return;
+          }
           // R3.9: any failed fetch of an allowed origin fails the capture, so no page renders in silence without its font.
-          const failed = allowedOriginFailure({ url: request.url(), method: request.method(), resourceType: request.resourceType(), allowOrigins: config.sides[side].allowOrigins, error });
+          const failed = allowedOriginFailure({ url: current, method: request.method(), resourceType: request.resourceType(), allowOrigins: config.sides[side].allowOrigins, error });
           if (failed) { blocked = true; firstBlocked ??= failed; }
           // R5.14: a failed fetch of the page itself reaches Chromium as a named network error, so the retry check can tell a reset from other faults.
           await route.abort(request.isNavigationRequest() ? navigationAbortCode(error) : 'failed').catch(() => {});
@@ -369,12 +441,13 @@ async function captureOne(browser, config, side, target, viewport, runDir, prove
     const error = caught?.code === DEADLINE_CODE && phase === 'settlement' && settleProgress.afterSweep !== undefined ? afterSweepError(settleProgress.afterSweep) : caught;
     if (context) await context.close().catch(() => {});
     if (verifier) await verifier.close().catch(() => {});
+    if (hopContext && hopContext !== verifier) await hopContext.close().catch(() => {});
     await unlink(file).catch(() => {});
     // R5.14: the verdict on the real error, before the message is generalized. The mark stays out of run.json.
     const transient = isTransientFailure({ error, edge, blocked, unexpectedNavigation, phase, statusCode });
     return markTransient({ ...identity, state: 'failed', artifacts, statusCode, finalPath, ...droppedFields(droppedLog), error: edge ? { code: 'REMOTE_EDGE_STOP', message: `The remote edge challenges or limits the capture (${edge}). The run stops.` } : leftOrigin ? { code: 'DDEV_REDIRECT_LEFT_ORIGIN', message: originBoundMessage(leftOrigin) } : { code: unexpectedNavigation ? 'SETTLEMENT_NAVIGATION_REQUIRED' : blocked ? 'LOCAL_NAVIGATION_REQUIRED' : `CAPTURE_${phase.toUpperCase()}_FAILED`,
       message: unexpectedNavigation ? 'A settlement action requests another page. Capture keeps one navigation.' : blocked ? blockedRequestMessage(firstBlocked) : ['PIN_NO_MATCH', 'AFTER_SWEEP_NOT_VISIBLE', 'LAZY_PAGE_GROWS'].includes(error?.code) ? error.message : `The ${phase} step fails. Check the local page and capture recipe.` } }, transient);
-  } finally { clearTimeout(timer); if (context) await context.close().catch(() => {}); if (verifier) await verifier.close().catch(() => {}); }
+  } finally { clearTimeout(timer); if (context) await context.close().catch(() => {}); if (verifier) await verifier.close().catch(() => {}); if (hopContext && hopContext !== verifier) await hopContext.close().catch(() => {}); }
 }
 
 // R13.3: one GET to the side origin for the component list. Same certificate policy as the capture contexts.
@@ -402,6 +475,8 @@ export async function capture({ configPath, side, label = '', runsRoot, artifact
   let config = requested ? normalizeConfig({ ...loaded.config, artifacts: requested }) : loaded.config;
   if (!Object.hasOwn(config.sides, side)) throw new Error(`Unknown side: ${side}`);
   if (config.sides[side].kind === 'design') throw new Error(`Side ${side} is a design side. Use import, not capture.`);
+  // R3.13: the switches are checked before any run directory or browser exists, so a refused origin names its cause.
+  captureChromiumArgs(1, config.sides[side]);
   // R5.13: keep-existing needs a remote side. The command fails before any run directory or browser exists.
   if (keepExisting && config.sides[side].remote !== true) throw new Error('--keep-existing needs a side with remote: true. A local side captures fresh every time.');
   // R13.51: --packs needs a packs key. Without the flag nothing here runs (R5.1).
@@ -446,8 +521,11 @@ export async function capture({ configPath, side, label = '', runsRoot, artifact
     captureSettings: effectiveSettings, settingsHash: hash, ...(selection ? { selection } : {}), tools: [{ name: 'playwright', version: tool.version, settingsHash: hash }], captures: [] };
   await writeManifest(manifestPath, run);
   let browser;
+  let proxy;
   try {
-    browser = await tool.chromium.launch({ headless: true });
+    // R3.13: a proxy that closes every connection. The browser reaches no server without the context route.
+    proxy = await startDeadProxy();
+    browser = await tool.chromium.launch({ headless: true, args: captureChromiumArgs(proxy.port, config.sides[side]) });
     const probe = await browser.newContext();
     try {
       if (typeof probe.routeWebSocket !== 'function') {
@@ -502,6 +580,8 @@ export async function capture({ configPath, side, label = '', runsRoot, artifact
   } catch (error) {
     if (error.code === 'PLAYWRIGHT_VERSION_UNSUPPORTED') throw error;
     throw new Error(`Capture stops before completion. Evidence remains in ${manifestPath}. Check Chromium installation and local browser resources.`);
-  } finally { if (browser) await browser.close(); }
+  } finally {
+    try { if (browser) await browser.close(); } finally { await proxy?.close(); }
+  }
   return { run, runDir, manifestPath };
 }
