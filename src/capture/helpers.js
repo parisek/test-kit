@@ -234,9 +234,11 @@ export function cssImportOf(url) {
   const href = new URL(url).href.replace(/["\\]/g, character => `\\${character.charCodeAt(0).toString(16)} `);
   return `@import url("${href}");\n`;
 }
-const OWN_SIDE_HEADERS = new Set(['set-cookie', 'set-cookie2', 'clear-site-data', 'location', 'refresh', 'link']);
+// A list of the headers that describe the body keeps out every header that could act on the own side (a cookie,
+// Clear-Site-Data, HSTS, Set-Login and headers that do not exist yet).
+const FONT_HEADERS = new Set(['content-type', 'content-length', 'content-encoding', 'cache-control', 'expires', 'last-modified', 'etag', 'access-control-allow-origin', 'timing-allow-origin', 'cross-origin-resource-policy', 'x-content-type-options']);
 export function thirdPartyResponseHeaders(headers) {
-  return Object.fromEntries(Object.entries(headers ?? {}).filter(([name]) => !OWN_SIDE_HEADERS.has(String(name).toLowerCase())));
+  return Object.fromEntries(Object.entries(headers ?? {}).filter(([name]) => FONT_HEADERS.has(String(name).toLowerCase())));
 }
 
 export function allowedOriginStatusFailure({ url, method, resourceType, allowOrigins, status }) {

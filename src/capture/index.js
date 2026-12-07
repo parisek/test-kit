@@ -216,8 +216,8 @@ async function captureOne(browser, config, side, target, viewport, runDir, prove
           } else {
             // R3.13: the browser follows a redirect itself, and only the own hosts that a redirect may reach skip the closing
             // proxy. An `allowOrigins` origin is not one of them (Codex review of #510). So capture looks ahead: for a
-            // subresource on a side with `allowOrigins` it follows the chain in Node, one hop at a time: at most 20 hops on the own
-            // side (the limit of Chromium) and at most 5 hops on allowed origins. Each hop passes
+            // subresource on a side with `allowOrigins` it follows the chain in Node, one hop at a time: at most 20 hops in all
+            // (the limit of Chromium) and at most 5 of them on allowed origins. Each hop passes
             // `redirectPermitted`. A chain that stays on the own side goes back to the browser unchanged, so a relative URL in
             // its answer keeps its base. A chain that reaches an allowed origin continues there with the checks of R3.9 (a
             // verifying context, the HTTP status), and the browser gets the final answer. A hop to an allowed origin carries
@@ -246,7 +246,7 @@ async function captureOne(browser, config, side, target, viewport, runDir, prove
               // Chromium follows at most 20 redirects, so an own chain that is longer never reaches an allowed origin in
               // the browser either. It goes back to the browser, which stops it itself.
               if (own && hop === 20) break;
-              if (!own && crossedHops === 5) {
+              if (!own && (crossedHops === 5 || hop >= 20)) {
                 const error = new Error('too many redirects');
                 error.refusedTarget = next;
                 error.failure = 'too many redirects';

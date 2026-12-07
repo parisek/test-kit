@@ -38,6 +38,9 @@ if (process.env.ALLOW_ORIGINS_CHILD) {
     const loop = request.url.match(/^\/l(\d+)\.css$/);
     if (loop) { response.writeHead(302, { Location: `/l${Number(loop[1]) + 1}.css` }); response.end(); return; }
     if (request.url === '/missing.css') { response.setHeader('Content-Type', 'text/css'); response.end(`@font-face{font-family:Ex;src:url(https://${ADDRESS}:${fontHost.address().port}/gone.woff2)}`); return; }
+    // A cookie of the allowed origin in the page context. A hop through that context would send it back (R3.13).
+    if (request.url === '/jar.css') { response.writeHead(200, { 'Content-Type': 'text/css', 'Set-Cookie': 'jar=page; SameSite=None; Secure; Path=/' }); response.end(''); return; }
+    if (request.url === '/jarend.css') { response.setHeader('Content-Type', 'text/css'); response.end(''); return; }
     if (request.url === '/cookie.woff2') { response.writeHead(200, { 'Content-Type': 'font/woff2', 'Access-Control-Allow-Origin': '*', 'Set-Cookie': 'tp=third; Path=/' }); response.end(Buffer.alloc(32)); return; }
     if (request.url === '/rel.css') { response.setHeader('Content-Type', 'text/css'); response.end('@font-face{font-family:Ex;src:url(f.woff2)}'); return; }
     if (request.url === '/seven.css') { response.setHeader('Content-Type', 'text/css'); response.end(''); return; }
@@ -61,6 +64,8 @@ if (process.env.ALLOW_ORIGINS_CHILD) {
       '/torel.css': `${fontOrigin}/rel.css`,
       // A font of the allowed origin that sets a cookie: the browser must not file it under the own side.
       '/gofont.woff2': `${fontOrigin}/cookie.woff2`,
+      '/gone-font.woff2': `${fontOrigin}/gone2.woff2`,
+      '/jarhop.css': `${fontOrigin}/jarend.css`,
       // A chain that stays on the own side.
       '/p1.css': '/p2.css', '/p2.css': '/p3.css' };
     if (request.url === '/p2.css') ownHops += 1;
@@ -83,6 +88,10 @@ if (process.env.ALLOW_ORIGINS_CHILD) {
       '/own-seven': `<link rel="stylesheet" href="/o1.css">`,
       '/own-only': `<link rel="stylesheet" href="/p1.css">`,
       '/torel': `<link rel="stylesheet" href="/torel.css"><p style="font-family:Ex,serif">Hello</p>`,
+      // A font chain that ends with a 404 on the allowed origin fails the capture (R3.9).
+      '/fontlost': `<style>@font-face{font-family:L;src:url(/gone-font.woff2)}</style><p style="font-family:L">Hello</p><script>document.fonts.load('16px L').catch(() => {})</script>`,
+      // The page context gets a cookie of the allowed origin first, then an own stylesheet redirects there.
+      '/jar': `<link rel="stylesheet" href="${fontOrigin}/jar.css" onload="const l = document.createElement('link'); l.rel = 'stylesheet'; l.href = '/jarhop.css'; document.head.append(l)">`,
       '/fontcookie': `<style>@font-face{font-family:Q;src:url(/gofont.woff2)}</style><p style="font-family:Q">Hello</p><script>document.fonts.load('16px Q').catch(() => {}).then(() => { new Image().src = '/after.png?c=' + encodeURIComponent(document.cookie); })</script>`,
       '/': '',
       '/font': `<link rel="stylesheet" href="${fontOrigin}/a.css"><p style="font-family:Ex,serif">Hello</p>`,
@@ -95,7 +104,7 @@ if (process.env.ALLOW_ORIGINS_CHILD) {
   });
   await new Promise(resolve => local.listen(0, '127.0.0.1', resolve));
   try {
-    const targets = ['home', 'font', 'redirect', 'script', 'other', 'missing', 'via-own', 'back', 'own-own', 'round', 'long', 'lost', 'own-seven', 'own-only', 'torel', 'fontcookie'].map(id => ({ id, kind: 'page', title: id, path: id === 'home' ? '/' : `/${id}` }));
+    const targets = ['home', 'font', 'redirect', 'script', 'other', 'missing', 'via-own', 'back', 'own-own', 'round', 'long', 'lost', 'own-seven', 'own-only', 'torel', 'fontcookie', 'fontlost', 'jar'].map(id => ({ id, kind: 'page', title: id, path: id === 'home' ? '/' : `/${id}` }));
     const base = { schemaVersion: 1, targets, viewports: [{ id: 'desktop', width: 400, height: 300 }], artifacts: ['screenshot', 'status'], checks: [], runsRoot: 'runs', screenshot: { timeoutMs: 5000 } };
     const side = (list, remote) => ({ local: { origin: `http://127.0.0.1:${local.address().port}`, settle: { waitMs: 100 }, ...(remote ? { remote: true } : {}), ...(list ? { allowOrigins: list } : {}) } });
     const configPath = join(directory, `config-${process.env.ALLOW_ORIGINS_CHILD}.json`);
@@ -135,7 +144,7 @@ if (process.env.ALLOW_ORIGINS_CHILD) {
       assert.equal(row('long').state, 'failed', 'a chain longer than 5 hops fails the capture');
       assert.match(row('long').error.message, /failed \(too many redirects\)/);
       assert.ok(!hits.includes('font/l6.css'), `capture stops after 5 hops: ${hits}`);
-      assert.deepEqual(cookies, [], 'no cookie of the own side reaches the allowed origin');
+      assert.deepEqual(cookies.filter(entry => entry.includes('own-secret')), [], 'no cookie of the own side reaches the allowed origin');
       assert.equal(row('lost').state, 'failed', 'a 404 at the end of a chain on the allowed origin fails the capture');
       assert.match(row('lost').error.message, /failed \(HTTP 404\)/);
       assert.equal(row('own-seven').state, 'captured', JSON.stringify(row('own-seven')));
@@ -147,6 +156,17 @@ if (process.env.ALLOW_ORIGINS_CHILD) {
       assert.equal(row('fontcookie').state, 'captured', JSON.stringify(row('fontcookie')));
       assert.ok(hits.includes('font/cookie.woff2'), `the font chain reaches the allowed origin: ${hits}`);
       assert.ok(afters.length >= 1 && afters.every(value => !value.includes('tp')), `no cookie of the allowed origin lands on the own side: ${afters}`);
+      assert.equal(row('fontlost').state, 'failed', 'a 404 at the end of a font chain fails the capture');
+      assert.match(row('fontlost').error.message, /failed \(HTTP 404\).*, font\.$/);
+      // A remote side has no verifying context. Its hops still go out through a context of their own.
+      cookies.length = 0;
+      hits.length = 0;
+      const remoteRow = await run([{ origin: fontOrigin, types: ['stylesheet', 'font'] }], true);
+      assert.ok(hits.includes('font/jarend.css'), `the remote jar chain reaches the allowed origin: ${hits}`);
+      assert.equal(remoteRow('jar').state, 'captured', JSON.stringify(remoteRow('jar')));
+      // The hop goes out without the cookie; the import that follows is a browser request and may carry it, as after a redirect.
+      assert.ok(cookies.filter(entry => entry.startsWith('/jarend.css')).length < hits.filter(hit => hit === 'font/jarend.css').length, `a hop does not carry a cookie of the page context: ${cookies}`);
+      assert.ok(cookies.some(entry => entry.includes('jar=page')), `the page context holds the cookie, so the check can fail: ${cookies}`);
       assert.ok(referers.length >= 3 && referers.every(value => value === ownOrigin), `a hop sends the own origin as Referer, no path: ${referers}`);
     } else {
       assert.equal(hits.length, 0, `the capture verifies the certificate, so no request completes: ${hits}`);

@@ -75,6 +75,6 @@ test('a redirected stylesheet of an allowed origin imports the final URL, so its
 });
 
 test('a redirected font of an allowed origin loses the headers that would act on the own side (R3.13)', () => {
-  assert.deepEqual(thirdPartyResponseHeaders({ 'content-type': 'font/woff2', 'Set-Cookie': 'a=1', 'clear-site-data': '"cookies"', location: '/x', refresh: '0', link: '<x>; rel=preload', 'access-control-allow-origin': '*' }),
+  assert.deepEqual(thirdPartyResponseHeaders({ 'content-type': 'font/woff2', 'Set-Cookie': 'a=1', 'clear-site-data': '"cookies"', location: '/x', refresh: '0', link: '<x>; rel=preload', 'access-control-allow-origin': '*', 'strict-transport-security': 'max-age=1', 'set-login': 'logged-in', 'x-new': '1' }),
     { 'content-type': 'font/woff2', 'access-control-allow-origin': '*' });
 });
