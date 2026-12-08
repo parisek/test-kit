@@ -49,8 +49,20 @@ SAME=$("$GH" api "repos/{owner}/{repo}/pulls/$PR" --jq '.head.repo.full_name == 
 [ "$SAME" = true ] || fail "#$PR has a head outside this repository; not reviewed"
 git -C "$WT" fetch -q origin "$BASE" || fail "cannot fetch origin/$BASE"
 
-OUT=$(mktemp -d)
-trap 'rm -rf "$OUT"' EXIT
+# Issue #546: the Codex sandbox can write the worktree, TMPDIR and /tmp, and a process of the PR head can outlive
+# `codex exec`. So the files of the gate (prompt, base copies, result, record) live in a folder under HOME that the
+# sandbox cannot write. Codex writes `-o` from outside the sandbox. Only the empty HOME of Codex stays in TMPDIR.
+GATE_DIR=${CODEX_GATE_DIR:-${XDG_CACHE_HOME:-$HOME/.cache}/test-kit-codex-gate}
+mkdir -p "$GATE_DIR" && chmod 700 "$GATE_DIR" || fail "cannot make $GATE_DIR"
+GATE_DIR=$(cd "$GATE_DIR" && pwd -P) || fail "cannot read $GATE_DIR"
+WT_REAL=$(cd "$WT" && pwd -P)
+TMP_REAL=$(cd "${TMPDIR:-/tmp}" && pwd -P)
+for root in "$TMP_REAL" /tmp /private/tmp "$WT_REAL"; do
+	case "$GATE_DIR/" in "${root%/}"/*) fail "the gate folder $GATE_DIR is under $root, which the Codex sandbox can write; set CODEX_GATE_DIR" ;; esac
+done
+OUT=$(mktemp -d "$GATE_DIR/run.XXXXXX") || fail "cannot make a run folder in $GATE_DIR"
+CODEX_EMPTY_HOME=$(mktemp -d) || fail "cannot make the empty HOME of Codex"
+trap 'rm -rf "$OUT" "$CODEX_EMPTY_HOME"' EXIT
 
 # The configuration of the base branch, so a change cannot pick its own specification.
 git -C "$WT" show "origin/$BASE:.agent/project.conf" > "$OUT/project.conf" || fail "cannot read .agent/project.conf on origin/$BASE"
@@ -109,11 +121,10 @@ status() {
 # This does not stop a read by absolute path, also of CODEX_HOME: the secret scan below is the last check before
 # anything is posted. It catches an accidental leak, not a deliberate encoding (docs/codex-gate.md).
 CODEX_DIR=${CODEX_HOME:-$HOME/.codex}
-mkdir -p "$OUT/home"
 KEEP=(PATH LANG LC_ALL LC_CTYPE TERM USER LOGNAME SHELL TMPDIR
 	HTTPS_PROXY HTTP_PROXY NO_PROXY ALL_PROXY https_proxy http_proxy no_proxy all_proxy SSL_CERT_FILE NODE_EXTRA_CA_CERTS)
 for name in ${CODEX_GATE_KEEP_ENV:-}; do KEEP+=("$name"); done
-CODEX_ENV=(HOME="$OUT/home" CODEX_HOME="$CODEX_DIR")
+CODEX_ENV=(HOME="$CODEX_EMPTY_HOME" CODEX_HOME="$CODEX_DIR")
 for name in "${KEEP[@]}"; do
 	case "$name" in '' | [0-9]* | *[!A-Za-z0-9_]*) fail "unexpected environment variable name '$name'" ;; esac
 	[ -n "${!name+x}" ] && CODEX_ENV+=("$name=${!name}")
@@ -197,10 +208,11 @@ fi
 # The scan runs on the record and on a flat copy (below), so a split token is found too. No match is printed.
 # Issue #546: the scan fails closed. An error of a step sets `review/codex` to `error` and posts nothing.
 scan_fail() { status error "Codex secret scan failed"; fail "the secret scan of #$PR failed: $*; nothing posted"; }
-# found <grep options...>: reads stdin; 0 a match, 1 none, any other exit of grep stops the gate.
+# found <text> <grep options...>: 0 a match, 1 none, any other exit of grep stops the gate.
+# The text reaches grep through a pipe, not a here-string: bash 3.2 writes a here-string to a file in TMPDIR.
 found() {
-	local rc=0
-	grep -q "$@" || rc=$?
+	local rc=0 text=$1; shift
+	grep -q "$@" < <(printf '%s\n' "$text") || rc=$?
 	[ "$rc" -le 1 ] || scan_fail "grep exit $rc"
 	return "$rc"
 }
@@ -210,9 +222,9 @@ SECRETS='gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|npm_[A-Za-z0-9]
 STRINGS=$(jq -r '.. | strings' "$OUT/result.json") || scan_fail "cannot read the result"
 FLAT=$(printf '%s\n%s\n' "$COMMENT" "$STRINGS" | perl -CSD -pe 's/[\s\p{Cf}]+//g') || scan_fail "cannot build the flat copy"
 held=""
-if found -E -- "$SECRETS" <<<"$COMMENT" || found -E -- "$SECRETS" <<<"$FLAT"; then
+if found "$COMMENT" -E -- "$SECRETS" || found "$FLAT" -E -- "$SECRETS"; then
 	held="a token pattern"
-	lines=$(grep -En -- "$SECRETS" <<<"$COMMENT" | cut -d: -f1 | paste -sd, -) || lines=""
+	lines=$(printf '%s\n' "$COMMENT" | grep -En -- "$SECRETS" | cut -d: -f1 | paste -sd, -) || lines=""
 	[ -z "$lines" ] || held="$held on line(s) $lines"
 else
 	# The literals stay in memory and reach grep through a pipe: no file, no command-line argument.
@@ -223,13 +235,13 @@ else
 		LITERALS=$(printf '%s\n%s' "$LITERALS" "$AUTH")
 		AUTH=""
 	fi
-	LITERALS=$(printf '%s\n' "$LITERALS" | awk 'length($0) >= 20')
+	LITERALS=$(printf '%s\n' "$LITERALS" | awk 'length($0) >= 20') || scan_fail "cannot filter the literals"
 	# The user part of a kept proxy URL (`user:password@host`) reaches the tests too.
 	for name in "${KEEP[@]}"; do
 		value=${!name:-}
 		case "$value" in *@*) ;; *) continue ;; esac
 		value=${value#*://}
-		value=${value%%@*}
+		value=${value%@*}
 		[ "${#value}" -lt 8 ] || LITERALS=$(printf '%s\n%s' "$LITERALS" "$value")
 		# The password alone is a secret too.
 		case "$value" in *:*) value=${value#*:} ;; *) continue ;; esac
@@ -237,8 +249,8 @@ else
 	done
 	value=""
 	if [ -n "$LITERALS" ]; then
-		if found -Ff <(printf '%s\n' "$LITERALS" | grep -v '^$') <<<"$COMMENT" \
-			|| found -Ff <(printf '%s\n' "$LITERALS" | grep -v '^$') <<<"$FLAT"; then
+		if found "$COMMENT" -Ff <(printf '%s\n' "$LITERALS" | grep -v '^$') \
+			|| found "$FLAT" -Ff <(printf '%s\n' "$LITERALS" | grep -v '^$'); then
 			held="a literal secret of this machine (gh, Codex sign-in or proxy)"
 		fi
 	fi

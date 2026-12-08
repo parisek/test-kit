@@ -4,8 +4,10 @@
 set -euo pipefail
 
 HERE=$(cd "$(dirname "$0")" && pwd)
-T=$(mktemp -d)
+# Under HOME, not TMPDIR: the gate refuses a folder of its own under TMPDIR or /tmp.
+T=$(mktemp -d "$HOME/.test-codex-gate.XXXXXX")
 trap 'rm -rf "$T"' EXIT
+export CODEX_GATE_DIR="$T/gate"
 fail=0
 pass() { echo "ok   $1"; }
 bad() { echo "FAIL $1"; fail=1; }
@@ -35,6 +37,7 @@ cat > "$T/bin/gh" <<'FAKE'
 case "$1 $2" in
 	"auth token")
 		[ "${GH_TOKEN_FAIL:-0}" = 1 ] && exit 1
+		[ "${GH_TOKEN_EMPTY:-0}" = 1 ] && exit 0
 		# GH_TAMPER=1: changes the record file after the check, before the post.
 		[ "${GH_TAMPER:-0}" = 1 ] && echo 'tampered after the check' >> "$(cat "$GH_T/outdir")/comment.md"
 		echo "${GH_FAKE_TOKEN:-fakeDefaultTokenWithoutPrefix0000}" ;;
@@ -162,8 +165,8 @@ reset; CODEX_RESULT=$(result fits 1 R1.1 | jq -c '.evidence = ["part ghp_abcdefg
 reset; GH_FAKE_TOKEN=plainTokenWithoutAKnownPrefix123 CODEX_RESULT=$(result fits 1 R1.1 | jq -c '.evidence = ["plainTokenWith outAKnownPrefix123"]') run_gate
 [ "$rc" -eq 2 ] && [ ! -f "$T/comment.md" ] && pass "gate: a literal token split by a space is held" || bad "gate: split literal (exit $rc): $out"
 # Issue #546: the scan fails closed and keeps no secret in a file.
-reset; HTTPS_PROXY=http://proxyuser:proxyPassw0rd@proxy.example.invalid:8080 CODEX_RESULT=$(result fits 1 R1.1 | jq -c '.evidence = ["env showed proxyuser:proxyPassw0rd"]') run_gate
-if [ "$rc" -eq 2 ] && [ ! -f "$T/comment.md" ] && grep -q 'a literal secret' <<<"$out" && ! grep -q 'proxyPassw0rd' <<<"$out"; then
+reset; HTTPS_PROXY=http://longproxyuser:pw@proxy.example.invalid:8080 CODEX_RESULT=$(result fits 1 R1.1 | jq -c '.evidence = ["env showed longproxyuser:pw"]') run_gate
+if [ "$rc" -eq 2 ] && [ ! -f "$T/comment.md" ] && grep -q 'a literal secret' <<<"$out" && ! grep -q 'longproxyuser' <<<"$out"; then
 	pass "gate: a record with the user part of a kept proxy URL is held"
 else bad "gate: proxy credentials (exit $rc): $out"; fi
 mkdir -p "$T/bad-home"; echo 'not json' > "$T/bad-home/auth.json"
@@ -196,6 +199,36 @@ reset; HTTPS_PROXY=http://proxyuser:proxyPassw0rd@proxy.example.invalid:8080 COD
 if [ "$rc" -eq 2 ] && [ ! -f "$T/comment.md" ] && ! grep -q 'proxyPassw0rd' <<<"$out"; then
 	pass "gate: a record with only the proxy password is held"
 else bad "gate: proxy password alone (exit $rc): $out"; fi
+reset; HTTPS_PROXY=http://proxyTokenValue123456@proxy.example.invalid:8080 CODEX_RESULT=$(result fits 1 R1.1 | jq -c '.evidence = ["token proxyTokenValue123456"]') run_gate
+[ "$rc" -eq 2 ] && [ ! -f "$T/comment.md" ] && pass "gate: a record with the token of a proxy URL without password is held" || bad "gate: proxy token (exit $rc): $out"
+reset; HTTPS_PROXY='http://proxyuser:p@ssw0rdXYZ@proxy.example.invalid:8080' CODEX_RESULT=$(result fits 1 R1.1 | jq -c '.evidence = ["password p@ssw0rdXYZ"]') run_gate
+[ "$rc" -eq 2 ] && [ ! -f "$T/comment.md" ] && pass "gate: a proxy password with an @ is held" || bad "gate: proxy password with @ (exit $rc): $out"
+reset; GH_TOKEN_EMPTY=1 CODEX_RESULT=$(result fits 1 R1.1) run_gate
+if [ "$rc" -eq 2 ] && [ ! -f "$T/comment.md" ] && [ "$(tail -1 "$T/statuses")" = error ] && grep -q 'gh token is empty' <<<"$out"; then
+	pass "gate: an empty gh token stops the scan with error"
+else bad "gate: empty gh token (exit $rc): $out"; fi
+cat > "$T/bin/grep" <<'FAKE'
+#!/usr/bin/env bash
+# GREP_FAIL=1: a quiet grep of the scan fails with exit 2.
+if [ "${GREP_FAIL:-0}" = 1 ] && [ "$1" = -q ]; then exit 2; fi
+exec "$REAL_GREP" "$@"
+FAKE
+chmod +x "$T/bin/grep"
+reset; REAL_GREP=$(PATH=${PATH#"$T/bin:"} command -v grep) GREP_FAIL=1 CODEX_RESULT=$(result fits 1 R1.1) run_gate
+if [ "$rc" -eq 2 ] && [ ! -f "$T/comment.md" ] && [ "$(tail -1 "$T/statuses")" = error ] && grep -q 'grep exit 2' <<<"$out"; then
+	pass "gate: a grep error in the scan stops the gate with error"
+else bad "gate: grep error (exit $rc): $out"; fi
+rm -f "$T/bin/grep"
+reset; CODEX_RESULT=$(result fits 1 R1.1) run_gate
+case "$(cat "$T/outdir")/" in "$T/gate/"*) pass "gate: the result and the record live in the gate folder, not in TMPDIR" ;; *) bad "gate: out folder $(cat "$T/outdir")" ;; esac
+reset; CODEX_GATE_DIR="$T/wt/.gate" CODEX_RESULT=$(result fits 1 R1.1) run_gate
+if [ "$rc" -eq 2 ] && [ ! -f "$T/statuses" ] && grep -q 'Codex sandbox can write' <<<"$out"; then
+	pass "gate: a gate folder in the worktree is refused"
+else bad "gate: gate folder in worktree (exit $rc): $out"; fi
+reset; CODEX_GATE_DIR="$(mktemp -d)/gate" CODEX_RESULT=$(result fits 1 R1.1) run_gate
+if [ "$rc" -eq 2 ] && [ ! -f "$T/statuses" ] && grep -q 'Codex sandbox can write' <<<"$out"; then
+	pass "gate: a gate folder in TMPDIR is refused"
+else bad "gate: gate folder in TMPDIR (exit $rc): $out"; fi
 reset; CODEX_GATE_KEEP_ENV="$CODEX_GATE_KEEP_ENV BAD-NAME" CODEX_RESULT=$(result fits 1 R1.1) run_gate
 if [ "$rc" -eq 2 ] && [ ! -f "$T/statuses" ]; then pass "gate: an invalid kept name stops the gate before any status"; else bad "gate: kept name status ($(cat "$T/statuses" 2>/dev/null))"; fi
 reset; GH_FAKE_TOKEN=plainTokenWithoutAKnownPrefix123 CODEX_RESULT=$(result fits 1 R1.1) run_gate
