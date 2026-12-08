@@ -171,6 +171,10 @@ jq -r --arg marker "$MARKER" --arg sha "$SHA" '
 for f in $SPEC_FILES; do
 	git -C "$WT" show "origin/$BASE:$f" >> "$OUT/check-spec.md" || fail "cannot read $f on origin/$BASE"
 done
+# Issue #546: $OUT is under TMPDIR, which the sandbox can write, and a process of the PR head can outlive `codex exec`.
+# The record is read into memory once. The scan and the post use that copy; the file must still equal it after the check.
+COMMENT=$(cat "$OUT/comment.md"; printf x) || fail "cannot read the record"
+COMMENT=${COMMENT%x}
 CHECK=(node "$HERE/check-record.mjs" "$OUT/comment.md" --sha "$SHA" --spec "$OUT/check-spec.md")
 [ -z "$PATTERN" ] || CHECK+=(--pattern "$PATTERN")
 if ! RESULT=$("${CHECK[@]}" 2>&1); then
@@ -179,26 +183,59 @@ if ! RESULT=$("${CHECK[@]}" 2>&1); then
 	fail "the Codex result is no valid record; nothing posted"
 fi
 
+AFTER=$(cat "$OUT/comment.md"; printf x) || AFTER=""
+if [ "$AFTER" != "${COMMENT}x" ]; then
+	status error "Codex record changed after the check"
+	fail "the record file of #$PR changed after it was built; nothing posted. Read the PR head before any rerun."
+fi
+
 # Issue #424: the record is public. Hold it when it looks like a secret: a token pattern, or a literal secret of
-# this machine (the gh token that posts it, every long string of the Codex sign-in file). The scan runs on the record
-# and on a flat copy (below), so a split token is found too. No match is printed.
+# this machine (the gh token that posts it, every long string of the Codex sign-in file, the user part of a proxy URL).
+# The scan runs on the record and on a flat copy (below), so a split token is found too. No match is printed.
+# Issue #546: the scan fails closed. An error of a step sets `review/codex` to `error` and posts nothing.
+scan_fail() { status error "Codex secret scan failed"; fail "the secret scan of #$PR failed: $*; nothing posted"; }
+# found <grep options...>: reads stdin; 0 a match, 1 none, any other exit of grep stops the gate.
+found() {
+	local rc=0
+	grep -q "$@" || rc=$?
+	[ "$rc" -le 1 ] || scan_fail "grep exit $rc"
+	return "$rc"
+}
 SECRETS='gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|npm_[A-Za-z0-9]{30,}|-----BEGIN[A-Z ]*PRIVATE ?KEY|xox[abeprs]-[A-Za-z0-9-]{10,}|(^|[^A-Za-z0-9_-])sk-[A-Za-z0-9_-]{20,}|AKIA[0-9A-Z]{16}|eyJ[A-Za-z0-9_-]{10,}\.eyJ[A-Za-z0-9_-]{10,}'
-# The flat copy holds the comment and the decoded strings of the result (a JSON escape such as \n can split a token),
+# The flat copy holds the record and the decoded strings of the result (a JSON escape such as \n can split a token),
 # without white space and without format characters (zero-width, soft hyphen: \p{Cf}).
-{ cat "$OUT/comment.md"; jq -r '.. | strings' "$OUT/result.json"; } | perl -CSD -pe 's/[\s\p{Cf}]+//g' > "$OUT/comment.flat" \
-	|| fail "cannot prepare the secret scan"
+STRINGS=$(jq -r '.. | strings' "$OUT/result.json") || scan_fail "cannot read the result"
+FLAT=$(printf '%s\n%s\n' "$COMMENT" "$STRINGS" | perl -CSD -pe 's/[\s\p{Cf}]+//g') || scan_fail "cannot build the flat copy"
 held=""
-if grep -Eq -- "$SECRETS" "$OUT/comment.md" "$OUT/comment.flat"; then
+if found -E -- "$SECRETS" <<<"$COMMENT" || found -E -- "$SECRETS" <<<"$FLAT"; then
 	held="a token pattern"
-	lines=$(grep -En -- "$SECRETS" "$OUT/comment.md" | cut -d: -f1 | paste -sd, -) || lines=""
+	lines=$(grep -En -- "$SECRETS" <<<"$COMMENT" | cut -d: -f1 | paste -sd, -) || lines=""
 	[ -z "$lines" ] || held="$held on line(s) $lines"
 else
-	# The literals go to grep through a file, never as an argument, so they do not show in the process list.
-	(umask 077 && : > "$OUT/literals")
-	{ "$GH" auth token 2>/dev/null || true; } | awk 'length($0) >= 20' >> "$OUT/literals"
-	[ ! -f "$CODEX_DIR/auth.json" ] || jq -r '.. | strings | select(length >= 20)' "$CODEX_DIR/auth.json" 2>/dev/null >> "$OUT/literals" || true
-	if [ -s "$OUT/literals" ] && grep -qFf "$OUT/literals" "$OUT/comment.md" "$OUT/comment.flat"; then held="a literal secret of this machine (gh or Codex sign-in)"; fi
-	rm -f "$OUT/literals"
+	# The literals stay in memory and reach grep through a pipe: no file, no command-line argument.
+	LITERALS=$("$GH" auth token 2>/dev/null) || LITERALS=""
+	if [ -e "$CODEX_DIR/auth.json" ]; then
+		AUTH=$(jq -r '.. | strings' "$CODEX_DIR/auth.json") || scan_fail "cannot read the Codex sign-in file"
+		LITERALS=$(printf '%s\n%s' "$LITERALS" "$AUTH")
+		AUTH=""
+	fi
+	LITERALS=$(printf '%s\n' "$LITERALS" | awk 'length($0) >= 20')
+	# The user part of a kept proxy URL (`user:password@host`) reaches the tests too.
+	for name in "${KEEP[@]}"; do
+		value=${!name:-}
+		case "$value" in *@*) ;; *) continue ;; esac
+		value=${value#*://}
+		value=${value%%@*}
+		[ "${#value}" -lt 8 ] || LITERALS=$(printf '%s\n%s' "$LITERALS" "$value")
+	done
+	value=""
+	if [ -n "$LITERALS" ]; then
+		if found -Ff <(printf '%s\n' "$LITERALS" | grep -v '^$') <<<"$COMMENT" \
+			|| found -Ff <(printf '%s\n' "$LITERALS" | grep -v '^$') <<<"$FLAT"; then
+			held="a literal secret of this machine (gh, Codex sign-in or proxy)"
+		fi
+	fi
+	LITERALS=""
 fi
 if [ -n "$held" ]; then
 	status error "Codex record held: it looks like a secret"
@@ -206,7 +243,7 @@ if [ -n "$held" ]; then
 	fail "the Codex record of #$PR holds $held; nothing posted, gate/owner set. Read the PR head before any rerun."
 fi
 
-URL=$("$GH" pr comment "$PR" --body-file "$OUT/comment.md") || { status error "Could not post the Codex record"; fail "could not post the record on #$PR"; }
+URL=$(printf '%s' "$COMMENT" | "$GH" pr comment "$PR" --body-file -) || { status error "Could not post the Codex record"; fail "could not post the record on #$PR"; }
 VERDICT=$(jq -r .verdict "$OUT/result.json")
 
 if printf '%s\n' "$RESULT" | grep -q 'Counts as an approval'; then

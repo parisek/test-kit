@@ -41,7 +41,10 @@ case "$1 $2" in
 			*) exit 1 ;;
 		esac ;;
 	"pr comment")
-		while [ $# -gt 0 ]; do [ "$1" = --body-file ] && cp "$2" "$GH_T/comment.md"; shift; done
+		while [ $# -gt 0 ]; do
+			if [ "$1" = --body-file ]; then if [ "$2" = - ]; then cat > "$GH_T/comment.md"; else cp "$2" "$GH_T/comment.md"; fi; fi
+			shift
+		done
 		echo "https://example.invalid/comment" ;;
 	"api "*)
 		case "$*" in
@@ -153,6 +156,30 @@ reset; CODEX_RESULT=$(result fits 1 R1.1 | jq -c '.evidence = ["part ghp_abcdefg
 [ "$rc" -eq 2 ] && [ ! -f "$T/comment.md" ] && pass "gate: a token split by a soft hyphen is held" || bad "gate: soft hyphen token (exit $rc): $out"
 reset; GH_FAKE_TOKEN=plainTokenWithoutAKnownPrefix123 CODEX_RESULT=$(result fits 1 R1.1 | jq -c '.evidence = ["plainTokenWith outAKnownPrefix123"]') run_gate
 [ "$rc" -eq 2 ] && [ ! -f "$T/comment.md" ] && pass "gate: a literal token split by a space is held" || bad "gate: split literal (exit $rc): $out"
+# Issue #546: the scan fails closed and keeps no secret in a file.
+reset; HTTPS_PROXY=http://proxyuser:proxyPassw0rd@proxy.example.invalid:8080 CODEX_RESULT=$(result fits 1 R1.1 | jq -c '.evidence = ["env showed proxyuser:proxyPassw0rd"]') run_gate
+if [ "$rc" -eq 2 ] && [ ! -f "$T/comment.md" ] && grep -q 'a literal secret' <<<"$out" && ! grep -q 'proxyPassw0rd' <<<"$out"; then
+	pass "gate: a record with the user part of a kept proxy URL is held"
+else bad "gate: proxy credentials (exit $rc): $out"; fi
+mkdir -p "$T/bad-home"; echo 'not json' > "$T/bad-home/auth.json"
+reset; CODEX_HOME="$T/bad-home" CODEX_RESULT=$(result fits 1 R1.1) run_gate
+if [ "$rc" -eq 2 ] && [ ! -f "$T/comment.md" ] && [ "$(tail -1 "$T/statuses")" = error ] && grep -q 'cannot read the Codex sign-in file' <<<"$out"; then
+	pass "gate: an unreadable Codex sign-in file stops the scan with error"
+else bad "gate: bad auth.json (exit $rc): $out"; fi
+cat > "$T/bin/node" <<'FAKE'
+#!/usr/bin/env bash
+# Changes the record file while check-record runs, as a process of the PR head could.
+[ "${NODE_TAMPER:-0}" = 1 ] && case "$*" in *check-record.mjs*) echo 'ghp_abcdefghijklmnopqrstuvwxyz0123' >> "$2" ;; esac
+exec "$REAL_NODE" "$@"
+FAKE
+chmod +x "$T/bin/node"
+reset; REAL_NODE=$(PATH=${PATH#"$T/bin:"} command -v node) NODE_TAMPER=1 CODEX_RESULT=$(result fits 1 R1.1) run_gate
+if [ "$rc" -eq 2 ] && [ ! -f "$T/comment.md" ] && [ "$(tail -1 "$T/statuses")" = error ] && grep -q 'changed after it was built' <<<"$out"; then
+	pass "gate: a record file changed after the check is not posted"
+else bad "gate: tamper (exit $rc): $out"; fi
+reset; REAL_NODE=$(PATH=${PATH#"$T/bin:"} command -v node) CODEX_RESULT=$(result fits 1 R1.1) run_gate
+[ "$rc" -eq 0 ] && grep -q '"reviewer":"codex"' "$T/comment.md" && pass "gate: the posted body is the checked record" || bad "gate: post from memory (exit $rc): $out"
+rm -f "$T/bin/node"
 reset; CODEX_GATE_KEEP_ENV="$CODEX_GATE_KEEP_ENV BAD-NAME" CODEX_RESULT=$(result fits 1 R1.1) run_gate
 if [ "$rc" -eq 2 ] && [ ! -f "$T/statuses" ]; then pass "gate: an invalid kept name stops the gate before any status"; else bad "gate: kept name status ($(cat "$T/statuses" 2>/dev/null))"; fi
 reset; GH_FAKE_TOKEN=plainTokenWithoutAKnownPrefix123 CODEX_RESULT=$(result fits 1 R1.1) run_gate
