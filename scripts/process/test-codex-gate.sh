@@ -7,7 +7,7 @@ HERE=$(cd "$(dirname "$0")" && pwd)
 T=$(mktemp -d)
 trap 'rm -rf "$T"' EXIT
 # The gate refuses a folder of its own under TMPDIR or /tmp, and $T is there. So the gate runs of this script name
-# their own sandbox folder ($T/tmp); the refusal tests below use the default list.
+# their own sandbox folder ($T/tmp). One refusal test below uses the default list.
 mkdir -p "$T/tmp"
 export CODEX_GATE_DIR="$T/gate" CODEX_GATE_SANDBOX_ROOTS="$T/tmp"
 fail=0
@@ -229,10 +229,21 @@ if [ "$rc" -eq 2 ] && [ ! -f "$T/statuses" ] && grep -q 'Codex sandbox can write
 else bad "gate: gate folder in worktree (exit $rc): $out"; fi
 TMPGATE=$(mktemp -d)
 reset; CODEX_GATE_SANDBOX_ROOTS="$T/tmp $TMPGATE" CODEX_GATE_DIR="$TMPGATE/gate" CODEX_RESULT=$(result fits 1 R1.1) run_gate
-rm -rf "$TMPGATE"
 if [ "$rc" -eq 2 ] && [ ! -f "$T/statuses" ] && grep -q 'Codex sandbox can write' <<<"$out"; then
-	pass "gate: a gate folder in TMPDIR is refused"
-else bad "gate: gate folder in TMPDIR (exit $rc): $out"; fi
+	pass "gate: a gate folder in a named sandbox folder is refused"
+else bad "gate: gate folder in a named sandbox folder (exit $rc): $out"; fi
+for roots in unset empty; do
+	reset; rc=0
+	if [ "$roots" = unset ]; then
+		out=$(cd "$T/wt" && env -u CODEX_GATE_SANDBOX_ROOTS TMPDIR="$TMPGATE" CODEX_GATE_DIR="$TMPGATE/gate" CODEX_RESULT="$(result fits 1 R1.1)" "$HERE/codex-gate.sh" 7 "$T/wt" 2>&1) || rc=$?
+	else
+		out=$(cd "$T/wt" && CODEX_GATE_SANDBOX_ROOTS="" TMPDIR="$TMPGATE" CODEX_GATE_DIR="$TMPGATE/gate" CODEX_RESULT="$(result fits 1 R1.1)" "$HERE/codex-gate.sh" 7 "$T/wt" 2>&1) || rc=$?
+	fi
+	if [ "$rc" -eq 2 ] && [ ! -f "$T/statuses" ] && grep -q 'Codex sandbox can write' <<<"$out"; then
+		pass "gate: with the sandbox list $roots, a gate folder in TMPDIR is refused"
+	else bad "gate: default list ($roots, exit $rc): $out"; fi
+done
+rm -rf "$TMPGATE"
 reset; CODEX_GATE_KEEP_ENV="$CODEX_GATE_KEEP_ENV BAD-NAME" CODEX_RESULT=$(result fits 1 R1.1) run_gate
 if [ "$rc" -eq 2 ] && [ ! -f "$T/statuses" ]; then pass "gate: an invalid kept name stops the gate before any status"; else bad "gate: kept name status ($(cat "$T/statuses" 2>/dev/null))"; fi
 reset; GH_FAKE_TOKEN=plainTokenWithoutAKnownPrefix123 CODEX_RESULT=$(result fits 1 R1.1) run_gate

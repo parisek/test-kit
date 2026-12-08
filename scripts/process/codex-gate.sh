@@ -6,6 +6,10 @@
 #   CODEX_HOME (default ~/.codex): the Codex sign-in, the one folder of the owner's home that Codex gets by name;
 #   CODEX_GATE_KEEP_ENV: more names of environment variables that Codex keeps (empty by default). Each one is
 #   readable by the tests of the PR head: never name a token here.
+#   CODEX_GATE_DIR (default ${XDG_CACHE_HOME:-~/.cache}/test-kit-codex-gate): the folder of the gate files;
+#   CODEX_GATE_SANDBOX_ROOTS: the folders that the Codex sandbox can write besides the worktree (default TMPDIR, /tmp
+#   and /private/tmp; an empty value means the default). The gate refuses a gate folder under any of them and under
+#   the worktree. Only the test script sets it, because its own runs live in TMPDIR.
 # Exit: 0 the record is an approval, 1 the record is posted but is no approval, 2 the gate could not run.
 set -euo pipefail
 
@@ -57,8 +61,7 @@ mkdir -p "$GATE_DIR" && chmod 700 "$GATE_DIR" || fail "cannot make $GATE_DIR"
 GATE_DIR=$(cd "$GATE_DIR" && pwd -P) || fail "cannot read $GATE_DIR"
 WT_REAL=$(cd "$WT" && pwd -P) || fail "cannot read the worktree $WT"
 TMP_REAL=$(cd "${TMPDIR:-/tmp}" && pwd -P) || fail "cannot read TMPDIR"
-# CODEX_GATE_SANDBOX_ROOTS replaces TMPDIR, /tmp and /private/tmp (the test script uses it); the worktree stays.
-ROOTS=${CODEX_GATE_SANDBOX_ROOTS-"$TMP_REAL /tmp /private/tmp"}
+ROOTS=${CODEX_GATE_SANDBOX_ROOTS:-"$TMP_REAL /tmp /private/tmp"}
 for root in $ROOTS "$WT_REAL"; do
 	case "$GATE_DIR/" in "${root%/}"/*) fail "the gate folder $GATE_DIR is under $root, which the Codex sandbox can write; set CODEX_GATE_DIR" ;; esac
 done
