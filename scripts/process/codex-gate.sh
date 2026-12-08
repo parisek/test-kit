@@ -55,8 +55,8 @@ git -C "$WT" fetch -q origin "$BASE" || fail "cannot fetch origin/$BASE"
 GATE_DIR=${CODEX_GATE_DIR:-${XDG_CACHE_HOME:-$HOME/.cache}/test-kit-codex-gate}
 mkdir -p "$GATE_DIR" && chmod 700 "$GATE_DIR" || fail "cannot make $GATE_DIR"
 GATE_DIR=$(cd "$GATE_DIR" && pwd -P) || fail "cannot read $GATE_DIR"
-WT_REAL=$(cd "$WT" && pwd -P)
-TMP_REAL=$(cd "${TMPDIR:-/tmp}" && pwd -P)
+WT_REAL=$(cd "$WT" && pwd -P) || fail "cannot read the worktree $WT"
+TMP_REAL=$(cd "${TMPDIR:-/tmp}" && pwd -P) || fail "cannot read TMPDIR"
 for root in "$TMP_REAL" /tmp /private/tmp "$WT_REAL"; do
 	case "$GATE_DIR/" in "${root%/}"/*) fail "the gate folder $GATE_DIR is under $root, which the Codex sandbox can write; set CODEX_GATE_DIR" ;; esac
 done
@@ -177,17 +177,18 @@ jq -r --arg marker "$MARKER" --arg sha "$SHA" '
 	] | join("\n")
 ' "$OUT/result.json" > "$OUT/comment.md"
 
-# Read the base specification again: the sandbox may write to $OUT (TMPDIR), so the copy Codex saw is not trusted here.
+# Read the base specification again: the copy Codex saw is not used for the check.
 : > "$OUT/check-spec.md"
 for f in $SPEC_FILES; do
 	git -C "$WT" show "origin/$BASE:$f" >> "$OUT/check-spec.md" || fail "cannot read $f on origin/$BASE"
 done
-# Issue #546: $OUT is under TMPDIR, which the sandbox can write, and a process of the PR head can outlive `codex exec`.
+# Issue #546, defence in depth: $OUT is outside the sandbox folders (above), and the gate still trusts no file twice.
 # The record and the spec are read into memory once. The check, the scan and the post use these copies; check-record
 # reads them through a pipe, not from $OUT. The record file must still equal the copy after the check.
-COMMENT=$(cat "$OUT/comment.md"; printf x) || fail "cannot read the record"
+COMMENT=$(cat "$OUT/comment.md" && printf x) || fail "cannot read the record"
 COMMENT=${COMMENT%x}
-CHECK_SPEC=$(cat "$OUT/check-spec.md"; printf x) || fail "cannot read the specification copy"
+CHECK_SPEC=$(cat "$OUT/check-spec.md" && printf x) || fail "cannot read the specification copy"
+[ -n "${CHECK_SPEC%x}" ] || fail "the specification copy is empty"
 CHECK_SPEC=${CHECK_SPEC%x}
 CHECK=(--sha "$SHA")
 [ -z "$PATTERN" ] || CHECK+=(--pattern "$PATTERN")
@@ -197,7 +198,7 @@ if ! RESULT=$(node "$HERE/check-record.mjs" <(printf '%s' "$COMMENT") "${CHECK[@
 	fail "the Codex result is no valid record; nothing posted"
 fi
 
-AFTER=$(cat "$OUT/comment.md"; printf x) || AFTER=""
+AFTER=$(cat "$OUT/comment.md" && printf x) || AFTER=""
 if [ "$AFTER" != "${COMMENT}x" ]; then
 	status error "Codex record changed after the check"
 	fail "the record file of #$PR changed after it was built; nothing posted. Read the PR head before any rerun."
@@ -219,7 +220,8 @@ found() {
 SECRETS='gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|npm_[A-Za-z0-9]{30,}|-----BEGIN[A-Z ]*PRIVATE ?KEY|xox[abeprs]-[A-Za-z0-9-]{10,}|(^|[^A-Za-z0-9_-])sk-[A-Za-z0-9_-]{20,}|AKIA[0-9A-Z]{16}|eyJ[A-Za-z0-9_-]{10,}\.eyJ[A-Za-z0-9_-]{10,}'
 # The flat copy holds the record and the decoded strings of the result (a JSON escape such as \n can split a token),
 # without white space and without format characters (zero-width, soft hyphen: \p{Cf}).
-STRINGS=$(jq -r '.. | strings' "$OUT/result.json") || scan_fail "cannot read the result"
+# The strings come from the JSON line of the checked copy (line 3), not from a file.
+STRINGS=$(printf '%s\n' "$COMMENT" | sed -n 3p | jq -r '.. | strings') || scan_fail "cannot decode the record"
 FLAT=$(printf '%s\n%s\n' "$COMMENT" "$STRINGS" | perl -CSD -pe 's/[\s\p{Cf}]+//g') || scan_fail "cannot build the flat copy"
 held=""
 if found "$COMMENT" -E -- "$SECRETS" || found "$FLAT" -E -- "$SECRETS"; then
@@ -238,6 +240,7 @@ else
 	LITERALS=$(printf '%s\n' "$LITERALS" | awk 'length($0) >= 20') || scan_fail "cannot filter the literals"
 	# The user part of a kept proxy URL (`user:password@host`) reaches the tests too.
 	for name in "${KEEP[@]}"; do
+		case "$name" in *[Pp][Rr][Oo][Xx][Yy]*) ;; *) continue ;; esac
 		value=${!name:-}
 		case "$value" in *@*) ;; *) continue ;; esac
 		value=${value#*://}

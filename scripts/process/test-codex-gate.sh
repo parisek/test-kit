@@ -225,7 +225,9 @@ reset; CODEX_GATE_DIR="$T/wt/.gate" CODEX_RESULT=$(result fits 1 R1.1) run_gate
 if [ "$rc" -eq 2 ] && [ ! -f "$T/statuses" ] && grep -q 'Codex sandbox can write' <<<"$out"; then
 	pass "gate: a gate folder in the worktree is refused"
 else bad "gate: gate folder in worktree (exit $rc): $out"; fi
-reset; CODEX_GATE_DIR="$(mktemp -d)/gate" CODEX_RESULT=$(result fits 1 R1.1) run_gate
+TMPGATE=$(mktemp -d)
+reset; CODEX_GATE_DIR="$TMPGATE/gate" CODEX_RESULT=$(result fits 1 R1.1) run_gate
+rm -rf "$TMPGATE"
 if [ "$rc" -eq 2 ] && [ ! -f "$T/statuses" ] && grep -q 'Codex sandbox can write' <<<"$out"; then
 	pass "gate: a gate folder in TMPDIR is refused"
 else bad "gate: gate folder in TMPDIR (exit $rc): $out"; fi
