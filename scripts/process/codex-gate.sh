@@ -172,12 +172,15 @@ for f in $SPEC_FILES; do
 	git -C "$WT" show "origin/$BASE:$f" >> "$OUT/check-spec.md" || fail "cannot read $f on origin/$BASE"
 done
 # Issue #546: $OUT is under TMPDIR, which the sandbox can write, and a process of the PR head can outlive `codex exec`.
-# The record is read into memory once. The scan and the post use that copy; the file must still equal it after the check.
+# The record and the spec are read into memory once. The check, the scan and the post use these copies; check-record
+# reads them through a pipe, not from $OUT. The record file must still equal the copy after the check.
 COMMENT=$(cat "$OUT/comment.md"; printf x) || fail "cannot read the record"
 COMMENT=${COMMENT%x}
-CHECK=(node "$HERE/check-record.mjs" "$OUT/comment.md" --sha "$SHA" --spec "$OUT/check-spec.md")
+CHECK_SPEC=$(cat "$OUT/check-spec.md"; printf x) || fail "cannot read the specification copy"
+CHECK_SPEC=${CHECK_SPEC%x}
+CHECK=(--sha "$SHA")
 [ -z "$PATTERN" ] || CHECK+=(--pattern "$PATTERN")
-if ! RESULT=$("${CHECK[@]}" 2>&1); then
+if ! RESULT=$(node "$HERE/check-record.mjs" <(printf '%s' "$COMMENT") "${CHECK[@]}" --spec <(printf '%s' "$CHECK_SPEC") 2>&1); then
 	status error "Codex record is invalid"
 	printf '%s\n' "$RESULT" >&2
 	fail "the Codex result is no valid record; nothing posted"
@@ -213,7 +216,8 @@ if found -E -- "$SECRETS" <<<"$COMMENT" || found -E -- "$SECRETS" <<<"$FLAT"; th
 	[ -z "$lines" ] || held="$held on line(s) $lines"
 else
 	# The literals stay in memory and reach grep through a pipe: no file, no command-line argument.
-	LITERALS=$("$GH" auth token 2>/dev/null) || LITERALS=""
+	LITERALS=$("$GH" auth token 2>/dev/null) || scan_fail "cannot read the gh token"
+	[ -n "$LITERALS" ] || scan_fail "the gh token is empty"
 	if [ -e "$CODEX_DIR/auth.json" ]; then
 		AUTH=$(jq -r '.. | strings' "$CODEX_DIR/auth.json") || scan_fail "cannot read the Codex sign-in file"
 		LITERALS=$(printf '%s\n%s' "$LITERALS" "$AUTH")
@@ -226,6 +230,9 @@ else
 		case "$value" in *@*) ;; *) continue ;; esac
 		value=${value#*://}
 		value=${value%%@*}
+		[ "${#value}" -lt 8 ] || LITERALS=$(printf '%s\n%s' "$LITERALS" "$value")
+		# The password alone is a secret too.
+		case "$value" in *:*) value=${value#*:} ;; *) continue ;; esac
 		[ "${#value}" -lt 8 ] || LITERALS=$(printf '%s\n%s' "$LITERALS" "$value")
 	done
 	value=""
@@ -244,7 +251,8 @@ if [ -n "$held" ]; then
 fi
 
 URL=$(printf '%s' "$COMMENT" | "$GH" pr comment "$PR" --body-file -) || { status error "Could not post the Codex record"; fail "could not post the record on #$PR"; }
-VERDICT=$(jq -r .verdict "$OUT/result.json")
+# Line 3 of the posted copy is the JSON record (marker, fence, record).
+VERDICT=$(printf '%s\n' "$COMMENT" | sed -n 3p | jq -r .verdict 2>/dev/null) || VERDICT="unknown"
 
 if printf '%s\n' "$RESULT" | grep -q 'Counts as an approval'; then
 	# The label moves first: a failed move never leaves a success status behind.

@@ -33,7 +33,11 @@ mkdir -p "$T/bin"
 cat > "$T/bin/gh" <<'FAKE'
 #!/usr/bin/env bash
 case "$1 $2" in
-	"auth token") [ -n "${GH_FAKE_TOKEN:-}" ] && echo "$GH_FAKE_TOKEN" || exit 1 ;;
+	"auth token")
+		[ "${GH_TOKEN_FAIL:-0}" = 1 ] && exit 1
+		# GH_TAMPER=1: changes the record file after the check, before the post.
+		[ "${GH_TAMPER:-0}" = 1 ] && echo 'tampered after the check' >> "$(cat "$GH_T/outdir")/comment.md"
+		echo "${GH_FAKE_TOKEN:-fakeDefaultTokenWithoutPrefix0000}" ;;
 	"pr view")
 		case "$*" in
 			*headRefOid*) [ "${GH_STALE:-0}" = 1 ] && echo 0000000000000000000000000000000000000000 || echo "$HEAD_SHA" ;;
@@ -75,6 +79,7 @@ while [ $# -gt 0 ]; do
 	case "$1" in -o) out=$2 ;; -C) dir=$2 ;; esac
 	shift
 done
+dirname "$out" > "$GH_T/outdir"
 cat > "$GH_T/prompt.md"
 for f in $(grep -o '[^`]*/base/docs/skills/vision-check.md' "$GH_T/prompt.md"); do cp "$f" "$GH_T/seen-skill.md"; done
 [ "${CODEX_TOUCH:-0}" = 1 ] && echo changed >> "$dir/src/a.js"
@@ -169,7 +174,8 @@ else bad "gate: bad auth.json (exit $rc): $out"; fi
 cat > "$T/bin/node" <<'FAKE'
 #!/usr/bin/env bash
 # Changes the record file while check-record runs, as a process of the PR head could.
-[ "${NODE_TAMPER:-0}" = 1 ] && case "$*" in *check-record.mjs*) echo 'ghp_abcdefghijklmnopqrstuvwxyz0123' >> "$2" ;; esac
+# The text is no secret: only the comparison after the check can stop it.
+[ "${NODE_TAMPER:-0}" = 1 ] && case "$*" in *check-record.mjs*) echo 'tampered during the check' >> "$(cat "$GH_T/outdir")/comment.md" ;; esac
 exec "$REAL_NODE" "$@"
 FAKE
 chmod +x "$T/bin/node"
@@ -177,9 +183,19 @@ reset; REAL_NODE=$(PATH=${PATH#"$T/bin:"} command -v node) NODE_TAMPER=1 CODEX_R
 if [ "$rc" -eq 2 ] && [ ! -f "$T/comment.md" ] && [ "$(tail -1 "$T/statuses")" = error ] && grep -q 'changed after it was built' <<<"$out"; then
 	pass "gate: a record file changed after the check is not posted"
 else bad "gate: tamper (exit $rc): $out"; fi
-reset; REAL_NODE=$(PATH=${PATH#"$T/bin:"} command -v node) CODEX_RESULT=$(result fits 1 R1.1) run_gate
-[ "$rc" -eq 0 ] && grep -q '"reviewer":"codex"' "$T/comment.md" && pass "gate: the posted body is the checked record" || bad "gate: post from memory (exit $rc): $out"
 rm -f "$T/bin/node"
+reset; GH_TAMPER=1 CODEX_RESULT=$(result fits 1 R1.1) run_gate
+if [ "$rc" -eq 0 ] && grep -q '"reviewer":"codex"' "$T/comment.md" && ! grep -q 'tampered' "$T/comment.md"; then
+	pass "gate: the posted body is the checked record, not the file"
+else bad "gate: post from memory (exit $rc): $out"; fi
+reset; GH_TOKEN_FAIL=1 CODEX_RESULT=$(result fits 1 R1.1) run_gate
+if [ "$rc" -eq 2 ] && [ ! -f "$T/comment.md" ] && [ "$(tail -1 "$T/statuses")" = error ] && grep -q 'cannot read the gh token' <<<"$out"; then
+	pass "gate: a failed gh token read stops the scan with error"
+else bad "gate: gh token failure (exit $rc): $out"; fi
+reset; HTTPS_PROXY=http://proxyuser:proxyPassw0rd@proxy.example.invalid:8080 CODEX_RESULT=$(result fits 1 R1.1 | jq -c '.evidence = ["password proxyPassw0rd"]') run_gate
+if [ "$rc" -eq 2 ] && [ ! -f "$T/comment.md" ] && ! grep -q 'proxyPassw0rd' <<<"$out"; then
+	pass "gate: a record with only the proxy password is held"
+else bad "gate: proxy password alone (exit $rc): $out"; fi
 reset; CODEX_GATE_KEEP_ENV="$CODEX_GATE_KEEP_ENV BAD-NAME" CODEX_RESULT=$(result fits 1 R1.1) run_gate
 if [ "$rc" -eq 2 ] && [ ! -f "$T/statuses" ]; then pass "gate: an invalid kept name stops the gate before any status"; else bad "gate: kept name status ($(cat "$T/statuses" 2>/dev/null))"; fi
 reset; GH_FAKE_TOKEN=plainTokenWithoutAKnownPrefix123 CODEX_RESULT=$(result fits 1 R1.1) run_gate
