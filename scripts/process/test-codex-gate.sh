@@ -33,6 +33,7 @@ mkdir -p "$T/bin"
 cat > "$T/bin/gh" <<'FAKE'
 #!/usr/bin/env bash
 case "$1 $2" in
+	"auth token") [ -n "${GH_FAKE_TOKEN:-}" ] && echo "$GH_FAKE_TOKEN" || exit 1 ;;
 	"pr view")
 		case "$*" in
 			*headRefOid*) [ "${GH_STALE:-0}" = 1 ] && echo 0000000000000000000000000000000000000000 || echo "$HEAD_SHA" ;;
@@ -65,6 +66,7 @@ FAKE
 cat > "$T/bin/codex" <<'FAKE'
 #!/usr/bin/env bash
 printf '%s\n' "$*" > "$GH_T/codex-args"
+env > "$GH_T/codex-env"
 out="" dir=""
 while [ $# -gt 0 ]; do
 	case "$1" in -o) out=$2 ;; -C) dir=$2 ;; esac
@@ -83,6 +85,8 @@ fi
 FAKE
 chmod +x "$T/bin/gh" "$T/bin/codex"
 export PATH="$T/bin:$PATH" GH_T="$T" CODEX_GATE_HEAD_TIMEOUT=0 CODEX_GATE_HEAD_INTERVAL=0
+# The fake codex reads these; the gate gives Codex no other variable of this shell.
+export CODEX_GATE_KEEP_ENV="GH_T CODEX_RESULT CODEX_TOUCH CODEX_CITE_COPY"
 
 result() { # result <verdict> <tier> <requirement>
 	jq -n --arg v "$1" --argjson t "$2" --arg r "$3" '{verdict: $v, principle: 2, tier: $t, requirements: [$r], default_behavior: "none",
@@ -107,6 +111,52 @@ else bad "gate: base review instruction ($(cat "$T/seen-skill.md" 2>/dev/null))"
 if grep -q 'project_doc_max_bytes=0' "$T/codex-args" && grep -q 'workspace-write' "$T/codex-args" && grep -q 'sandbox_workspace_write.network_access=false' "$T/codex-args" && ! grep -q 'network_access=true' "$T/codex-args"; then
 	pass "gate: Codex loads no AGENTS.md of the head and the network is pinned off"
 else bad "gate: codex arguments ($(cat "$T/codex-args"))"; fi
+
+# Issue #424: Codex gets no token of the shell and an empty HOME; only CODEX_HOME names the sign-in.
+reset; GH_TOKEN=ghp_shell_token_never_reaches NPM_TOKEN=npm_x CODEX_HOME=/fake/codex-home CODEX_RESULT=$(result fits 1 R1.1) run_gate
+chome=$(sed -n 's/^HOME=//p' "$T/codex-env")
+if [ "$rc" -eq 0 ] && ! grep -qE '^(GH_TOKEN|NPM_TOKEN|GITHUB_TOKEN)=' "$T/codex-env" && grep -qx 'CODEX_HOME=/fake/codex-home' "$T/codex-env" \
+	&& [ -n "$chome" ] && [ "$chome" != "$HOME" ] && grep -q '^PATH=' "$T/codex-env"; then
+	pass "gate: Codex runs without the tokens of the shell and with an empty HOME"
+else bad "gate: codex environment (exit $rc): $(cut -d= -f1 "$T/codex-env" | tr '\n' ' ')"; fi
+reset; CODEX_GATE_KEEP_ENV="$CODEX_GATE_KEEP_ENV BAD-NAME" CODEX_RESULT=$(result fits 1 R1.1) run_gate
+if [ "$rc" -eq 2 ] && [ ! -f "$T/comment.md" ]; then pass "gate: an invalid kept variable name stops the gate"; else bad "gate: kept name (exit $rc): $out"; fi
+
+for secret in ghp_abcdefghijklmnopqrstuvwxyz0123 github_pat_11ABCDEFG0123456789_abcdefghij npm_abcdefghijklmnopqrstuvwxyz0123456789 \
+	'-----BEGIN OPENSSH PRIVATE KEY-----' sk-proj-abcdefghijklmnopqrstuvwx AKIAABCDEFGHIJKLMNOP; do
+	reset; CODEX_RESULT=$(result fits 1 R1.1 | jq -c --arg s "$secret" '.evidence = ["test output: " + $s]') run_gate
+	if [ "$rc" -eq 2 ] && [ ! -f "$T/comment.md" ] && [ "$(tail -1 "$T/statuses")" = error ] && [ "$(cat "$T/labels")" = gate/owner ] \
+		&& grep -q 'nothing posted' <<<"$out" && ! grep -qF -- "${secret:4}" <<<"$out"; then
+		pass "gate: a record with a ${secret:0:6}... secret is held, not posted, and not printed"
+	else bad "gate: secret ${secret:0:6} (exit $rc): $out"; fi
+done
+reset; GH_FAKE_TOKEN=plainTokenWithoutAKnownPrefix123 CODEX_RESULT=$(result fits 1 R1.1 | jq -c '.findings = ["src/a.js:1 prints plainTokenWithoutAKnownPrefix123"]') run_gate
+if [ "$rc" -eq 2 ] && [ ! -f "$T/comment.md" ] && grep -q 'a literal secret of this machine' <<<"$out"; then
+	pass "gate: a record with the literal gh token is held"
+else bad "gate: literal token (exit $rc): $out"; fi
+reset; CODEX_RESULT=$(result fits 1 R1.1 | jq -c '.evidence = ["git diff of the task-template-for-the-agents-queue"]') run_gate
+[ "$rc" -eq 0 ] && pass "gate: a word that ends in sk- is no secret" || bad "gate: sk- false positive (exit $rc): $out"
+mkdir -p "$T/codex-home"; printf '{"tokens":{"refresh_token":"rt_plainRefreshValue0123456789","account_id":"short"}}\n' > "$T/codex-home/auth.json"
+reset; CODEX_HOME="$T/codex-home" CODEX_RESULT=$(result fits 1 R1.1 | jq -c '.unverified = ["cat printed rt_plainRefreshValue0123456789"]') run_gate
+if [ "$rc" -eq 2 ] && [ ! -f "$T/comment.md" ] && grep -q 'a literal secret of this machine' <<<"$out" && ! grep -q 'rt_plain' <<<"$out"; then
+	pass "gate: a record with a string of the Codex sign-in file is held"
+else bad "gate: auth.json literal (exit $rc): $out"; fi
+reset; CODEX_HOME="$T/codex-home" CODEX_RESULT=$(result fits 1 R1.1 | jq -c '.unverified = ["eyJhbGciOiJSUzI1NiJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.sig"]') run_gate
+[ "$rc" -eq 2 ] && [ ! -f "$T/comment.md" ] && pass "gate: a record with a JWT is held" || bad "gate: jwt (exit $rc): $out"
+reset; CODEX_RESULT=$(result fits 1 R1.1 | jq -c '.evidence = ["part ghp_abcdefghij klmnopqrstuvwxyz0123"]') run_gate
+[ "$rc" -eq 2 ] && [ ! -f "$T/comment.md" ] && pass "gate: a token split by a space is held" || bad "gate: split token (exit $rc): $out"
+reset; CODEX_RESULT=$(result fits 1 R1.1 | jq -c '.evidence = ["part ghp_abcdefghij\u200bklmnopqrstuvwxyz0123"]') run_gate
+[ "$rc" -eq 2 ] && [ ! -f "$T/comment.md" ] && pass "gate: a token split by a zero-width space is held" || bad "gate: zero-width token (exit $rc): $out"
+reset; CODEX_RESULT=$(result fits 1 R1.1 | jq -c '.evidence = ["part ghp_abcdefghij\nklmnopqrstuvwxyz0123"]') run_gate
+[ "$rc" -eq 2 ] && [ ! -f "$T/comment.md" ] && pass "gate: a token split by a newline in a JSON field is held" || bad "gate: newline token (exit $rc): $out"
+reset; CODEX_RESULT=$(result fits 1 R1.1 | jq -c '.evidence = ["part ghp_abcdefghij\u00adklmnopqrstuvwxyz0123"]') run_gate
+[ "$rc" -eq 2 ] && [ ! -f "$T/comment.md" ] && pass "gate: a token split by a soft hyphen is held" || bad "gate: soft hyphen token (exit $rc): $out"
+reset; GH_FAKE_TOKEN=plainTokenWithoutAKnownPrefix123 CODEX_RESULT=$(result fits 1 R1.1 | jq -c '.evidence = ["plainTokenWith outAKnownPrefix123"]') run_gate
+[ "$rc" -eq 2 ] && [ ! -f "$T/comment.md" ] && pass "gate: a literal token split by a space is held" || bad "gate: split literal (exit $rc): $out"
+reset; CODEX_GATE_KEEP_ENV="$CODEX_GATE_KEEP_ENV BAD-NAME" CODEX_RESULT=$(result fits 1 R1.1) run_gate
+if [ "$rc" -eq 2 ] && [ ! -f "$T/statuses" ]; then pass "gate: an invalid kept name stops the gate before any status"; else bad "gate: kept name status ($(cat "$T/statuses" 2>/dev/null))"; fi
+reset; GH_FAKE_TOKEN=plainTokenWithoutAKnownPrefix123 CODEX_RESULT=$(result fits 1 R1.1) run_gate
+[ "$rc" -eq 0 ] && pass "gate: a clean record with a gh sign-in still posts" || bad "gate: clean record with token (exit $rc): $out"
 
 reset; CODEX_RESULT=$(result fits 1 R1.1 | jq -c '.reviewer = "claude" | .sha = "0000000"') run_gate
 if [ "$rc" -eq 0 ] && grep -q '"reviewer":"codex"' "$T/comment.md" && grep -q "\"sha\":\"$HEAD_SHA\"" "$T/comment.md"; then
