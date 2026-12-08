@@ -57,7 +57,9 @@ mkdir -p "$GATE_DIR" && chmod 700 "$GATE_DIR" || fail "cannot make $GATE_DIR"
 GATE_DIR=$(cd "$GATE_DIR" && pwd -P) || fail "cannot read $GATE_DIR"
 WT_REAL=$(cd "$WT" && pwd -P) || fail "cannot read the worktree $WT"
 TMP_REAL=$(cd "${TMPDIR:-/tmp}" && pwd -P) || fail "cannot read TMPDIR"
-for root in "$TMP_REAL" /tmp /private/tmp "$WT_REAL"; do
+# CODEX_GATE_SANDBOX_ROOTS replaces TMPDIR, /tmp and /private/tmp (the test script uses it); the worktree stays.
+ROOTS=${CODEX_GATE_SANDBOX_ROOTS-"$TMP_REAL /tmp /private/tmp"}
+for root in $ROOTS "$WT_REAL"; do
 	case "$GATE_DIR/" in "${root%/}"/*) fail "the gate folder $GATE_DIR is under $root, which the Codex sandbox can write; set CODEX_GATE_DIR" ;; esac
 done
 OUT=$(mktemp -d "$GATE_DIR/run.XXXXXX") || fail "cannot make a run folder in $GATE_DIR"

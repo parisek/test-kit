@@ -4,10 +4,12 @@
 set -euo pipefail
 
 HERE=$(cd "$(dirname "$0")" && pwd)
-# Under HOME, not TMPDIR: the gate refuses a folder of its own under TMPDIR or /tmp.
-T=$(mktemp -d "$HOME/.test-codex-gate.XXXXXX")
+T=$(mktemp -d)
 trap 'rm -rf "$T"' EXIT
-export CODEX_GATE_DIR="$T/gate"
+# The gate refuses a folder of its own under TMPDIR or /tmp, and $T is there. So the gate runs of this script name
+# their own sandbox folder ($T/tmp); the refusal tests below use the default list.
+mkdir -p "$T/tmp"
+export CODEX_GATE_DIR="$T/gate" CODEX_GATE_SANDBOX_ROOTS="$T/tmp"
 fail=0
 pass() { echo "ok   $1"; }
 bad() { echo "FAIL $1"; fail=1; }
@@ -226,7 +228,7 @@ if [ "$rc" -eq 2 ] && [ ! -f "$T/statuses" ] && grep -q 'Codex sandbox can write
 	pass "gate: a gate folder in the worktree is refused"
 else bad "gate: gate folder in worktree (exit $rc): $out"; fi
 TMPGATE=$(mktemp -d)
-reset; CODEX_GATE_DIR="$TMPGATE/gate" CODEX_RESULT=$(result fits 1 R1.1) run_gate
+reset; CODEX_GATE_SANDBOX_ROOTS="$T/tmp $TMPGATE" CODEX_GATE_DIR="$TMPGATE/gate" CODEX_RESULT=$(result fits 1 R1.1) run_gate
 rm -rf "$TMPGATE"
 if [ "$rc" -eq 2 ] && [ ! -f "$T/statuses" ] && grep -q 'Codex sandbox can write' <<<"$out"; then
 	pass "gate: a gate folder in TMPDIR is refused"
