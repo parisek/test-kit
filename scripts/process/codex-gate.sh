@@ -63,6 +63,12 @@ WT_REAL=$(cd "$WT" && pwd -P) || fail "cannot read the worktree $WT"
 TMP_REAL=$(cd "${TMPDIR:-/tmp}" && pwd -P) || fail "cannot read TMPDIR"
 ROOTS=${CODEX_GATE_SANDBOX_ROOTS:-"$TMP_REAL /tmp /private/tmp"}
 for root in $ROOTS "$WT_REAL"; do
+	# Compare canonical paths (on macOS /var is /private/var). A named root that does not exist stops the gate.
+	if [ -d "$root" ]; then
+		root=$(cd "$root" && pwd -P) || fail "cannot read the sandbox folder $root"
+	elif [ -n "${CODEX_GATE_SANDBOX_ROOTS:-}" ]; then
+		fail "the sandbox folder $root does not exist"
+	fi
 	case "$GATE_DIR/" in "${root%/}"/*) fail "the gate folder $GATE_DIR is under $root, which the Codex sandbox can write; set CODEX_GATE_DIR" ;; esac
 done
 OUT=$(mktemp -d "$GATE_DIR/run.XXXXXX") || fail "cannot make a run folder in $GATE_DIR"
