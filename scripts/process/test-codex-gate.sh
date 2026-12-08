@@ -147,6 +147,12 @@ reset; CODEX_RESULT=$(result fits 1 R1.1 | jq -c '.evidence = ["part ghp_abcdefg
 [ "$rc" -eq 2 ] && [ ! -f "$T/comment.md" ] && pass "gate: a token split by a space is held" || bad "gate: split token (exit $rc): $out"
 reset; CODEX_RESULT=$(result fits 1 R1.1 | jq -c '.evidence = ["part ghp_abcdefghij\u200bklmnopqrstuvwxyz0123"]') run_gate
 [ "$rc" -eq 2 ] && [ ! -f "$T/comment.md" ] && pass "gate: a token split by a zero-width space is held" || bad "gate: zero-width token (exit $rc): $out"
+reset; CODEX_RESULT=$(result fits 1 R1.1 | jq -c '.evidence = ["part ghp_abcdefghij\nklmnopqrstuvwxyz0123"]') run_gate
+[ "$rc" -eq 2 ] && [ ! -f "$T/comment.md" ] && pass "gate: a token split by a newline in a JSON field is held" || bad "gate: newline token (exit $rc): $out"
+reset; CODEX_RESULT=$(result fits 1 R1.1 | jq -c '.evidence = ["part ghp_abcdefghij\u00adklmnopqrstuvwxyz0123"]') run_gate
+[ "$rc" -eq 2 ] && [ ! -f "$T/comment.md" ] && pass "gate: a token split by a soft hyphen is held" || bad "gate: soft hyphen token (exit $rc): $out"
+reset; GH_FAKE_TOKEN=plainTokenWithoutAKnownPrefix123 CODEX_RESULT=$(result fits 1 R1.1 | jq -c '.evidence = ["plainTokenWith outAKnownPrefix123"]') run_gate
+[ "$rc" -eq 2 ] && [ ! -f "$T/comment.md" ] && pass "gate: a literal token split by a space is held" || bad "gate: split literal (exit $rc): $out"
 reset; CODEX_GATE_KEEP_ENV="$CODEX_GATE_KEEP_ENV BAD-NAME" CODEX_RESULT=$(result fits 1 R1.1) run_gate
 if [ "$rc" -eq 2 ] && [ ! -f "$T/statuses" ]; then pass "gate: an invalid kept name stops the gate before any status"; else bad "gate: kept name status ($(cat "$T/statuses" 2>/dev/null))"; fi
 reset; GH_FAKE_TOKEN=plainTokenWithoutAKnownPrefix123 CODEX_RESULT=$(result fits 1 R1.1) run_gate

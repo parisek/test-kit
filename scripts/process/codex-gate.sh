@@ -181,9 +181,12 @@ fi
 
 # Issue #424: the record is public. Hold it when it looks like a secret: a token pattern, or a literal secret of
 # this machine (the gh token that posts it, every long string of the Codex sign-in file). The scan runs on the record
-# and on a copy without white space and zero-width characters, so a split token is found too. No match is printed.
+# and on a flat copy (below), so a split token is found too. No match is printed.
 SECRETS='gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|npm_[A-Za-z0-9]{30,}|-----BEGIN[A-Z ]*PRIVATE ?KEY|xox[abeprs]-[A-Za-z0-9-]{10,}|(^|[^A-Za-z0-9_-])sk-[A-Za-z0-9_-]{20,}|AKIA[0-9A-Z]{16}|eyJ[A-Za-z0-9_-]{10,}\.eyJ[A-Za-z0-9_-]{10,}'
-perl -CSD -pe 's/[\s\x{200B}-\x{200D}\x{2060}\x{FEFF}]+//g' "$OUT/comment.md" > "$OUT/comment.flat" || fail "cannot prepare the secret scan"
+# The flat copy holds the comment and the decoded strings of the result (a JSON escape such as \n can split a token),
+# without white space and without format characters (zero-width, soft hyphen: \p{Cf}).
+{ cat "$OUT/comment.md"; jq -r '.. | strings' "$OUT/result.json"; } | perl -CSD -pe 's/[\s\p{Cf}]+//g' > "$OUT/comment.flat" \
+	|| fail "cannot prepare the secret scan"
 held=""
 if grep -Eq -- "$SECRETS" "$OUT/comment.md" "$OUT/comment.flat"; then
 	held="a token pattern"
