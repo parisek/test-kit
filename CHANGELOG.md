@@ -4,6 +4,10 @@ Versions follow semver. Each release uses an immutable git tag.
 
 ## [Unreleased]
 
+## [1.6.0-rc.1] - 2026-12-09
+
+First release candidate for 1.6.0. It is not a stable release. `package.json` says `1.6.0`, so `--version` prints `1.6.0` for this candidate too; `npm ls @parisek/test-kit` shows the commit. 1.6.0 also holds the planned 1.5.1 fixes (#465, #425); there is no separate 1.5.1. New in 1.6: standing known differences, `settle.hide`, Live scroll sync and height, Home names and thumbnails, and `history --prune --reports`. Nothing new runs by default (R5.1). Migration: `serve --live` proxies a remote side only with `--live-remote` (#465). The release security review (`docs/process.md` section 6, v1.5.0 to this commit) found no critical, high or medium finding in the package. The low finding concerns the process scripts `codex-queue.sh` and `dependabot-merge.sh` (a check of the same name from another workflow can hide a failed one) and does not ship in the package.
+
 ### Added
 
 - Standing known differences (R9.15, #393): `record-known --standing` writes `test-kit.standing.json`, and `diff` and `after` read it. An entry explains the screenshot finding of one target and viewport while the ratio stays at most `maxRatio` and the size difference at most `maxSizeDelta` (default 0). Above the bound the finding is unexplained again. `summary` and `query` count the entries by status. The viewer shows such a finding as "Explained (standing)" with "ratio x % of max y %", the cause, the reason, the owner, the record path as text and "review due" when due (#474 point 8). Without the file nothing changes.
