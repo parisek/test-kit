@@ -1,0 +1,54 @@
+#!/usr/bin/env node
+// Fail a pull request that is Tier 3 without the owner label (roadmap #5, milestone 1.7, issue #491).
+// Tier 3 means: the body says "Tier: 3", or the diff touches an owner path of owner-paths.txt.
+// Usage: tier3-gate.mjs --body <file> --base <sha> --head <sha> [--labels <a,b>] [--list <file>]
+// It shares the owner label and the path list with check-owner-paths.mjs.
+// Limit: agents act under the owner login, so GitHub cannot tell who set the label. The check makes the rule visible.
+// The functions below are pure. Only main() reads git and files. Git gets arguments, never a shell string.
+// Exit: 0 pass, 1 Tier 3 without the label, 2 usage.
+import { execFileSync } from 'node:child_process';
+import { readFileSync } from 'node:fs';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import { APPROVAL_LABEL, DIFF_ARGS, changedPathsZ, isOwnerPath, parseList } from './check-owner-paths.mjs';
+import { fieldValue } from './pr-fields.mjs';
+
+// The reasons that make a pull request Tier 3, and whether the owner label allows it.
+export function evaluate({ body = '', files = [], patterns = [], labels = [] }) {
+	const reasons = [];
+	if (/^\**3\b/.test(fieldValue(body, 'Tier') ?? '')) reasons.push('The body says Tier 3.');
+	const touched = [...new Set(files.filter((path) => isOwnerPath(path, patterns)))].sort();
+	for (const path of touched) reasons.push(`Owner path ${path}.`);
+	const approved = labels.includes(APPROVAL_LABEL);
+	return { ok: reasons.length === 0 || approved, tier3: reasons.length > 0, approved: approved && reasons.length > 0, reasons };
+}
+
+const SHA = /^[0-9a-f]{7,64}$/;
+const git = (...args) => execFileSync('git', ['-c', 'core.quotePath=false', ...args], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
+
+function main(argv) {
+	const value = (name) => { const at = argv.indexOf(name); return at >= 0 ? argv[at + 1] : undefined; };
+	const bodyFile = value('--body');
+	const base = value('--base');
+	const head = value('--head');
+	if (!bodyFile || !SHA.test(base ?? '') || !SHA.test(head ?? '')) {
+		console.error('Usage: tier3-gate.mjs --body <file> --base <sha> --head <sha> [--labels <a,b>] [--list <file>]');
+		return 2;
+	}
+	const listFile = value('--list') ?? fileURLToPath(new URL('owner-paths.txt', import.meta.url));
+	const patterns = parseList(readFileSync(listFile, 'utf8'));
+	if (!patterns.length) {
+		console.error(`The list ${listFile} has no owner paths.`);
+		return 2;
+	}
+	const labels = String(value('--labels') ?? '').split(',').map((label) => label.trim()).filter(Boolean);
+	const mergeBase = git('merge-base', base, head).trim();
+	const files = changedPathsZ(git(...DIFF_ARGS, mergeBase, head));
+	const result = evaluate({ body: readFileSync(bodyFile, 'utf8'), files, patterns, labels });
+	for (const reason of result.reasons) console.log(`- ${reason}`);
+	if (!result.tier3) console.log('No Tier 3 body and no owner path found.');
+	else if (result.approved) console.log(`The label ${APPROVAL_LABEL} allows this change.`);
+	else console.log(`This change needs the owner. The owner can allow it with the label ${APPROVAL_LABEL}.`);
+	return result.ok ? 0 : 1;
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) process.exit(main(process.argv.slice(2)));
