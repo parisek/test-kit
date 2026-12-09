@@ -3,7 +3,7 @@
 // DESIGN.md "Latest comparison card", "Verdict history strip", "Comparison row").
 // Index data is untrusted: every value goes in as text (R10.6).
 import { computed, ref } from 'vue';
-import { anchorFor, previewPath } from '../state/index-list.js';
+import { anchorFor, previewPath, previewPosition } from '../state/index-list.js';
 import { formatRatio } from '../state/format.js';
 import { sameOriginUrl } from '../../../src/report/safe.js';
 import { groupByDay, historyStrip, homeRows, kindWord, latestRow, shortId, verdictSentence } from '../state/home-model.js';
@@ -67,7 +67,7 @@ function thumb(row) {
 	let page = null;
 	try { page = globalThis.location?.href ?? null; } catch { page = null; }
 	const src = path && page ? sameOriginUrl(path, page) : null;
-	return src ? { src, ratio: formatRatio(row.preview.ratio), alt: `Difference of ${row.preview.targetId} at ${row.preview.viewportId}` } : null;
+	return src ? { src, position: previewPosition(row.preview), ratio: formatRatio(row.preview.ratio), alt: `Difference of ${row.preview.targetId} at ${row.preview.viewportId}` } : null;
 }
 function broken(row) { failed.value = new Set([...failed.value, row.id]); }
 // DESIGN.md "Placeholder frame": a dashed border until the image has loaded.
@@ -92,7 +92,7 @@ function open(row, event) {
                 <h2 id="latest-title" class="small-heading">Latest comparison</h2>
                 <p v-if="latest.title" class="latest-name">{{ latest.title }}</p>
                 <figure v-if="thumb(latest)" class="home-thumb">
-                    <img :src="thumb(latest).src" :alt="thumb(latest).alt" width="160" height="100" loading="lazy" decoding="async" :class="{ loaded: loaded.has(latest.id) }" @load="shown(latest)" @error="broken(latest)">
+                    <img :src="thumb(latest).src" :alt="thumb(latest).alt" :style="{ objectPosition: thumb(latest).position }" width="160" height="100" loading="lazy" decoding="async" :class="{ loaded: loaded.has(latest.id) }" @load="shown(latest)" @error="broken(latest)">
                     <figcaption class="record">{{ latest.preview.targetId }} · {{ latest.preview.viewportId }} · {{ thumb(latest).ratio }}</figcaption>
                 </figure>
                 <p class="latest-verdict">
@@ -134,7 +134,7 @@ function open(row, event) {
                 <ul class="comparison-list">
                     <li v-for="row in group.rows" :key="row.id">
                         <component :is="row.available ? 'a' : 'div'" class="comparison-row" :href="row.available ? anchorFor(row.id) : undefined" :aria-disabled="row.available ? undefined : 'true'" @click="row.available && open(row, $event)">
-                            <span v-if="thumb(row)" class="row-thumb"><img :src="thumb(row).src" :alt="thumb(row).alt" width="64" height="40" loading="lazy" decoding="async" :class="{ loaded: loaded.has(row.id) }" @load="shown(row)" @error="broken(row)"><span class="record">{{ thumb(row).ratio }}</span></span>
+                            <span v-if="thumb(row)" class="row-thumb"><img :src="thumb(row).src" :alt="thumb(row).alt" :style="{ objectPosition: thumb(row).position }" width="64" height="40" loading="lazy" decoding="async" :class="{ loaded: loaded.has(row.id) }" @load="shown(row)" @error="broken(row)"><span class="record">{{ thumb(row).ratio }}</span></span>
                             <span class="verdict-dot" :data-verdict="dot(row)" aria-hidden="true"></span>
                             <time class="record" :datetime="row.createdAt ?? undefined" :title="row.createdAt ?? undefined">{{ time(row.createdAt) }}</time>
                             <span v-if="row.title" class="row-name">{{ row.title }}</span>

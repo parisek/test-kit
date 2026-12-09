@@ -354,6 +354,6 @@ test('the store index preview keeps the raw difference path, which is in the rep
   await refreshStoreViewer({ store: f.store, now: NOW });
   const entry = (await f.index()).reports.find(row => row.id === 'rep-d');
   assert.equal(entry.title, 'reference → styleguide');
-  assert.deepEqual(entry.preview, { targetId: 'home', viewportId: 'mobile', ratio: 0.04, src: 'diff/home/mobile.png' });
+  assert.deepEqual(entry.preview, { targetId: 'home', viewportId: 'mobile', ratio: 0.04, src: 'diff/home/mobile.png', focus: null });
   assert.ok((await stat(join(dir, entry.preview.src))).isFile());
 });

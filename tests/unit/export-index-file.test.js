@@ -251,7 +251,7 @@ test('preview is the difference image of the cell with the largest ratio, first 
     { id: 'bad', viewports: [cell('desktop', 0.7, 'diff/x.svg')] },
   ], findings: [] });
   const entry = build({ runs: [], reports: [{ id: 'r1', value }] }).reports[0];
-  assert.deepEqual(entry.preview, { targetId: 'high', viewportId: 'mobile', ratio: 0.2, src: 'diff/high/mobile.png' });
+  assert.deepEqual(entry.preview, { targetId: 'high', viewportId: 'mobile', ratio: 0.2, src: 'diff/high/mobile.png', focus: null });
 });
 
 test('preview takes the published name, and is null without a difference, a valid report or the evidence', () => {
@@ -278,7 +278,7 @@ test('preview takes the worst target by class before the largest ratio (R10.13, 
     { id: 'worst', viewports: [cell('mobile', 5, 'diff/worst/mobile.png'), cell('desktop', 6, 'diff/worst/desktop.png')] },
   ], findings: [{ id: 'f1', targetId: 'worst', viewportId: 'mobile', artifact: 'screenshot' }] });
   const entry = build({ runs: [], reports: [{ id: 'r1', value }] }).reports[0];
-  assert.deepEqual(entry.preview, { targetId: 'worst', viewportId: 'desktop', ratio: 6, src: 'diff/worst/desktop.png' });
+  assert.deepEqual(entry.preview, { targetId: 'worst', viewportId: 'desktop', ratio: 6, src: 'diff/worst/desktop.png', focus: null });
   // Without a usable image in the worst class, the next class gives the image.
   const noImage = v2({ entries: [
     { id: 'big', viewports: [cell('mobile', 40, 'diff/big/mobile.png')] },
@@ -288,4 +288,20 @@ test('preview takes the worst target by class before the largest ratio (R10.13, 
   // A cell ratio without a screenshot difference ratio is no preview.
   const rowOnly = v2({ entries: [{ id: 'home', viewports: [{ id: 'mobile', ratio: 9, state: 'complete', artifacts: { screenshot: { diff: { src: 'diff/home/mobile.png' } } } }] }], findings: [] });
   assert.equal(build({ runs: [], reports: [{ id: 'r1', value: rowOnly }] }).reports[0].preview, null);
+});
+
+test('preview focus is the centre of the largest region, in percent of the padded canvas (R10.13)', () => {
+  const diff = (extra) => ({ ratio: 1, src: 'diff/home/mobile.png', size: { a: { width: 390, height: 844 }, b: { width: 390, height: 1000 } }, ...extra });
+  const focus = (d) => build({ runs: [], reports: [{ id: 'r1', value: v2({ entries: [{ id: 'home', viewports: [{ id: 'mobile', ratio: 1, state: 'complete', artifacts: { screenshot: { diff: d } } }] }], findings: [] }) }] }).reports[0].preview.focus;
+  // A small region at the top and a large one in the middle of a page 1000 px tall (the larger height).
+  const regions = [{ x: 0, y: 0, width: 10, height: 10, pixels: 50, unit: 'px' }, { x: 95, y: 450, width: 200, height: 100, pixels: 9000, unit: 'px' }];
+  assert.deepEqual(focus(diff({ regions })), { x: 50, y: 50 });
+  // First region wins a tie.
+  assert.deepEqual(focus(diff({ regions: [{ x: 0, y: 900, width: 39, height: 100, pixels: 5 }, { x: 0, y: 0, width: 39, height: 100, pixels: 5 }] })), { x: 5, y: 95 });
+  // No regions, no size, a region outside the canvas or a bad number: no focus.
+  assert.equal(focus(diff({ regions: [] })), null);
+  assert.equal(focus(diff({ regions: undefined })), null);
+  assert.equal(focus({ ratio: 1, src: 'diff/home/mobile.png', regions }), null);
+  assert.equal(focus(diff({ regions: [{ x: 300, y: 0, width: 100, height: 10, pixels: 9 }] })), null);
+  assert.equal(focus(diff({ regions: [{ x: 0.5, y: 0, width: 10, height: 10, pixels: 9 }, 'x', null] })), null);
 });
