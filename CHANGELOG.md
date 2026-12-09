@@ -6,7 +6,7 @@ Versions follow semver. Each release uses an immutable git tag.
 
 ## [1.6.0-rc.1] - 2026-12-09
 
-First release candidate for 1.6.0. It is not a stable release. `package.json` says `1.6.0`, so `--version` prints `1.6.0` for this candidate too; `npm ls @parisek/test-kit` shows the commit. 1.6.0 also holds the planned 1.5.1 fixes (#465, #425); there is no separate 1.5.1. New in 1.6: standing known differences, `settle.hide`, Live scroll sync and height, Home names and thumbnails, and `history --prune --reports`. Nothing new runs by default (R5.1). Migration: `serve --live` proxies a remote side only with `--live-remote` (#465). The release security review (`docs/process.md` section 6, v1.5.0 to this commit) found no critical, high or medium finding in the package. The low finding concerns the process scripts `codex-queue.sh` and `dependabot-merge.sh` (a check of the same name from another workflow can hide a failed one) and does not ship in the package.
+First release candidate for 1.6.0. It is not a stable release. `package.json` says `1.6.0`, so `--version` prints `1.6.0` for this candidate too; `npm ls @parisek/test-kit` shows the commit. 1.6.0 also holds the planned 1.5.1 fixes (#465, #425); there is no separate 1.5.1. New in 1.6: standing known differences, `settle.hide`, Live scroll sync and height, Home names and thumbnails, and `history --prune --reports`. Nothing new runs by default (R5.1). Migration: `serve --live` proxies a remote side only with `--live-remote` (#465), and a tunnel or port forward to `serve` or `history` must keep the port and use a loopback name (#425). The release security review (`docs/process.md` section 6, v1.5.0 to this commit) found no critical, high or medium finding in the package. The low finding concerns the process scripts `codex-queue.sh` and `dependabot-merge.sh` (a check of the same name from another workflow can hide a failed one) and does not ship in the package.
 
 ### Added
 
@@ -19,6 +19,7 @@ First release candidate for 1.6.0. It is not a stable release. `package.json` sa
 
 ### Changed
 
+- Dev pin: `typescript-eslint` 8.74.0 (#500, with `minimatch` and `glob` in the dev lockfile). It does not reach users of the package.
 - Dev pins: `eslint` 10.16.0 and `@eslint/js` 10.0.1 (#404, R13.46). The peer range stays `^9.39.5 || ^10.0.0`. CI runs the rules on ESLint 10 and, on Node 22.19, on ESLint 9. `typescript` stays 5.9.3: `typescript-eslint` 8 accepts only `<6.1.0`.
 - Docs: the `serve` row of `docs/seam.md` names `--live-remote` and records the owner decision of 2026-12-07: the changes of #465 and #425 ship in 1.6.0 without a major version, as an exception to the freeze rule. R10.17 item 4 records the confirmation of `allow-forms`.
 - Design authority for viewer 2.0 (gate 5, #5, #515): `PRODUCT.md`, `DESIGN.md` and `docs/viewer-workflow.md` now describe variant M (Tests, Runs, Live; exceptions first; decisions grouped as OK, not OK, not sure yet; Collected tray). The viewer of 1.x does not change until wave 2.0-1.
