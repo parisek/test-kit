@@ -1,0 +1,77 @@
+name: PR fields
+# pr-fields-check: the body names a tier, a principle and a requirement.
+# tier-3-gate: a Tier 3 body or an owner path needs the owner label `owner-approved` (roadmap #5, milestone 1.7, issue #491).
+# Both run the scripts, the vision, the specification and the path list of the base branch, so a pull request cannot switch them off by editing them.
+# The body goes to a file through an environment variable. It is data and never reaches a shell as code.
+on:
+  pull_request:
+    types: [opened, edited, synchronize, reopened, ready_for_review, labeled, unlabeled]
+
+permissions:
+  contents: read
+
+jobs:
+  pr-fields-check:
+    name: pr-fields-check
+    # A Dependabot body has no agent record. The job is skipped, so dependabot-merge.sh still sees a finished check.
+    if: github.event.pull_request.user.login != 'dependabot[bot]'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '22.19'
+
+      - name: Load the check from the base branch
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/scripts/process" "$RUNNER_TEMP/docs"
+          for file in scripts/process/pr-fields.mjs scripts/process/records.mjs docs/vision.md docs/specification.md; do
+            if git cat-file -e "$BASE_SHA:$file" 2>/dev/null; then git show "$BASE_SHA:$file" > "$RUNNER_TEMP/$file"
+            else echo "The base branch has no $file yet. This pull request adds it, so its own copy runs."; cp "$file" "$RUNNER_TEMP/$file"; fi
+          done
+
+      - name: The body names a tier, a principle and a requirement
+        env:
+          BODY: ${{ github.event.pull_request.body }}
+        run: |
+          printf '%s' "$BODY" > "$RUNNER_TEMP/body.md"
+          node "$RUNNER_TEMP/scripts/process/pr-fields.mjs" --body "$RUNNER_TEMP/body.md" --vision "$RUNNER_TEMP/docs/vision.md" --spec "$RUNNER_TEMP/docs/specification.md"
+
+  tier-3-gate:
+    name: tier-3-gate
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '22.19'
+
+      - name: Load the check from the base branch
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/scripts/process"
+          for file in tier3-gate.mjs pr-fields.mjs records.mjs check-owner-paths.mjs owner-paths.txt; do
+            if git cat-file -e "$BASE_SHA:scripts/process/$file" 2>/dev/null; then git show "$BASE_SHA:scripts/process/$file" > "$RUNNER_TEMP/scripts/process/$file"
+            else echo "The base branch has no $file yet. This pull request adds it, so its own copy runs."; cp "scripts/process/$file" "$RUNNER_TEMP/scripts/process/$file"; fi
+          done
+
+      - name: No Tier 3 item without the owner label
+        env:
+          BODY: ${{ github.event.pull_request.body }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          LABELS: ${{ join(github.event.pull_request.labels.*.name, ',') }}
+        run: |
+          printf '%s' "$BODY" > "$RUNNER_TEMP/body.md"
+          node "$RUNNER_TEMP/scripts/process/tier3-gate.mjs" --body "$RUNNER_TEMP/body.md" --base "$BASE_SHA" --head "$HEAD_SHA" --labels "$LABELS"
