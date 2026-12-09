@@ -28,8 +28,16 @@ function previewOf(value) {
 	if (typeof targetId !== 'string' || !targetId || targetId.length > 160 || /[\p{Cc}\p{Cf}]/u.test(targetId)) return null;
 	if (typeof viewportId !== 'string' || !viewportId || viewportId.length > 160 || /[\p{Cc}\p{Cf}]/u.test(viewportId)) return null;
 	if (!Number.isFinite(ratio) || ratio <= 0 || !previewPathOk(src)) return null;
-	return { targetId, viewportId, ratio, src };
+	return { targetId, viewportId, ratio, src, focus: focusOf(value.focus) };
 }
+// R10.13: the focus point of a thumbnail, whole percent 0 to 100. Absent or invalid is null: the image starts top left.
+function focusOf(value) {
+	if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
+	const part = (n) => Number.isInteger(n) && n >= 0 && n <= 100;
+	return part(value.x) && part(value.y) ? { x: value.x, y: value.y } : null;
+}
+// The CSS position of a thumbnail image: the focus point, or the top left without one.
+export const previewPosition = (preview) => (preview?.focus ? `${preview.focus.x}% ${preview.focus.y}%` : '0% 0%');
 // The image of a thumbnail, built from the validated id and the checked path, next to its report.
 export const previewPath = (id, preview) => (validId(id) && preview && previewPathOk(preview.src) ? `reports/${id}/${preview.src}` : null);
 

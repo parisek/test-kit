@@ -922,6 +922,6 @@ test('the index preview names the published difference image, which is in the di
   const entry = index.reports.find(row => row.id === 'rep-d');
   assert.equal(entry.title, 'reference → styleguide');
   assert.match(entry.preview.src, /^evidence\/[0-9a-f]{64}\.png$/);
-  assert.deepEqual({ ...entry.preview, src: null }, { targetId: 'home', viewportId: 'mobile', ratio: 0.04, src: null });
+  assert.deepEqual({ ...entry.preview, src: null }, { targetId: 'home', viewportId: 'mobile', ratio: 0.04, src: null, focus: null });
   assert.equal(await readFile(join(f.dir, 'reports/rep-d', entry.preview.src), 'utf8'), 'png-bytes');
 });

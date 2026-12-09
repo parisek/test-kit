@@ -158,12 +158,20 @@ describe('Home thumbnails and names (#391, #474 point 7)', () => {
 		expect(new URL(img.attributes('src')).pathname).toMatch(/\/reports\/example-new\/diff\/home\/mobile\.png$/);
 		expect(img.attributes('alt')).toBe('Difference of home at mobile');
 		expect(rows[0].find('.row-thumb').text()).toBe('0.29%');
+		// Without a focus point the image starts at the top left.
+		expect(img.element.style.objectPosition).toBe('0% 0%');
 		// An unavailable report shows its name as text and no image.
 		expect(rows[1].find('.row-name').text()).toBe(hostile);
 		expect(rows[1].find('img').exists()).toBe(false);
 		expect(rows[2].find('.row-name').exists()).toBe(false);
 		expect(rows[2].find('img').exists()).toBe(false);
 		expect(view.findAll('img').every((node) => node.attributes('onerror') === undefined)).toBe(true);
+	});
+	it('places the thumbnail on its focus point, the largest change (R10.13)', () => {
+		const focused = parseIndex({ schemaVersion: 1, reports: [report('example-new', '2026-10-03T09:00:00.000Z', { preview: { ...preview, focus: { x: 40, y: 72 } }, summary: summary({ unexplained: 1 }) })], runs: [] });
+		const view = mount(IndexView, { props: { index: focused } });
+		expect(view.find('.row-thumb img').element.style.objectPosition).toBe('40% 72%');
+		expect(view.find('.latest-card img').element.style.objectPosition).toBe('40% 72%');
 	});
 	it('shows the name and thumbnail on the latest card, and drops an image that fails to load', async () => {
 		const view = mount(IndexView, { props: { index: withPreview } });

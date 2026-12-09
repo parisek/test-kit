@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { anchorFor, idFromAnchor, parseIndex, previewPath, shortHash, validId } from './index-list.js';
+import { anchorFor, idFromAnchor, parseIndex, previewPath, previewPosition, shortHash, validId } from './index-list.js';
 
 const hash = 'sha256:' + 'ab12cd34ef56'.repeat(5) + 'abcd';
 const row = (id, extra = {}) => ({
@@ -76,7 +76,7 @@ describe('row title and thumbnail (#391, #474 point 7)', () => {
 	it('keeps a valid title and preview', () => {
 		const entry = parsed({ title: 'reference → styleguide', preview: preview() });
 		expect(entry.title).toBe('reference → styleguide');
-		expect(entry.preview).toEqual(preview());
+		expect(entry.preview).toEqual({ ...preview(), focus: null });
 		expect(previewPath('example-a', entry.preview)).toBe('reports/example-a/diff/home/mobile.png');
 	});
 	it('turns a bad title or any bad preview part into null', () => {
@@ -84,6 +84,16 @@ describe('row title and thumbnail (#391, #474 point 7)', () => {
 		for (const bad of [{ src: '../x.png' }, { src: 'https://x/a.png' }, { src: 'diff/a.svg' }, { src: '/diff/a.png' }, { ratio: 0 }, { ratio: 'x' }, { targetId: 7 }, { viewportId: '' }, { targetId: 'a‮b' }])
 			expect(parsed({ preview: preview(bad) }).preview).toBeNull();
 		expect(parsed({ preview: [] }).preview).toBeNull();
+	});
+	it('keeps a valid focus point and drops a bad one without dropping the preview (R10.13)', () => {
+		expect(parsed({ preview: preview({ focus: { x: 50, y: 73 } }) }).preview.focus).toEqual({ x: 50, y: 73 });
+		expect(previewPosition(parsed({ preview: preview({ focus: { x: 0, y: 100 } }) }).preview)).toBe('0% 100%');
+		for (const focus of [{ x: 50 }, { x: -1, y: 5 }, { x: 5, y: 101 }, { x: 1.5, y: 5 }, { x: '5', y: 5 }, [], 'center', null]) {
+			const entry = parsed({ preview: preview({ focus }) });
+			expect(entry.preview.src).toBe('diff/home/mobile.png');
+			expect(entry.preview.focus).toBeNull();
+			expect(previewPosition(entry.preview)).toBe('0% 0%');
+		}
 	});
 	it('drops the preview of an unavailable report', () => {
 		expect(parsed({ path: null, preview: preview() }).preview).toBeNull();
