@@ -109,3 +109,14 @@ test('a Tier 1 or 2 body that touches no owner path passes without a label', () 
 	const result = evaluate({ body: body(), files: ['src/a.js', 'tests/unit/a.test.js'], patterns, labels: [] });
 	assert.deepEqual([result.ok, result.tier3], [true, false]);
 });
+
+test('a field in a tilde fence, a longer fence or an indented block does not count (issue #553)', () => {
+	const section = '## Tier, principle and requirement\n\n';
+	assert.equal(fieldValue(section + '~~~\n- Tier (1, 2 or 3): 1\n~~~\n', 'Tier'), undefined);
+	assert.equal(fieldValue(section + '````md\n- Tier (1, 2 or 3): 1\n```\n- Principle: 2\n````\n', 'Tier'), undefined);
+	assert.equal(fieldValue(section + '~~~\n- Tier (1, 2 or 3): 1\n```\n', 'Tier'), undefined);
+	assert.equal(fieldValue(section + '    - Tier (1, 2 or 3): 1\n', 'Tier'), undefined);
+	assert.equal(fieldValue(section + '- Parent\n    - Tier (1, 2 or 3): 1\n', 'Tier'), undefined);
+	assert.equal(fieldValue(section + '   - Tier (1, 2 or 3): 2\n', 'Tier'), '2');
+	assert.equal(checkFields(body().replace('## Tier, principle and requirement\n', '## Tier, principle and requirement\n\n~~~\n- Tier (1, 2 or 3): 1\n~~~\n'), { principles, requirementIds }).tier, 2);
+});
