@@ -26,6 +26,7 @@ import { absoluteFingerprints } from '../allowlist/fingerprint.js';
 import { allowlistForReport, normalizeAllowlist } from '../allowlist/model.js';
 import { normalizeDecisions, decisionsForReport, decisionLabel } from '../decisions/model.js';
 import { decisionFingerprint, checkFingerprints } from '../decisions/fingerprint.js';
+import { normalizeStanding, standingForReport } from '../standing/model.js';
 
 // The text of a status finding: each differing field with both values, bounded in size.
 // A path is cut around the first character where A and B differ. A chain shows the steps around its first differing step.
@@ -232,13 +233,15 @@ export function comparisonState(a, b, runA, runB) {
 	return 'complete';
 }
 
-export async function compareRuns({ runsRoot, runA: aId, runB: bId, outputDir, kind: kindInput, rules: inputRules, known_diffs: inputKnown, contentChecks, contentExpectedLanguage, failOnBudget = false, filter: filterInput, allowlistEntries = [], decisionEntries = [], now = new Date() }) {
+export async function compareRuns({ runsRoot, runA: aId, runB: bId, outputDir, kind: kindInput, rules: inputRules, known_diffs: inputKnown, contentChecks, contentExpectedLanguage, failOnBudget = false, filter: filterInput, allowlistEntries = [], decisionEntries = [], standingEntries = [], now = new Date() }) {
 	const rules = normalizeRules(inputRules), known_diffs = normalizeKnown(inputKnown);
 	if (!(now instanceof Date) || Number.isNaN(now.getTime())) throw new Error('now must be a valid Date.');
 	// R9.12: a bad allowlist fails the run before the output directory exists. It never falls back to an empty list.
 	const allowlist = normalizeAllowlist({ schemaVersion: 1, entries: allowlistEntries }).entries;
 	// R9.14: a bad decisions list fails the run before the output directory exists, as the allowlist does.
 	const decisionList = checkFingerprints(normalizeDecisions({ schemaVersion: 1, entries: decisionEntries }).entries);
+	// R9.15: a bad standing list fails the run before the output directory exists, as the allowlist does.
+	const standingList = normalizeStanding({ schemaVersion: 1, entries: standingEntries }).entries;
 	const key = pairKey(aId, bId);
 	const a = await readRun(runsRoot, aId);
 	const b = await readRun(runsRoot, bId);
@@ -486,6 +489,16 @@ export async function compareRuns({ runsRoot, runA: aId, runB: bId, outputDir, k
 			const label = decisionLabel(decided.decisions, { ...finding, fingerprint: finding.designFingerprint });
 			if (label) finding.decision = label;
 		}
+	}
+	// R9.15: the producer decides the status of each standing entry once, with the clock of this run. A finding gets
+	// `standing` when an item explains it, also when a known difference applies: the classifier checks that one first.
+	const standing = standingForReport(standingList, report, now);
+	if (standing.standing.length) report.standing = standing.standing;
+	if (standing.omitted) report.meta.standingOmitted = standing.omitted;
+	for (const finding of findings) {
+		if (finding.artifact !== 'screenshot' || finding.runId !== undefined) continue;
+		const item = standing.standing.find(entry => ['active', 'due'].includes(entry.status) && entry.targetId === finding.targetId && entry.viewportId === finding.viewportId);
+		if (item) finding.standing = { id: item.id, ratio: item.ratio, maxRatio: item.maxRatio };
 	}
 	const problems = validateReport(report);
 	if (problems.length) throw new Error(problems.join(' '));

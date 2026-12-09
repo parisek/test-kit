@@ -7,6 +7,7 @@ import { loadBehaviorSource } from '../behavior/source.js';
 import { normalizeConfig } from '../config/index.js';
 import { selectConfig } from './selection.js';
 import { allowlistPath, readAllowlist } from '../allowlist/file.js';
+import { standingPath, readStanding } from '../standing/file.js';
 import { DEFAULT_STORE, DEFAULT_RUNS_ROOT, ensureStoreIgnore, assertOutsideInputs } from '../config/store.js';
 export { selectConfig } from './selection.js';
 const execute = promisify(execFile);
@@ -251,6 +252,8 @@ async function executeWorkflow(command, options = {}, dependencies = {}) {
     if (command === 'after' && !(await present(join(storePath, 'runs', String(profile.before), 'run.json')))) throw new Error(`The baseline run ${profile.before} is gone from the store. Run before again, then run after.`);
     // R9.12: read the allowlist before any capture. A bad file stops `after` here and never falls back to an empty list.
     const allowlistEntries = command === 'after' ? (await readAllowlist(allowlistPath({ configPath, override: options.allowlist }))).entries : [];
+    // R9.15: the standing known differences, read the same way. An entry must name configured sides.
+    const standingEntries = command === 'after' ? (await readStanding(standingPath({ configPath, override: options.standing }), { sideIds: new Set(Object.keys(config.sides ?? {})) })).entries : [];
     await writeFile(runtime, JSON.stringify(config), { mode: 0o600, flag: 'wx' });
     const capture = dependencies.capture ?? (await import('../capture/index.js')).capture;
     // R13.13, #348: a --ddev capture fails when the page redirects away from the discovered origin.
@@ -278,7 +281,7 @@ async function executeWorkflow(command, options = {}, dependencies = {}) {
     }
     if (command === 'after') {
       const compare = dependencies.compareRuns ?? (await import('../compare/runs.js')).compareRuns;
-      const comparison = await compare({ runsRoot: join(storePath, 'runs'), runA: profile.before, runB: run.id, outputDir: join(storePath, 'reports', run.id), kind, rules: config.rules, known_diffs: config.known_diffs, contentChecks: config.checks, contentExpectedLanguage: config.content?.expectedLanguage, allowlistEntries });
+      const comparison = await compare({ runsRoot: join(storePath, 'runs'), runA: profile.before, runB: run.id, outputDir: join(storePath, 'reports', run.id), kind, rules: config.rules, known_diffs: config.known_diffs, contentChecks: config.checks, contentExpectedLanguage: config.content?.expectedLanguage, allowlistEntries, standingEntries });
       state.report = `reports/${run.id}/report.json`;
       output.reportPath = comparison.reportPath;
     }

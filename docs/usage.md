@@ -180,6 +180,18 @@ test-kit record-decision tests/visual/drift/report.json --target home --viewport
 
 The entry binds the design value of that difference: the value of run B in a drift pair, else the value of the design run. On the next `diff`, a difference with an active `report-only` entry is `explained`. It stays in the findings with a `decision` label. `implement` never explains: the difference stays `unexplained` until the site matches. When the design moves the value again, the entry is `stale` and the difference is `unexplained`: decide again. When no difference has the key, the entry is `absent`, for example after the site implemented the gap. `summary` and `query` count the entries by status in `decisions` (R9.14, R11.9). An invalid file fails `diff` before any report. `--decisions FILE` sets another path. The viewer shows no decision yet.
 
+### Standing known differences
+
+Some differences are decided on purpose and stay: own breakpoints, a fluid type ramp, a third-party thumbnail on one side. A known difference of `record-known` binds one exact screenshot, so each edit of the component makes the finding unexplained again. A standing known difference binds a scope and a bound instead (R9.15). Record it from one reviewed finding:
+
+```sh
+test-kit record-known tests/visual/report/report.json --standing --target grid --viewport desktop \
+  --max-ratio 4 --cause own-breakpoints --reason 'The site uses its own breakpoints from 900 px.' \
+  --ref docs/decisions/breakpoints.md --owner example-team --review-by 2027-06-30
+```
+
+It writes `test-kit.standing.json` beside the config. Commit the file. The entry covers one pair kind, the two sides of the report, one target, one viewport and the `screenshot` artifact. On the next `diff` or `after`, the finding is `explained` while its ratio stays at most `--max-ratio` (percent) and the two screenshots have the same size. `--max-size-delta PX` allows a size difference of up to PX pixels on each axis. Above the bound the entry is `out-of-bound` and the finding is `unexplained`. After `--review-by` the entry is `due`: it still explains, and `summary` lists it as due. A known difference wins over a standing entry. `summary` and `query` count the entries by status in `standing`. An invalid file fails `diff` and `after` before any report. `--standing FILE` sets another path for `diff` and `after`, and `--standing-file FILE` for `record-known`. Edit or remove an entry by hand. The viewer shows such a finding as "Explained (standing)" with the line "ratio x % of max y %", the cause, the reason, the owner and the record path as text, and "review due" when the review date has passed.
+
 ## Response evidence
 
 Screenshots remain the default. Enable HTML or HTTP metadata explicitly:

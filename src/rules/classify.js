@@ -2,6 +2,7 @@ import { isHash, ruleApplies } from './model.js';
 import { findingBasis } from '../report/catalog.js';
 import { isAllowlisted } from '../allowlist/model.js';
 import { isDecided } from '../decisions/model.js';
+import { isStanding } from '../standing/model.js';
 export function findingIsExplained(report, finding) {
   // ADR 0004, section 7: an absolute finding becomes explained only through an active allowlist entry (R9.12).
   // No cause, no known difference and no normalizer explains it. This fails closed.
@@ -9,6 +10,11 @@ export function findingIsExplained(report, finding) {
   // R9.14: a layout finding becomes explained only through an active `report-only` decision for its design value.
   // No cause and no known difference explains it (`record-known` refuses the artifact). This fails closed.
   if (finding?.artifact === 'layout') return isDecided(report, finding);
+  // R9.15: a known difference wins, because it is the narrower record. Else a standing entry may explain a relative
+  // `screenshot` finding inside its scope and bound. `isStanding` checks the bound against the cell again. It fails closed.
+  return relativeIsExplained(report, finding) || isStanding(report, finding);
+}
+function relativeIsExplained(report, finding) {
   const cause = report.causes.find(cause => cause.id === finding.causeId);
   if (cause?.known !== true) return false;
   if (!Object.hasOwn(cause, 'acceptance')) return report.meta?.comparisonPolicyHash === undefined; // Legacy unscoped causes retain their contract.
