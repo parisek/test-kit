@@ -21,15 +21,16 @@ jobs:
             node: '22.22.2'
           - name: '24'
             node: '24'
-          # The engines floor (>=22.19) with the lowest Stylelint major of the peer range (R13.46, #459).
-          - name: '22.19, Stylelint 17'
+          # The engines floor (>=22.19) with the lowest ESLint and Stylelint majors of the peer range (R13.46, #459, #404).
+          - name: '22.19, ESLint 9, Stylelint 17'
             node: '22.19'
+            eslint: '9.39.5'
             stylelint: '17.16.0'
             stylelint-config: '40.0.0'
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: ${{ matrix.node }}
 
@@ -41,6 +42,10 @@ jobs:
       - name: Stylelint at the low end of the peer range
         if: matrix.stylelint
         run: npm install --no-save --ignore-scripts "stylelint@${{ matrix.stylelint }}" "stylelint-config-standard@${{ matrix.stylelint-config }}"
+
+      - name: ESLint at the low end of the peer range
+        if: matrix.eslint
+        run: npm install --no-save --ignore-scripts "eslint@${{ matrix.eslint }}" "@eslint/js@${{ matrix.eslint }}"
 
       # With the peers installed, a skipped lint test is an error (tests/helpers/lint-peers.js).
       - run: npm test
@@ -54,8 +59,8 @@ jobs:
     name: Local screenshot pipeline
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '22'
       - run: npm ci
