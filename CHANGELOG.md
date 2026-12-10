@@ -4,6 +4,10 @@ Versions follow semver. Each release uses an immutable git tag.
 
 ## [Unreleased]
 
+## [1.6.0-rc.2] - 2026-12-09
+
+Second release candidate for 1.6.0. It is not a stable release. It holds `1.6.0-rc.1` and one fix from its downstream trial: the Home thumbnail shows the largest change (owner decision of 2026-12-09, #559). The release security review of the range `v1.6.0-rc.1` to this commit found no new finding; the full audit of `1.6.0-rc.1` still counts. Migration: as in `1.6.0-rc.1`.
+
 ### Fixed
 
 - Home thumbnail: the image shows the largest change, not the top edge of a tall page (R10.13, trial of 1.6.0-rc.1). `index.json` adds `focus` to `preview`. A reader that does not know it ignores it.
