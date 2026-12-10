@@ -2,7 +2,8 @@ name: PR fields
 # pr-fields-check: the body names a tier, a principle and a requirement.
 # tier-3-gate: a Tier 3 body or an owner path needs the owner label `owner-approved` (roadmap #5, milestone 1.7, issue #491).
 # Both run the scripts, the vision, the specification and the path list of the base branch, so a pull request cannot switch them off by editing them.
-# The body goes to a file through an environment variable. It is data and never reaches a shell as code.
+# The body goes to a file straight from the event payload, so its size has no environment limit. It is data and never reaches a shell as code.
+# The base branch must hold each file. A missing file fails the job; the pull request never supplies its own copy (issue #553).
 on:
   pull_request:
     types: [opened, edited, synchronize, reopened, ready_for_review, labeled, unlabeled]
@@ -32,15 +33,12 @@ jobs:
         run: |
           mkdir -p "$RUNNER_TEMP/scripts/process" "$RUNNER_TEMP/docs"
           for file in scripts/process/pr-fields.mjs scripts/process/records.mjs docs/vision.md docs/specification.md; do
-            if git cat-file -e "$BASE_SHA:$file" 2>/dev/null; then git show "$BASE_SHA:$file" > "$RUNNER_TEMP/$file"
-            else echo "The base branch has no $file yet. This pull request adds it, so its own copy runs."; cp "$file" "$RUNNER_TEMP/$file"; fi
+            git show "$BASE_SHA:$file" > "$RUNNER_TEMP/$file" || { echo "::error::The base branch has no $file."; exit 1; }
           done
 
       - name: The body names a tier, a principle and a requirement
-        env:
-          BODY: ${{ github.event.pull_request.body }}
         run: |
-          printf '%s' "$BODY" > "$RUNNER_TEMP/body.md"
+          jq -j '.pull_request.body // ""' "$GITHUB_EVENT_PATH" > "$RUNNER_TEMP/body.md"
           node "$RUNNER_TEMP/scripts/process/pr-fields.mjs" --body "$RUNNER_TEMP/body.md" --vision "$RUNNER_TEMP/docs/vision.md" --spec "$RUNNER_TEMP/docs/specification.md"
 
   tier-3-gate:
@@ -62,16 +60,14 @@ jobs:
         run: |
           mkdir -p "$RUNNER_TEMP/scripts/process"
           for file in tier3-gate.mjs pr-fields.mjs records.mjs check-owner-paths.mjs owner-paths.txt; do
-            if git cat-file -e "$BASE_SHA:scripts/process/$file" 2>/dev/null; then git show "$BASE_SHA:scripts/process/$file" > "$RUNNER_TEMP/scripts/process/$file"
-            else echo "The base branch has no $file yet. This pull request adds it, so its own copy runs."; cp "scripts/process/$file" "$RUNNER_TEMP/scripts/process/$file"; fi
+            git show "$BASE_SHA:scripts/process/$file" > "$RUNNER_TEMP/scripts/process/$file" || { echo "::error::The base branch has no scripts/process/$file."; exit 1; }
           done
 
       - name: No Tier 3 item without the owner label
         env:
-          BODY: ${{ github.event.pull_request.body }}
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
           LABELS: ${{ join(github.event.pull_request.labels.*.name, ',') }}
         run: |
-          printf '%s' "$BODY" > "$RUNNER_TEMP/body.md"
+          jq -j '.pull_request.body // ""' "$GITHUB_EVENT_PATH" > "$RUNNER_TEMP/body.md"
           node "$RUNNER_TEMP/scripts/process/tier3-gate.mjs" --body "$RUNNER_TEMP/body.md" --base "$BASE_SHA" --head "$HEAD_SHA" --labels "$LABELS"
