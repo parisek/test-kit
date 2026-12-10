@@ -27,13 +27,9 @@ jobs:
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
         run: |
+          # The base branch must hold each file. A missing file fails the job; the pull request never supplies its own copy (issue #553).
           for file in check-owner-paths.mjs owner-paths.txt; do
-            if git cat-file -e "$BASE_SHA:scripts/process/$file" 2>/dev/null; then
-              git show "$BASE_SHA:scripts/process/$file" > "$RUNNER_TEMP/$file"
-            else
-              echo "The base branch has no $file yet. This pull request adds it, so its own copy runs."
-              cp "scripts/process/$file" "$RUNNER_TEMP/$file"
-            fi
+            git show "$BASE_SHA:scripts/process/$file" > "$RUNNER_TEMP/$file" || { echo "::error::The base branch has no scripts/process/$file."; exit 1; }
           done
 
       - name: No owner path without the owner label

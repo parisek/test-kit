@@ -14,10 +14,14 @@ import { requirementIdsFrom } from './records.mjs';
 // The agent record section of the template. Only this section counts, so a line in the owner part or in a code block cannot hide a field.
 export const SECTION = '## Tier, principle and requirement';
 
+// A fenced code block: up to three spaces, then three or more backticks or tildes, up to a closing fence of the same kind and at least the same length.
+// An unclosed fence runs to the end of the body, as it does in the rendered page.
+const FENCE = /^ {0,3}(?:(`{3,})[^`\n]*\n[\s\S]*?(?:^ {0,3}\1`*[ \t]*$|(?![\s\S]))|(~{3,})[^\n]*\n[\s\S]*?(?:^ {0,3}\2~*[ \t]*$|(?![\s\S])))/gm;
+
 // The text of the agent record section, without HTML comments and fenced code. Empty when the section is missing.
 export function recordSection(body) {
 	// An unclosed comment hides the rest of the body, as it does in the rendered page.
-	const text = String(body ?? '').replace(/\r\n?/g, '\n').replace(/<!--[\s\S]*?(?:-->|$(?![\s\S]))/g, '').replace(/^```[\s\S]*?(?:^```|(?![\s\S]))/gm, '');
+	const text = String(body ?? '').replace(/\r\n?/g, '\n').replace(/<!--[\s\S]*?(?:-->|$(?![\s\S]))/g, '').replace(FENCE, '');
 	const start = text.indexOf(`${SECTION}\n`);
 	if (start < 0) return '';
 	const rest = text.slice(start + SECTION.length + 1);
@@ -25,11 +29,22 @@ export function recordSection(body) {
 	return end < 0 ? rest : rest.slice(0, end);
 }
 
-// The value after the colon of the first list line of the record section that starts with the label.
+// The value after the colon of the first top-level list line of the record section that starts with the label.
+// A line indented four or more spaces is a code block or a nested list item, so it does not count.
 export function fieldValue(body, label) {
 	const text = recordSection(body);
-	const line = new RegExp(`^\\s*[-*]\\s+\\*{0,2}${label}\\b[^:\\n]*:\\*{0,2}[ \\t]*(.*)$`, 'im').exec(text);
+	const line = new RegExp(`^ {0,3}[-*][ \\t]+\\*{0,2}${label}\\b[^:\\n]*:\\*{0,2}[ \\t]*(.*)$`, 'im').exec(text);
 	return line ? line[1].trim() : undefined;
+}
+
+// The values of all list lines in the record section that start with "Tier", at any indent.
+export function tierValues(body) {
+	return [...recordSection(body).matchAll(/^[ \t]*[-*][ \t]+\*{0,2}Tier\b[^:\n]*:\*{0,2}[ \t]*(.*)$/gim)].map((match) => match[1].trim());
+}
+
+// The number of list lines in the record section that start with "Tier", at any indent.
+export function tierLines(body) {
+	return tierValues(body).length;
 }
 
 // The number of principles: the numbered list under "## Principles" in docs/vision.md.
@@ -47,6 +62,8 @@ export function checkFields(body, { principles = 0, requirementIds } = {}) {
 	// One tier only: "1, 2 or 3" copied from the label is not a value.
 	const tier = /^\**([123])\b(?!\s*(?:,|or\b))/.exec(tierText ?? '')?.[1];
 	if (!recordSection(body)) errors.push(`No section "${SECTION}".`);
+	// One Tier line only, at any indent: a second line (for example a nested item) could show the reader another tier than the one the check reads.
+	if (tierLines(body) > 1) errors.push('More than one "Tier" line.');
 	if (tierText === undefined) errors.push('No "Tier" line.');
 	else if (!tier) errors.push('The tier must be 1, 2 or 3.');
 
