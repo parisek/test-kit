@@ -120,3 +120,9 @@ test('a field in a tilde fence, a longer fence or an indented block does not cou
 	assert.equal(fieldValue(section + '   - Tier (1, 2 or 3): 2\n', 'Tier'), '2');
 	assert.equal(checkFields(body().replace('## Tier, principle and requirement\n', '## Tier, principle and requirement\n\n~~~\n- Tier (1, 2 or 3): 1\n~~~\n'), { principles, requirementIds }).tier, 2);
 });
+
+test('a second Tier line, also a nested one, fails pr-fields-check (issue #553)', () => {
+	const nested = body({ tier: '1' }).replace('- Tier (1, 2 or 3): 1', '- Note\n    - Tier (1, 2 or 3): 3\n- Tier (1, 2 or 3): 1');
+	assert.match(checkFields(nested, { principles, requirementIds }).errors.join(' '), /More than one "Tier" line/);
+	assert.equal(checkFields(body(), { principles, requirementIds }).ok, true);
+});

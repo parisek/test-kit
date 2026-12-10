@@ -37,6 +37,11 @@ export function fieldValue(body, label) {
 	return line ? line[1].trim() : undefined;
 }
 
+// The number of list lines in the record section that start with "Tier", at any indent.
+export function tierLines(body) {
+	return [...recordSection(body).matchAll(/^[ \t]*[-*][ \t]+\*{0,2}Tier\b[^:\n]*:/gim)].length;
+}
+
 // The number of principles: the numbered list under "## Principles" in docs/vision.md.
 export function principleCount(visionText) {
 	const section = /^## Principles\s*\n([\s\S]*?)(?=^## |(?![\s\S]))/m.exec(String(visionText ?? ''));
@@ -52,6 +57,8 @@ export function checkFields(body, { principles = 0, requirementIds } = {}) {
 	// One tier only: "1, 2 or 3" copied from the label is not a value.
 	const tier = /^\**([123])\b(?!\s*(?:,|or\b))/.exec(tierText ?? '')?.[1];
 	if (!recordSection(body)) errors.push(`No section "${SECTION}".`);
+	// One Tier line only, at any indent: a second line (for example a nested item) could show the reader another tier than the one the check reads.
+	if (tierLines(body) > 1) errors.push('More than one "Tier" line.');
 	if (tierText === undefined) errors.push('No "Tier" line.');
 	else if (!tier) errors.push('The tier must be 1, 2 or 3.');
 
