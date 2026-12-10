@@ -68,6 +68,7 @@ test('R9.28: the version 4 fixture with every new key passes the validator and a
 	const row = bare.entries[0].viewports[0];
 	delete row.durations; delete row.components;
 	for (const artifact of Object.values(row.artifacts)) delete artifact.binding;
+	delete bare.entries[0].artifacts.lint.binding;
 	assert.deepEqual(validateReport(bare), []);
 });
 
@@ -209,7 +210,10 @@ test('R9.28: compareRuns writes version 4 with the run settingsHash and a bindin
 		const again = (await compare(ids[0], ids[1], 'two')).report;
 		assert.equal(again.entries[0].viewports[0].artifacts.screenshot.binding, binding, 'the same runs give the same binding');
 		const other = (await compare(ids[0], ids[2], 'three')).report;
-		assert.notEqual(other.entries[0].viewports[0].artifacts.screenshot.binding, binding, 'another settle recipe gives another binding');
+		// A changed recipe makes this cell incompatible, so the comparator index is absent too. The pure test of
+		// artifactBinding above proves the recipe input on its own (cases "recipe" and "missing recipe").
+		assert.equal(other.entries[0].viewports[0].artifacts.screenshot.state, 'incompatible');
+		assert.notEqual(other.entries[0].viewports[0].artifacts.screenshot.binding, binding, 'an incompatible cell never keeps the binding of a complete one');
 	} finally { await rm(dir, { recursive: true, force: true }); }
 });
 
