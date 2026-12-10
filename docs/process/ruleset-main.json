@@ -36,7 +36,9 @@
           { "context": "Local screenshot pipeline", "integration_id": 15368 },
           { "context": "conventional-pr-title", "integration_id": 15368 },
           { "context": "test-integrity", "integration_id": 15368 },
-          { "context": "owner-paths", "integration_id": 15368 }
+          { "context": "owner-paths", "integration_id": 15368 },
+          { "context": "pr-fields-check", "integration_id": 15368 },
+          { "context": "tier-3-gate", "integration_id": 15368 }
         ]
       }
     }
