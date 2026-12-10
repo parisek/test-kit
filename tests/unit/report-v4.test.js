@@ -126,6 +126,8 @@ test('R9.28: the validator fails a new key of the wrong shape', () => {
 	assert.deepEqual(validateReport(incompatible), [], 'an incompatible delta of the right shape is valid');
 	incompatible.delta.diagnostic = `The target lists differ: A ${'page-a,'.repeat(300)} B ${'page-b,'.repeat(300)}`;
 	assert.deepEqual(validateReport(incompatible), [], 'a long diagnostic that names both values is valid');
+	incompatible.delta.since.generated = null;
+	assert.deepEqual(validateReport(incompatible), [], 'report A without a valid time still gives a valid incompatible delta');
 	// A subject report names side B only (R6.41, R6.51).
 	const subject = fixture('v4');
 	delete subject.pair; subject.subject = { kind: 'single-run', runId: subject.runs[1].id };

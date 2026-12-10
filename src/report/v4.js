@@ -5,7 +5,7 @@ import { ARTIFACT_KINDS, isPlain } from './catalog.js';
 import { CLASSES } from './classify.js';
 
 const STATES = ['complete', 'missing', 'failed', 'incompatible'];
-// R6.51: a component ID, the limits of one list and of one report.
+// R6.51: a component ID, the limits of one list and of one report. "Sorted by ID" is JavaScript code-unit order.
 const COMPONENT_ID = /^[A-Za-z0-9_-]{1,64}$/;
 const MAX_COMPONENT_ITEMS = 500;
 const MAX_COMPONENT_COUNT = 100_000;
@@ -84,7 +84,7 @@ function validDelta(delta) {
 	// R9.20: the diagnostic names both values of the first failed condition, which can be a list of target IDs.
 	// The size of the whole report bounds it (R9.2), so only its type is checked here.
 	if (delta.diagnostic !== undefined && (typeof delta.diagnostic !== 'string' || !delta.diagnostic.length)) return false;
-	if (!exactKeys(delta.since, ['reportId', 'generated']) || (delta.since.reportId !== null && !shortText(delta.since.reportId, 200)) || !isoTime(delta.since.generated)) return false;
+	if (!exactKeys(delta.since, ['reportId', 'generated']) || (delta.since.reportId !== null && !shortText(delta.since.reportId, 200)) || (delta.since.generated !== null && !isoTime(delta.since.generated))) return false;
 	if (!validDeltaRuns(delta.runs) || typeof delta.baselineChanged !== 'boolean') return false;
 	if (!Array.isArray(delta.items) || delta.items.length > MAX_DELTA_ITEMS || !count(delta.itemsOmitted)) return false;
 	// An incompatible delta has a diagnostic, no counts and no items: it never reads as "nothing changed".
