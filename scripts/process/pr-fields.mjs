@@ -16,7 +16,7 @@ export const SECTION = '## Tier, principle and requirement';
 
 // A fenced code block: up to three spaces, then three or more backticks or tildes, up to a closing fence of the same kind and at least the same length.
 // An unclosed fence runs to the end of the body, as it does in the rendered page.
-const FENCE = /^ {0,3}(?:(`{3,})[^\n]*\n[\s\S]*?(?:^ {0,3}\1`*[ \t]*$|(?![\s\S]))|(~{3,})[^\n]*\n[\s\S]*?(?:^ {0,3}\2~*[ \t]*$|(?![\s\S])))/gm;
+const FENCE = /^ {0,3}(?:(`{3,})[^`\n]*\n[\s\S]*?(?:^ {0,3}\1`*[ \t]*$|(?![\s\S]))|(~{3,})[^\n]*\n[\s\S]*?(?:^ {0,3}\2~*[ \t]*$|(?![\s\S])))/gm;
 
 // The text of the agent record section, without HTML comments and fenced code. Empty when the section is missing.
 export function recordSection(body) {
@@ -37,9 +37,14 @@ export function fieldValue(body, label) {
 	return line ? line[1].trim() : undefined;
 }
 
+// The values of all list lines in the record section that start with "Tier", at any indent.
+export function tierValues(body) {
+	return [...recordSection(body).matchAll(/^[ \t]*[-*][ \t]+\*{0,2}Tier\b[^:\n]*:\*{0,2}[ \t]*(.*)$/gim)].map((match) => match[1].trim());
+}
+
 // The number of list lines in the record section that start with "Tier", at any indent.
 export function tierLines(body) {
-	return [...recordSection(body).matchAll(/^[ \t]*[-*][ \t]+\*{0,2}Tier\b[^:\n]*:/gim)].length;
+	return tierValues(body).length;
 }
 
 // The number of principles: the numbered list under "## Principles" in docs/vision.md.

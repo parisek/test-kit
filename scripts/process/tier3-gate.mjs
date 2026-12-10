@@ -10,12 +10,13 @@ import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { APPROVAL_LABEL, DIFF_ARGS, changedPathsZ, isOwnerPath, parseList } from './check-owner-paths.mjs';
-import { fieldValue } from './pr-fields.mjs';
+import { tierValues } from './pr-fields.mjs';
 
 // The reasons that make a pull request Tier 3, and whether the owner label allows it.
 export function evaluate({ body = '', files = [], patterns = [], labels = [] }) {
 	const reasons = [];
-	if (/^\**3\b/.test(fieldValue(body, 'Tier') ?? '')) reasons.push('The body says Tier 3.');
+	// Any Tier line counts here, also a nested one, so this gate fails on its own when a body names Tier 3 anywhere in the record section.
+	if (tierValues(body).some((value) => /^\**3\b/.test(value))) reasons.push('The body says Tier 3.');
 	const touched = [...new Set(files.filter((path) => isOwnerPath(path, patterns)))].sort();
 	for (const path of touched) reasons.push(`Owner path ${path}.`);
 	const approved = labels.includes(APPROVAL_LABEL);
