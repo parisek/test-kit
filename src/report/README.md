@@ -6,7 +6,7 @@ Validates report schema version 4 (R9.28) and adapts versions 1, 2 and 3 (R9.1).
 
 `adaptToCurrent` runs the chain 1 to 2 to 3 to 4. Each step drops nothing. `adaptV3` sets `schemaVersion` to 4 and adds no key, so a converted report has no new fact: every new key is absent (unmeasured), never 0. `adaptReport` adapts and then validates. `validateReport` accepts version 4 only. Any other version gets the message `Unsupported report schemaVersion (N). This reader reads schemaVersion 1 to 4.` So a reader of version 3 (1.7 or earlier) rejects a version 4 file.
 
-`v4.js` checks each key that version 4 adds: `runs[].settingsHash` and `binding` (sha256 hashes), `runs[].durationMs` and the row `durations` (R6.41, whole milliseconds or `null`), the row `components` and `meta.componentsOmitted` (R6.51), and `delta` (R9.22). An absent key is valid. A key of the wrong shape fails the report. The producer `compareRuns` writes `runs[].settingsHash` (only when `run.json` holds a valid hash) and `binding` (`src/compare/binding.js`) now. The other keys come with their items of milestone 1.8.
+`v4.js` checks each key that version 4 adds: `runs[].settingsHash` and `binding` (sha256 hashes), `runs[].durationMs` and the row `durations` (R6.41, R6.42: whole milliseconds from 0 to 86400000, or `null`), the row `components` and `meta.componentsOmitted` (R6.51), and `delta` (R9.22). An absent key is valid. A key of the wrong shape fails the report. The producer `compareRuns` writes `runs[].settingsHash` (only when `run.json` holds a valid hash) and `binding` (`src/compare/binding.js`) now. The other keys come with their items of milestone 1.8.
 
 ## Readers of `report.json` (R9.29)
 

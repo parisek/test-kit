@@ -87,7 +87,7 @@ test('R9.28: the validator fails a new key of the wrong shape', () => {
 		'runs[].settingsHash must be a sha256 hash.': [
 			(r) => { r.runs[0].settingsHash = 'sha256:abc'; }, (r) => { r.runs[1].settingsHash = null; }],
 		'runs[].durationMs must be whole milliseconds or null.': [
-			(r) => { r.runs[0].durationMs = 0.5; }, (r) => { r.runs[0].durationMs = -1; }, (r) => { r.runs[0].durationMs = '10'; }],
+			(r) => { r.runs[0].durationMs = 0.5; }, (r) => { r.runs[0].durationMs = -1; }, (r) => { r.runs[0].durationMs = 86_400_001; }, (r) => { r.runs[0].durationMs = '10'; }],
 		'An artifact binding must be a sha256 hash.': [
 			(r) => { r.entries[0].viewports[0].artifacts.screenshot.binding = 'x'; },
 			(r) => { r.entries[0].artifacts = { content: { state: 'missing', binding: 7 } }; }],
@@ -124,6 +124,8 @@ test('R9.28: the validator fails a new key of the wrong shape', () => {
 	const incompatible = fixture('v4');
 	Object.assign(incompatible.delta, { state: 'incompatible', diagnostic: 'The groups differ.', counts: null, items: [] });
 	assert.deepEqual(validateReport(incompatible), [], 'an incompatible delta of the right shape is valid');
+	incompatible.delta.diagnostic = `The target lists differ: A ${'page-a,'.repeat(300)} B ${'page-b,'.repeat(300)}`;
+	assert.deepEqual(validateReport(incompatible), [], 'a long diagnostic that names both values is valid');
 	// A subject report names side B only (R6.41, R6.51).
 	const subject = fixture('v4');
 	delete subject.pair; subject.subject = { kind: 'single-run', runId: subject.runs[1].id };

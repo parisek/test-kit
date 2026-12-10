@@ -32,8 +32,9 @@ const exactKeys = (value, required, optional = []) => isPlain(value)
 // The sides of a row fact: `{ a, b }` in a pair report, `{ b }` in a subject report (R6.41, R6.51).
 const sidesOf = (subject) => (subject ? ['b'] : ['a', 'b']);
 
-// R6.41: a duration in whole milliseconds, or null when it was not measured.
-const duration = (value) => value === null || count(value);
+// R6.41, R6.42: a duration in whole milliseconds from 0 to 24 hours, or null when it was not measured.
+const MAX_DURATION_MS = 86_400_000;
+const duration = (value) => value === null || (count(value) && value <= MAX_DURATION_MS);
 
 // R6.51: one side of the component map, or null when the run holds no capture entry for the cell.
 function componentSide(side) {
@@ -80,7 +81,9 @@ function validDeltaItem(item) {
 function validDelta(delta) {
 	if (!exactKeys(delta, ['schemaVersion', 'state', 'since', 'runs', 'baselineChanged', 'counts', 'items', 'itemsOmitted'], ['diagnostic'])) return false;
 	if (delta.schemaVersion !== 1 || !['complete', 'incompatible'].includes(delta.state)) return false;
-	if (delta.diagnostic !== undefined && !shortText(delta.diagnostic, 1000)) return false;
+	// R9.20: the diagnostic names both values of the first failed condition, which can be a list of target IDs.
+	// The size of the whole report bounds it (R9.2), so only its type is checked here.
+	if (delta.diagnostic !== undefined && (typeof delta.diagnostic !== 'string' || !delta.diagnostic.length)) return false;
 	if (!exactKeys(delta.since, ['reportId', 'generated']) || (delta.since.reportId !== null && !shortText(delta.since.reportId, 200)) || !isoTime(delta.since.generated)) return false;
 	if (!validDeltaRuns(delta.runs) || typeof delta.baselineChanged !== 'boolean') return false;
 	if (!Array.isArray(delta.items) || delta.items.length > MAX_DELTA_ITEMS || !count(delta.itemsOmitted)) return false;
