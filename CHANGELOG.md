@@ -4,6 +4,10 @@ Versions follow semver. Each release uses an immutable git tag.
 
 ## [Unreleased]
 
+### Changed
+
+- Report schema 4 (R9.28, R9.29, #530): `diff` and `after` write `schemaVersion` 4. It adds `runs[].settingsHash` and a `binding` hash on each artifact index, for the delta of milestone 1.8. Every reader adapts versions 1 to 3. A viewer or reader older than 1.8 rejects a version 4 report with a message about `schemaVersion`; the store viewer and `history --publish` copy the viewer of the installed package, so they match.
+
 ## [1.6.0-rc.2] - 2026-12-09
 
 Second release candidate for 1.6.0. It is not a stable release. It holds `1.6.0-rc.1` and one fix from its downstream trial: the Home thumbnail shows the largest change (owner decision of 2026-12-09, #559). The release security review of the range `v1.6.0-rc.1` to this commit found no new finding; the full audit of `1.6.0-rc.1` still counts. Migration: as in `1.6.0-rc.1`.

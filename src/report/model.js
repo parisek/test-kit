@@ -9,8 +9,14 @@ import {
 import { validateReportAllowlist } from '../allowlist/model.js';
 import { validateReportDecisions } from '../decisions/model.js';
 import { validateReportStanding } from '../standing/model.js';
+import { adaptV3, validateV4Keys } from './v4.js';
 
-export const SCHEMA_VERSION = 3;
+export { adaptV3 } from './v4.js';
+// R9.28: the producer writes version 4. Readers adapt versions 1 to 3 (R9.1).
+export const SCHEMA_VERSION = 4;
+const SUPPORTED = 'This reader reads schemaVersion 1 to 4.';
+// The message about a version that this reader does not know (R9.1, R9.28).
+const versionMessage = (value) => `Unsupported report schemaVersion (${Number.isSafeInteger(value) ? value : 'missing or invalid'}). ${SUPPORTED}`;
 // `drift` compares two imports of one design side (R3.12, #350 part C).
 export const PAIR_KINDS = ['convergence', 'self-baseline', 'update', 'migration', 'deploy', 'adhoc', 'drift'];
 const STATES = ['complete', 'missing', 'failed', 'incompatible'];
@@ -70,7 +76,7 @@ export function adaptV2(input) {
 		}
 		return finding;
 	}) : input.findings;
-	return { ...input, schemaVersion: SCHEMA_VERSION, checks, findings };
+	return { ...input, schemaVersion: 3, checks, findings };
 }
 
 const text = (value, max) => typeof value === 'string' && value.trim().length > 0 && value.length <= max && !/[\x00-\x1f\x7f]/.test(value);
@@ -155,7 +161,7 @@ export function validateReport(report) {
 	const problems = [];
 	const array = (value) => Array.isArray(value);
 	if (!report || typeof report !== 'object' || array(report)) return ['Report must be an object.'];
-	if (report.schemaVersion !== SCHEMA_VERSION) problems.push('Unsupported report schema version.');
+	if (report.schemaVersion !== SCHEMA_VERSION) problems.push(versionMessage(report.schemaVersion));
 	for (const field of ['runs', 'entries', 'causes', 'findings']) if (!array(report[field])) problems.push(`${field} must be an array.`);
 	if (!array(report.meta?.viewports)) problems.push('meta.viewports must be an array.');
 	if (!Number.isFinite(report.meta?.matchBelow) || report.meta.matchBelow < 0 || report.meta.matchBelow > 100) problems.push('matchBelow must be a percentage from 0 to 100.');
@@ -247,6 +253,8 @@ export function validateReport(report) {
 	validateReportDecisions(report, { targetIds, viewportIds }, problems);
 	// R9.15: the standing known differences of the report and the `standing` key of the findings.
 	validateReportStanding(report, { targetIds, viewportIds }, problems);
+	// R9.28: the keys that version 4 adds. Each one is optional.
+	validateV4Keys(report, { subject }, problems);
 	for (const finding of report.findings) {
 		if (!finding || !targetIds.has(finding.targetId)) { problems.push('Finding refers to an unknown target.'); continue; }
 		if (finding.viewportId != null && !viewportIds.has(finding.viewportId)) problems.push('Finding refers to an unknown viewport.');
@@ -279,13 +287,21 @@ export function validateReport(report) {
 	return problems;
 }
 
-// Reads any supported version and returns a validated version 3 report (R9.1).
-export function adaptReport(input) {
+// Adapts version 1, 2 or 3 to version 4 through the chain 1 to 2 to 3 to 4 (R9.1, R9.28). Each step drops nothing.
+// A version 4 object comes back as it is. Any other version throws the schemaVersion message.
+export function adaptToCurrent(input) {
 	if (!input || typeof input !== 'object' || Array.isArray(input)) throw new Error('Report must be an object.');
 	const version = input.schemaVersion;
-	let report = input;
-	if (version == null || version === 1) report = adaptV2(adaptV1(input));
-	else if (version === 2) report = adaptV2(input);
+	if (version == null || version === 1) return adaptV3(adaptV2(adaptV1(input)));
+	if (version === 2) return adaptV3(adaptV2(input));
+	if (version === 3) return adaptV3(input);
+	if (version === SCHEMA_VERSION) return input;
+	throw new Error(`Invalid report: ${versionMessage(version)}`);
+}
+
+// Reads any supported version and returns a validated version 4 report (R9.1, R9.28).
+export function adaptReport(input) {
+	const report = adaptToCurrent(input);
 	const problems = validateReport(report);
 	if (problems.length) throw new Error(`Invalid report: ${problems.join(' ')}`);
 	return report;

@@ -21,7 +21,7 @@ test('explicit findings remain visible below the compass threshold', () => {
 	assert.equal(targetClass(data, data.entries[0]), 'explained');
 });
 test('malformed and unknown references fail validation without throwing TypeError', () => {
-	assert.throws(() => adaptReport({ schemaVersion: 9 }), /Invalid report/);
+	assert.throws(() => adaptReport({ schemaVersion: 9 }), /Invalid report: Unsupported report schemaVersion \(9\)/);
 	const data = report(); data.entries.push(null);
 	assert.ok(validateReport(data).length);
 	data.entries.pop(); data.pair.aRunId = 'missing';

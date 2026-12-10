@@ -1,0 +1,239 @@
+{
+  "schemaVersion": 4,
+  "meta": {
+    "title": "example-site before → after",
+    "generated": "2026-12-02T10:05:00.000Z",
+    "matchBelow": 3,
+    "primaryViewport": "desktop",
+    "viewports": [
+      {
+        "id": "desktop",
+        "width": 1280,
+        "height": 800
+      }
+    ],
+    "noiseFloor": null,
+    "tools": [
+      {
+        "name": "playwright",
+        "version": "1.0.0",
+        "settingsHash": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      },
+      {
+        "name": "pixelmatch",
+        "version": "8.0.0",
+        "settingsHash": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+      }
+    ],
+    "componentsOmitted": 0
+  },
+  "runs": [
+    {
+      "id": "2026-12-01T10-00-00-000Z-1-aaaaaa1",
+      "side": "local",
+      "label": "before",
+      "at": "2026-12-01T10:00:00.000Z",
+      "settingsHash": "sha256:eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+      "durationMs": null
+    },
+    {
+      "id": "2026-12-02T10-00-00-000Z-1-bbbbbb1",
+      "side": "local",
+      "label": "after",
+      "at": "2026-12-02T10:00:00.000Z",
+      "settingsHash": "sha256:ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+      "durationMs": 41250
+    }
+  ],
+  "pair": {
+    "kind": "update",
+    "aRunId": "2026-12-01T10-00-00-000Z-1-aaaaaa1",
+    "bRunId": "2026-12-02T10-00-00-000Z-1-bbbbbb1"
+  },
+  "entries": [
+    {
+      "id": "home",
+      "kind": "page",
+      "title": "Home",
+      "path": "/",
+      "viewports": [
+        {
+          "id": "desktop",
+          "state": "complete",
+          "ratio": 0.5,
+          "artifacts": {
+            "screenshot": {
+              "state": "complete",
+              "a": {
+                "src": "runs/2026-12-01T10-00-00-000Z-1-aaaaaa1/screenshots/home/desktop.png",
+                "kind": "screenshot",
+                "tool": "playwright",
+                "version": "1.0.0",
+                "settingsHash": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+              },
+              "b": {
+                "src": "runs/2026-12-02T10-00-00-000Z-1-bbbbbb1/screenshots/home/desktop.png",
+                "kind": "screenshot",
+                "tool": "playwright",
+                "version": "1.0.0",
+                "settingsHash": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+              },
+              "diff": {
+                "src": "diff/home/desktop.png",
+                "kind": "screenshot",
+                "tool": "pixelmatch",
+                "version": "8.0.0",
+                "settingsHash": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+                "ratio": 0.5,
+                "changed": true
+              },
+              "binding": "sha256:1111111111111111111111111111111111111111111111111111111111111111"
+            },
+            "content": {
+              "state": "complete",
+              "scope": {
+                "checks": [
+                  "heading-outline",
+                  "text-difference"
+                ]
+              },
+              "a": {
+                "src": "runs/2026-12-01T10-00-00-000Z-1-aaaaaa1/content/home/desktop.json",
+                "tool": "test-kit-content",
+                "version": "1.1.0",
+                "settingsHash": "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+              },
+              "b": {
+                "src": "runs/2026-12-02T10-00-00-000Z-1-bbbbbb1/content/home/desktop.json",
+                "tool": "test-kit-content",
+                "version": "1.1.0",
+                "settingsHash": "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+              },
+              "diff": {
+                "src": "diff/content/home/desktop.json",
+                "tool": "test-kit-content",
+                "version": "1.1.0",
+                "settingsHash": "sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+                "changed": true,
+                "checks": 2
+              },
+              "binding": "sha256:2222222222222222222222222222222222222222222222222222222222222222"
+            }
+          },
+          "durations": {
+            "a": null,
+            "b": 3120
+          },
+          "components": {
+            "a": {
+              "state": "missing",
+              "items": [],
+              "diagnostic": "The html artifact was not selected."
+            },
+            "b": {
+              "state": "complete",
+              "items": [
+                {
+                  "id": "button",
+                  "count": 3
+                },
+                {
+                  "id": "card",
+                  "count": 6
+                },
+                {
+                  "id": "header",
+                  "count": 1
+                }
+              ]
+            }
+          }
+        }
+      ],
+      "artifacts": {}
+    }
+  ],
+  "causes": [],
+  "rules": {},
+  "checks": {
+    "heading-outline": {
+      "basis": "absolute",
+      "layer": "package",
+      "title": "Heading outline"
+    },
+    "text-difference": {
+      "basis": "relative",
+      "layer": "package",
+      "title": "Stored text difference"
+    }
+  },
+  "findings": [
+    {
+      "id": "home-desktop",
+      "targetId": "home",
+      "viewportId": "desktop",
+      "artifact": "screenshot",
+      "layer": "package",
+      "message": "Screenshot pixels differ."
+    },
+    {
+      "id": "content-home-desktop-heading-outline-0",
+      "targetId": "home",
+      "viewportId": "desktop",
+      "artifact": "content",
+      "checkId": "heading-outline",
+      "runId": "2026-12-02T10-00-00-000Z-1-bbbbbb1",
+      "layer": "package",
+      "severity": "warning",
+      "message": "The page has no h1."
+    }
+  ],
+  "delta": {
+    "schemaVersion": 1,
+    "state": "complete",
+    "since": {
+      "reportId": "2026-12-01T10-00-00-000Z-1-aaaaaa1",
+      "generated": "2026-12-01T10:05:00.000Z"
+    },
+    "runs": {
+      "a": {
+        "aRunId": "2026-12-01T10-00-00-000Z-1-aaaaaa1",
+        "bRunId": "2026-12-01T10-00-00-000Z-1-aaaaaa1"
+      },
+      "b": {
+        "aRunId": "2026-12-01T10-00-00-000Z-1-aaaaaa1",
+        "bRunId": "2026-12-02T10-00-00-000Z-1-bbbbbb1"
+      }
+    },
+    "baselineChanged": false,
+    "counts": {
+      "fixed": 0,
+      "new": 1,
+      "changed": 0,
+      "open": 0,
+      "explained": 0,
+      "unmeasured": 0,
+      "unchanged": 1,
+      "added": 0,
+      "gone": 0,
+      "skipped": 0
+    },
+    "items": [
+      {
+        "status": "new",
+        "targetId": "home",
+        "viewportId": "desktop",
+        "artifact": "screenshot",
+        "stateA": "complete",
+        "stateB": "complete",
+        "classA": "match",
+        "classB": "unexplained",
+        "ratio": {
+          "a": 0,
+          "b": 0.5
+        }
+      }
+    ],
+    "itemsOmitted": 0
+  }
+}

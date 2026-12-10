@@ -122,7 +122,7 @@ test('a behavior artifact and its findings pass the version 3 validator', async 
 		const output = join(root, 'out');
 		await mkdir(output, { recursive: true });
 		const { artifact, findings, catalog } = await compareBehaviorArtifact({ a, b, ac: a.captures[0], bc: b.captures[0], runsRoot: join(root, 'runs'), output, targetId: 'home', viewportId: 'desktop' });
-		const report = { schemaVersion: 3, meta: { matchBelow: 3, viewports: [{ id: 'desktop' }] }, runs: [{ id: 'run-a' }, { id: 'run-b' }], pair: { kind: 'update', aRunId: 'run-a', bRunId: 'run-b' }, checks: catalog,
+		const report = { schemaVersion: 4, meta: { matchBelow: 3, viewports: [{ id: 'desktop' }] }, runs: [{ id: 'run-a' }, { id: 'run-b' }], pair: { kind: 'update', aRunId: 'run-a', bRunId: 'run-b' }, checks: catalog,
 			entries: [{ id: 'home', kind: 'page', viewports: [{ id: 'desktop', state: artifact.state, artifacts: { behavior: artifact } }], artifacts: {} }], causes: [], findings, rules: {} };
 		assert.deepEqual(validateReport(report), []);
 		report.findings[0].checkId = 'behavior.absent';

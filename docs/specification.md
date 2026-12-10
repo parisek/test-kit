@@ -261,9 +261,9 @@ rules: { id: "text" | { text, evidence, applies: { pairs?, artifacts?, kinds?, t
 
 ---
 
-## 9. Report format (schemaVersion 3, version 4 specified)
+## 9. Report format (schemaVersion 4)
 
-The code writes version 3 (ADR 0004, #230). R9.7 to R9.12 describe it. Version 4 (R9.28) is specified for milestone 1.8 and is not built yet.
+The code writes version 4 (R9.28, #530). Version 4 is version 3 (ADR 0004, #230) with optional keys. R9.7 to R9.12 describe version 3. Of the keys of version 4, the producer writes `runs[].settingsHash` and `binding` now; the other keys come with their items of milestone 1.8, and the validator checks all of them.
 
 - R9.1 A reader adapts an older `report.json` and drops nothing. A file without `schemaVersion` is version 1. Version 3 is not additive over version 2: `pair` becomes optional (R9.7). A reader that supports only version 2 rejects a version 3 file with a message about `schemaVersion`. The adapter from version 2 adds only what the old file proves: the `checks` catalog for the checks that fired, `checkId` where the old finding names its check (a speed finding names it by `cause`), and `runId` on absolute findings. A version 2 behavior finding names a step id, not a contract, so it gets the catalog key `behavior` (basis `relative`, layer `project`). The adapter adds no `scope`, because a version 2 file does not record the selection. Version 4 is additive over version 3 (R9.28): the adapter from version 3 sets the version and adds no key.
 - R9.2 `report.json` must stay small. Large or tool-specific detail goes into sidecar files next to the run.
@@ -670,7 +670,8 @@ The v0.1 milestone delivers local screenshot capture, comparison, viewer, bounde
 | Design side `files`: import, then diff against a captured run | unit tests (`tests/unit/design.test.js`) and the browser check `tests/integration/check-design-files.mjs` on the synthetic example site: a matching image, a changed component, a missing viewport and a wrong size, 2026-11-05. The viewer opened the report without error (one scripted check, not in CI). The browser check runs in the CI integration job |
 | Layout artifact: capture, comparison, token rule, count finding, untrusted read | unit tests (`tests/unit/layout.test.js`, `tests/unit/layout-wiring.test.js`) and the browser check `tests/integration/check-layout-artifact.mjs` on a synthetic example-site page, 2026-11-08 |
 | CLI run of a selected pack, pack results in `report.json` | not built; milestone 1.1 (section 17, item 8) |
-| Durations, progress, delta, component map, report schema 4 (R6.40 to R6.52, R9.20 to R9.29, R11.20, R11.40) | specified 2026-12-09; not built (milestone 1.8, #557) |
+| Report schema 4 and its readers (R9.28, R9.29) | built (#530): the producer writes version 4 with `runs[].settingsHash` and `binding`; the adapter reads versions 1 to 3; the validator checks every key of version 4; unit tests on fixtures of versions 1 to 4 |
+| Durations, progress, delta, component map (R6.40 to R6.52, R9.20 to R9.27, R11.20, R11.40) | specified 2026-12-09; not built (milestone 1.8, #557) |
 | Agent `summary` size | measured 1310 bytes for the six-target synthetic browser report, 2026-10-09 |
 
 ## 17. Open questions

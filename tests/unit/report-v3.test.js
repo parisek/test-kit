@@ -26,14 +26,14 @@ const pairContent = (checks = ['heading-outline', 'text-difference']) => ({ stat
 	a: entryOf('a/content.json'), b: entryOf('b/content.json'), diff: { ...entryOf('diff/content.json'), changed: true, checks: checks.length } });
 const absolute = (checks = ['a11y-axe']) => ({ state: 'complete', scope: { checks }, evidence: entryOf('runs/run-1/a11y/axe.json'), result: { violations: true, checks: checks.length } });
 const pairReport = () => ({
-	schemaVersion: 3, meta: { matchBelow: 3, viewports: [{ id: 'desktop' }] },
+	schemaVersion: 4, meta: { matchBelow: 3, viewports: [{ id: 'desktop' }] },
 	runs: [{ id: 'run-a' }, { id: 'run-b' }], pair: { kind: 'update', aRunId: 'run-a', bRunId: 'run-b' },
 	checks: catalog(),
 	entries: [{ id: 'home', kind: 'page', title: 'Home', viewports: [{ id: 'desktop', state: 'complete', artifacts: { content: pairContent() } }], artifacts: {} }],
 	causes: [], findings: [], rules: {},
 });
 const subjectReport = () => ({
-	schemaVersion: 3, meta: { matchBelow: 3, viewports: [{ id: 'desktop' }] },
+	schemaVersion: 4, meta: { matchBelow: 3, viewports: [{ id: 'desktop' }] },
 	runs: [{ id: 'run-1' }], subject: { kind: 'single-run', runId: 'run-1' },
 	checks: Object.fromEntries(Object.entries(catalog()).filter(([, check]) => check.basis === 'absolute')),
 	entries: [
@@ -60,13 +60,15 @@ test('a pair report and a subject report pass the validator', () => {
 	assert.deepEqual(validateReport(subject), []);
 });
 
-test('R9.1: a reader needs schemaVersion 3, and adaptReport reads versions 1, 2 and 3', () => {
+test('R9.1, R9.28: a reader needs schemaVersion 4, and adaptReport reads versions 1, 2, 3 and 4', () => {
 	const old = { ...pairReport(), schemaVersion: 2 };
-	assert.ok(validateReport(old).includes('Unsupported report schema version.'));
-	assert.throws(() => adaptReport({ ...pairReport(), schemaVersion: 4 }), /schema version/);
-	assert.equal(adaptReport(pairReport()).schemaVersion, 3);
-	assert.equal(adaptReport(old).schemaVersion, 3);
-	assert.equal(adaptReport({ meta: { viewports: [{ id: 'mobile' }] }, entries: [{ id: 'home', viewports: [{ id: 'mobile', ratio: 1 }] }] }).schemaVersion, 3);
+	assert.ok(validateReport(old).includes('Unsupported report schemaVersion (2). This reader reads schemaVersion 1 to 4.'));
+	assert.ok(validateReport({ ...pairReport(), schemaVersion: 3 }).includes('Unsupported report schemaVersion (3). This reader reads schemaVersion 1 to 4.'));
+	assert.throws(() => adaptReport({ ...pairReport(), schemaVersion: 5 }), /schemaVersion \(5\)/);
+	assert.equal(adaptReport(pairReport()).schemaVersion, 4);
+	assert.equal(adaptReport({ ...pairReport(), schemaVersion: 3 }).schemaVersion, 4);
+	assert.equal(adaptReport(old).schemaVersion, 4);
+	assert.equal(adaptReport({ meta: { viewports: [{ id: 'mobile' }] }, entries: [{ id: 'home', viewports: [{ id: 'mobile', ratio: 1 }] }] }).schemaVersion, 4);
 });
 
 test('R9.7: a report has exactly one of pair and subject', () => {
@@ -361,7 +363,7 @@ test('adaptV2 adds only what the old file proves and drops nothing', () => {
 	assert.equal(by('s1').checkId, undefined);
 	assert.equal(adapted.entries[0].viewports[0].artifacts.content.scope, undefined, 'a version 2 file makes no claim about selection');
 	assert.equal(targetClass(adapted, adapted.entries[0]), 'unexplained');
-	assert.deepEqual(adaptV2(adapted), adapted, 'adapting twice changes nothing');
+	assert.deepEqual({ ...adaptV2(adapted), schemaVersion: 4 }, adapted, 'adapting twice changes nothing');
 	assert.ok(!Object.keys(adapted.checks).some(id => id.startsWith('behavior.')), 'the adapter never invents a contract name');
 	assert.equal(behaviorCheckId('menu-2'), 'behavior.menu-2');
 });

@@ -54,7 +54,7 @@ try {
   assert.ok(detail.checks.find(check => check.id === 'internal-links').b.findings.some(finding => finding.evidence.path === '/linked' && finding.evidence.statusCode === 404));
   // R7.3: an absolute finding carries its run and stays unexplained, so record-known refuses it (#254).
   const absolute = await compareRuns({ runsRoot: join(directory, 'runs'), runA: a.run.id, runB: b.run.id, outputDir: join(directory, 'absolute'), contentChecks: ['empty-title'] });
-  assert.equal(absolute.report.schemaVersion, 3);
+  assert.equal(absolute.report.schemaVersion, 4);
   // The 'linked' target answers 200 on A and 404 on B, so the pair also holds one status finding (R6.13, #278).
   const contentFindings = absolute.report.findings.filter(finding => finding.artifact === 'content');
   assert.equal(contentFindings.length, 1); assert.equal(contentFindings[0].checkId, 'empty-title');
