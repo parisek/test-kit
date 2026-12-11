@@ -27,7 +27,8 @@ try {
     sides: { production: { origin, remote: true, settle: { waitMs: 50 }, ...side } } }));
   const row = (result, id) => result.run.captures.find(item => item.targetId === id);
   const total = () => [...hits.values()].reduce((sum, value) => sum + value, 0);
-  const strip = ({ kept: _kept, warnings: _warnings, ...entry }) => entry;
+  // R6.40: a kept cell has no capture attempt, so it gets no `timings`. A fresh cell has them.
+  const strip = ({ kept: _kept, warnings: _warnings, timings: _timings, ...entry }) => entry;
   const home = page('home');
   const about = page('about');
 
@@ -52,6 +53,8 @@ try {
     const kept = row(second, id);
     assert.deepEqual(kept.kept, { runId: first.run.id, at: first.run.at });
     assert.deepEqual(kept.warnings, [{ code: 'REFERENCE_KEPT', count: 1 }]);
+    assert.equal(Object.hasOwn(kept, 'timings'), false, 'a kept cell has unmeasured durations (R6.40)');
+    assert.ok(Number.isSafeInteger(row(first, id).timings?.ms), 'a fresh cell has its durations (R6.40)');
     assert.deepEqual(strip(kept), strip(row(first, id)), id);
     assert.deepEqual(await readFile(join(second.runDir, kept.path)), await readFile(join(first.runDir, kept.path)));
   }

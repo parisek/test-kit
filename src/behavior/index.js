@@ -40,6 +40,8 @@ export async function runBehavior({ page, contracts, enabled, projectName, libra
   const execute = async (contract, id, title, operation) => {
     const step = { id, title, contract, state: 'complete', result: null, evidence: {} };
     const offsets = [consoleEvents.length, network.length, dataLayer.length];
+    // R6.40: the time of the step, in whole milliseconds. The comparison ignores it (compareBehavior reads state and result).
+    const started = performance.now();
     let timer;
     try {
       step.result = bounded(await Promise.race([operation(), new Promise((_, reject) => { timer = setTimeout(() => { timedOut = true; reject(new Error('Behavior step timed out.')); }, timeoutMs); })]));
@@ -51,6 +53,7 @@ export async function runBehavior({ page, contracts, enabled, projectName, libra
     if (!timedOut) {
       try { const name = `${id}.png`; await page.screenshot({ path: join(directory, name), timeout: timeoutMs }); step.evidence.screenshot = `${relativeDir}/${name}`; } catch (error) { step.evidence.screenshotError = text(error.message); }
     }
+    step.ms = Math.max(0, Math.round(performance.now() - started));
     steps.push(step);
     return step;
   };
