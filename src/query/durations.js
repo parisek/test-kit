@@ -6,6 +6,7 @@ import { dirname, basename, resolve, join } from 'node:path';
 import { adaptReport } from '../report/model.js';
 import { readSidecar } from '../artifacts/compare.js';
 import { readTimings } from '../capture/timings.js';
+import { fitLists } from './bound.js';
 
 // The form that `createRunId` writes: the ISO time of the capture, the process ID and the commit (R6.41).
 export const CAPTURE_RUN_ID = /^\d{4}-\d{2}-\d{2}T\d{2}-\d{2}-\d{2}-\d{3}Z-\d{1,10}-[a-f0-9]{7,40}$/;
@@ -96,5 +97,8 @@ export async function queryDurations(reportPath, { target, viewport, store, conf
 		if (reasons.length) item.diagnostic = reasons.join(' ');
 		durations.push(item);
 	}
-	return { target, durations, note: DURATIONS_NOTE };
+	// R11.2: the answer stays under the byte limit of every query. The report is untrusted, so its rows can be many.
+	const result = { target, durations, note: DURATIONS_NOTE };
+	if (!fitLists(result, () => [{ owner: result, key: 'durations', counter: 'durationsOmitted' }])) throw new Error('The answer exceeds the query byte limit. Name one viewport with --viewport.');
+	return result;
 }

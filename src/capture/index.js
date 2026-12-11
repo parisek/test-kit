@@ -619,6 +619,9 @@ export async function capture({ configPath, side, label = '', runsRoot, artifact
     run.timings = { ms: elapsedMs(clock, started) };
     await writeManifest(manifestPath, run);
   } catch (error) {
+    // R6.40: a capture that stops still records the time up to its last write of run.json. A failed write changes nothing.
+    run.timings = { ms: elapsedMs(clock, started) };
+    await writeManifest(manifestPath, run).catch(() => {});
     if (error.code === 'PLAYWRIGHT_VERSION_UNSUPPORTED') throw error;
     throw new Error(`Capture stops before completion. Evidence remains in ${manifestPath}. Check Chromium installation and local browser resources.`);
   } finally {

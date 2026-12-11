@@ -168,3 +168,32 @@ test('R6.41: compareRuns copies the duration of each run and each cell into the 
 		assert.equal(unmeasured.runs[1].durationMs, null);
 	} finally { await rm(dir, { recursive: true, force: true }); }
 });
+
+test('R6.42: a behavior step ms outside the bounds is dropped as a whole when a snapshot or a comparison is read', async () => {
+	const { createHash } = await import('node:crypto');
+	const { validateBehaviorSnapshot } = await import('../../src/behavior/snapshot.js');
+	const { validateBehaviorComparison } = await import('../../src/behavior/compare.js');
+	const settings = { contracts: [{ name: 'menu', origin: 'project' }] };
+	const step = (id, ms) => ({ id, title: id, contract: 'menu', state: 'complete', result: null, evidence: {}, ...(ms !== undefined ? { ms } : {}) });
+	const snapshot = validateBehaviorSnapshot({ tool: 'test-kit-behavior', version: '2', settings, settingsHash: createHash('sha256').update(JSON.stringify(settings)).digest('hex'), state: 'complete',
+		steps: [step('menu-1', 12), step('menu-2', -5), step('menu-3', 1e20), step('menu-4', '9'), step('menu-5', { n: 1 })] });
+	assert.deepEqual(snapshot.steps.map((item) => item.ms), [12, undefined, undefined, undefined, undefined]);
+	const comparison = validateBehaviorComparison({ state: 'complete', changed: false, steps: [{ id: 'menu-1', title: 'menu-1', contract: 'menu', state: 'same',
+		resultA: { state: 'complete', result: null, ms: 1.5 }, resultB: { state: 'complete', result: null, ms: 40 } }] });
+	assert.equal(Object.hasOwn(comparison.steps[0].resultA, 'ms'), false);
+	assert.equal(comparison.steps[0].resultB.ms, 40);
+});
+
+test('R11.2: query --durations stays under the byte limit and counts the viewports it leaves out', async () => {
+	const dir = await mkdtemp(join(tmpdir(), 'test-kit-durations-bound-'));
+	try {
+		const big = report();
+		big.meta.viewports = Array.from({ length: 3000 }, (_, i) => ({ id: `viewport-${i}` }));
+		big.entries[0].viewports = big.meta.viewports.map(({ id }) => ({ id, state: 'missing', artifacts: {} }));
+		await writeFile(join(dir, 'report.json'), JSON.stringify(big));
+		const answer = await queryDurations('report.json', { target: 'home', store: 'store', cwd: dir });
+		assert.ok(Buffer.byteLength(JSON.stringify(answer)) <= 60000);
+		assert.equal(answer.durations.length + answer.durationsOmitted, 3000);
+		assert.equal(answer.durations[0].viewportId, 'viewport-0', 'the cut keeps report order');
+	} finally { await rm(dir, { recursive: true, force: true }); }
+});
