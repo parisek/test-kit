@@ -133,3 +133,42 @@ test('tier-3-gate sees a nested Tier 3 line, and an inline triple backtick is no
 	const inline = body({ tier: '3' }).replace('- Tier (1, 2 or 3): 3', '``` a ``` text\n- Tier (1, 2 or 3): 3');
 	assert.equal(checkFields(inline, { principles, requirementIds }).tier, 3);
 });
+
+test('comments and fences hide text in document order, as the rendered page does (issue #561)', () => {
+	// "<!--" inside a fence opens no comment. The reader sees Tier 3, so the check reads Tier 3, and the Tier 1 line in the unclosed fence stays hidden.
+	const crafted = body({ tier: '3' }).replace('- Tier (1, 2 or 3): 3', '```\n<!--\n```\n-->\n- Tier (1, 2 or 3): 3\n```\n- Tier (1, 2 or 3): 1');
+	assert.equal(checkFields(crafted, { principles, requirementIds }).tier, 3);
+	assert.deepEqual(evaluate({ body: crafted, files: [], patterns, labels: [] }).reasons, ['The body says Tier 3.']);
+	// "```" inside a comment opens no fence: the line after the comment counts.
+	const inComment = body({ tier: '2' }).replace('- Tier (1, 2 or 3): 2', '<!-- ```\n-->\n- Tier (1, 2 or 3): 2');
+	assert.equal(checkFields(inComment, { principles, requirementIds }).tier, 2);
+	// An unclosed comment still hides the rest of the body.
+	assert.equal(fieldValue('## Tier, principle and requirement\n\n<!--\n- Tier (1, 2 or 3): 1\n', 'Tier'), undefined);
+});
+
+test('a "+" item or an ordered item counts as a field line, and tier-3-gate sees it (issue #561)', () => {
+	const plus = body({ tier: '3' }).replace('- Tier (1, 2 or 3): 3', '+ Tier (1, 2 or 3): 3');
+	assert.equal(checkFields(plus, { principles, requirementIds }).tier, 3);
+	assert.deepEqual(evaluate({ body: plus, files: [], patterns, labels: [] }).reasons, ['The body says Tier 3.']);
+	const ordered = body({ tier: '3' }).replace('- Tier (1, 2 or 3): 3', '1. Tier (1, 2 or 3): 3').replace('- Principle', '2) Principle');
+	assert.equal(checkFields(ordered, { principles, requirementIds }).tier, 3);
+	assert.equal(checkFields(ordered, { principles, requirementIds }).ok, true);
+	assert.deepEqual(evaluate({ body: ordered, files: [], patterns, labels: [] }).reasons, ['The body says Tier 3.']);
+	const twice = body({ tier: '1' }).replace('- Tier (1, 2 or 3): 1', '- Tier (1, 2 or 3): 1\n1. Tier (1, 2 or 3): 3');
+	assert.match(checkFields(twice, { principles, requirementIds }).errors.join(' '), /More than one "Tier" line/);
+});
+
+test('the gate workflows read the body from the event and load their scripts only from the base (issue #561)', () => {
+	const prFields = read('.github/workflows/pr-fields.yml');
+	// Two jobs read the body from the event payload with jq. No job puts the body in an environment variable.
+	assert.equal(prFields.match(/jq -j '\.pull_request\.body \/\/ ""' "\$GITHUB_EVENT_PATH" > "\$RUNNER_TEMP\/body\.md"/g)?.length, 2);
+	assert.doesNotMatch(prFields, /BODY:|github\.event\.pull_request\.body/);
+	for (const file of ['pr-fields.yml', 'owner-paths.yml', 'test-integrity.yml']) {
+		const text = read(`.github/workflows/${file}`);
+		const loads = text.match(/git show "\$BASE_SHA:[^\n]*/g) ?? [];
+		assert.ok(loads.length > 0, `${file} loads a script from the base`);
+		// A missing base file fails the job. There is no fallback to the copy of the pull request.
+		for (const load of loads) assert.match(load, /\|\| \{ echo "::error::The base branch has no [^"]+"; exit 1; \}$/, `${file}: ${load}`);
+		assert.doesNotMatch(text, /cp scripts\/process|cat scripts\/process|node scripts\/process/, `${file} runs no script of the pull request`);
+	}
+});

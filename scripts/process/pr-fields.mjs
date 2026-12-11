@@ -18,10 +18,19 @@ export const SECTION = '## Tier, principle and requirement';
 // An unclosed fence runs to the end of the body, as it does in the rendered page.
 const FENCE = /^ {0,3}(?:(`{3,})[^`\n]*\n[\s\S]*?(?:^ {0,3}\1`*[ \t]*$|(?![\s\S]))|(~{3,})[^\n]*\n[\s\S]*?(?:^ {0,3}\2~*[ \t]*$|(?![\s\S])))/gm;
 
+// An HTML comment. An unclosed comment hides the rest of the body, as it does in the rendered page.
+const COMMENT = /<!--[\s\S]*?(?:-->|(?![\s\S]))/;
+
+// Comments and fences in one pass, in document order: whichever opens first hides the other.
+// "<!--" inside a fence opens no comment, and "```" inside a comment opens no fence, as in the rendered page.
+const HIDDEN = new RegExp(`${COMMENT.source}|${FENCE.source}`, 'gm');
+
+// A list marker: "-", "*" or "+", or a number with "." or ")".
+const MARKER = String.raw`(?:[-*+]|\d{1,9}[.)])`;
+
 // The text of the agent record section, without HTML comments and fenced code. Empty when the section is missing.
 export function recordSection(body) {
-	// An unclosed comment hides the rest of the body, as it does in the rendered page.
-	const text = String(body ?? '').replace(/\r\n?/g, '\n').replace(/<!--[\s\S]*?(?:-->|$(?![\s\S]))/g, '').replace(FENCE, '');
+	const text = String(body ?? '').replace(/\r\n?/g, '\n').replace(HIDDEN, '');
 	const start = text.indexOf(`${SECTION}\n`);
 	if (start < 0) return '';
 	const rest = text.slice(start + SECTION.length + 1);
@@ -33,13 +42,13 @@ export function recordSection(body) {
 // A line indented four or more spaces is a code block or a nested list item, so it does not count.
 export function fieldValue(body, label) {
 	const text = recordSection(body);
-	const line = new RegExp(`^ {0,3}[-*][ \\t]+\\*{0,2}${label}\\b[^:\\n]*:\\*{0,2}[ \\t]*(.*)$`, 'im').exec(text);
+	const line = new RegExp(`^ {0,3}${MARKER}[ \\t]+\\*{0,2}${label}\\b[^:\\n]*:\\*{0,2}[ \\t]*(.*)$`, 'im').exec(text);
 	return line ? line[1].trim() : undefined;
 }
 
 // The values of all list lines in the record section that start with "Tier", at any indent.
 export function tierValues(body) {
-	return [...recordSection(body).matchAll(/^[ \t]*[-*][ \t]+\*{0,2}Tier\b[^:\n]*:\*{0,2}[ \t]*(.*)$/gim)].map((match) => match[1].trim());
+	return [...recordSection(body).matchAll(new RegExp(`^[ \\t]*${MARKER}[ \\t]+\\*{0,2}Tier\\b[^:\\n]*:\\*{0,2}[ \\t]*(.*)$`, 'gim'))].map((match) => match[1].trim());
 }
 
 // The number of list lines in the record section that start with "Tier", at any indent.
