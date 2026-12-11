@@ -45,6 +45,8 @@ try {
   assert.equal(navigations, 3, 'One navigation feeds all artifacts.');
   assert.equal(shot.run.settingsHash, b.run.settingsHash, 'Opt-in response artifacts do not invalidate screenshots.');
   const raw = await readFile(join(a.runDir, a.run.captures[0].artifacts.html.path), 'utf8');
+  // R6.40: html and status are timed one by one, through storeResponse.
+  assert.deepEqual(Object.keys(a.run.captures[0].timings.steps), ['navigate', 'settle', 'screenshot', 'html', 'status']);
   assert.ok(raw.includes('<script>')); assert.ok(!raw.includes('data-executed'), 'HTML is response body, not DOM.');
   const result = await compareRuns({ runsRoot: join(directory, 'runs'), runA: a.run.id, runB: b.run.id, outputDir: join(directory, 'report') });
   assert.equal(result.report.entries[0].viewports[0].ratio, 0);

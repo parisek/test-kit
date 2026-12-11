@@ -49,6 +49,9 @@ try {
   assert.equal(requests.length, 1, 'the pack adds no request');
   assert.deepEqual(withPacks.run.packs, { selected: ['a11y'], skipped: [] });
   const index = withPacks.run.captures[0].artifacts.a11y;
+  // R6.40: the pack step has its own time.
+  assert.ok(Number.isSafeInteger(withPacks.run.captures[0].timings.steps.packs), JSON.stringify(withPacks.run.captures[0].timings));
+  assert.equal(Object.hasOwn(plain.run.captures[0].timings.steps, 'packs'), false, 'a step that did not run has no key');
   assert.equal(index.state, 'captured');
   assert.equal(index.tool, 'axe-core');
   assert.equal(index.path, 'a11y/home/wide.json');

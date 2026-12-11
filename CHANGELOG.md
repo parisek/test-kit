@@ -4,6 +4,10 @@ Versions follow semver. Each release uses an immutable git tag.
 
 ## [Unreleased]
 
+### Added
+
+- Durations of a capture (R6.40 to R6.42, #520): `capture`, `run`, `before` and `after` record in `run.json` how long the run, each cell and each step of a cell take, and each behavior step gets `ms`. The report copies the run and cell totals (`runs[].durationMs`, row `durations`), and `query REPORT --target ID --durations` shows the steps. Recorded by default (R5.1 exception): no capture step, artifact or check is added, and no hash changes. A duration is measured on one machine and is never a finding.
+
 ### Changed
 
 - Report schema 4 (R9.28, R9.29, #530): `diff` and `after` write `schemaVersion` 4. It adds `runs[].settingsHash` and a `binding` hash on each artifact index, for the delta of milestone 1.8. Every reader adapts versions 1 to 3. A viewer or reader of 1.6.0 or earlier rejects a version 4 report with a message about `schemaVersion`; the store viewer and `history --publish` copy the viewer of the installed package, so they match.

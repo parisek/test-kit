@@ -2,9 +2,11 @@ import { mkdir, writeFile, unlink } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 export const MAX_RESPONSE_BYTES = 2 * 1024 * 1024;
 
-export async function storeResponse({ response, origin = null, requested, runDir, targetId, viewportId, provenance, assets, active = () => true, artifacts = {} }) {
+export async function storeResponse({ response, origin = null, requested, runDir, targetId, viewportId, provenance, assets, active = () => true, artifacts = {}, onStep = () => {} }) {
   for (const kind of requested.filter(kind => ['html', 'status'].includes(kind))) {
     if (!active()) break;
+    // R6.40: the html and status steps are timed one by one.
+    onStep(kind);
     const index = { kind, ...provenance[kind] };
     try {
       let bytes;

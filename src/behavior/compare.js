@@ -1,3 +1,4 @@
+import { stepDuration } from './snapshot.js';
 // Pure A/B alignment. Missing and incompatible evidence never becomes a match.
 export function compareBehavior(a, b) {
   if (!a || !b) return { state: 'missing', steps: [] };
@@ -26,6 +27,8 @@ export function validateBehaviorComparison(value) {
     if (step.state === 'same' && (!step.resultA || !step.resultB || step.resultA.state !== step.resultB.state || ['failed', 'incompatible'].includes(step.resultA.state) || JSON.stringify(step.resultA.result ?? null) !== JSON.stringify(step.resultB.result ?? null))) throw new Error('Invalid matching behavior step.');
     if (value.state === 'complete' && step.state === 'failed') throw new Error('Failed behavior must remain incomplete.');
     for (const result of [step.resultA, step.resultB]) if (result != null) {
+      // R6.42: a stored comparison may predate the reader rule, so a bad `ms` is dropped here too.
+      if (result.ms !== undefined && !stepDuration(result.ms)) delete result.ms;
       if (!['complete', 'failed', 'skipped', 'incompatible'].includes(result.state)) throw new Error('Invalid behavior result.');
       if (result.evidence?.screenshot != null && (!safePath(result.evidence.screenshot) || !result.evidence.screenshot.endsWith('.png'))) throw new Error('Unsafe behavior screenshot.');
       for (const key of ['console', 'network', 'dataLayer']) if (result.evidence?.[key] != null && (!Array.isArray(result.evidence[key]) || result.evidence[key].length > 100)) throw new Error('Invalid behavior events.');
