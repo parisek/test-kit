@@ -172,3 +172,15 @@ test('the gate workflows read the body from the event and load their scripts onl
 		assert.doesNotMatch(text, /cp scripts\/process|cat scripts\/process|node scripts\/process/, `${file} runs no script of the pull request`);
 	}
 });
+
+test('tier-3-gate fails closed on "Tier: 3" text anywhere in the raw body (issue #561)', () => {
+	// "<!--" in inline code: the reader sees a Tier 3 item, the parser reads Tier 1.
+	const inline = body({ tier: '3' }).replace('- Tier (1, 2 or 3): 3', 'Note `<!--`\n- Tier (1, 2 or 3): 3\n```\n`-->`\n```\n- Tier (1, 2 or 3): 1');
+	assert.deepEqual(evaluate({ body: inline, files: [], patterns, labels: [] }).reasons, ['The body says Tier 3.']);
+	// An empty comment "<!-->" closes on its own line in the rendered page.
+	const empty = body({ tier: '3' }).replace('- Tier (1, 2 or 3): 3', '<!-->\n- Tier (1, 2 or 3): 3\n```\n-->\n```\n- Tier (1, 2 or 3): 1');
+	assert.deepEqual(evaluate({ body: empty, files: [], patterns, labels: [] }).reasons, ['The body says Tier 3.']);
+	// The template label "(1, 2 or 3)" alone is not Tier 3.
+	assert.equal(evaluate({ body: body({ tier: '2' }), files: [], patterns, labels: [] }).tier3, false);
+	assert.equal(evaluate({ body: body({ tier: '' }), files: [], patterns, labels: [] }).tier3, false);
+});

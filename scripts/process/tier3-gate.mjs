@@ -12,11 +12,18 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { APPROVAL_LABEL, DIFF_ARGS, changedPathsZ, isOwnerPath, parseList } from './check-owner-paths.mjs';
 import { tierValues } from './pr-fields.mjs';
 
+// Fail closed: "Tier ...: 3" anywhere in the raw body, also in a comment, a code block or plain text.
+// The parser of pr-fields.mjs only approximates the rendered page, so a crafted body could show the reader Tier 3 and the parser another tier (issue #561).
+// A false positive only asks for the owner label.
+export function rawTier3(body) {
+	return /\bTier\b[^:\n]*:[ \t*]*3\b/i.test(String(body ?? ''));
+}
+
 // The reasons that make a pull request Tier 3, and whether the owner label allows it.
 export function evaluate({ body = '', files = [], patterns = [], labels = [] }) {
 	const reasons = [];
 	// Any Tier line counts here, also a nested one, so this gate fails on its own when a body names Tier 3 anywhere in the record section.
-	if (tierValues(body).some((value) => /^\**3\b/.test(value))) reasons.push('The body says Tier 3.');
+	if (tierValues(body).some((value) => /^\**3\b/.test(value)) || rawTier3(body)) reasons.push('The body says Tier 3.');
 	const touched = [...new Set(files.filter((path) => isOwnerPath(path, patterns)))].sort();
 	for (const path of touched) reasons.push(`Owner path ${path}.`);
 	const approved = labels.includes(APPROVAL_LABEL);
