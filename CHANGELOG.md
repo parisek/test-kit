@@ -4,6 +4,10 @@ Versions follow semver. Each release uses an immutable git tag.
 
 ## [Unreleased]
 
+### Changed
+
+- Report schema 4 (R9.28, R9.29, #530): `diff` and `after` write `schemaVersion` 4. It adds `runs[].settingsHash` and a `binding` hash on each artifact index, for the delta of milestone 1.8. Every reader adapts versions 1 to 3. A viewer or reader of 1.6.0 or earlier rejects a version 4 report with a message about `schemaVersion`; the store viewer and `history --publish` copy the viewer of the installed package, so they match.
+
 ## [1.6.0] - 2026-12-10
 
 Stable release of 1.6. It holds `1.6.0-rc.2` (commit ebce1f8) without package changes; after the candidate only process scripts, CI workflows and the 1.8 specification text changed. 1.6.0 also holds the planned 1.5.1 work: the package fixes #423, #425, #426, #436 and #465, and the process fixes #424 and #427, which do not ship in the package. Trial: `v1.6.0-rc.1` and `v1.6.0-rc.2` were installed from their tags in a downstream project and run against 1.5.0 with a local side. The results matched, a seeded change was found, and the Host check, `--live-remote`, the dry run of `history --prune --reports` and the Home thumbnail of rc.2 worked. Not tried there: DDEV, `perf`, `settle.hide` and the Live page in a browser. Known limits, milestone 1.6.1: after inserted content the Home thumbnail shows the shifted rest of the page (#563); `record-known --standing --help` is refused (#564); a same-side comparison is named `local → local` (#565); `diff` does not refresh the store viewer index (#566); three low security findings (#551: a same-named check of another workflow; #552: the allowlist reader and a FIFO; #567: a comment marker in code can hide a Tier line from the process check). None of them blocks the release (`docs/process.md` section 6). Migration: as in `1.6.0-rc.1`.

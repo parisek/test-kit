@@ -137,7 +137,7 @@ test('a stored axe result becomes an absolute artifact and findings of the v3 mo
     }
     assert.equal(JSON.parse(await readFile(join(dir, 'out/runs/run-b/a11y/home/wide.json'), 'utf8')).status, 'complete');
     // The index, the catalog and the findings form a valid report (R9.8).
-    const report = { schemaVersion: 3, meta: { matchBelow: 3, viewports: [{ id: 'wide' }] }, runs: [{ id: 'run-a' }, { id: 'run-b' }],
+    const report = { schemaVersion: 4, meta: { matchBelow: 3, viewports: [{ id: 'wide' }] }, runs: [{ id: 'run-a' }, { id: 'run-b' }],
       pair: { kind: 'update', aRunId: 'run-a', bRunId: 'run-b' }, checks: catalog,
       entries: [{ id: 'home', kind: 'page', title: 'Home', viewports: [{ id: 'wide', state: 'complete', artifacts: { a11y: artifact } }], artifacts: {} }],
       causes: [], findings, rules: {} };
@@ -171,7 +171,7 @@ test('a stored missing or failed result stays missing or failed in the report (R
       assert.ok(findings.every(item => item.severity === 'info' && item.evidence.state === 'incomplete'));
       assert.equal(findings.length, status === 'missing' ? 1 : 0);
       assert.ok(artifact.diagnostic.length > 0);
-      const report = { schemaVersion: 3, meta: { matchBelow: 3, viewports: [{ id: 'wide' }] }, runs: [{ id: 'run-a' }, { id: 'run-b' }],
+      const report = { schemaVersion: 4, meta: { matchBelow: 3, viewports: [{ id: 'wide' }] }, runs: [{ id: 'run-a' }, { id: 'run-b' }],
         pair: { kind: 'update', aRunId: 'run-a', bRunId: 'run-b' }, checks: { 'a11y-axe': { basis: 'absolute', layer: 'package', title: 'Accessibility (axe)' } },
         entries: [{ id: 'home', kind: 'page', title: 'Home', viewports: [{ id: 'wide', state, artifacts: { a11y: artifact } }], artifacts: {} }],
         causes: [], findings, rules: {} };

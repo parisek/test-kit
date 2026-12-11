@@ -61,7 +61,7 @@ try {
 
   const out = join(directory, 'report');
   const { report } = await compareRuns({ runsRoot: join(directory, 'runs'), runA: plain.run.id, runB: withPacks.run.id, outputDir: out });
-  assert.equal(report.schemaVersion, 3);
+  assert.equal(report.schemaVersion, 4);
   const row = report.entries[0].viewports[0];
   assert.equal(row.state, 'complete');
   assert.equal(row.artifacts.a11y.state, 'complete');

@@ -93,7 +93,7 @@ const layoutFinding = (item, index, decisions = []) => {
 const convergence = (rows = [], differences = DIFFERENCES) => {
 	const decisions = decisionsForReport(rows, cells(cellOf(differences.map(item => [item.part, item.property, item.a])))).decisions;
 	return {
-		schemaVersion: 3, meta: { matchBelow: 3, viewports: [{ id: 'wide' }] },
+		schemaVersion: 4, meta: { matchBelow: 3, viewports: [{ id: 'wide' }] },
 		runs: [{ id: 'design', side: 'design', settings: { sides: { design: { kind: 'design', provider: 'claude-design', root: 'canvas' } } } },
 			{ id: 'site', side: 'site', settings: { sides: { site: { origin: 'http://127.0.0.1:1' } } } }],
 		pair: { kind: 'convergence', aRunId: 'design', bRunId: 'site' },

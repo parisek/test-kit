@@ -139,14 +139,14 @@ const finding = (extra = {}) => ({ id: 'f1', targetId: 'home', viewportId: 'desk
 	message: 'The page must have one h1 heading.', evidenceFingerprint: HASH('a'), ...extra });
 const entryRow = (extra = {}) => ({ checkId: 'heading-outline', targetId: 'home', fingerprint: HASH('a'), reason: 'Design accepted this.', owner: 'example-team', ...extra });
 const pairReport = () => ({
-	schemaVersion: 3, meta: { matchBelow: 3, viewports: [{ id: 'desktop' }, { id: 'mobile' }] },
+	schemaVersion: 4, meta: { matchBelow: 3, viewports: [{ id: 'desktop' }, { id: 'mobile' }] },
 	runs: [{ id: 'run-a' }, { id: 'run-b' }], pair: { kind: 'update', aRunId: 'run-a', bRunId: 'run-b' },
 	checks: { 'heading-outline': { basis: 'absolute', layer: 'package', title: 'Heading outline' }, 'text-difference': { basis: 'relative', layer: 'package', title: 'Stored text difference' } },
 	entries: [{ id: 'home', kind: 'page', title: 'Home', viewports: [{ id: 'desktop', state: 'complete', artifacts: { content: content() } }, { id: 'mobile', state: 'complete', artifacts: { content: content() } }], artifacts: {} }],
 	causes: [], findings: [], rules: {},
 });
 const subjectReport = () => ({
-	schemaVersion: 3, meta: { matchBelow: 3, viewports: [{ id: 'desktop' }] }, runs: [{ id: 'run-1' }], subject: { kind: 'single-run', runId: 'run-1' },
+	schemaVersion: 4, meta: { matchBelow: 3, viewports: [{ id: 'desktop' }] }, runs: [{ id: 'run-1' }], subject: { kind: 'single-run', runId: 'run-1' },
 	checks: { 'eslint-no-console': { basis: 'absolute', layer: 'project', title: 'No console call' } },
 	entries: [{ id: '@project', kind: 'project', title: 'Project', viewports: [], artifacts: { lint: { state: 'complete', scope: { checks: ['eslint-no-console'] }, evidence: { ...provenance, src: 'runs/run-1/lint.json' }, result: { violations: true, checks: 1 } } } }],
 	causes: [], findings: [{ id: 'l', targetId: '@project', artifact: 'lint', checkId: 'eslint-no-console', runId: 'run-1', layer: 'project', message: 'No console.', location: { file: 'src/example-site/header.js', line: 1 }, evidenceFingerprint: HASH('f') }],

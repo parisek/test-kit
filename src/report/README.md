@@ -1,6 +1,33 @@
 # src/report
 
-Validates report schema version 3 (R9.7 to R9.12) and adapts versions 1 and 2 (R9.1).
+Validates report schema version 4 (R9.28) and adapts versions 1, 2 and 3 (R9.1). Version 4 is version 3 (R9.7 to R9.12) with optional keys.
+
+## Schema 4 (R9.28, #530)
+
+`adaptToCurrent` runs the chain 1 to 2 to 3 to 4. Each step drops nothing. `adaptV3` sets `schemaVersion` to 4 and adds no key, so a converted report has no new fact: every new key is absent (unmeasured), never 0. `adaptReport` adapts and then validates. `validateReport` accepts version 4 only. Any other version gets the message `Unsupported report schemaVersion (N). This reader reads schemaVersion 1 to 4.` So a reader of version 3 (1.6.0 and earlier) rejects a version 4 file.
+
+`v4.js` checks each key that version 4 adds: `runs[].settingsHash` and `binding` (sha256 hashes), `runs[].durationMs` and the row `durations` (R6.41, R6.42: whole milliseconds from 0 to 86400000, or `null`), the row `components` and `meta.componentsOmitted` (R6.51), and `delta` (R9.22). An absent key is valid. A key of the wrong shape fails the report. The producer `compareRuns` writes `runs[].settingsHash` (only when `run.json` holds a valid hash) and `binding` (`src/compare/binding.js`) now. The other keys come with their items of milestone 1.8. The validator wants component IDs in JavaScript code-unit order (`<` on strings), each ID once; the producer of #523 sorts the same way. `delta.since.generated` is an ISO time or `null`, because an incompatible delta can name a report A without a valid `meta.generated`.
+
+## Readers of `report.json` (R9.29)
+
+Every reader in the package, and the version it reads. A raw reader reads only keys that version 3 and version 4 share, so it needs no adapter.
+
+| Reader | Path | How it reads |
+| --- | --- | --- |
+| `serve` | `src/server/serve.js` | `adaptReport` |
+| `summary` | `src/query/summary.js` | `adaptReport` |
+| `query` | `src/query/artifact.js` | `adaptReport` |
+| `bundle` | `src/export/bundle.js` | `adaptReport` |
+| `record-known` | `src/rules/record.js` | `adaptReport` |
+| `record-known --standing` | `src/standing/record.js` | `adaptReport` |
+| `record-allowed` | `src/allowlist/record.js` | `adaptReport` |
+| `record-decision` | `src/decisions/record.js` | `adaptReport` |
+| Report export (R10.11) and `prepareReportEvidence` (store viewer, `history --publish`) | `src/export/report.js` | `adaptReport` |
+| Viewer | `frontend/src/state/useViewer.js` (compiled into `viewer/`) | `adaptReport` |
+| `index.json` writer (R10.13) | `src/export/index-file.js` | `adaptToCurrent` and `validateReport`, versions 2 to 4; version 1 gets no summary and no preview |
+| Producer `compareRuns` | `src/compare/runs.js` | `validateReport` on the report it writes |
+| `scanHistory` (history page) | `src/history/index.js` | raw JSON: `meta.title`, `meta.generated`, `findings.length` |
+| `history --prune` (R12.5) | `src/history/prune.js` | raw JSON: `pair`, `subject`, `runs[].id`, `runs[].side`, `pair.key`, `meta.generated` |
 `catalog.js` holds the pure constants of the checks catalog: bases, layers, artifact kinds, the six built-in checks and the behavior key `behavior.<contract name>`. The viewer bundles it, so it imports no check module.
 A report has exactly one of `pair` and `subject`. The classifier reads the basis of a finding from the catalog: an absolute finding is `explained` only through an active entry of `report.allowlist` (R9.12, `src/allowlist/`). `validateReport` checks that key and the finding `evidenceFingerprint`. An absolute artifact index (`evidence`, `result`) sits at viewport or target scope (R9.9), and `targetState` and `targetClass` read both scopes.
 Classification is pure and shared by the viewer and queries (R4.4, R11.6). A layout finding is `explained` only through an active `report-only` entry of `report.decisions` (R9.14, `src/decisions/`). `validateReport` checks that key, the layout finding keys and the pair kind `drift` (R3.12).

@@ -1,5 +1,5 @@
 import { validId } from '../history/valid-id.js';
-import { adaptV2, validateReport } from '../report/model.js';
+import { adaptToCurrent, validateReport } from '../report/model.js';
 import { summarize, targetClass, WORST_FIRST } from '../report/classify.js';
 import { previewPathOk } from './preview-path.js';
 
@@ -21,11 +21,18 @@ function hashOrNull(value) {
   return typeof value === 'string' && value.startsWith('sha256:') ? value : null;
 }
 
+// A report of version 2, 3 or 4, adapted to version 4 and valid (R9.1, R9.28), or null. A legacy version 1 report
+// and a report of another version give null, so the index shows no summary and no preview for them.
+function adaptedOrNull(input) {
+  if (![2, 3, 4].includes(input.schemaVersion)) return null;
+  const value = adaptToCurrent(input);
+  return validateReport(value).length ? null : value;
+}
+
 // Counts of the target classes (R10.13). Null for a legacy v1 report or one that fails validation.
 function summaryOrNull(input) {
-  if (input.schemaVersion !== 2 && input.schemaVersion !== 3) return null;
-  const value = input.schemaVersion === 2 ? adaptV2(input) : input;
-  if (validateReport(value).length) return null;
+  const value = adaptedOrNull(input);
+  if (!value) return null;
   const { counts } = summarize(value);
   const { unexplained, explained, match, oracle, unclassified, incomplete } = counts;
   return { unexplained, explained, match, oracle, unclassified, incomplete };
@@ -80,9 +87,8 @@ function titleOrNull(value) {
 // `paths` maps a raw evidence path to its published name (publish); without it the raw path stays (store viewer).
 // Null when no cell has a usable difference image.
 function previewOrNull(input, paths) {
-  if (input.schemaVersion !== 2 && input.schemaVersion !== 3) return null;
-  const value = input.schemaVersion === 2 ? adaptV2(input) : input;
-  if (validateReport(value).length) return null;
+  const value = adaptedOrNull(input);
+  if (!value) return null;
   const ranked = new Map();
   for (const entry of value.entries) {
     if (!isObject(entry) || !Array.isArray(entry.viewports) || typeof entry.id !== 'string') continue;

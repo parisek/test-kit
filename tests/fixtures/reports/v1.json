@@ -1,0 +1,44 @@
+{
+  "meta": {
+    "title": "example-site legacy",
+    "viewports": [
+      {
+        "id": "desktop",
+        "width": 1280,
+        "height": 800
+      }
+    ]
+  },
+  "entries": [
+    {
+      "id": "home",
+      "title": "Home",
+      "category": "pages",
+      "viewports": [
+        {
+          "id": "desktop",
+          "ratio": 1.25,
+          "shots": {
+            "target": "shots/home-a.png",
+            "render": "shots/home-b.png",
+            "diff": "shots/home-diff.png"
+          }
+        }
+      ]
+    },
+    {
+      "id": "button",
+      "viewports": [
+        {
+          "id": "desktop",
+          "ratio": 0,
+          "shots": {
+            "target": "shots/button-a.png",
+            "render": "shots/button-b.png",
+            "diff": "shots/button-diff.png"
+          }
+        }
+      ]
+    }
+  ]
+}
