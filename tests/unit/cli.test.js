@@ -131,3 +131,12 @@ test('summary of a path that is not a regular file says so (#349)', { skip: proc
   assert.equal(await run(['summary', '/dev/null'], { out: sink(), err }), 1);
   assert.equal(err.text, 'summary reads a report file. The path is not a regular file.\n');
 });
+
+test('a command with switches and then --help shows the help (#564)', async () => {
+	const out = sink();
+	assert.equal(await run(['record-known', '--standing', '--help'], { out, err: sink() }), 0);
+	assert.match(out.text, /record-known REPORT --standing/);
+	// A value before --help is not a switch: the command parses as before and fails on the unknown option.
+	const err = sink();
+	assert.equal(await run(['record-known', 'report.json', '--help'], { out: sink(), err }), 1);
+});

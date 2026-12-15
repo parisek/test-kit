@@ -354,7 +354,8 @@ async function legacyNotice({ command, options }) {
 export async function run(argv, { out, err }, version = '0.0.0', execute = dispatch) {
   if (!argv.length || argv.length === 1 && ['-h', '--help'].includes(argv[0])) { out.write(HELP); return 0; }
   if (argv.length === 1 && ['-v', '--version'].includes(argv[0])) { out.write(`${version}\n`); return 0; }
-  if (argv.length === 2 && Object.hasOwn(COMMANDS, argv[0]) && ['-h', '--help'].includes(argv[1])) { out.write(HELP); return 0; }
+  // #564: a command, then only flags, then `--help` shows the help, so `record-known --standing --help` works as `record-known --help`.
+  if (argv.length >= 2 && Object.hasOwn(COMMANDS, argv[0]) && ['-h', '--help'].includes(argv.at(-1)) && argv.slice(1, -1).every(arg => arg.startsWith('-'))) { out.write(HELP); return 0; }
   try {
     const parsed = parseCommand(argv);
     const notice = await legacyNotice(parsed);
