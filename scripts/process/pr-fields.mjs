@@ -21,9 +21,10 @@ const FENCE = /^ {0,3}(?:(`{3,})[^`\n]*\n[\s\S]*?(?:^ {0,3}\1`*[ \t]*$|(?![\s\S]
 // An HTML comment. An unclosed comment hides the rest of the body, as it does in the rendered page.
 const COMMENT = /<!--[\s\S]*?(?:-->|(?![\s\S]))/;
 
-// A code span: a run of backticks, then text up to a run of the same length, inside one paragraph (#567).
-// It does not hide its text, but "<!--" inside it opens no comment, as in the rendered page.
-const CODE_SPAN = /(`+)(?!`)(?:(?!\n[ \t]*\n)[\s\S])*?[^`]\1(?!`)/;
+// A code span: a whole run of backticks, then text up to a run of the same length, inside one paragraph (#567).
+// A blank line or a line that opens a block (an HTML comment, a list item, a heading, a fence, a quote) ends the
+// paragraph, so the span cannot cross it. It does not hide its text, but "<!--" inside it opens no comment, as in the rendered page.
+const CODE_SPAN = /(?<!`)(`+)(?!`)(?:(?!\n(?:[ \t]*\n| {0,3}(?:<!--|[-*+][ \t]|\d{1,9}[.)][ \t]|#{1,6}(?:[ \t]|$)|`{3}|~{3}|>)))[\s\S])*?[^`]\1(?!`)/;
 
 // Comments, fences and code spans in one pass, in document order: whichever opens first decides.
 // "<!--" inside a fence or a code span opens no comment, and "```" inside a comment opens no fence, as in the rendered page.

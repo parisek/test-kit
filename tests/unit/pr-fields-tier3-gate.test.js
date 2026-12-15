@@ -192,6 +192,13 @@ test('a comment marker in a code span opens no comment, so both Tier lines count
 	// Text before the marker inside the span changes nothing: the span closes on its own backtick run.
 	const inner = body({ tier: '3' }).replace('- Tier (1, 2 or 3): 3', '`a <!--`\n- Tier (1, 2 or 3): 3\n`-->`\n- Tier (1, 2 or 3): 1');
 	assert.match(checkFields(inner, { principles, requirementIds }).errors.join(' '), /More than one "Tier" line/);
+	// A line that opens an HTML comment ends the paragraph, so a lone backtick before it opens no span (review of #588).
+	const block = body({ tier: '1' }).replace('- Tier (1, 2 or 3): 1', 'Note `a\n<!--\n- Tier (1, 2 or 3): 1\n-->\n`');
+	assert.equal(checkFields(block, { principles, requirementIds }).ok, false);
+	// A long run of backticks is read in linear time.
+	const started = Date.now();
+	fieldValue(`## Tier, principle and requirement\n\n${'`'.repeat(65000)}\n- Tier (1, 2 or 3): 2\n`, 'Tier');
+	assert.ok(Date.now() - started < 1000);
 	// A code span keeps its text: a requirement in backticks still counts.
 	const coded = body({ tier: '2', requirement: '`R13.46`' });
 	assert.equal(checkFields(coded, { principles, requirementIds }).ok, true);
