@@ -74,12 +74,13 @@ check() (
 
 	runs=$(api "repos/$repo/commits/$sha/check-runs?per_page=100")
 	wruns=$(api "repos/$repo/actions/runs?head_sha=$sha&per_page=100")
+	# The map of check suite to workflow, small enough for one argument (a full response can pass the 128 KiB limit).
+	suites=$(jq -c '[.workflow_runs[] | { key: (.check_suite_id | tostring), value: ("w" + (.workflow_id | tostring)) }] | from_entries' <<<"$wruns")
 	# Only the newest run of each check name in each workflow counts: a label event starts a new workflow run, and an
 	# older failed run of the same check stays on the SHA (issue #495). A second workflow with a passing job of the same
 	# name cannot hide a failed one: both workflows must pass (issue #551). A check suite outside Actions is its own group.
-	jq -e --arg self "$self_check" --argjson wr "$wruns" '
-		($wr.workflow_runs | map({ key: (.check_suite_id | tostring), value: ("w" + (.workflow_id | tostring)) }) | from_entries) as $wf
-		| .check_runs | length < 100
+	jq -e --arg self "$self_check" --argjson wf "$suites" '
+		.check_runs | length < 100
 		and ([.[] | select(.name != $self)]
 			| group_by([.name, ($wf[(.check_suite.id // 0) | tostring] // ("s" + ((.check_suite.id // 0) | tostring)))])
 			| map(max_by(.id))
