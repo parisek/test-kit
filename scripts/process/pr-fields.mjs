@@ -27,10 +27,11 @@ const CODE_SPAN = /(`+)(?!`)(?:(?!\n[ \t]*\n)[\s\S])*?[^`]\1(?!`)/;
 
 // Comments, fences and code spans in one pass, in document order: whichever opens first decides.
 // "<!--" inside a fence or a code span opens no comment, and "```" inside a comment opens no fence, as in the rendered page.
-const HIDDEN = new RegExp(`${COMMENT.source}|${FENCE.source}|${CODE_SPAN.source}`, 'gm');
+// FENCE holds groups 1 and 2, so the backtick run of the code span is group 3 here.
+const HIDDEN = new RegExp(`${COMMENT.source}|${FENCE.source}|${CODE_SPAN.source.replace('\\1', '\\3')}`, 'gm');
 
 // A comment or a fence is removed. A code span stays, with its comment markers made inert.
-const hide = (match) => (match.startsWith('`') && !/^ {0,3}`{3,}[^`\n]*\n/.test(match) ? match.replace(/<!--|-->/g, '') : '');
+const hide = (match, fence, tilde, span) => (span === undefined ? '' : match.replace(/<!--|-->/g, ''));
 
 // A list marker: "-", "*" or "+", or a number with "." or ")".
 const MARKER = String.raw`(?:[-*+]|\d{1,9}[.)])`;

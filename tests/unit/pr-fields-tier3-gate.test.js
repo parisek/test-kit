@@ -189,6 +189,9 @@ test('a comment marker in a code span opens no comment, so both Tier lines count
 	// The rendered page shows `<!--` and `-->` as code and both Tier lines as text. The parser must see both lines.
 	const spans = body({ tier: '3' }).replace('- Tier (1, 2 or 3): 3', 'See `<!--` here\n- Tier (1, 2 or 3): 3\nand `-->` there\n- Tier (1, 2 or 3): 1');
 	assert.match(checkFields(spans, { principles, requirementIds }).errors.join(' '), /More than one "Tier" line/);
+	// Text before the marker inside the span changes nothing: the span closes on its own backtick run.
+	const inner = body({ tier: '3' }).replace('- Tier (1, 2 or 3): 3', '`a <!--`\n- Tier (1, 2 or 3): 3\n`-->`\n- Tier (1, 2 or 3): 1');
+	assert.match(checkFields(inner, { principles, requirementIds }).errors.join(' '), /More than one "Tier" line/);
 	// A code span keeps its text: a requirement in backticks still counts.
 	const coded = body({ tier: '2', requirement: '`R13.46`' });
 	assert.equal(checkFields(coded, { principles, requirementIds }).ok, true);
