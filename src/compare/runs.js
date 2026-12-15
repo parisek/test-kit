@@ -14,6 +14,8 @@ import { relativePath } from '../report/safe.js';
 import { SCHEMA_VERSION, validateReport } from '../report/model.js';
 import { artifactBinding } from './binding.js';
 import { durationOf } from '../capture/timings.js';
+import { componentSide } from './component-map.js';
+import { COMPONENT_PREFIX, boundReportComponents } from './components.js';
 import { LIGHTHOUSE_CAUSE_CHECK, LIGHTHOUSE_CHECKS, LAYOUT_CHECK, LAYOUT_CHECK_ID } from '../report/catalog.js';
 import { builtinChecks } from '../checks/index.js';
 import { droppedForRow } from '../report/dropped.js';
@@ -235,7 +237,9 @@ export function comparisonState(a, b, runA, runB) {
 	return 'complete';
 }
 
-export async function compareRuns({ runsRoot, runA: aId, runB: bId, outputDir, kind: kindInput, rules: inputRules, known_diffs: inputKnown, contentChecks, contentExpectedLanguage, failOnBudget = false, filter: filterInput, allowlistEntries = [], decisionEntries = [], standingEntries = [], now = new Date(), delta: deltaFor }) {
+export async function compareRuns({ runsRoot, runA: aId, runB: bId, outputDir, kind: kindInput, rules: inputRules, known_diffs: inputKnown, contentChecks, contentExpectedLanguage, failOnBudget = false, filter: filterInput, allowlistEntries = [], decisionEntries = [], standingEntries = [], componentClassPrefix, now = new Date(), delta: deltaFor }) {
+	// R6.50: the component class prefix is checked before the output directory exists. Without it no map is built.
+	if (componentClassPrefix !== undefined && (typeof componentClassPrefix !== 'string' || !COMPONENT_PREFIX.test(componentClassPrefix))) throw new Error('componentClassPrefix must be 1 to 64 characters: a letter, then letters, digits, _ and -.');
 	const rules = normalizeRules(inputRules), known_diffs = normalizeKnown(inputKnown);
 	if (!(now instanceof Date) || Number.isNaN(now.getTime())) throw new Error('now must be a valid Date.');
 	// R9.12: a bad allowlist fails the run before the output directory exists. It never falls back to an empty list.
@@ -300,6 +304,8 @@ export async function compareRuns({ runsRoot, runA: aId, runB: bId, outputDir, k
 			const row = { id: viewport.id, state: comparisonState(ac, bc, a, b), availability: { a: available(ac, target.expectStatus), b: available(bc, target.expectStatus) }, artifacts: { screenshot: { a: null, b: null, diff: null } } };
 			// R6.41: the duration of the cell in each run, or null when it was not measured. A duration is never a finding.
 			row.durations = { a: durationOf(ac?.timings, { cell: true }), b: durationOf(bc?.timings, { cell: true }) };
+			// R6.51: the components of the server HTML of each side. The map is never a finding and changes no class.
+			if (componentClassPrefix !== undefined) row.components = { a: await componentSide({ run: a, capture: ac, expectStatus: target.expectStatus, prefix: componentClassPrefix, runsRoot }), b: await componentSide({ run: b, capture: bc, expectStatus: target.expectStatus, prefix: componentClassPrefix, runsRoot }) };
 			// R3.8: a remote side aborts subresources of other origins. Carry the record to the report.
 			const dropped = droppedForRow(ac, bc);
 			if (dropped) row.dropped = dropped;
@@ -447,6 +453,11 @@ export async function compareRuns({ runsRoot, runA: aId, runB: bId, outputDir, k
 		if (normalized) responseTools.set(normalized.settingsHash, { name: normalized.tool, version: normalized.version, settingsHash: normalized.settingsHash });
 	}
 	report.meta.tools.push(...responseTools.values());
+	// R6.51, R9.2: at most 20000 component items in a report, filled in report order.
+	if (componentClassPrefix !== undefined) {
+		const left = boundReportComponents(report.entries.flatMap((entry) => entry.viewports));
+		if (left) report.meta.componentsOmitted = left;
+	}
 	report.pair.key = key;
 	// R4.5: the report records its scope and the count of skipped cells. A full pair adds neither key.
 	if (scoped) {

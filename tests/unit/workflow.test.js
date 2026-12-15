@@ -514,3 +514,12 @@ test('R9.22: after passes a delta function to the comparison only with --delta; 
  assert.equal(typeof seen[1], 'function');
  await assert.rejects(runWorkflow('run', { ...options, delta: true }, {}), /Only after takes --delta/);
 });
+test('components.classPrefix stays out of the baseline scope and after passes it to compareRuns (R6.50)', async t => {
+ const { dir, options } = await fixture(t);
+ await runWorkflow('before', options, { capture: async () => { await mkdir(join(dir, 'test-kit/runs/before-1'), { recursive: true }); await writeFile(join(dir, 'test-kit/runs/before-1/run.json'), '{}'); return { run: { id: 'before-1', state: 'complete' }, manifestPath: 'evidence' }; } });
+ await writeFile(options.config, JSON.stringify({ ...config, components: { classPrefix: 'component-' } }));
+ let prefix;
+ const after = await runWorkflow('after', options, { capture: async () => ({ run: { id: 'after-1', state: 'complete' } }), compareRuns: async input => { prefix = input.componentClassPrefix; return { reportPath: join(input.outputDir, 'report.json') }; } });
+ assert.equal(after.exitCode, 0);
+ assert.equal(prefix, 'component-');
+});
