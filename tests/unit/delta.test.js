@@ -313,7 +313,13 @@ test('R9.22: the walk skips report B itself; R11.40: a report A without a valid 
 		const b = reportB((r) => { r.meta.generated = '2026-12-04T10:05:00.000Z'; });
 		assert.equal((await deltaSincePrevious(dir, b, { excludeId: RUN_C })).since.reportId, RUN_A);
 		assert.equal((await deltaSincePrevious(dir, b)).since.reportId, RUN_C);
-		for (const generated of [undefined, null, 12, '2026-12-01']) {
+		// A file with an impossible date still counts its bytes against the read bound.
+		const impossible = structuredClone(FIXTURE); delete impossible.delta; impossible.meta.generated = '2026-11-31T10:05:00.000Z';
+		const text = JSON.stringify(impossible);
+		const bad = await store({ '2026-12-01T09-00-00-000Z-1-aaaaab1': text, '2026-12-01T09-30-00-000Z-1-aaaaab2': text, '2026-12-01T09-40-00-000Z-1-aaaaab3': text });
+		try { assert.match((await deltaSincePrevious(bad, b, { limits: { bytes: Buffer.byteLength(text) * 2 } })).diagnostic, /before the read limit/); }
+		finally { await rm(bad, { recursive: true, force: true }); }
+		for (const generated of [undefined, null, 12, '2026-12-01', '2026-13-01T10:05:00.000Z', '2026-02-30T10:05:00.000Z']) {
 			const bad = structuredClone(FIXTURE); delete bad.delta;
 			if (generated === undefined) delete bad.meta.generated; else bad.meta.generated = generated;
 			await writeFile(join(dir, 'bad.json'), JSON.stringify(bad));

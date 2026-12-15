@@ -58,7 +58,8 @@ export async function readReportFile(path, { roots, maxBytes = MAX_REPORT_BYTES 
 		let report;
 		try { report = adaptReport(value); } catch (error) { throw fail(error.message); }
 		// R9.20 orders the reports by `meta.generated`, and R9.22 copies it into `since`. A report without a valid time cannot be read.
-		if (!ISO_TIME.test(report.meta?.generated ?? '') || new Date(report.meta.generated).toISOString() !== report.meta.generated) throw fail('The report has no valid meta.generated.');
+		const generated = report.meta?.generated;
+		if (typeof generated !== 'string' || !ISO_TIME.test(generated) || Number.isNaN(Date.parse(generated)) || new Date(generated).toISOString() !== generated) throw fail('The report has no valid meta.generated.');
 		return { report, bytes: count };
 	} finally { await handle.close(); }
 }
