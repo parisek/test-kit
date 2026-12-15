@@ -127,7 +127,8 @@ export function parseCommand(argv) {
   if (options.port) options.port = integer(options.port, '--port', 0, 65535);
   return { command, positions, options };
 }
-// capture, import and plain perf refresh the viewer when they wrote the default store (#312). diff writes only --output.
+// capture, import and plain perf refresh the viewer when they wrote the default store (#312). diff refreshes it only when
+// its --output is in reports/ of the default store (#566).
 async function refreshLowLevel(result, options) {
   const { refreshDefaultStoreViewer } = await import('../workflow/index.js');
   return refreshDefaultStoreViewer(result, options.config ?? 'test-kit.config.json');
