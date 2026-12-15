@@ -11,6 +11,8 @@ Versions follow semver. Each release uses an immutable git tag.
 
 - Page to component map (R6.50 to R6.52, #523): with the optional `components.classPrefix`, `diff` and `after` read the stored `html` artifact of each cell and write the components of the server HTML to each row (`components: { a, b }`). `query REPORT --components` lists them, shows where a component is used and names each cell that is not measured. Off by default (R5.1): without the key no map is built, and the key changes no capture and no hash.
 
+- Machine readability checks (R6.53 to R6.56, #528): eight opt-in content checks read the stored server HTML (`meta-description`, `canonical`, `robots-noindex`, `json-ld`, `landmarks`, `button-link`, `control-label`, `text-without-js`). The name `machine-readability` selects all eight. They need the `html` artifact. The content check version rises to 1.2.0; sidecars of 1.0.0 and 1.1.0 still load.
+
 ### Changed
 
 - Report schema 4 (R9.28, R9.29, #530): `diff` and `after` write `schemaVersion` 4. It adds `runs[].settingsHash` and a `binding` hash on each artifact index, for the delta of milestone 1.8. Every reader adapts versions 1 to 3. A viewer or reader of 1.6.0 or earlier rejects a version 4 report with a message about `schemaVersion`; the store viewer and `history --publish` copy the viewer of the installed package, so they match.

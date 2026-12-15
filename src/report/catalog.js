@@ -16,7 +16,7 @@ export const IMPLICIT_ARTIFACTS = Object.freeze(['screenshot', 'html', 'status']
 export const TARGET_SCOPE_ARTIFACTS = Object.freeze(['lint']);
 export const CHECK_ID = /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/;
 
-// The seven built-in content checks. A test compares this table with `src/checks`.
+// The built-in content checks. A test compares this table with `src/checks`.
 export const BUILTIN_CONTENT_CHECKS = Object.freeze({
 	'heading-outline': Object.freeze({ basis: 'absolute', layer: 'package', title: 'Heading outline' }),
 	lang: Object.freeze({ basis: 'absolute', layer: 'package', title: 'Declared page language' }),
@@ -25,6 +25,14 @@ export const BUILTIN_CONTENT_CHECKS = Object.freeze({
 	'internal-links': Object.freeze({ basis: 'absolute', layer: 'package', title: 'Stored internal link responses' }),
 	'text-difference': Object.freeze({ basis: 'relative', layer: 'package', title: 'Stored text difference' }),
 	'expect-text': Object.freeze({ basis: 'absolute', layer: 'package', title: 'Expected text on the page' }),
+	'meta-description': Object.freeze({ basis: 'absolute', layer: 'package', title: 'Meta description in the server HTML' }),
+	canonical: Object.freeze({ basis: 'absolute', layer: 'package', title: 'Canonical link in the server HTML' }),
+	'robots-noindex': Object.freeze({ basis: 'absolute', layer: 'package', title: 'No noindex in the server HTML' }),
+	'json-ld': Object.freeze({ basis: 'absolute', layer: 'package', title: 'Structured data (JSON-LD) in the server HTML' }),
+	landmarks: Object.freeze({ basis: 'absolute', layer: 'package', title: 'One main landmark in the server HTML' }),
+	'button-link': Object.freeze({ basis: 'absolute', layer: 'package', title: 'Buttons that are not buttons in the server HTML' }),
+	'control-label': Object.freeze({ basis: 'absolute', layer: 'package', title: 'Names of controls in the server HTML' }),
+	'text-without-js': Object.freeze({ basis: 'absolute', layer: 'package', title: 'Text without JavaScript' }),
 });
 
 // The two Lighthouse checks. `cause` of a speed finding picks one (ADR 0004, "Speed").

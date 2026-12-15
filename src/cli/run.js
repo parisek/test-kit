@@ -1,4 +1,4 @@
-import { builtinChecks } from '../checks/index.js';
+import { builtinChecks, expandCheckGroups } from '../checks/index.js';
 import { parseIdList } from '../capture/selection.js';
 import { CAPTURE_ARTIFACTS } from '../config/normalize.js';
 import { PAIR_KINDS } from '../report/model.js';
@@ -125,8 +125,10 @@ export function parseCommand(argv) {
   if (['capture', 'diff', 'import'].includes(command)) for (const name of ['target', 'viewport']) if (options[name]) parseIdList(options[name], name);
   if (options.artifacts && options.artifacts.split(',').some(kind => !CAPTURE_ARTIFACTS.includes(kind))) throw new Error('Unknown capture artifact');
   if (options.checks && !(options.checks === 'none' && ['run', 'before', 'after'].includes(command))) {
-    const ids = options.checks.split(',');
+    // R6.53: a group name expands here, so every later step reads check IDs only.
+    const ids = expandCheckGroups(options.checks.split(','));
     if (ids.length > Object.keys(builtinChecks).length || new Set(ids).size !== ids.length || ids.some(id => !Object.hasOwn(builtinChecks, id))) throw new Error('Unknown or duplicate content check');
+    options.checks = ids.join(',');
   }
   if (options['max-lines']) options.maxLines = integer(options['max-lines'], '--max-lines', 1, 100);
   if (options.kind && !PAIR_KINDS.includes(options.kind)) throw new Error('Unknown pair kind');
