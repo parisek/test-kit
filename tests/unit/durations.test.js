@@ -128,6 +128,15 @@ test('R6.41: query --durations reads each side from run.json under the runs root
 			const viaLink = await queryDurations('report.json', { target: 'home', viewport: 'desktop', store, cwd: dir });
 			assert.deepEqual(viaLink.durations[0], { viewportId: 'desktop', a: null, b: null, diagnostic: 'A: symbolic link in the run path. B: symbolic link in the run path.' }, store);
 		}
+		// A store outside the working directory: the store itself must not be a link either; a plain one is read.
+		await mkdir(join(dir, 'sub'));
+		for (const store of ['../linked-store', join(dir, 'linked-store')]) {
+			const outside = await queryDurations(join(dir, 'report.json'), { target: 'home', viewport: 'desktop', store, cwd: join(dir, 'sub') });
+			assert.equal(outside.durations[0].diagnostic, 'A: symbolic link in the run path. B: symbolic link in the run path.', store);
+		}
+		const plain = await queryDurations(join(dir, 'report.json'), { target: 'home', viewport: 'desktop', store: '../store', cwd: join(dir, 'sub') });
+		assert.equal(plain.durations[0].diagnostic, undefined);
+		assert.notEqual(plain.durations[0].a, null);
 	} finally { await rm(dir, { recursive: true, force: true }); }
 });
 

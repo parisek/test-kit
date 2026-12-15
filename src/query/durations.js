@@ -23,7 +23,11 @@ export async function durationsRunsRoot(options = {}) {
 // The runs root and the directory that its path starts from: the working directory for --store and for the
 // default store, the directory of the configuration for its runsRoot.
 async function runsLocation({ store, config, cwd = process.cwd() } = {}) {
-	if (store !== undefined) return { root: resolve(cwd, store, 'runs'), base: resolve(cwd) };
+	if (store !== undefined) {
+		// A store outside the working directory is checked from the folder that holds it: the store and its runs folder.
+		const storePath = resolve(cwd, store);
+		return { root: join(storePath, 'runs'), base: inside(resolve(cwd), storePath) ? resolve(cwd) : dirname(storePath) };
+	}
 	const { loadConfig } = await import('../config/index.js');
 	const configPath = resolve(cwd, config ?? 'test-kit.config.json');
 	try { return { root: (await loadConfig(configPath)).runsRoot, base: dirname(configPath) }; }
@@ -34,15 +38,20 @@ async function runsLocation({ store, config, cwd = process.cwd() } = {}) {
 	}
 }
 
+function inside(base, path) {
+	const offset = relative(base, path);
+	return Boolean(offset) && offset !== '..' && !offset.startsWith(`..${sep}`) && !isAbsolute(offset);
+}
+
 // R6.41: no symbolic link in the path. Every component from the base directory to the runs root must be a plain
-// directory, the runs root too. A root outside the base is checked from the root down: the folders above it are
-// where the person put the store (the rule of `ensureStore`; the macOS temp folder is a link).
+// directory, the runs root too. A root outside the base is checked from the root down. For --store the base is the
+// folder that holds the store, so the store itself is checked too; the folders above it are where the person put
+// the store (the macOS temp folder is a link).
 // Returns null for a plain root, else a short reason that names no path.
 export async function runsRootProblem(root, base) {
 	const offset = relative(base, root);
-	const inside = offset && offset !== '..' && !offset.startsWith(`..${sep}`) && !isAbsolute(offset);
 	const paths = [];
-	if (inside) {
+	if (inside(base, root)) {
 		let current = base;
 		for (const part of offset.split(sep)) paths.push(current = join(current, part));
 	} else paths.push(root);
