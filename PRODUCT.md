@@ -20,7 +20,7 @@ The viewer is for people only (owner decision, 2026-11-29). An agent reads the s
 
 ## Product Purpose
 
-`test-kit` answers one question: what is different between side A and side B, and is each difference explained (specification section 1). The viewer shows the evidence for that answer, and only the part that needs a person. Owner goal of 2026-11-29: "not the whole, but edge cases and errors, for good decisions; focus only on what matters". Success: a developer opens the viewer during a run, sees what needs a decision, and decides each item in under a minute.
+`test-kit` answers one question: what is different between side A and side B, and is each difference explained (specification section 1). The viewer shows the evidence for that answer, and only the part that needs a person. Owner goal of 2026-11-29: "not the whole, but edge cases and errors, for good decisions; focus only on what matters". Success: a developer follows a run in the viewer, sees what needs a decision as soon as its report exists, and decides each item in under a minute (results come with the report, owner decision of 2026-12-15).
 
 ## Positioning
 
