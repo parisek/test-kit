@@ -258,7 +258,14 @@ export async function dispatch({ command, positions, options }, dependencies = {
     const { standingPath, readStanding } = await import('../standing/file.js');
     const { entries: standingEntries } = await readStanding(standingPath({ configPath: options.config, override: options.standing }), { sideIds: new Set(Object.keys(loaded.config.sides ?? {})) });
     const result = await compareRuns({ allowlistEntries, decisionEntries, standingEntries, runsRoot: loaded.runsRoot, runA: positions[0], runB: positions[1], outputDir: resolve(loaded.configDir, options.output), kind: options.kind, rules: loaded.config.rules, known_diffs: loaded.config.known_diffs, contentChecks: options.checks?.split(','), contentExpectedLanguage: loaded.config.content?.expectedLanguage, failOnBudget: options['fail-on-budget'] ?? false, filter: options.target || options.viewport ? { targets: options.target?.split(','), viewports: options.viewport?.split(',') } : undefined });
-    return { output: { reportPath: result.reportPath }, exitCode: result.exitCode ?? 0 };
+    const output = { output: { reportPath: result.reportPath }, exitCode: result.exitCode ?? 0 };
+    // #566: a report that diff writes into `reports/<id>/` of the default store refreshes the store viewer, so the Home
+    // lists it. Any other --output folder is outside the store, and diff refreshes nothing (R10.16).
+    const { DEFAULT_RUNS_ROOT } = await import('../config/store.js');
+    const { dirname, join } = await import('node:path');
+    const store = dirname(resolve(loaded.configDir, DEFAULT_RUNS_ROOT));
+    if (loaded.runsRoot === join(store, 'runs') && dirname(resolve(loaded.configDir, options.output)) === join(store, 'reports')) return refreshLowLevel(output, options);
+    return output;
   }
   if (command === 'summary') {
     const { open } = await import('node:fs/promises');
