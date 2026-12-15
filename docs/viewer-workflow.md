@@ -8,7 +8,7 @@ A line marked **Open point** is not binding until the owner decides it (`docs/vi
 
 | Reader | Situation | Job |
 | --- | --- | --- |
-| Developer (primary) | Starts a run and keeps the viewer open, or gets a link to one finding. Desktop browser, sometimes a phone. | See what needs a decision while the run goes on. Decide each item: OK, not OK, not sure yet. |
+| Developer (primary) | Starts a run and keeps the viewer open, or gets a link to one finding. Desktop browser, sometimes a phone. | Follow the progress of a run, then see what needs a decision when its report exists (R10.24, owner decision of 2026-12-15 on a card in the project thread). Decide each item: OK, not OK, not sure yet. |
 | Project lead | Opens Runs to check the latest run. | Answer "what is still open, what got fixed, what got slower since the previous run?" |
 | Designer | Opens a component or a site layer (contrast). | Check a component against the design file and the token color pairs. |
 | Agent | Reads the CLI and bounded JSON (`summary`, `query`, `report.json`, 1.8 commands). | Not a viewer user. The viewer must not change this interface. |
@@ -19,8 +19,8 @@ The canvas screen names are in brackets. The data that each screen needs is in #
 
 | Screen | Holds | Reached from |
 | --- | --- | --- |
-| **Runs** (M0) | The running run with progress and results so far; finished runs, newest first, with result, delta against the previous run and time; unexplained over the last 8 runs; run time over the same runs. Filters: All, With differences, Incomplete, one for each pair kind (R10.25). | Navigation; directory root |
-| **Run review** (M3) | The run sentence and delta; progress while running; "To decide" cards with decision groups; "Still running"; "Fixed since"; "Slower than usual"; Collected. | Run chip; a row of Runs |
+| **Runs** (M0) | The running run with progress and the estimate (no results before the report, R10.24); finished runs, newest first, with result, delta against the previous run and time; unexplained over the last 8 runs; run time over the same runs. Filters: All, With differences, Incomplete, one for each pair kind (R10.25). | Navigation; directory root |
+| **Run review** (M3) | The run sentence and delta; progress while running; once the report exists, "To decide" cards with decision groups; "Still running"; "Fixed since"; "Slower than usual"; Collected. | Run chip; a row of Runs |
 | **Finished run** (M3b) | Unexplained and explained items, each with "Open evidence"; the folded match line; fixed since; slower than usual. | A finished row of Runs |
 | **Exceptions** (M-Exceptions) | Only the exceptions of a run, sorted by how narrow, how new, how many places; near misses; for the item in focus: where it happens, what is different about the failing case, the decision group. | Run review, Finished run |
 | **Tests** (M1, atlas) | Components and pages by test type, with the result of the last finished run and the time against the median. | Navigation |

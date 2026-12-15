@@ -29,7 +29,7 @@ The tool measures and reports. It does not gate and does not fix (N1, N4). A mis
 ## Operating Context
 
 - A project runs `run`, `before` and `after` around a change. The package writes data to a local store. The store viewer refreshes after the workflow commands, as R10.16 lists them.
-- During a run the viewer shows progress, an estimate of the end time and the results so far, from a progress file in the store. The progress file is planned for 1.8 (#506, item D2) and is not in the specification yet. The estimate says that it is an estimate and what it is based on.
+- During a run the viewer shows progress and an estimate of the end time, from the progress file of the run (R6.44). The results come with the report of the run, after the comparison: 2.0 shows no results before it (R10.24, owner decision of 2026-12-15 on a card in the project thread; results during a run are a Backlog item). The estimate says that it is an estimate and what it is based on.
 - `history --publish DIR` writes a stable static directory. Captured pages can hold client data, so sharing is a project decision (vision, "Static first").
 - The viewer loads under any URL prefix, from any static host.
 - The main case is a desktop browser. A phone at 390 px shows the run, the items to decide and the evidence of one item.
