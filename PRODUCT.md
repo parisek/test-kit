@@ -41,7 +41,7 @@ The tool measures and reports. It does not gate and does not fix (N1, N4). A mis
 - The viewer writes no file and runs no command. It keeps only view settings (theme, shortcuts on or off, the open or closed side panel) in the browser storage. A decision copies a link or a command and adds it to the Collected tray of the page (R5.3, R11.5). The person runs the command.
 - Decisions group the decision actions by intent:
   - **This is OK:** Known difference (copies `record-known`), or Record decision with `report-only` for a layout difference (copies `record-decision`; `implement` sits under "This is not OK", R9.14, R10.40), or Allowlist entry for an unexplained absolute finding (copies `record-allowed`).
-  - **This is not OK:** Fix (copies the link).
+  - **This is not OK:** Fix (copies the link), and Record decision with `implement` for a layout difference (copies `record-decision`).
   - **Not sure yet:** Pass on (copies the link, or the bundle command of R11.10 with `--output DIR` as a placeholder) and Noise or unstable (copies a re-capture command).
 - Live look before a measurement: the Live page shows one page on two sides as live pages through the local proxy of `serve --live` (R10.17, R10.18). It is not evidence and shows no class.
 - Components are found on pages by an opt-in CSS class prefix, for example `component-<id>`. The prefix is planned for 1.8 (#506, item D4) and is not in the specification yet. A component is tested in the styleguide. A page is tested as a whole. A difference in the styleguide does not change the class of a page.
