@@ -44,16 +44,23 @@ codex_state() {
 	"$GH" api "repos/{owner}/{repo}/commits/$1/statuses?per_page=100" --paginate \
 		--jq '.[] | select(.context == "review/codex") | .state' | sed -n 1p
 }
-# 0 when the SHA has at least one check run and the newest run of each check name is green, 1 when not, 2 on an API error.
-# Only the newest run of a name counts: a label event starts a new run, and an older failed run of the same check
-# stays on the SHA (issue #495).
+# 0 when the SHA has at least one check run and the newest run of each check name in each workflow is green, 1 when
+# not, 2 on an API error.
 ci_green() {
-	local runs latest total bad
+	local runs suites latest total bad
 	runs=$("$GH" api "repos/{owner}/{repo}/commits/$1/check-runs?per_page=100" --paginate \
 		--jq '.check_runs[] | "\(.id)\t\(.name)\t\(.check_suite.id // 0)\t\(.conclusion // "pending")"') || return 2
-	# The newest run of each check name in each check suite counts (#495). A check suite is one workflow run, so a
-	# workflow that adds a passing job with the name of a failing required check cannot hide it: both groups must pass (#551).
-	latest=$(printf '%s\n' "$runs" | grep . | sort -t "$(printf '\t')" -k2,2 -k3,3n -k1,1nr \
+	# The workflow of each check suite: one workflow run is one check suite.
+	suites=$("$GH" api "repos/{owner}/{repo}/actions/runs?head_sha=$1&per_page=100" --paginate \
+		--jq '.workflow_runs[] | "\(.check_suite_id)\t\(.workflow_id)"') || return 2
+	# The newest run of each check name in each workflow counts. A label event starts a new workflow run, and an older
+	# failed run of the same check stays on the SHA (#495). A second workflow that adds a passing job with the name of a
+	# failing required check cannot hide it: both workflows must pass (#551). A check suite outside Actions is its own group.
+	# The first line of the suite list is a sentinel, so an empty list still ends the first file of awk.
+	latest=$(printf '%s\n' "$runs" | grep . \
+		| awk -F '\t' -v OFS='\t' 'NR == FNR { wf[$1] = $2; next } { print $1, $2, (($3 in wf) ? "w" wf[$3] : "s" $3), $4 }' \
+			<(printf -- '-\t-\n%s\n' "$suites") - \
+		| sort -t "$(printf '\t')" -k2,2 -k3,3 -k1,1nr \
 		| awk -F '\t' '!seen[$2 FS $3]++ { print $4 }' || true)
 	total=$(printf '%s\n' "$latest" | grep -c . || true)
 	bad=$(printf '%s\n' "$latest" | grep -v -E '^(success|skipped|neutral)$' | grep -c . || true)

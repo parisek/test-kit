@@ -73,15 +73,19 @@ check() (
 	done
 
 	runs=$(api "repos/$repo/commits/$sha/check-runs?per_page=100")
-	# Only the newest run of each check name in each check suite counts: a label event starts a new run, and an
-	# older failed run of the same check stays on the SHA (issue #495). A check suite is one workflow run, so a
-	# second workflow with a passing job of the same name cannot hide a failed one (issue #551).
-	jq -e --arg self "$self_check" '.check_runs | length < 100
-		and ([.[] | select(.name != $self)] | group_by([.name, (.check_suite.id // 0)]) | map(max_by(.id))
+	wruns=$(api "repos/$repo/actions/runs?head_sha=$sha&per_page=100")
+	# Only the newest run of each check name in each workflow counts: a label event starts a new workflow run, and an
+	# older failed run of the same check stays on the SHA (issue #495). A second workflow with a passing job of the same
+	# name cannot hide a failed one: both workflows must pass (issue #551). A check suite outside Actions is its own group.
+	jq -e --arg self "$self_check" --argjson wr "$wruns" '
+		($wr.workflow_runs | map({ key: (.check_suite_id | tostring), value: ("w" + (.workflow_id | tostring)) }) | from_entries) as $wf
+		| .check_runs | length < 100
+		and ([.[] | select(.name != $self)]
+			| group_by([.name, ($wf[(.check_suite.id // 0) | tostring] // ("s" + ((.check_suite.id // 0) | tostring)))])
+			| map(max_by(.id))
 			| all(.[]; .status == "completed"
 				and (.conclusion == "success" or .conclusion == "skipped" or .conclusion == "neutral")))' \
 		<<<"$runs" >/dev/null || skip "#$number has a check run that is not finished and green"
-	wruns=$(api "repos/$repo/actions/runs?head_sha=$sha&per_page=100")
 	IFS=',' read -ra names <<<"$required"
 	for name in "${names[@]}"; do
 		jq -e --arg n "$name" '[.workflow_runs[] | select(.name == $n)] | length > 0
