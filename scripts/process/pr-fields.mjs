@@ -21,16 +21,23 @@ const FENCE = /^ {0,3}(?:(`{3,})[^`\n]*\n[\s\S]*?(?:^ {0,3}\1`*[ \t]*$|(?![\s\S]
 // An HTML comment. An unclosed comment hides the rest of the body, as it does in the rendered page.
 const COMMENT = /<!--[\s\S]*?(?:-->|(?![\s\S]))/;
 
-// Comments and fences in one pass, in document order: whichever opens first hides the other.
-// "<!--" inside a fence opens no comment, and "```" inside a comment opens no fence, as in the rendered page.
-const HIDDEN = new RegExp(`${COMMENT.source}|${FENCE.source}`, 'gm');
+// A code span: a run of backticks, then text up to a run of the same length, inside one paragraph (#567).
+// It does not hide its text, but "<!--" inside it opens no comment, as in the rendered page.
+const CODE_SPAN = /(`+)(?!`)(?:(?!\n[ \t]*\n)[\s\S])*?[^`]\1(?!`)/;
+
+// Comments, fences and code spans in one pass, in document order: whichever opens first decides.
+// "<!--" inside a fence or a code span opens no comment, and "```" inside a comment opens no fence, as in the rendered page.
+const HIDDEN = new RegExp(`${COMMENT.source}|${FENCE.source}|${CODE_SPAN.source}`, 'gm');
+
+// A comment or a fence is removed. A code span stays, with its comment markers made inert.
+const hide = (match) => (match.startsWith('`') && !/^ {0,3}`{3,}[^`\n]*\n/.test(match) ? match.replace(/<!--|-->/g, '') : '');
 
 // A list marker: "-", "*" or "+", or a number with "." or ")".
 const MARKER = String.raw`(?:[-*+]|\d{1,9}[.)])`;
 
 // The text of the agent record section, without HTML comments and fenced code. Empty when the section is missing.
 export function recordSection(body) {
-	const text = String(body ?? '').replace(/\r\n?/g, '\n').replace(HIDDEN, '');
+	const text = String(body ?? '').replace(/\r\n?/g, '\n').replace(HIDDEN, hide);
 	const start = text.indexOf(`${SECTION}\n`);
 	if (start < 0) return '';
 	const rest = text.slice(start + SECTION.length + 1);

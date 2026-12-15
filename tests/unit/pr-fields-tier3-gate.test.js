@@ -184,3 +184,14 @@ test('tier-3-gate fails closed on "Tier: 3" text anywhere in the raw body (issue
 	assert.equal(evaluate({ body: body({ tier: '2' }), files: [], patterns, labels: [] }).tier3, false);
 	assert.equal(evaluate({ body: body({ tier: '' }), files: [], patterns, labels: [] }).tier3, false);
 });
+
+test('a comment marker in a code span opens no comment, so both Tier lines count (issue #567)', () => {
+	// The rendered page shows `<!--` and `-->` as code and both Tier lines as text. The parser must see both lines.
+	const spans = body({ tier: '3' }).replace('- Tier (1, 2 or 3): 3', 'See `<!--` here\n- Tier (1, 2 or 3): 3\nand `-->` there\n- Tier (1, 2 or 3): 1');
+	assert.match(checkFields(spans, { principles, requirementIds }).errors.join(' '), /More than one "Tier" line/);
+	// A code span keeps its text: a requirement in backticks still counts.
+	const coded = body({ tier: '2', requirement: '`R13.46`' });
+	assert.equal(checkFields(coded, { principles, requirementIds }).ok, true);
+	// A code span does not cross a blank line, so a lone backtick does not hide the next paragraph.
+	assert.equal(fieldValue('## Tier, principle and requirement\n\nA ` here\n\n- Tier (1, 2 or 3): 2\n', 'Tier'), '2');
+});
