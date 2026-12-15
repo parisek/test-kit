@@ -50,9 +50,11 @@ codex_state() {
 ci_green() {
 	local runs latest total bad
 	runs=$("$GH" api "repos/{owner}/{repo}/commits/$1/check-runs?per_page=100" --paginate \
-		--jq '.check_runs[] | "\(.id)\t\(.name)\t\(.conclusion // "pending")"') || return 2
-	latest=$(printf '%s\n' "$runs" | grep . | sort -t "$(printf '\t')" -k2,2 -k1,1nr \
-		| awk -F '\t' '!seen[$2]++ { print $3 }' || true)
+		--jq '.check_runs[] | "\(.id)\t\(.name)\t\(.check_suite.id // 0)\t\(.conclusion // "pending")"') || return 2
+	# The newest run of each check name in each check suite counts (#495). A check suite is one workflow run, so a
+	# workflow that adds a passing job with the name of a failing required check cannot hide it: both groups must pass (#551).
+	latest=$(printf '%s\n' "$runs" | grep . | sort -t "$(printf '\t')" -k2,2 -k3,3n -k1,1nr \
+		| awk -F '\t' '!seen[$2 FS $3]++ { print $4 }' || true)
 	total=$(printf '%s\n' "$latest" | grep -c . || true)
 	bad=$(printf '%s\n' "$latest" | grep -v -E '^(success|skipped|neutral)$' | grep -c . || true)
 	[ "$total" -gt 0 ] && [ "$bad" -eq 0 ]

@@ -73,10 +73,11 @@ check() (
 	done
 
 	runs=$(api "repos/$repo/commits/$sha/check-runs?per_page=100")
-	# Only the newest run of each check name counts: a label event starts a new run, and an older
-	# failed run of the same check stays on the SHA (issue #495).
+	# Only the newest run of each check name in each check suite counts: a label event starts a new run, and an
+	# older failed run of the same check stays on the SHA (issue #495). A check suite is one workflow run, so a
+	# second workflow with a passing job of the same name cannot hide a failed one (issue #551).
 	jq -e --arg self "$self_check" '.check_runs | length < 100
-		and ([.[] | select(.name != $self)] | group_by(.name) | map(max_by(.id))
+		and ([.[] | select(.name != $self)] | group_by([.name, (.check_suite.id // 0)]) | map(max_by(.id))
 			| all(.[]; .status == "completed"
 				and (.conclusion == "success" or .conclusion == "skipped" or .conclusion == "neutral")))' \
 		<<<"$runs" >/dev/null || skip "#$number has a check run that is not finished and green"

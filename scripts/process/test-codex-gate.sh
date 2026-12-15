@@ -307,19 +307,26 @@ reset; echo gate/codex-changes > "$T/labels"
 	&& pass "label: one gate label replaces the other" || bad "label: replace"
 
 echo 7 > "$T/pending"
-printf '1\tNode 22\tsuccess\n2\tlint\tskipped\n' > "$T/checks"
+printf '1\tNode 22\t1\tsuccess\n2\tlint\t1\tskipped\n' > "$T/checks"
 out=$(cd "$T/wt" && "$HERE/codex-queue.sh" --dry-run 2>&1) || true
 grep -q "would review #7 at ${HEAD_SHA:0:7}" <<<"$out" && pass "queue: a pending PR with green CI is reviewed" || bad "queue: green ($out)"
-printf '1\tNode 22\tsuccess\n2\tlint\tpending\n' > "$T/checks"
+printf '1\tNode 22\t1\tsuccess\n2\tlint\t1\tpending\n' > "$T/checks"
 out=$(cd "$T/wt" && "$HERE/codex-queue.sh" --dry-run 2>&1) || true
 grep -q 'CI is not green yet; label kept' <<<"$out" && pass "queue: a pending PR waits for green CI" || bad "queue: not green ($out)"
-printf '3\towner-paths\tfailure\n9\towner-paths\tsuccess\n4\tNode 22\tsuccess\n' > "$T/checks"
+printf '3\towner-paths\t5\tfailure\n9\towner-paths\t5\tsuccess\n4\tNode 22\t1\tsuccess\n' > "$T/checks"
 out=$(cd "$T/wt" && "$HERE/codex-queue.sh" --dry-run 2>&1) || true
 grep -q "would review #7" <<<"$out" && pass "queue: an older failed run of a check that passes later does not block" || bad "queue: stale failure ($out)"
-printf '9\towner-paths\tfailure\n3\towner-paths\tsuccess\n' > "$T/checks"
+printf '9\towner-paths\t5\tfailure\n3\towner-paths\t5\tsuccess\n' > "$T/checks"
 out=$(cd "$T/wt" && "$HERE/codex-queue.sh" --dry-run 2>&1) || true
 grep -q 'CI is not green yet; label kept' <<<"$out" && pass "queue: the newest run of a check decides" || bad "queue: newest failure ($out)"
-printf '1\tNode 22\tsuccess\n' > "$T/checks"
+# #551: a passing job with the same name in another workflow run (check suite) does not hide a failed required check.
+printf '3\towner-paths\t5\tfailure\n9\towner-paths\t8\tsuccess\n' > "$T/checks"
+out=$(cd "$T/wt" && "$HERE/codex-queue.sh" --dry-run 2>&1) || true
+grep -q 'CI is not green yet; label kept' <<<"$out" && pass "queue: a same-named check of another suite does not hide a failure" || bad "queue: same name, other suite ($out)"
+printf '3\towner-paths\t5\tsuccess\n9\towner-paths\t8\tsuccess\n' > "$T/checks"
+out=$(cd "$T/wt" && "$HERE/codex-queue.sh" --dry-run 2>&1) || true
+grep -q "would review #7" <<<"$out" && pass "queue: a check that passes in every suite is green" || bad "queue: two passing suites ($out)"
+printf '1\tNode 22\t1\tsuccess\n' > "$T/checks"
 out=$(cd "$T/wt" && GH_SAME_REPO=false "$HERE/codex-queue.sh" --dry-run 2>&1) || true
 grep -q 'head outside this repository' <<<"$out" && ! grep -q 'would review' <<<"$out" && pass "queue: a fork head is not reviewed" || bad "queue: fork ($out)"
 rc=0; (cd "$T/wt" && "$HERE/codex-queue.sh" --now >/dev/null 2>&1) || rc=$?
