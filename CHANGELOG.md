@@ -14,6 +14,8 @@ Versions follow semver. Each release uses an immutable git tag.
 
 - Contrast facts (R6.47, R6.48, #525): with the `a11y` pack, the stored artifact keeps the ratio, the expected ratio, the colours and the text size of each `color-contrast` node of axe (violations, incomplete and passes, also inside frames). `query REPORT --target ID --viewport ID --artifact a11y` shows them with counts. The key is data, not a check: the findings, states and classes stay the same.
 
+- Test inventory of a component (R11.30, R11.31, #524): `tests --component ID` prints the configured targets of a component and its variants, the project checks and packs, and the results of the newest reports of the store (class, state and durations of each viewport, artifact states, findings by check and class, behavior contracts). It writes nothing and runs no contract.
+
 ### Changed
 
 - Report schema 4 (R9.28, R9.29, #530): `diff` and `after` write `schemaVersion` 4. It adds `runs[].settingsHash` and a `binding` hash on each artifact index, for the delta of milestone 1.8. Every reader adapts versions 1 to 3. A viewer or reader of 1.6.0 or earlier rejects a version 4 report with a message about `schemaVersion`; the store viewer and `history --publish` copy the viewer of the installed package, so they match.

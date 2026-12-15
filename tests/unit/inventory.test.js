@@ -1,0 +1,101 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { mkdtemp, mkdir, writeFile, rm, symlink } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { configuredInventory, componentMatch, testInventory } from '../../src/query/inventory.js';
+import { normalizeConfig } from '../../src/config/index.js';
+import { parseCommand } from '../../src/cli/run.js';
+
+const config = { schemaVersion: 1, sides: { local: { origin: 'http://127.0.0.1:8000' } }, artifacts: ['screenshot', 'content'], checks: ['expect-text'], packs: ['a11y'],
+	targets: [
+		{ id: 'card', kind: 'component', path: '/styleguide/card', selector: '.card', expectText: ['Title', 'Body'], layout: { parts: [{ id: 'title', selector: '.card h2' }] } },
+		{ id: 'card--wide', kind: 'component', path: '/styleguide/card-wide' },
+		{ id: 'cardboard', kind: 'component', path: '/styleguide/cardboard' },
+		{ id: 'card--page', kind: 'page', path: '/card' },
+	], viewports: [{ id: 'desktop', width: 1280, height: 800 }] };
+
+test('componentMatch takes the ID and its variants, and marks a prefix match (R11.30)', () => {
+	assert.deepEqual(componentMatch('card', 'card'), {});
+	assert.deepEqual(componentMatch('card--wide', 'card'), { byPrefix: true });
+	assert.equal(componentMatch('cardboard', 'card'), null);
+	assert.equal(componentMatch('card-x', 'card'), null);
+});
+
+test('configuredInventory lists the component targets of the configuration (R11.30)', () => {
+	const result = configuredInventory(normalizeConfig(config), 'card');
+	assert.deepEqual(result.targets, [
+		{ targetId: 'card', paths: '/styleguide/card', selector: true, layoutParts: ['title'], expectText: 2 },
+		{ targetId: 'card--wide', byPrefix: true, paths: '/styleguide/card-wide', selector: false, layoutParts: [], expectText: 0 },
+	]);
+	assert.deepEqual([result.artifacts, result.checks, result.packs], [['screenshot', 'content'], ['expect-text'], ['a11y']]);
+	assert.equal(result.targetsOmitted, 0);
+});
+
+test('tests --component parses its flags (R11.30)', () => {
+	assert.equal(parseCommand(['tests', '--component', 'card', '--last', '3']).options.last, 3);
+	assert.throws(() => parseCommand(['tests']), /requires --component/);
+	assert.throws(() => parseCommand(['tests', '--component', 'card', '--last', '21']), /--last/);
+	assert.throws(() => parseCommand(['tests', '--component', 'card', '--viewport', 'desktop']), /Unknown option/);
+});
+
+// The reports come from compareRuns, which loads pngjs and pixelmatch. The plain unit job skips this.
+const hasImageTools = await Promise.all([import('pngjs'), import('pixelmatch')]).then(() => true, () => false);
+const RUN_ID = (index) => `2026-12-15T10-00-${String(index).padStart(2, '0')}-000Z-1-abcdef0`;
+
+async function store(t) {
+	const { compareRuns } = await import('../../src/compare/runs.js');
+	const dir = await mkdtemp(join(tmpdir(), 'tk-inventory-'));
+	t.after(() => rm(dir, { recursive: true, force: true }));
+	await writeFile(join(dir, 'test-kit.config.json'), JSON.stringify(config));
+	const runs = join(dir, 'test-kit', 'runs');
+	const targets = [{ id: 'card', kind: 'component', title: 'card', path: '/a' }, { id: 'card--wide', kind: 'component', title: 'w', path: '/b' }, { id: 'home', kind: 'page', title: 'home', path: '/' }];
+	for (const id of ['run-a', 'run-b']) {
+		await mkdir(join(runs, id), { recursive: true });
+		await writeFile(join(runs, id, 'run.json'), JSON.stringify({ schemaVersion: 2, id, side: id === 'run-a' ? 'local' : 'stage', label: id, state: 'complete', settingsHash: 'sha256:' + 'a'.repeat(64),
+			settings: { artifacts: ['status'], targets, viewports: [{ id: 'desktop', width: 10, height: 10, deviceScaleFactor: 1 }], sides: { [id === 'run-a' ? 'local' : 'stage']: { origin: 'http://127.0.0.1:8000', settle: {} } } },
+			tools: [{ name: 'playwright', version: '1', settingsHash: 'sha256:' + 'a'.repeat(64) }],
+			captures: targets.map((target) => ({ targetId: target.id, viewportId: 'desktop', state: 'captured', statusCode: 200, finalPath: target.path, timings: { ms: 120, steps: {} }, artifacts: {} })) }));
+	}
+	const write = async (index) => compareRuns({ runsRoot: runs, runA: 'run-a', runB: 'run-b', outputDir: join(dir, 'test-kit', 'reports', RUN_ID(index)), now: new Date(Date.UTC(2026, 11, 15, 10, 0, index)) });
+	return { dir, write };
+}
+
+test('tests --component reads the newest reports and skips a bad one (R11.30, R11.31)', { skip: !hasImageTools && 'pngjs or pixelmatch is not installed' }, async (t) => {
+	const { dir, write } = await store(t);
+	for (const index of [1, 2, 3]) await write(index);
+	// The newest folder holds a broken report, and a link to another report: both are skipped.
+	await mkdir(join(dir, 'test-kit', 'reports', RUN_ID(9)));
+	await writeFile(join(dir, 'test-kit', 'reports', RUN_ID(9), 'report.json'), '{');
+	await mkdir(join(dir, 'test-kit', 'reports', RUN_ID(8)));
+	await symlink(join(dir, 'test-kit', 'reports', RUN_ID(1), 'report.json'), join(dir, 'test-kit', 'reports', RUN_ID(8), 'report.json'));
+	const answer = await testInventory({ component: 'card', cwd: dir, last: 2 });
+	assert.deepEqual(answer.results.map((item) => item.reportId), [RUN_ID(3), RUN_ID(2)]);
+	assert.equal(answer.reportsSkipped, 2);
+	assert.equal(answer.reportsOmitted, 0);
+	const first = answer.results[0];
+	assert.deepEqual([first.kind, first.sides], ['update', ['local', 'stage']]);
+	assert.deepEqual(first.targets.map((item) => [item.targetId, item.byPrefix ?? false]), [['card', false], ['card--wide', true]]);
+	assert.deepEqual(first.targets[0].viewports, [{ viewportId: 'desktop', class: null, state: 'missing', durations: { a: 120, b: 120 } }]);
+	assert.deepEqual(first.targets[0].artifacts, [{ artifact: 'status', viewportId: 'desktop', state: 'missing' }]);
+	assert.deepEqual(first.targets[0].contracts, []);
+	assert.equal(answer.configured.targets.length, 2);
+	assert.match(answer.next, /query REPORT --components --component card/);
+	// The byte budget of the walk stops it and counts the rest.
+	const bounded = await testInventory({ component: 'card', cwd: dir, last: 5, limits: { bytes: 1 } });
+	assert.equal(bounded.results.length, 0);
+	assert.ok(bounded.reportsOmitted > 0);
+	// A component that no source holds exits 1 with a message.
+	await assert.rejects(testInventory({ component: 'hero', cwd: dir }), /No target of component hero/);
+	await assert.rejects(testInventory({ component: '-bad', cwd: dir }), /safe ID/);
+});
+
+test('tests --component works without a configuration file and with an empty store (R11.31)', { skip: !hasImageTools && 'pngjs or pixelmatch is not installed' }, async (t) => {
+	const { dir, write } = await store(t);
+	await write(1);
+	await rm(join(dir, 'test-kit.config.json'));
+	const answer = await testInventory({ component: 'card', cwd: dir });
+	assert.equal(answer.configured, null);
+	assert.equal(answer.results.length, 1);
+	await assert.rejects(testInventory({ component: 'card', cwd: dir, config: 'missing.json' }), /ENOENT|no such file/);
+});
