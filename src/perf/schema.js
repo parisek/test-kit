@@ -1,5 +1,6 @@
 import { METRICS, rebuildPerformanceSettings, summarizeSamples } from './core.js';
 import { storedBlocked } from './isolation.js';
+import { readSpeedFacts } from './facts.js';
 
 function structural(value) {
   const canonical = input => {
@@ -66,5 +67,7 @@ export function validatePerformanceComparison(value) {
     if (result.state !== 'within-noise' && !findings.some(finding => finding.cause === 'performance-change' && finding.metric === metric)) return fail();
   }
   if (value.exitCode === 1 && !findings.some(finding => finding.cause === 'performance-budget')) return fail();
-  return { compatible: value.compatible, ...(value.compatible ? {} : { reason: value.reason }), metrics, a, b, findings, exitCode: value.exitCode };
+  // R6.58: optional speed facts. A malformed value reads as absent; a malformed side reads as null.
+  const facts = readSpeedFacts(value.facts);
+  return { compatible: value.compatible, ...(value.compatible ? {} : { reason: value.reason }), metrics, a, b, findings, exitCode: value.exitCode, ...(facts ? { facts } : {}) };
 }
