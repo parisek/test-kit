@@ -782,7 +782,8 @@ The v0.1 milestone delivers local screenshot capture, comparison, viewer, bounde
 | Report schema 4 and its readers (R9.28, R9.29) | built (#530): the producer writes version 4 with `runs[].settingsHash` and `binding`; the adapter reads versions 1 to 3; the validator checks every key of version 4; unit tests on fixtures of versions 1 to 4 |
 | Durations of a capture (R6.40 to R6.43) | built (#520): `timings` in `run.json` for the run, each cell and each behavior step; `durationMs` and row `durations` in the report; `query --durations`; unit tests and the browser checks `check-capture-retries`, `check-capture-keep` and `check-behavior-engine` |
 | Delta between two reports (R9.20 to R9.22, R11.40) | built (#522): `delta`, `after --delta` and `diff --since`; unit tests (`tests/unit/delta.test.js`); the walk of 200 synthetic reports measured in `src/delta/README.md` |
-| Progress, component map (R6.44 to R6.46, R6.50 to R6.52, R11.20) | specified 2026-12-09; not built (milestone 1.8, #557) |
+| Progress of a run (R6.44 to R6.46, R11.20) | built (#521): `progress.json` in each run directory of `capture`, `run`, `before` and `after`; the estimate with the walk of 20 runs measured in `src/capture/README.md`; `status` and `status --watch`; unit tests (`tests/unit/progress.test.js`) and the browser check `check-capture-retries` |
+| Component map (R6.50 to R6.52) | specified 2026-12-09; not built (milestone 1.8, #557) |
 | Contrast, machine readability, speed facts, exceptions, near misses, test inventory (R6.47, R6.48, R6.53 to R6.58, R9.23 to R9.27, R11.30, R11.31) | specified 2026-12-15; not built (milestone 1.8, #557, waves 2 and 3) |
 | New layers of 1.9 (R6.60 to R6.79, R11.50 to R11.52) | specified 2026-12-15; not built (milestone 1.9, #507) |
 | Agent `summary` size | measured 1310 bytes for the six-target synthetic browser report, 2026-10-09 |
