@@ -4,7 +4,7 @@ import { mkdtemp, mkdir, writeFile, rm, symlink, readFile } from 'node:fs/promis
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createCellTimer, readTimings, durationOf, elapsedMs, TIMING_STEPS, MAX_DURATION_MS } from '../../src/capture/timings.js';
-import { queryDurations, durationsRunsRoot, CAPTURE_RUN_ID, DURATIONS_NOTE } from '../../src/query/durations.js';
+import { queryDurations, durationsRunsRoot, runsRootProblem, CAPTURE_RUN_ID, DURATIONS_NOTE } from '../../src/query/durations.js';
 import { parseCommand } from '../../src/cli/run.js';
 
 // Durations of a capture (R6.40 to R6.42, #520). All data uses example-site.
@@ -114,6 +114,20 @@ test('R6.41: query --durations reads each side from run.json under the runs root
 		assert.deepEqual(half.durations[0].a, { ms: 1200, steps: { navigate: 300, screenshot: 900 } });
 		assert.equal(half.durations[0].b, null);
 		assert.equal(half.durations[0].diagnostic, 'B: run.json is not JSON.');
+		// A run.json that is a directory is no regular file.
+		const folder = '2026-12-01T16-00-00-000Z-1-0aaaaaa';
+		await mkdir(join(runs, folder, 'run.json'), { recursive: true });
+		await writeFile(join(dir, 'folder.json'), JSON.stringify(report(RUN_A, folder)));
+		assert.equal((await queryDurations('folder.json', { target: 'home', viewport: 'desktop', store: 'store', cwd: dir })).durations[0].diagnostic, 'B: run.json is not a regular file.');
+		// R6.41: no symbolic link anywhere from the working directory to the runs root. A linked store or a linked
+		// runs folder gives null for both sides; the query does not fail.
+		await symlink(join(dir, 'store'), join(dir, 'linked-store'));
+		await mkdir(join(dir, 'other'));
+		await symlink(runs, join(dir, 'other', 'runs'));
+		for (const store of ['linked-store', 'other']) {
+			const viaLink = await queryDurations('report.json', { target: 'home', viewport: 'desktop', store, cwd: dir });
+			assert.deepEqual(viaLink.durations[0], { viewportId: 'desktop', a: null, b: null, diagnostic: 'A: symbolic link in the run path. B: symbolic link in the run path.' }, store);
+		}
 	} finally { await rm(dir, { recursive: true, force: true }); }
 });
 
@@ -127,6 +141,14 @@ test('R6.41: the runs root is <store>/runs, else the runsRoot of the configurati
 		assert.equal(await durationsRunsRoot({ cwd: dir }), join(dir, 'evidence', 'runs'));
 		await assert.rejects(durationsRunsRoot({ config: 'other.json', cwd: dir }), /ENOENT/, 'a named configuration must load');
 		assert.match('2026-12-11T12-09-43-328Z-14354-0000000', CAPTURE_RUN_ID);
+		// A root outside the base is checked from the root down: a linked root is refused, a plain one passes.
+		await mkdir(join(dir, 'outside', 'runs'), { recursive: true });
+		await symlink(join(dir, 'outside', 'runs'), join(dir, 'outside', 'linked'));
+		assert.equal(await runsRootProblem(join(dir, 'outside', 'runs'), join(dir, 'project')), null);
+		assert.equal(await runsRootProblem(join(dir, 'outside', 'linked'), join(dir, 'project')), 'symbolic link in the run path');
+		assert.equal(await runsRootProblem(join(dir, 'kit', 'runs'), dir), 'run not found', 'no store yet');
+		await writeFile(join(dir, 'file'), '');
+		assert.equal(await runsRootProblem(join(dir, 'file'), dir), 'the runs root is not a directory');
 	} finally { await rm(dir, { recursive: true, force: true }); }
 });
 
