@@ -10,6 +10,7 @@ import { decisionCounts, decisionKey } from '../decisions/model.js';
 import { standingCounts, standingExplained } from '../standing/model.js';
 import { findingIsExplained } from '../report/classify.js';
 import { OUTPUT_BYTE_LIMIT, outputBytes, clip, markCut, wasCut, fitLists } from './bound.js';
+import { contrastAnswer, fitContrastAnswer, CONTRAST_NEXT } from './contrast.js';
 
 const isPlain = value => value !== null && typeof value === 'object' && !Array.isArray(value);
 
@@ -68,6 +69,8 @@ export async function queryArtifact(reportPath, { target, viewport, artifact, ma
   const row = viewport == null ? null : entry.viewports.find(row => row.id === viewport);
   if (viewport != null && !row) throw new Error('Unknown target viewport.');
   const index = (row ? row.artifacts : entry.artifacts)?.[artifact];
+  // R6.48: a cell without the a11y pack gives `contrast: null` and names the pack.
+  if (!index && artifact === 'a11y' && row) return { target: markCut(target), viewport: markCut(viewport), artifact, state: 'missing', contrast: null, next: CONTRAST_NEXT };
   if (!index) throw new Error('Artifact is not requested.');
   const pairContext = { pairKey: report.pair?.key, kind: report.pair?.kind ?? 'single-run', targetId: target, artifact };
   const result = { target: markCut(target), ...(wasCut(target) ? { targetTruncated: true } : {}), viewport: viewport == null ? viewport : markCut(viewport), ...(wasCut(viewport) ? { viewportTruncated: true } : {}), artifact, state: clip(index.state, 64), diagnostic: typeof index.diagnostic === 'string' ? index.diagnostic.slice(0, 500) : null,
@@ -94,6 +97,11 @@ export async function queryArtifact(reportPath, { target, viewport, artifact, ma
     result.result = isPlain(index.result) ? { violations: index.result.violations === true, checks: Number.isSafeInteger(index.result.checks) ? index.result.checks : 0 } : null;
     result.scope = Array.isArray(index.scope?.checks) ? { checks: index.scope.checks.filter(id => typeof id === 'string').slice(0, 500).map(id => id.slice(0, 128)) } : null;
     result.next = 'Open the same target in the viewer.';
+    // R6.48: with --viewport, the a11y answer adds the contrast facts of the sidecar of run B. Without it, no sidecar is read.
+    if (artifact === 'a11y' && row) {
+      Object.assign(result, await contrastAnswer(root, index, maxLines));
+      fitContrastAnswer(result);
+    }
     return bounded(result);
   }
   if ((index.state === 'complete' || artifact === 'content' || artifact === 'behavior' || artifact === 'lighthouse') && index.diff?.src) {

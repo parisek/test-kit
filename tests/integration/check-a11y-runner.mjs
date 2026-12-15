@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { resolveChecks, runChecks } from '../../src/packs/index.js';
 import { a11yPack } from '../../src/packs/a11y/index.js';
 import { runAxe } from '../../src/packs/a11y/runner.js';
+import { readContrast } from '../../src/packs/a11y/contrast.js';
 
 const skip = reason => { console.log(`check-a11y-runner skipped: ${reason}`); process.exit(0); };
 const require = createRequire(import.meta.url);
@@ -24,6 +25,10 @@ try {
   const artifact = await runAxe(page);
   assert.equal(artifact.status, 'complete');
   assert.equal(artifact.tool, 'axe-core');
+  // R6.47: the contrast facts of the rule color-contrast are kept, in the shape that a reader accepts.
+  assert.ok(artifact.contrast && artifact.contrast.version === 1, 'the artifact keeps contrast');
+  assert.deepEqual(readContrast(artifact.contrast), artifact.contrast);
+  assert.ok(artifact.contrast.nodes.every(node => !/[<>]/.test(node.selector) || node.selector.length <= 300), 'no HTML in contrast');
   const result = run(artifact);
   const ids = new Set(result.findings.map(finding => finding.evidence.ruleId));
   assert.ok(ids.has('image-alt'), 'image-alt fires on the fixture');

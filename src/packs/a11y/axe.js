@@ -1,5 +1,6 @@
 // Pure. No DOM, no file system, no axe-core import (R4.4).
 // It turns an axe-core result into a stored `a11y` artifact, and the artifact into findings.
+import { CONTRAST_RULE, contrastNode, contrastRan, contrastFacts, fitContrast } from './contrast.js';
 // Axe impact maps to severity: minor is info, moderate is warning, serious and critical are error (R7.2).
 export const IMPACT_SEVERITY = Object.freeze({ minor: 'info', moderate: 'warning', serious: 'error', critical: 'error' });
 // Chosen safety bounds, not measured numbers.
@@ -123,11 +124,41 @@ export function mergeFrameResult(base, target, result) {
     const seen = new Set(rules.map(rule => rule?.id));
     for (const rule of list(result[kind], kind)) {
       if (!isPlain(rule) || !isText(rule.id, 100)) throw new Error(`${kind} has a bad rule.`);
+      // R6.47: a `color-contrast` pass keeps its nodes, with the frame chain in front of each target. Nothing more of a pass stays.
+      if (kind === 'passes' && rule.id === CONTRAST_RULE) {
+        const nodes = (Array.isArray(rule.nodes) ? list(rule.nodes, `Rule ${rule.id} nodes`) : []).map(node => {
+          if (!isPlain(node)) throw new Error(`Rule ${rule.id} has a node that is not an object.`);
+          return { ...node, target: [...chain, ...list(node.target, 'target')] };
+        });
+        const at = rules.findIndex(item => item?.id === rule.id);
+        if (at >= 0) rules[at] = { ...rules[at], nodes: [...(Array.isArray(rules[at].nodes) ? list(rules[at].nodes, `Rule ${rule.id} nodes`) : []), ...nodes] };
+        else { seen.add(rule.id); rules.push({ id: rule.id, nodes }); }
+        continue;
+      }
       if (!seen.has(rule.id)) { seen.add(rule.id); rules.push({ id: rule.id }); }
     }
     out[kind] = rules;
   }
   return out;
+}
+
+// R6.47: the nodes of the rule `color-contrast` in each result list. The selector has the form of a violation node.
+function contrastOf(lists) {
+  const groups = {};
+  let unread = 0;
+  for (const [result, rules] of Object.entries(lists)) {
+    groups[result] = [];
+    for (const rule of list(rules, result)) {
+      if (!isPlain(rule) || rule.id !== CONTRAST_RULE) continue;
+      for (const node of Array.isArray(rule.nodes) ? list(rule.nodes, `Rule ${CONTRAST_RULE} nodes`) : []) {
+        try {
+          if (!isPlain(node)) throw new Error('not a node');
+          groups[result].push(contrastNode(result, cutEscaped(selectorOf(node.target), LIMITS.selector, LIMITS.html * 6), node));
+        } catch { unread += 1; }
+      }
+    }
+  }
+  return contrastFacts(groups, unread);
 }
 
 // Reduces one axe-core result. It never throws: a malformed result gives a `failed` artifact (R8.7).
@@ -147,13 +178,16 @@ export function reduceAxeResults(raw, frames) {
     // A run in which no rule ran is not a pass (R8.7). Typical cause: tags that match no rule.
     if (counts.passes + counts.violations + counts.incomplete + counts.inapplicable === 0) throw new Error('No axe rule ran.');
     const artifact = { tool: 'axe-core', version, status: 'complete', counts, violations: reducedViolations, incomplete: reducedIncomplete, omittedNodes: state.omitted };
+    // R6.47: the contrast facts, only when the rule `color-contrast` ran. A node whose target cannot be read is counted, not kept.
+    if (contrastRan([violations, incomplete, passes, inapplicable])) artifact.contrast = contrastOf({ violation: violations, incomplete, pass: passes });
     if (frames !== undefined) {
       if (!isPlain(frames)) throw new Error('The frame counts must be an object.');
       const { injected, unreachable, failed = 0 } = frames; // one read of each field
       if (!safeCount(injected) || !safeCount(unreachable) || !safeCount(failed)) throw new Error('The frame counts must be safe counts.');
       artifact.frames = failed > 0 ? { injected, unreachable, failed } : { injected, unreachable };
     }
-    return artifact;
+    // R6.47: the key never fails the artifact. Its nodes leave from the end until the sidecar fits its bound.
+    return fitContrast(artifact);
   } catch (error) {
     return gapArtifact('failed', error?.message ?? error);
   }
