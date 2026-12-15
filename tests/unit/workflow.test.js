@@ -503,3 +503,14 @@ test('adding target.expectStatus keeps the baseline (#349)', async t => {
  await writeFile(options.config, JSON.stringify({ ...pairConfig, targets: pairConfig.targets.map(target => ({ ...target, path: '/changed' })) }));
  await assert.rejects(runWorkflow('after', { ...options, side: 'local' }, { ...dependencies, capture: () => assert.fail('no capture') }), /Run before/);
 });
+test('R9.22: after passes a delta function to the comparison only with --delta; only after takes --delta', async t => {
+ const { dir, options } = await fixture(t);
+ await runWorkflow('before', options, { capture: async () => { await mkdir(join(dir, 'test-kit/runs/before-1'), { recursive: true }); await writeFile(join(dir, 'test-kit/runs/before-1/run.json'), '{}'); return { run: { id: 'before-1', state: 'complete', captures: [] } }; } });
+ const seen = [];
+ const compareRuns = async input => { seen.push(input.delta); return { reportPath: join(input.outputDir, 'report.json') }; };
+ await runWorkflow('after', options, { capture: async () => ({ run: { id: 'after-1', state: 'complete', captures: [] } }), compareRuns });
+ await runWorkflow('after', { ...options, delta: true }, { capture: async () => ({ run: { id: 'after-2', state: 'complete', captures: [] } }), compareRuns });
+ assert.equal(seen[0], undefined, 'without the flag the report has no delta (R5.1)');
+ assert.equal(typeof seen[1], 'function');
+ await assert.rejects(runWorkflow('run', { ...options, delta: true }, {}), /Only after takes --delta/);
+});

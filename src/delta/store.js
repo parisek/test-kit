@@ -1,0 +1,101 @@
+// Reads the reports of a delta (R9.22, R11.40, #522). The report files are untrusted: every read is bounded.
+import { constants } from 'node:fs';
+import { lstat, open, readdir } from 'node:fs/promises';
+import { resolve, relative, join, sep, isAbsolute, dirname, basename } from 'node:path';
+import { adaptReport } from '../report/model.js';
+import { CAPTURE_RUN_ID } from '../query/durations.js';
+import { computeDelta, noEarlierReport, incompatibility } from './compute.js';
+
+// The size that `summary` accepts (R11.40).
+export const MAX_REPORT_BYTES = 64 * 1024 * 1024;
+// R9.22: the walk of `after --delta` and `delta --since previous`.
+export const MAX_WALK_REPORTS = 200;
+export const MAX_WALK_BYTES = 256 * 1024 * 1024;
+// O_NOFOLLOW refuses a symbolic link at open. O_NONBLOCK makes the open of a FIFO return at once; fstat then refuses it.
+const READ_FLAGS = constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0) | (constants.O_NONBLOCK ?? 0);
+
+function inside(base, path) {
+	const offset = relative(base, path);
+	return Boolean(offset) && offset !== '..' && !offset.startsWith(`..${sep}`) && !isAbsolute(offset);
+}
+
+/**
+ * Reads one report file: a regular file inside one of `roots`, no symbolic link from that root to the file, at most
+ * `maxBytes`. Returns `{ report, bytes }` with the adapted report. Throws a short message on any failed check.
+ */
+export async function readReportFile(path, { roots, maxBytes = MAX_REPORT_BYTES }) {
+	const file = resolve(path);
+	const root = roots.map((item) => resolve(item)).find((item) => inside(item, file));
+	if (!root) throw new Error('The report must be a file inside the store or the current directory.');
+	let current = root;
+	const parts = relative(root, file).split(sep);
+	for (const [index, part] of parts.entries()) {
+		current = join(current, part);
+		let entry;
+		try { entry = await lstat(current); } catch (error) { throw new Error(error?.code === 'ENOENT' ? 'The report file does not exist.' : 'The report file cannot be read.'); }
+		if (entry.isSymbolicLink()) throw new Error('The report path holds a symbolic link.');
+		if (index < parts.length - 1 ? !entry.isDirectory() : !entry.isFile()) throw new Error('The report path is not a regular file.');
+	}
+	let handle;
+	try { handle = await open(file, READ_FLAGS); } catch { throw new Error('The report file cannot be read.'); }
+	try {
+		const info = await handle.stat();
+		if (!info.isFile()) throw new Error('The report path is not a regular file.');
+		if (info.size > maxBytes) throw new Error('The report exceeds the size limit.');
+		const bytes = Buffer.alloc(info.size + 1);
+		let count = 0;
+		while (count < bytes.length) {
+			const { bytesRead } = await handle.read(bytes, count, bytes.length - count, null);
+			if (!bytesRead) break;
+			count += bytesRead;
+		}
+		if (count !== info.size) throw new Error('The report changed during reading.');
+		// A file that fails after the read still counts its bytes against the bound of a walk.
+		const fail = (message) => Object.assign(new Error(message), { bytes: count });
+		let value;
+		try { value = JSON.parse(bytes.subarray(0, count).toString('utf8')); } catch { throw fail('The report is not JSON.'); }
+		try { return { report: adaptReport(value), bytes: count }; } catch (error) { throw fail(error.message); }
+	} finally { await handle.close(); }
+}
+
+// The store ID of a report: `<id>` of `<store>/reports/<id>/report.json`, or null outside a store.
+export function storeReportId(path, storePath) {
+	const file = resolve(path), id = basename(dirname(file));
+	if (basename(file) !== 'report.json' || !CAPTURE_RUN_ID.test(id)) return null;
+	if (storePath !== undefined) return dirname(dirname(file)) === join(resolve(storePath), 'reports') ? id : null;
+	return basename(dirname(dirname(file))) === 'reports' ? id : null;
+}
+
+/**
+ * R9.22: the delta of report B against the newest report of the store with the same group whose `meta.generated` is
+ * older and that passes every condition of R9.20. It reads at most the 200 newest report folders by report ID and at
+ * most 256 MiB. A folder name of another form is skipped before it counts. A file that fails a check is skipped.
+ */
+export async function deltaSincePrevious(storePath, b, { excludeId = null, limits = {} } = {}) {
+	const maxReports = limits.reports ?? MAX_WALK_REPORTS, maxBytes = limits.bytes ?? MAX_WALK_BYTES;
+	const reports = join(resolve(storePath), 'reports');
+	let names = [];
+	try {
+		const info = await lstat(reports);
+		if (info.isDirectory() && !info.isSymbolicLink()) names = (await readdir(reports)).filter((name) => CAPTURE_RUN_ID.test(name) && name !== excludeId);
+	} catch (error) { if (error?.code !== 'ENOENT') throw error; }
+	// A report ID starts with the time of its run B, so the order of the names is the order of time (R6.41).
+	names.sort().reverse();
+	const limitText = maxBytes % (1024 * 1024) === 0 ? `${maxBytes / 1024 / 1024} MiB` : `${maxBytes} bytes`;
+	const stopped = () => noEarlierReport(b, `no earlier comparable report before the read limit of ${limitText}`);
+	let read = 0;
+	for (const name of names.slice(0, maxReports)) {
+		if (read >= maxBytes) return stopped();
+		let found;
+		try { found = await readReportFile(join(reports, name, 'report.json'), { roots: [storePath], maxBytes: Math.min(MAX_REPORT_BYTES, maxBytes - read) }); }
+		catch (error) {
+			// A file above the remaining budget stops the walk: the budget bounds the bytes, not the count.
+			if (error.message === 'The report exceeds the size limit.' && maxBytes - read < MAX_REPORT_BYTES) return stopped();
+			read += error.bytes ?? 0;
+			continue;
+		}
+		read += found.bytes;
+		if (incompatibility(found.report, b) === null) return computeDelta(found.report, b, { reportId: name });
+	}
+	return noEarlierReport(b, `no earlier comparable report in the newest ${maxReports} reports`);
+}

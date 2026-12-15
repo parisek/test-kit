@@ -235,7 +235,7 @@ export function comparisonState(a, b, runA, runB) {
 	return 'complete';
 }
 
-export async function compareRuns({ runsRoot, runA: aId, runB: bId, outputDir, kind: kindInput, rules: inputRules, known_diffs: inputKnown, contentChecks, contentExpectedLanguage, failOnBudget = false, filter: filterInput, allowlistEntries = [], decisionEntries = [], standingEntries = [], now = new Date() }) {
+export async function compareRuns({ runsRoot, runA: aId, runB: bId, outputDir, kind: kindInput, rules: inputRules, known_diffs: inputKnown, contentChecks, contentExpectedLanguage, failOnBudget = false, filter: filterInput, allowlistEntries = [], decisionEntries = [], standingEntries = [], now = new Date(), delta: deltaFor }) {
 	const rules = normalizeRules(inputRules), known_diffs = normalizeKnown(inputKnown);
 	if (!(now instanceof Date) || Number.isNaN(now.getTime())) throw new Error('now must be a valid Date.');
 	// R9.12: a bad allowlist fails the run before the output directory exists. It never falls back to an empty list.
@@ -506,6 +506,8 @@ export async function compareRuns({ runsRoot, runA: aId, runB: bId, outputDir, k
 		const item = standing.standing.find(entry => ['active', 'due'].includes(entry.status) && entry.targetId === finding.targetId && entry.viewportId === finding.viewportId);
 		if (item) finding.standing = { id: item.id, ratio: item.ratio, maxRatio: item.maxRatio };
 	}
+	// R9.22: `diff --since` and `after --delta` store the delta of this report. Without the flag the report has no key (R5.1).
+	if (deltaFor) report.delta = await deltaFor(report);
 	const problems = validateReport(report);
 	if (problems.length) throw new Error(problems.join(' '));
 	const reportPath = join(output, 'report.json');

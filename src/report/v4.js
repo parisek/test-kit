@@ -61,7 +61,7 @@ function componentSide(side) {
 function validDeltaRuns(runs) {
 	const one = (value) => (exactKeys(value, ['aRunId', 'bRunId']) && shortText(value.aRunId, 200) && shortText(value.bRunId, 200))
 		|| (exactKeys(value, ['runId']) && shortText(value.runId, 200));
-	return exactKeys(runs, ['a', 'b']) && one(runs.a) && one(runs.b);
+	return exactKeys(runs, ['a', 'b']) && (runs.a === null || one(runs.a)) && one(runs.b);
 }
 
 function validDeltaItem(item) {
@@ -70,9 +70,11 @@ function validDeltaItem(item) {
 	if (item.viewportId !== null && !shortText(item.viewportId, 200)) return false;
 	if (![item.stateA, item.stateB].every((state) => state === null || STATES.includes(state))) return false;
 	if (![item.classA, item.classB].every((value) => value === null || CLASSES.includes(value))) return false;
+	// R9.21: a screenshot item carries `ratio: { a, b }`; an item of another artifact has none.
+	if ((item.artifact === 'screenshot') !== (item.ratio !== undefined)) return false;
 	if (item.ratio !== undefined) {
 		const ratio = (value) => value === null || (Number.isFinite(value) && value >= 0 && value <= 100);
-		if (item.artifact !== 'screenshot' || !exactKeys(item.ratio, ['a', 'b']) || !ratio(item.ratio.a) || !ratio(item.ratio.b)) return false;
+		if (!exactKeys(item.ratio, ['a', 'b']) || !ratio(item.ratio.a) || !ratio(item.ratio.b)) return false;
 	}
 	return true;
 }
@@ -86,6 +88,10 @@ function validDelta(delta) {
 	if (delta.diagnostic !== undefined && (typeof delta.diagnostic !== 'string' || !delta.diagnostic.length)) return false;
 	if (!exactKeys(delta.since, ['reportId', 'generated']) || (delta.since.reportId !== null && !shortText(delta.since.reportId, 200)) || (delta.since.generated !== null && !isoTime(delta.since.generated))) return false;
 	if (!validDeltaRuns(delta.runs) || typeof delta.baselineChanged !== 'boolean') return false;
+	// R9.22: `since.generated` and `runs.a` are null together, and only when no report A was found: then `since.reportId`
+	// is null too and the state is incompatible. A found report A passed the validator, so its time is valid.
+	const noReportA = delta.since.generated === null;
+	if (noReportA !== (delta.runs.a === null) || (noReportA && (delta.since.reportId !== null || delta.state !== 'incompatible' || delta.baselineChanged))) return false;
 	if (!Array.isArray(delta.items) || delta.items.length > MAX_DELTA_ITEMS || !count(delta.itemsOmitted)) return false;
 	// An incompatible delta has a diagnostic, no counts and no items: it never reads as "nothing changed".
 	if (delta.state === 'incompatible') return delta.diagnostic !== undefined && delta.counts === null && delta.items.length === 0 && delta.itemsOmitted === 0;
