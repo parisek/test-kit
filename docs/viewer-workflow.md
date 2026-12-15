@@ -19,7 +19,7 @@ The canvas screen names are in brackets. The data that each screen needs is in #
 
 | Screen | Holds | Reached from |
 | --- | --- | --- |
-| **Runs** (M0) | The running run with progress and results so far; finished runs, newest first, with result, delta against the previous run and time; unexplained over the last 8 runs; run time over the same runs. Filters: All, With differences, pair. | Navigation; directory root |
+| **Runs** (M0) | The running run with progress and results so far; finished runs, newest first, with result, delta against the previous run and time; unexplained over the last 8 runs; run time over the same runs. Filters: All, With differences, Incomplete, one for each pair kind (R10.25). | Navigation; directory root |
 | **Run review** (M3) | The run sentence and delta; progress while running; "To decide" cards with decision groups; "Still running"; "Fixed since"; "Slower than usual"; Collected. | Run chip; a row of Runs |
 | **Finished run** (M3b) | Unexplained and explained items, each with "Open evidence"; the folded match line; fixed since; slower than usual. | A finished row of Runs |
 | **Exceptions** (M-Exceptions) | Only the exceptions of a run, sorted by how narrow, how new, how many places; near misses; for the item in focus: where it happens, what is different about the failing case, the decision group. | Run review, Finished run |
@@ -101,7 +101,7 @@ The viewer is a static application. It cannot run a command or write a file. A d
 | Not sure yet | Pass on (3) | The link, or the bundle command of R11.10 with `--output DIR` as a placeholder. | Every finding. |
 | Not sure yet | Noise or unstable (4) | `test-kit run --config FILE --target ID --viewport ID`. Copying it stores nothing; the run stores its evidence as any run does. | Every finding. |
 
-The exact flags of `record-decision` in the command box follow R9.14 at the time of wave 2.0-2. `--reason` and `--owner` stay placeholders.
+The exact flags of `record-decision` in the command box follow R9.14 when wave 2.0-2 (#576) is built; the part and the property are copied in single quotes (R10.41). `--reason` and `--owner` stay placeholders.
 
 ## Deep link
 
