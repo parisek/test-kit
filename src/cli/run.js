@@ -272,7 +272,7 @@ export async function dispatch({ command, positions, options }, dependencies = {
       const { computeDelta } = await import('../delta/compute.js');
       const storePath = resolve(loaded.configDir, DEFAULT_STORE);
       const { report: reportA } = await readReportFile(options.since, { roots: [storePath, process.cwd()] });
-      const reportId = storeReportId(options.since);
+      const reportId = storeReportId(options.since, storePath);
       since = (report) => computeDelta(reportA, report, { reportId });
     }
     const result = await compareRuns({ allowlistEntries, decisionEntries, standingEntries, runsRoot: loaded.runsRoot, runA: positions[0], runB: positions[1], outputDir: resolve(loaded.configDir, options.output), kind: options.kind, rules: loaded.config.rules, known_diffs: loaded.config.known_diffs, contentChecks: options.checks?.split(','), contentExpectedLanguage: loaded.config.content?.expectedLanguage, failOnBudget: options['fail-on-budget'] ?? false, filter: options.target || options.viewport ? { targets: options.target?.split(','), viewports: options.viewport?.split(',') } : undefined, ...(since ? { delta: since } : {}) });

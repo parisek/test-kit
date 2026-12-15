@@ -99,15 +99,17 @@ test('R9.21: a scope that leaves B is gone, with an item only when A was unexpla
 	assert.equal(statusOf(failedRow, 'content', 'about'), 'unmeasured');
 	// A scope absent from a report with a recorded selection is unmeasured, without an item (R4.5).
 	const scoped = (r) => { r.meta.scope = { a: null, b: { targets: ['home'] }, filter: null }; r.meta.skipped = 0; };
-	const selection = computeDelta(reportA((r) => { twoTargets(r); scoped(r); }), reportB((r) => { dropContent(r); scoped(r); }));
+	const outsideRow = (r) => { twoTargets(r); r.entries[1].viewports = []; r.findings = r.findings.filter((f) => f.targetId !== 'about'); scoped(r); };
+	const selection = computeDelta(reportA((r) => { twoTargets(r); scoped(r); }), reportB(outsideRow));
 	assert.equal(statusOf(selection, 'content', 'about'), undefined);
-	assert.equal(selection.counts.unmeasured, 2, 'the lint scope and the content scope outside the selection');
+	assert.equal(statusOf(selection, 'screenshot', 'about'), undefined);
+	assert.equal(selection.counts.unmeasured, 3, 'the lint scope and the two scopes of the cell outside the selection');
 });
 
 test('R9.20: the first failed condition gives an incompatible delta with both values and no items', () => {
 	const cases = [
 		[(r) => { r.pair.kind = 'deploy'; }, /^The group differs: A \["pair","deploy","local","local"\], B \["pair","update","local","local"\]\.$/],
-		[(r) => { r.meta.generated = '2026-12-03T10:05:00.000Z'; }, /^Report A is not older than report B: A 2026-12-03T10:05:00\.000Z, B 2026-12-02T10:05:00\.000Z\.$/],
+		[(r) => { r.meta.generated = '2026-12-03T10:05:00.000Z'; }, /^Report A is not older than report B: A "2026-12-03T10:05:00\.000Z", B "2026-12-02T10:05:00\.000Z"\.$/],
 		[(r) => { delete r.runs[0].settingsHash; }, /^The settingsHash of run A differs: A absent, B sha256:e+\.$/],
 		[(r) => { r.runs[1].settingsHash = `sha256:${'0'.repeat(64)}`; }, /^The settingsHash of run B differs/],
 		[(r) => { r.entries[0].id = 'start'; for (const f of r.findings) f.targetId = 'start'; }, /^The selection differs in target IDs: A \["start"\], B \["home"\]\.$/],
@@ -190,8 +192,8 @@ test('R11.40: a report file is a regular file inside the store or the current di
 		await assert.rejects(readReportFile(join(dir, 'reports', 'folder', 'report.json'), { roots: [dir] }), /not a regular file/);
 		await assert.rejects(readReportFile(file, { roots: [dir], maxBytes: 10 }), /size limit/);
 		assert.equal(storeReportId(file, dir), RUN_A);
-		assert.equal(storeReportId(file), RUN_A);
-		assert.equal(storeReportId(join(dir, 'report.json')), null);
+		assert.equal(storeReportId(file, join(dir, 'other')), null, 'a report outside that store has no store ID');
+		assert.equal(storeReportId(join(dir, 'report.json'), dir), null);
 	} finally { await rm(dir, { recursive: true, force: true }); }
 });
 
@@ -256,4 +258,104 @@ test('R9.22: compareRuns stores the delta of its delta function in report.json, 
 		assert.deepEqual(stored.counts.unchanged, 1, 'the same match in both reports');
 		assert.deepEqual(stored.items, []);
 	} finally { await rm(dir, { recursive: true, force: true }); }
+});
+
+test('R9.21, R9.22: the rules that a reorder would break', () => {
+	// gone without an item when A was not unexplained.
+	const dropContent = (r) => { twoTargets(r); delete r.entries[1].viewports[0].artifacts.content; r.findings.pop(); };
+	const matchA = (r) => { twoTargets(r); r.findings.pop(); };
+	const quietGone = computeDelta(reportA(matchA), reportB(dropContent));
+	assert.equal(quietGone.counts.gone, 1);
+	assert.equal(statusOf(quietGone, 'content', 'about'), undefined);
+	// skipped reads the class of A too: oracle in A and a match in B.
+	const oracleA = computeDelta(reportA((r) => { r.entries[0].judge = 'oracle'; }), reportB((r) => { r.findings.shift(); }));
+	assert.equal(oracleA.counts.skipped, 1, 'the screenshot: oracle in A, match in B');
+	assert.equal(statusOf(oracleA, 'content'), 'new', 'oracle in A, unexplained in B');
+	// explained also from a match in A.
+	const known = (r) => { r.causes = [{ id: 'new-banner', title: 'New banner', known: true }]; r.findings[0].causeId = 'new-banner'; };
+	assert.equal(statusOf(computeDelta(reportA((r) => { r.findings.shift(); }), reportB(known)), 'screenshot'), 'explained');
+	// The full order: new, changed, open, gone, unmeasured, explained, fixed.
+	const order = computeDelta(reportA((r) => {
+		twoTargets(r);
+		const third = structuredClone(r.entries[1]); third.id = 'contact'; third.path = '/contact'; r.entries.push(third);
+		r.findings.push({ ...SCREENSHOT_FINDING, id: 'about-shot', targetId: 'about' }, { ...SCREENSHOT_FINDING, id: 'contact-shot', targetId: 'contact' }, { ...FIXTURE.findings[1], id: 'content-contact', targetId: 'contact' });
+		r.findings = r.findings.filter((f) => !(f.targetId === 'home' && f.artifact === 'screenshot'));
+	}), reportB((r) => {
+		twoTargets(r);
+		const third = structuredClone(r.entries[1]); third.id = 'contact'; third.path = '/contact'; r.entries.push(third);
+		delete r.entries[1].viewports[0].artifacts.content; r.findings = r.findings.filter((f) => f.targetId !== 'about');
+		r.findings.push({ ...SCREENSHOT_FINDING, id: 'about-shot', targetId: 'about', causeId: 'new-banner' });
+		r.causes = [{ id: 'new-banner', title: 'New banner', known: true }];
+		const { runId, ...relative } = FIXTURE.findings[1];
+		r.findings.push({ ...relative, id: 'content-contact', targetId: 'contact', checkId: 'text-difference' });
+	}));
+	assert.deepEqual([...new Set(order.items.map((item) => item.status))], ['new', 'changed', 'open', 'gone', 'unmeasured', 'explained', 'fixed']);
+});
+
+test('R9.20: equal times, a settingsHash absent in both, and meta.skipped alone make the reports incompatible', () => {
+	assert.match(computeDelta(reportA((r) => { r.meta.generated = '2026-12-02T10:05:00.000Z'; }), reportB()).diagnostic, /^Report A is not older/);
+	const noHash = (r) => { delete r.runs[0].settingsHash; };
+	assert.match(computeDelta(reportA(noHash), reportB(noHash)).diagnostic, /^The settingsHash of run A differs: A absent, B absent\.$/);
+	const scoped = (skipped) => (r) => { r.meta.scope = { a: null, b: { targets: ['home'] }, filter: null }; r.meta.skipped = skipped; };
+	assert.match(computeDelta(reportA(scoped(1)), reportB(scoped(0))).diagnostic, /^The selection differs in meta\.skipped: A 1, B 0\.$/);
+});
+
+test('R9.22: a scope absent from a report with a selection gets an item only when its cell is inside the selection', () => {
+	// The selection records skipped cells. The about row is in both reports, so the cell is inside the selection.
+	const scoped = (r) => { twoTargets(r); r.meta.scope = { a: null, b: { viewports: ['desktop'] }, filter: null }; r.meta.skipped = 1; };
+	const delta = computeDelta(reportA((r) => { scoped(r); delete r.entries[1].viewports[0].artifacts.content; r.findings.pop(); }), reportB(scoped));
+	assert.equal(statusOf(delta, 'content', 'about'), 'unmeasured');
+});
+
+test('R9.22: the walk skips report B itself; R11.40: a report A without a valid meta.generated cannot be read', async () => {
+	const dir = await store({ [RUN_C]: reportB(), [RUN_A]: reportA() });
+	try {
+		const b = reportB((r) => { r.meta.generated = '2026-12-04T10:05:00.000Z'; });
+		assert.equal((await deltaSincePrevious(dir, b, { excludeId: RUN_C })).since.reportId, RUN_A);
+		assert.equal((await deltaSincePrevious(dir, b)).since.reportId, RUN_C);
+		for (const generated of [undefined, null, 12, '2026-12-01']) {
+			const bad = structuredClone(FIXTURE); delete bad.delta;
+			if (generated === undefined) delete bad.meta.generated; else bad.meta.generated = generated;
+			await writeFile(join(dir, 'bad.json'), JSON.stringify(bad));
+			await assert.rejects(readReportFile(join(dir, 'bad.json'), { roots: [dir] }), /valid meta\.generated|Invalid report/, String(generated));
+		}
+	} finally { await rm(dir, { recursive: true, force: true }); }
+});
+
+test('R11.2: delta cuts a long diagnostic and stays under the byte limit', async () => {
+	const dir = await mkdtemp(join(tmpdir(), 'test-kit-delta-bound-'));
+	try {
+		const b = reportB();
+		const item = { status: 'open', targetId: 'x'.repeat(190), viewportId: 'desktop', artifact: 'html', stateA: 'complete', stateB: 'complete', classA: 'unexplained', classB: 'unexplained' };
+		const counts = { fixed: 0, new: 0, changed: 0, open: 500, explained: 0, unmeasured: 0, unchanged: 0, added: 0, gone: 0, skipped: 0 };
+		await writeFile(join(dir, 'many.json'), JSON.stringify({ ...b, delta: { schemaVersion: 1, state: 'complete', since: { reportId: null, generated: '2026-12-01T10:05:00.000Z' }, runs: { a: { aRunId: RUN_A, bRunId: RUN_B }, b: { aRunId: RUN_A, bRunId: RUN_B } }, baselineChanged: false, counts, items: Array(500).fill(item), itemsOmitted: 0 } }));
+		const many = await queryDelta(join(dir, 'many.json'), { config: join(dir, 'c.json'), cwd: dir });
+		assert.ok(Buffer.byteLength(JSON.stringify(many)) < 60000);
+		assert.equal(many.items.length + many.itemsOmitted, 500);
+		await writeFile(join(dir, 'long.json'), JSON.stringify({ ...b, delta: { ...noEarlierReport(b, 'd'.repeat(5000)) } }));
+		const long = await queryDelta(join(dir, 'long.json'), { config: join(dir, 'c.json'), cwd: dir });
+		assert.equal(long.diagnostic.length, 2000);
+		assert.ok(long.diagnostic.endsWith('\u2026'));
+	} finally { await rm(dir, { recursive: true, force: true }); }
+});
+
+test('R9.22: diff --since reads report A before the comparison and passes a delta function with the store ID of A', async () => {
+	const { dispatch } = await import('../../src/cli/run.js');
+	const dir = await mkdtemp(join(tmpdir(), 'test-kit-delta-diff-'));
+	const cwd = process.cwd();
+	try {
+		await writeFile(join(dir, 'test-kit.config.json'), JSON.stringify({ schemaVersion: 1, sides: { local: { origin: 'http://localhost:8080' } }, targets: [{ id: 'home', kind: 'page', path: '/' }], viewports: [{ id: 'desktop', width: 800, height: 600 }] }));
+		await mkdir(join(dir, 'test-kit', 'reports', RUN_A), { recursive: true });
+		await writeFile(join(dir, 'test-kit', 'reports', RUN_A, 'report.json'), JSON.stringify(reportA()));
+		process.chdir(dir);
+		let seen;
+		const compareRuns = async (input) => { seen = input; return { reportPath: join(dir, 'out', 'report.json') }; };
+		await dispatch(parseCommand(['diff', RUN_A, RUN_B, '--output', 'out', '--since', `test-kit/reports/${RUN_A}/report.json`]), { compareRuns });
+		const delta = seen.delta(reportB());
+		assert.equal(delta.state, 'complete');
+		assert.equal(delta.since.reportId, RUN_A);
+		await dispatch(parseCommand(['diff', RUN_A, RUN_B, '--output', 'out']), { compareRuns });
+		assert.equal(seen.delta, undefined, 'no delta without the flag (R5.1)');
+		await assert.rejects(dispatch(parseCommand(['diff', RUN_A, RUN_B, '--output', 'out', '--since', 'missing.json']), { compareRuns: () => assert.fail('no comparison') }), /does not exist/);
+	} finally { process.chdir(cwd); await rm(dir, { recursive: true, force: true }); }
 });

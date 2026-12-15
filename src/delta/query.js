@@ -22,7 +22,7 @@ export async function queryDelta(reportPath, { since, store, config, cwd = proce
 		delta = await deltaSincePrevious(storePath, b, { excludeId: id });
 	} else {
 		const { report: a } = await readReportFile(since, { roots });
-		delta = computeDelta(a, b, { reportId: storeReportId(since) });
+		delta = computeDelta(a, b, { reportId: storeReportId(since, storePath) });
 	}
 	// R11.2, R11.5: at most 500 items, under the byte limit, and a `next`. The stored diagnostic can name long lists.
 	const result = { ...delta, items: [...delta.items], ...(delta.diagnostic !== undefined ? { diagnostic: markCut(delta.diagnostic, 2000) } : {}), next: NEXT };

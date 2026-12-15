@@ -12,6 +12,7 @@ export const MAX_REPORT_BYTES = 64 * 1024 * 1024;
 export const MAX_WALK_REPORTS = 200;
 export const MAX_WALK_BYTES = 256 * 1024 * 1024;
 // O_NOFOLLOW refuses a symbolic link at open. O_NONBLOCK makes the open of a FIFO return at once; fstat then refuses it.
+const ISO_TIME = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/;
 const READ_FLAGS = constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0) | (constants.O_NONBLOCK ?? 0);
 
 function inside(base, path) {
@@ -54,16 +55,19 @@ export async function readReportFile(path, { roots, maxBytes = MAX_REPORT_BYTES 
 		const fail = (message) => Object.assign(new Error(message), { bytes: count });
 		let value;
 		try { value = JSON.parse(bytes.subarray(0, count).toString('utf8')); } catch { throw fail('The report is not JSON.'); }
-		try { return { report: adaptReport(value), bytes: count }; } catch (error) { throw fail(error.message); }
+		let report;
+		try { report = adaptReport(value); } catch (error) { throw fail(error.message); }
+		// R9.20 orders the reports by `meta.generated`, and R9.22 copies it into `since`. A report without a valid time cannot be read.
+		if (!ISO_TIME.test(report.meta?.generated ?? '') || new Date(report.meta.generated).toISOString() !== report.meta.generated) throw fail('The report has no valid meta.generated.');
+		return { report, bytes: count };
 	} finally { await handle.close(); }
 }
 
-// The store ID of a report: `<id>` of `<store>/reports/<id>/report.json`, or null outside a store.
+// The store ID of a report: `<id>` of `<store>/reports/<id>/report.json`, or null outside that store.
 export function storeReportId(path, storePath) {
 	const file = resolve(path), id = basename(dirname(file));
 	if (basename(file) !== 'report.json' || !CAPTURE_RUN_ID.test(id)) return null;
-	if (storePath !== undefined) return dirname(dirname(file)) === join(resolve(storePath), 'reports') ? id : null;
-	return basename(dirname(dirname(file))) === 'reports' ? id : null;
+	return dirname(dirname(file)) === join(resolve(storePath), 'reports') ? id : null;
 }
 
 /**

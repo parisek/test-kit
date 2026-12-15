@@ -49,7 +49,7 @@ export function incompatibility(a, b) {
 	const ga = deltaGroup(a), gb = deltaGroup(b);
 	if (canonical(ga) !== canonical(gb)) return `The group differs: A ${canonical(ga)}, B ${canonical(gb)}.`;
 	const ta = Date.parse(a.meta.generated), tb = Date.parse(b.meta.generated);
-	if (!(ta < tb)) return `Report A is not older than report B: A ${a.meta.generated}, B ${b.meta.generated}.`;
+	if (!(ta < tb)) return `Report A is not older than report B: A ${show(a.meta.generated)}, B ${show(b.meta.generated)}.`;
 	const rolesA = roles(a), rolesB = roles(b);
 	for (const [index, [role, idA]] of rolesA.entries()) {
 		const hashA = runOf(a, idA)?.settingsHash, hashB = runOf(b, rolesB[index][1])?.settingsHash;
@@ -89,7 +89,8 @@ function side(report, [targetId, viewportId, artifact]) {
 	if (!target || !index) {
 		const row = target && viewportId !== null ? target.viewports.find((item) => item.id === viewportId) : undefined;
 		// A row that exists and is not complete may lack the index of a failed capture (a pack index, for example).
-		return { present: false, rowIncomplete: Boolean(row) && (row.state ?? (row.error ? 'failed' : 'complete')) !== 'complete' };
+		// The row (or, at target scope, the entry) says that the cell is inside the selection of the report (R4.5).
+		return { present: false, inside: viewportId === null ? Boolean(target) : Boolean(row), rowIncomplete: Boolean(row) && (row.state ?? (row.error ? 'failed' : 'complete')) !== 'complete' };
 	}
 	const state = artifactState(target, viewportId, artifact);
 	return { present: true, index, state, class: artifactClass(report, target, viewportId, artifact),
@@ -101,7 +102,9 @@ function statusOf(A, B, a, b) {
 	const classA = A.present ? A.class : undefined, classB = B.present ? B.class : undefined;
 	if ((A.present && A.state !== 'complete') || (B.present && B.state !== 'complete')) return { status: 'unmeasured' };
 	if (A.present && B.present && (A.index.binding === undefined || B.index.binding === undefined || A.index.binding !== B.index.binding)) return { status: 'unmeasured' };
-	if ((!A.present && recordsSelection(a)) || (!B.present && recordsSelection(b))) return { status: 'unmeasured', item: false };
+	// A scope absent from a report with a selection: an item only when its cell is inside that selection (R9.22).
+	const outside = (side, report) => !side.present && recordsSelection(report) && !side.inside;
+	if ((!A.present && recordsSelection(a)) || (!B.present && recordsSelection(b))) return { status: 'unmeasured', item: !outside(A, a) && !outside(B, b) };
 	if ((!A.present && A.rowIncomplete) || (!B.present && B.rowIncomplete)) return { status: 'unmeasured' };
 	if (classA === 'unexplained' && B.present && NOT_MEASURED.includes(classB)) return { status: 'unmeasured' };
 	if (!B.present) return { status: 'gone', item: classA === 'unexplained' };

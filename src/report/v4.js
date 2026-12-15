@@ -89,7 +89,7 @@ function validDelta(delta) {
 	if (!exactKeys(delta.since, ['reportId', 'generated']) || (delta.since.reportId !== null && !shortText(delta.since.reportId, 200)) || (delta.since.generated !== null && !isoTime(delta.since.generated))) return false;
 	if (!validDeltaRuns(delta.runs) || typeof delta.baselineChanged !== 'boolean') return false;
 	// R9.22: `since.generated` and `runs.a` are null together, and only when no report A was found: then `since.reportId`
-	// is null too and the state is incompatible. A found report A passed the validator, so its time is valid.
+	// is null too and the state is incompatible. The reader of the delta refuses a report A without a valid time.
 	const noReportA = delta.since.generated === null;
 	if (noReportA !== (delta.runs.a === null) || (noReportA && (delta.since.reportId !== null || delta.state !== 'incompatible' || delta.baselineChanged))) return false;
 	if (!Array.isArray(delta.items) || delta.items.length > MAX_DELTA_ITEMS || !count(delta.itemsOmitted)) return false;
