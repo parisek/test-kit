@@ -54,9 +54,9 @@ export async function queryComponents(reportPath, { target, component, maxTarget
 				viewports: entry.viewports.map((row) => ({ viewportId: markCut(row.id), ...(wasCut(row.id) ? { idTruncated: true } : {}),
 					...Object.fromEntries(keys.map((key) => [key, copySide(row.components?.[key])])) })),
 				note: COMPONENTS_NOTE };
-			const lists = () => result.viewports.flatMap((row) => keys.filter((key) => row[key]).map((key) => ({ owner: row[key], key: 'items', counter: 'omitted' })))
-				.concat([{ owner: result, key: 'viewports', counter: 'viewportsOmitted' }]);
-			if (!fitLists(result, lists)) throw new Error('The answer exceeds the query byte limit.');
+			// The item lists are cut first, so each viewport and side stays in the answer (R6.52). Only then the viewports.
+			const items = () => result.viewports.flatMap((row) => keys.filter((key) => row[key]).map((key) => ({ owner: row[key], key: 'items', counter: 'omitted' })));
+			if (!fitLists(result, items) && !fitLists(result, () => [{ owner: result, key: 'viewports', counter: 'viewportsOmitted' }])) throw new Error('The answer exceeds the query byte limit.');
 			return result;
 		}
 	}

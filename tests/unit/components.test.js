@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { listComponents, componentId, boundReportComponents, MAX_REPORT_COMPONENTS } from '../../src/compare/components.js';
 import { normalizeConfig } from '../../src/config/index.js';
-import { parseCommand } from '../../src/cli/run.js';
+import { parseCommand, dispatch } from '../../src/cli/run.js';
 
 // R6.51: the pure map of one page.
 test('listComponents reads start tags and skips comments, templates and text elements (R6.51)', () => {
@@ -145,5 +145,43 @@ test('compareRuns writes the map and query --components reads it (R6.51, R6.52)'
 		assert.equal(listing.a.unmeasured.length, 1);
 		assert.equal(listing.a.unmeasuredOmitted, 2);
 		await assert.rejects(queryComponents(reportPath, { target: 'nope' }), /Unknown target/);
+	} finally { await rm(root, { recursive: true, force: true }); }
+});
+
+test('diff passes components.classPrefix to compareRuns (R6.50)', async () => {
+	const dir = await mkdtemp(join(tmpdir(), 'tk-components-diff-'));
+	try {
+		const file = join(dir, 'test-kit.config.json');
+		await writeFile(file, JSON.stringify({ schemaVersion: 1, sides: { local: { origin: 'http://127.0.0.1:8000' } }, targets: [{ id: 'home', kind: 'page', path: '/' }], viewports: [{ id: 'desktop', width: 1280, height: 800 }], components: { classPrefix: 'component-' } }));
+		let prefix;
+		await dispatch({ command: 'diff', positions: ['run-a', 'run-b'], options: { config: file, output: 'out' } }, { compareRuns: async (input) => { prefix = input.componentClassPrefix; return { reportPath: join(dir, 'out', 'report.json'), exitCode: 0 }; } });
+		assert.equal(prefix, 'component-');
+	} finally { await rm(dir, { recursive: true, force: true }); }
+});
+
+test('query --components --target cuts item lists before it drops a viewport (R6.52, R11.2)', { skip: !hasImageTools && 'pngjs or pixelmatch is not installed' }, async () => {
+	const { compareRuns } = await import('../../src/compare/runs.js');
+	const { queryComponents } = await import('../../src/query/components.js');
+	const root = await mkdtemp(join(tmpdir(), 'tk-components-big-'));
+	try {
+		const html = Array.from({ length: 500 }, (_, index) => `<i class="c-${String(index).padStart(3, '0')}${'x'.repeat(61)}">`).join('');
+		const targets = [{ id: 'big', kind: 'page', title: 'big', path: '/' }];
+		for (const id of ['run-a', 'run-b']) {
+			await mkdir(join(root, 'runs', id, 'html', 'big'), { recursive: true });
+			await writeFile(join(root, 'runs', id, 'html/big/desktop.txt'), html);
+			await writeFile(join(root, 'runs', id, 'run.json'), JSON.stringify({ schemaVersion: 2, id, side: 'local', label: id, state: 'complete', settingsHash: 'sha256:' + 'a'.repeat(64),
+				settings: { artifacts: ['html'], targets, viewports: [{ id: 'desktop', width: 10, height: 10, deviceScaleFactor: 1 }], sides: { local: { origin: 'http://127.0.0.1:8000', settle: {} } } },
+				tools: [{ name: 'playwright', version: '1', settingsHash: 'sha256:' + 'a'.repeat(64) }],
+				captures: [{ targetId: 'big', viewportId: 'desktop', state: 'captured', statusCode: 200, finalPath: '/', artifacts: { html: { kind: 'html', tool: 'playwright', version: '1', settingsHash: 'sha256:' + 'b'.repeat(64), contentType: 'text/html', state: 'captured', path: 'html/big/desktop.txt', bytes: html.length } } }] }));
+		}
+		const { reportPath } = await compareRuns({ runsRoot: join(root, 'runs'), runA: 'run-a', runB: 'run-b', outputDir: join(root, 'out'), componentClassPrefix: 'c-' });
+		const answer = await queryComponents(reportPath, { target: 'big' });
+		assert.equal(answer.viewports.length, 1);
+		assert.equal(answer.viewportsOmitted, undefined);
+		for (const key of ['a', 'b']) {
+			assert.ok(answer.viewports[0][key].items.length > 0);
+			assert.equal(answer.viewports[0][key].items.length + answer.viewports[0][key].omitted, 500);
+		}
+		assert.ok(Buffer.byteLength(JSON.stringify(answer)) <= 60000);
 	} finally { await rm(root, { recursive: true, force: true }); }
 });

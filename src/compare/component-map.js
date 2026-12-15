@@ -13,7 +13,7 @@ const unmeasured = (state, diagnostic) => ({ state, items: [], diagnostic });
 // `expectStatus` is the expected status of the target (R8.17), the value that the availability rule of R6.1 reads.
 export async function componentSide({ run, capture, expectStatus, prefix, runsRoot }) {
 	if (!capture) return null;
-	if (!(run.settings.artifacts ?? ['screenshot']).includes('html')) return unmeasured('missing', 'The run did not capture the html artifact.');
+	if (!(run.settings.artifacts ?? ['screenshot']).includes('html')) return { state: 'missing', items: [] };
 	const index = capture.artifacts?.html;
 	if (!index || index.state !== 'captured') {
 		return index?.state === 'failed' ? unmeasured('failed', 'The html artifact of the cell failed.') : unmeasured('missing', 'The cell has no html artifact.');
