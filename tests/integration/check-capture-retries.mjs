@@ -28,13 +28,16 @@ try {
   const write = async (ids, side) => writeFile(configPath, JSON.stringify({ schemaVersion: 1, targets: ids.map(target), viewports: [{ id: 'desktop', width: 400, height: 300 }],
     artifacts: ['screenshot', 'status'], checks: [], runsRoot: 'runs', screenshot: { timeoutMs: 4000 }, sides: { production: side ?? { origin, settle: { waitMs: 50 } } } }));
   const waits = [];
-  const sleep = async ms => { waits.push(ms); };
+  // The waits are not slept. A clock that moves on by each wait shows that a cell duration covers them (R6.40).
+  let skipped = 0;
+  const clock = () => performance.now() + skipped;
+  const sleep = async ms => { waits.push(ms); skipped += ms; };
   const reset = () => { hits.clear(); waits.length = 0; };
   const row = (result, id) => result.run.captures.find(item => item.targetId === id);
 
   // Default: no retry. One reset fails the cell. Nothing changes without the flag (R5.1).
   await write(['flaky']);
-  let result = await capture({ configPath, side: 'production' }, { sleep });
+  let result = await capture({ configPath, side: 'production' }, { sleep, clock });
   assert.equal(row(result, 'flaky').state, 'failed');
   assert.equal(hits.get('/flaky'), 1);
   assert.deepEqual(waits, []);
@@ -43,7 +46,7 @@ try {
 
   // One retry fixes one reset. The entry is captured, carries CAPTURE_RETRIED and the run is complete.
   reset();
-  result = await capture({ configPath, side: 'production', retries: 1 }, { sleep });
+  result = await capture({ configPath, side: 'production', retries: 1 }, { sleep, clock });
   assert.equal(row(result, 'flaky').state, 'captured', JSON.stringify(result.run.captures));
   assert.deepEqual(row(result, 'flaky').warnings, [{ code: 'CAPTURE_RETRIED', count: 1 }]);
   assert.equal(hits.get('/flaky'), 2);
@@ -51,11 +54,20 @@ try {
   assert.equal(result.run.state, 'complete');
   const stored = JSON.parse(await readFile(result.manifestPath, 'utf8'));
   assert.equal(JSON.stringify(stored).includes('transient'), false);
+  // R6.40: whole milliseconds, a monotonic clock, one key for each step that ran. With a retry, `ms` covers every attempt
+  // and its wait; `steps` holds the last attempt only.
+  const timings = row(result, 'flaky').timings;
+  assert.ok(Number.isSafeInteger(timings.ms) && timings.ms >= 1000, JSON.stringify(timings));
+  assert.deepEqual(Object.keys(timings.steps), ['navigate', 'settle', 'screenshot', 'status']);
+  assert.ok(Object.values(timings.steps).every(value => Number.isSafeInteger(value) && value >= 0));
+  assert.ok(Object.values(timings.steps).reduce((sum, value) => sum + value, 0) < timings.ms, 'the steps are of the last attempt only');
+  assert.ok(Number.isSafeInteger(stored.timings.ms) && stored.timings.ms >= timings.ms, 'the run duration covers its cells');
+  assert.deepEqual(stored.captures[0].timings, timings, 'run.json stores the durations');
 
   // The retry changes no hash and no recipe: the same page without a reset stores the same hashes.
   reset();
   hits.set('/flaky', 1);
-  const plain = await capture({ configPath, side: 'production' }, { sleep });
+  const plain = await capture({ configPath, side: 'production' }, { sleep, clock });
   assert.equal(plain.run.settingsHash, result.run.settingsHash);
   const { warnings: _w, ...retried } = row(result, 'flaky');
   const { warnings: _x, ...first } = row(plain, 'flaky');
@@ -65,12 +77,12 @@ try {
   // Two resets need two retries and the waits are 1000 ms, then 2000 ms. One retry is not enough.
   reset();
   await write(['flaky-twice']);
-  result = await capture({ configPath, side: 'production', retries: 1 }, { sleep });
+  result = await capture({ configPath, side: 'production', retries: 1 }, { sleep, clock });
   assert.equal(row(result, 'flaky-twice').state, 'failed');
   assert.match(row(result, 'flaky-twice').error.message, /The capture tried 2 times\.$/);
   assert.equal(result.run.state, 'partial');
   reset();
-  result = await capture({ configPath, side: 'production', retries: 2 }, { sleep });
+  result = await capture({ configPath, side: 'production', retries: 2 }, { sleep, clock });
   assert.equal(row(result, 'flaky-twice').state, 'captured');
   assert.deepEqual(row(result, 'flaky-twice').warnings, [{ code: 'CAPTURE_RETRIED', count: 2 }]);
   assert.deepEqual(waits, [1000, 2000]);
@@ -78,7 +90,7 @@ try {
   // A cell that fails on every attempt is stored failed, tells the attempts, and the run is partial.
   reset();
   await write(['always-reset']);
-  result = await capture({ configPath, side: 'production', retries: 2 }, { sleep });
+  result = await capture({ configPath, side: 'production', retries: 2 }, { sleep, clock });
   assert.equal(row(result, 'always-reset').state, 'failed');
   assert.match(row(result, 'always-reset').error.message, /The capture tried 3 times\.$/);
   assert.equal(hits.get('/always-reset'), 3);
@@ -87,7 +99,7 @@ try {
   // A 503 and a 404 are page results. They are never retried: one request each.
   reset();
   await write(['503', '404']);
-  result = await capture({ configPath, side: 'production', retries: 2 }, { sleep });
+  result = await capture({ configPath, side: 'production', retries: 2 }, { sleep, clock });
   assert.equal(hits.get('/503'), 1);
   assert.equal(hits.get('/404'), 1);
   assert.deepEqual(waits, []);
@@ -98,9 +110,12 @@ try {
   // A remote edge stop is never retried. Later cells stop with RUN_STOPPED and send nothing.
   reset();
   await write(['challenged', 'later'], { origin, remote: true, settle: { waitMs: 50 } });
-  result = await capture({ configPath, side: 'production', retries: 2 }, { sleep });
+  result = await capture({ configPath, side: 'production', retries: 2 }, { sleep, clock });
   assert.equal(row(result, 'challenged').error.code, 'REMOTE_EDGE_STOP');
   assert.equal(row(result, 'later').error.code, 'RUN_STOPPED');
+  // R6.40: a cell that fails records the steps up to the failure; a RUN_STOPPED cell had no attempt and has no timings.
+  assert.ok(Object.hasOwn(row(result, 'challenged').timings.steps, 'navigate'));
+  assert.equal(Object.hasOwn(row(result, 'later'), 'timings'), false);
   assert.equal(hits.get('/challenged'), 1);
   assert.equal(hits.get('/later') ?? 0, 0);
   assert.deepEqual(waits, []);
@@ -112,7 +127,7 @@ try {
   await new Promise(resolve => closed.close(resolve));
   reset();
   await write(['home'], { origin: refusedOrigin, settle: { waitMs: 50 } });
-  result = await capture({ configPath, side: 'production', retries: 2 }, { sleep });
+  result = await capture({ configPath, side: 'production', retries: 2 }, { sleep, clock });
   assert.equal(row(result, 'home').state, 'failed');
   assert.doesNotMatch(row(result, 'home').error.message, /tried/);
   assert.deepEqual(waits, []);

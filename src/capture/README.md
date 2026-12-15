@@ -153,3 +153,9 @@ It reads before any run directory exists, so a bad catalogue leaves no run. `--s
 A component with `has_styleguide: false` makes no target and sends no request. The manifest lists it under `targetSource.noFixture`, and the report and `summary` list it as "no fixture".
 With `variants: true` it also makes one target for each variant. With `pages: true` it reads `<mount>/api/pages` (a second GET) and makes one `page` target for each page.
 See `src/styleguide/README.md`.
+
+## Durations (R6.40 to R6.42, #520)
+
+`timings.js` holds the pure cell timer and the reader of R6.42. `captureOne` starts the timer with the step `navigate` and moves it at each step: `html` and `status` (through `storeResponse`), `settle`, `content`, `screenshot`, `layout`, `packs` and `behavior`. Each return and each failure stores `timings: { ms, steps }` in the entry; a failed entry holds the step that failed with its time up to the failure. With `--retries`, the capture loop sets `ms` to the time of every attempt and wait; `steps` stays that of the last attempt. A kept entry (R5.13) and a `RUN_STOPPED` entry get no `timings`. The last write of `run.json` adds `timings: { ms }` for the run. The clock is `performance.now()`; tests pass `dependencies.clock`. `timings` enters no hash.
+
+A behavior step gets `ms` only when it ran. A `skipped` step and a step of a contract that does not apply had no time, so they have no `ms`, never 0. The readers of a snapshot and of a stored comparison drop an `ms` outside R6.42.

@@ -27,6 +27,7 @@ import { recordSelection, cellSelected, withoutSkippedTargets } from './selectio
 import { isLocalUrl, isOwnOrigin, isAllowedOriginRequest, allowedOriginFailure, allowedOriginStatusFailure, cssImportOf, thirdPartyResponseHeaders, decideRequest, redirectPermitted, redirectLeavesOrigin, originBoundMessage, describeBlockedRequest, blockedRequestMessage, createDroppedLog, droppedFields, edgeStop, userAgentOption, createRunId, assertImageBounds, targetPath, ddevMatchesOrigin, ddevStatusProblem, captureChromiumArgs, CAPTURE_GLOBALS_SCRIPT } from './helpers.js';
 import { startDeadProxy } from '../design/claude-design.js';
 import { planPackRun } from '../packs/select.js';
+import { createCellTimer, elapsedMs } from './timings.js';
 import { runPagePacks } from './packs.js';
 import { gitSha } from './git.js';
 import { createKeepFinder } from './keep-store.js';
@@ -123,6 +124,9 @@ async function captureOne(browser, config, side, target, viewport, runDir, prove
   let timer;
   let expired = false;
   const settleProgress = {};
+  // R6.40: the durations of the cell. The timer starts with the navigation step; each return and each failure stores them.
+  const cellTimer = createCellTimer(() => performance.now());
+  cellTimer.step('navigate');
   const deadline = new Promise((_, reject) => {
     timer = setTimeout(() => { expired = true; reject(deadlineError()); }, config.screenshot.timeoutMs);
   });
@@ -318,16 +322,18 @@ async function captureOne(browser, config, side, target, viewport, runDir, prove
     // R13.13, #436: the browser follows the later hops of a redirect chain outside the route (#511). With --ddev, a page
     // that ends on another origin fails here, before any artifact of it is stored.
     if (originBound && !onSide(response.url())) throw new Error('Nonlocal navigation');
-    artifacts = await storeResponse({ response, origin: config.sides[side].origin, requested: config.artifacts, runDir, targetId: target.id, viewportId: viewport.id, provenance, assets, active: () => !expired, artifacts });
+    artifacts = await storeResponse({ response, origin: config.sides[side].origin, requested: config.artifacts, runDir, targetId: target.id, viewportId: viewport.id, provenance, assets, active: () => !expired, artifacts, onStep: kind => cellTimer.step(kind) });
     if (!config.artifacts.includes('screenshot') && !config.artifacts.includes('content') && !config.artifacts.includes('behavior') && !(config.artifacts.includes('layout') && target.layout) && !packRun?.ids.length) {
       if (edge || blocked || unexpectedNavigation || !onSide(page.url())) throw new Error('Nonlocal navigation');
-      return { ...identity, state: 'captured', statusCode, finalPath, ...stored(), artifacts, ...droppedFields(droppedLog) };
+      return { ...identity, state: 'captured', statusCode, finalPath, ...stored(), artifacts, ...droppedFields(droppedLog), timings: cellTimer.timings() };
     }
     phase = 'settlement';
+    cellTimer.step('settle');
     await settlePage({ page, recipe, active: () => !expired && !edge && !blocked && !unexpectedNavigation, progress: settleProgress });
     if (edge || blocked || unexpectedNavigation || !onSide(page.url())) throw new Error('Nonlocal navigation');
     if (config.artifacts.includes('content')) {
       phase = 'content';
+      cellTimer.step('content');
       const index = { kind: 'content', ...provenance.content };
       let contentFile;
       let bodyFile;
@@ -365,6 +371,7 @@ async function captureOne(browser, config, side, target, viewport, runDir, prove
     const runPackStep = async () => {
       if (!packRun?.ids.length) return;
       phase = 'packs';
+      cellTimer.step('packs');
       Object.assign(artifacts, await runPagePacks({ page, ids: packRun.ids, runDir, targetId: target.id, viewportId: viewport.id,
         timeoutMs: config.screenshot.timeoutMs, settingsHash: packRun.settingsHash, browserVersion: packRun.browserVersion }));
       if (expired || edge || blocked || unexpectedNavigation || !onSide(page.url())) throw new Error('Nonlocal navigation');
@@ -373,6 +380,7 @@ async function captureOne(browser, config, side, target, viewport, runDir, prove
     const captureLayout = async () => {
       if (!config.artifacts.includes('layout') || !target.layout) return;
       phase = 'layout';
+      cellTimer.step('layout');
       const index = { kind: 'layout', ...provenance.layout };
       const path = `layout/${target.id}/${viewport.id}.json`;
       let layoutFile;
@@ -391,6 +399,7 @@ async function captureOne(browser, config, side, target, viewport, runDir, prove
     const captureBehavior = async () => {
       if (!config.artifacts.includes('behavior')) return;
       phase = 'behavior';
+      cellTimer.step('behavior');
       const relativeDir = `behavior/${target.id}/${viewport.id}`;
       try {
         const result = await runBehavior({ page, ...behaviorSource, projectName: config.behavior.projects[viewport.id] ?? viewport.id,
@@ -412,9 +421,10 @@ async function captureOne(browser, config, side, target, viewport, runDir, prove
       await runPackStep();
       await captureBehavior();
       if (edge) throw new Error('Remote edge stop');
-      return { ...identity, state: 'captured', statusCode, finalPath, ...stored(), artifacts, ...droppedFields(droppedLog) };
+      return { ...identity, state: 'captured', statusCode, finalPath, ...stored(), artifacts, ...droppedFields(droppedLog), timings: cellTimer.timings() };
     }
     phase = 'screenshot';
+    cellTimer.step('screenshot');
     // R5.11: a target without the lazy-image sweep may hold images that never loaded. Read the count; it is no hash input.
     // A selector target counts only the images inside the selected elements.
     // R5.17: a scope selector with more than one match warns. Capture takes the first match. The count is no hash input.
@@ -457,7 +467,7 @@ async function captureOne(browser, config, side, target, viewport, runDir, prove
     // R3.6: a behavior step can also meet the edge.
     if (edge) throw new Error('Remote edge stop');
     return { ...identity, state: 'captured', path: relativePath, statusCode: response.status(), finalPath: final.pathname,
-      width, height, deviceScaleFactor: viewport.deviceScaleFactor, ...stored(), artifacts, ...droppedFields(droppedLog), ...warningFields(warnings) };
+      width, height, deviceScaleFactor: viewport.deviceScaleFactor, ...stored(), artifacts, ...droppedFields(droppedLog), ...warningFields(warnings), timings: cellTimer.timings() };
     })()]);
   } catch (caught) {
     // R5.15: the capture deadline and the page timeout are one value, so the deadline usually ends a hidden afterSweep wait.
@@ -469,7 +479,7 @@ async function captureOne(browser, config, side, target, viewport, runDir, prove
     await unlink(file).catch(() => {});
     // R5.14: the verdict on the real error, before the message is generalized. The mark stays out of run.json.
     const transient = isTransientFailure({ error, edge, blocked, unexpectedNavigation, phase, statusCode });
-    return markTransient({ ...identity, state: 'failed', artifacts, statusCode, finalPath, ...droppedFields(droppedLog), error: edge ? { code: 'REMOTE_EDGE_STOP', message: `The remote edge challenges or limits the capture (${edge}). The run stops.` } : leftOrigin ? { code: 'DDEV_REDIRECT_LEFT_ORIGIN', message: originBoundMessage(leftOrigin) } : { code: unexpectedNavigation ? 'SETTLEMENT_NAVIGATION_REQUIRED' : blocked ? 'LOCAL_NAVIGATION_REQUIRED' : `CAPTURE_${phase.toUpperCase()}_FAILED`,
+    return markTransient({ ...identity, state: 'failed', artifacts, statusCode, finalPath, ...droppedFields(droppedLog), timings: cellTimer.timings(), error: edge ? { code: 'REMOTE_EDGE_STOP', message: `The remote edge challenges or limits the capture (${edge}). The run stops.` } : leftOrigin ? { code: 'DDEV_REDIRECT_LEFT_ORIGIN', message: originBoundMessage(leftOrigin) } : { code: unexpectedNavigation ? 'SETTLEMENT_NAVIGATION_REQUIRED' : blocked ? 'LOCAL_NAVIGATION_REQUIRED' : `CAPTURE_${phase.toUpperCase()}_FAILED`,
       message: unexpectedNavigation ? 'A settlement action requests another page. Capture keeps one navigation.' : blocked ? blockedRequestMessage(firstBlocked) : ['PIN_NO_MATCH', 'AFTER_SWEEP_NOT_VISIBLE', 'LAZY_PAGE_GROWS'].includes(error?.code) ? error.message : `The ${phase} step fails. Check the local page and capture recipe.` } }, transient);
   } finally { clearTimeout(timer); if (context) await context.close().catch(() => {}); if (verifier) await verifier.close().catch(() => {}); if (hopContext && hopContext !== verifier) await hopContext.close().catch(() => {}); }
 }
@@ -495,6 +505,9 @@ async function readStyleguideTargets(tool, config, side) {
 export async function capture({ configPath, side, label = '', runsRoot, artifacts: requested, targets: selectedTargets, viewports: selectedViewports, packs: runPacks = false, retries: retryInput, keepExisting = false, baseDir, originBound = false }, dependencies = {}) {
   // R5.14: the retry bound is checked before anything starts.
   const retries = parseRetries(retryInput);
+  // R6.40: the run duration counts from the start of the capture to the last write of run.json.
+  const clock = dependencies.clock ?? (() => performance.now());
+  const started = clock();
   const loaded = await loadConfig(configPath, { baseDir });
   let config = requested ? normalizeConfig({ ...loaded.config, artifacts: requested }) : loaded.config;
   if (!Object.hasOwn(config.sides, side)) throw new Error(`Unknown side: ${side}`);
@@ -586,8 +599,11 @@ export async function capture({ configPath, side, label = '', runsRoot, artifact
       const kept = keepFinder ? await keepFinder({ target, viewport, runDir }) : null;
       if (kept) { run.captures.push(kept); await writeManifest(manifestPath, run); continue; }
       // R5.14: with --retries 0 (the default) this is one plain attempt.
+      // R6.40: with retries, `ms` covers every attempt, the waits included; `steps` stays that of the last attempt.
+      const cellStarted = clock();
       run.captures.push(await captureWithRetries(() => captureOne(browser, config, side, target, viewport, runDir, provenance, behaviorSource, packRun, { originBound: originBound === true }),
         { retries, sleep: dependencies.sleep ?? (ms => new Promise(resolve => setTimeout(resolve, ms))), addWarning: withWarning }));
+      if (run.captures.at(-1).timings) run.captures.at(-1).timings.ms = elapsedMs(clock, cellStarted);
       stopped = run.captures.at(-1).error?.code === 'REMOTE_EDGE_STOP';
       const behaviorIndex = run.captures.at(-1).artifacts?.behavior;
       if (behaviorIndex?.path && !run.tools.some(item => item.settingsHash === behaviorIndex.settingsHash)) run.tools.push({ name: behaviorIndex.tool, version: behaviorIndex.version, settingsHash: behaviorIndex.settingsHash, artifact: 'behavior' });
@@ -600,8 +616,12 @@ export async function capture({ configPath, side, label = '', runsRoot, artifact
     const targetOf = result => config.targets.find(target => target.id === result.targetId);
     if (run.captures.every(result => result.state === 'captured' && config.artifacts.filter(kind => kind !== 'screenshot' && applies(kind, targetOf(result))).every(kind => result.artifacts?.[kind]?.state === 'captured')
       && (packRun?.ids ?? []).every(kind => result.artifacts?.[kind]?.state === 'captured'))) run.state = 'complete';
+    run.timings = { ms: elapsedMs(clock, started) };
     await writeManifest(manifestPath, run);
   } catch (error) {
+    // R6.40: a capture that stops still records the time up to its last write of run.json. A failed write changes nothing.
+    run.timings = { ms: elapsedMs(clock, started) };
+    await writeManifest(manifestPath, run).catch(() => {});
     if (error.code === 'PLAYWRIGHT_VERSION_UNSUPPORTED') throw error;
     throw new Error(`Capture stops before completion. Evidence remains in ${manifestPath}. Check Chromium installation and local browser resources.`);
   } finally {

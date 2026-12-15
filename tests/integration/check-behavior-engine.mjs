@@ -23,6 +23,8 @@ try {
     assert.equal(result.steps.length, 2);
     assert.equal(result.steps[1].evidence.console[0].text, 'opened');
     assert.equal(result.steps[1].evidence.dataLayer[0].event, 'open');
+    // R6.40: each step that ran has its time in whole milliseconds.
+    for (const step of result.steps) assert.ok(Number.isSafeInteger(step.ms) && step.ms >= 0, JSON.stringify(step));
     assert.equal(blocked, 1);
     assert.ok((await stat(join(directory, side, 'disclosure-1.png'))).size > 0);
     assert.ok((await stat(join(directory, side, 'trace.zip'))).size > 0);
@@ -32,6 +34,8 @@ try {
   assert.equal(results[0].state, 'complete');
   assert.equal(results[1].state, 'failed');
   assert.equal(compareBehavior(...results).steps[1].state, 'failed');
+  // R6.40: the comparison ignores `ms`, so two equal steps stay `same`.
+  assert.equal(compareBehavior({ ...results[0], steps: results[0].steps.map(step => ({ ...step, ms: step.ms + 999 })) }, results[0]).steps[0].state, 'same');
   const timedContext = await browser.newContext();
   const timedPage = await timedContext.newPage();
   await timedPage.goto(origin);

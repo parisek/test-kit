@@ -17,6 +17,7 @@ Usage: test-kit <command> [options]
   diff RUN_A RUN_B --output DIRECTORY [--config FILE] [--kind KIND] [--checks ID,ID] [--target ID,ID] [--viewport ID,ID] [--allowlist FILE] [--decisions FILE] [--standing FILE]
   summary REPORT [--max-targets N] [--filter FILTER] [--target ID]
   query REPORT --target ID [--viewport ID] --artifact html|status|content|behavior|layout|lighthouse|lint|a11y [--max-lines N]
+  query REPORT --target ID --durations [--viewport ID] [--store PATH] [--config FILE]   Durations of each viewport from run.json (R6.41), measured on the machine of each run.
   record-known REPORT --config FILE --target ID --viewport ID --artifact screenshot|html|status|content --cause ID --reason TEXT
   record-known REPORT --standing --target ID --viewport ID --max-ratio N [--max-size-delta PX] --cause ID --reason TEXT --ref TEXT --owner TEXT [--review-by YYYY-MM-DD] [--id ID] [--config FILE] [--standing-file FILE]   Add a standing known difference (R9.15): it explains this cell while the ratio and the size stay inside the bound.
   record-allowed REPORT --target ID --check ID [--viewport ID] [--fingerprint HASH] --reason TEXT --owner TEXT [--expires YYYY-MM-DD] [--config FILE] [--allowlist FILE]
@@ -28,7 +29,7 @@ Usage: test-kit <command> [options]
   -h, --help     Show this help.
   -v, --version  Show the version.
 `;
-const FLAGS = { perf: ['ddev', 'store', 'path', 'config', 'side', 'targets', 'label', 'runs', 'form-factor', 'throttling', 'budget', 'consent', 'allow-high-load', 'fail-on-budget'], capture: ['config', 'side', 'label', 'artifacts', 'packs'], diff: ['config', 'output', 'kind', 'checks', 'fail-on-budget'], summary: ['max-targets', 'filter', 'target'], serve: ['port', 'live', 'live-remote', 'config'], query: ['target', 'viewport', 'artifact', 'max-lines'], 'record-known': ['config', 'target', 'viewport', 'artifact', 'cause', 'reason'],
+const FLAGS = { perf: ['ddev', 'store', 'path', 'config', 'side', 'targets', 'label', 'runs', 'form-factor', 'throttling', 'budget', 'consent', 'allow-high-load', 'fail-on-budget'], capture: ['config', 'side', 'label', 'artifacts', 'packs'], diff: ['config', 'output', 'kind', 'checks', 'fail-on-budget'], summary: ['max-targets', 'filter', 'target'], serve: ['port', 'live', 'live-remote', 'config'], query: ['target', 'viewport', 'artifact', 'max-lines', 'durations', 'store', 'config'], 'record-known': ['config', 'target', 'viewport', 'artifact', 'cause', 'reason'],
   'record-allowed': ['config', 'target', 'check', 'viewport', 'fingerprint', 'reason', 'owner', 'expires', 'allowlist'] };
 const workflowFlags = ['config', 'side', 'target', 'path', 'selector', 'viewport', 'suite', 'checks', 'contracts', 'label', 'store', 'ddev'];
 for (const name of ['run', 'before', 'after']) FLAGS[name] = workflowFlags;
@@ -70,7 +71,7 @@ export function parseCommand(argv) {
     const name = argument.slice(2);
     if (!argument.startsWith('--') || !FLAGS[command].includes(name)) throw new Error(`Unknown option: ${argument}`);
     if (Object.hasOwn(options, name)) throw new Error(`Duplicate option: ${argument}`);
-    if (['consent', 'allow-high-load', 'fail-on-budget', 'ddev', 'packs', 'keep-existing', 'prune', 'yes', 'reports', 'live', 'live-remote'].includes(name) || (command === 'record-known' && name === 'standing')) { options[name] = true; continue; }
+    if (['consent', 'allow-high-load', 'fail-on-budget', 'ddev', 'packs', 'keep-existing', 'prune', 'yes', 'reports', 'live', 'live-remote'].includes(name) || (command === 'record-known' && name === 'standing') || (command === 'query' && name === 'durations')) { options[name] = true; continue; }
     const value = args[++index];
     if (value == null || value.startsWith('--') || value === '') throw new Error(`Missing value: ${argument}`);
     options[name] = value;
@@ -96,7 +97,10 @@ export function parseCommand(argv) {
   if (command === 'diff' && !options.output) throw new Error('diff requires --output');
   if (command === 'bundle' && Boolean(options.finding) !== Boolean(options.output)) throw new Error('bundle takes --finding and --output together. Without both, it lists the findings of the report.');
   // An absolute result (lint, a11y) may sit at target scope, so --viewport is optional for it (R9.9).
-  if (command === 'query' && (!options.target || (!options.viewport && !['lint', 'a11y'].includes(options.artifact)) || !['html', 'status', 'content', 'behavior', 'layout', 'lighthouse', 'lint', 'a11y'].includes(options.artifact))) throw new Error('query requires --target, --artifact html|status|content|behavior|layout|lighthouse|lint|a11y, and --viewport (optional for lint and a11y)');
+  // R6.41: `query --durations` reads the durations of each viewport from run.json. It takes no artifact.
+  if (command === 'query' && options.durations && (!options.target || options.artifact !== undefined || options['max-lines'] !== undefined)) throw new Error('query --durations requires --target and takes no --artifact or --max-lines');
+  if (command === 'query' && !options.durations && (options.store !== undefined || options.config !== undefined)) throw new Error('--store and --config need --durations');
+  if (command === 'query' && !options.durations && (!options.target || (!options.viewport && !['lint', 'a11y'].includes(options.artifact)) || !['html', 'status', 'content', 'behavior', 'layout', 'lighthouse', 'lint', 'a11y'].includes(options.artifact))) throw new Error('query requires --target, --artifact html|status|content|behavior|layout|lighthouse|lint|a11y, and --viewport (optional for lint and a11y)');
   // R9.15: `record-known --standing` takes its own flags. Without the switch, they are refused.
   const STANDING_ONLY = ['standing-file', 'max-ratio', 'max-size-delta', 'ref', 'owner', 'review-by', 'id'];
   if (command === 'record-known' && !options.standing && STANDING_ONLY.some(name => options[name] !== undefined)) throw new Error('--standing-file, --max-ratio, --max-size-delta, --ref, --owner, --review-by and --id need --standing.');
@@ -310,6 +314,10 @@ export async function dispatch({ command, positions, options }, dependencies = {
     return { output: await writeBundle({ reportPath: positions[0], findingId: options.finding, output: options.output }), exitCode: 0 };
   }
   if (command === 'query') {
+    if (options.durations) {
+      const { queryDurations } = await import('../query/durations.js');
+      return { output: await queryDurations(positions[0], { target: options.target, viewport: options.viewport, store: options.store, config: options.config }), exitCode: 0 };
+    }
     const { queryArtifact } = await import('../query/artifact.js');
     return { output: await queryArtifact(positions[0], { target: options.target, viewport: options.viewport, artifact: options.artifact, maxLines: options.maxLines }), exitCode: 0 };
   }

@@ -37,6 +37,8 @@ try {
   assert.equal(navigations, 4, 'Content and status share each target navigation.');
   const beforeManifest = await readFile(a.manifestPath), afterManifest = await readFile(b.manifestPath);
   const contentPath = join(a.runDir, a.run.captures[0].artifacts.content.path);
+  // R6.40: a content capture without a screenshot times navigate, status, settle and content, in the order of R6.40.
+  assert.deepEqual(Object.keys(a.run.captures[0].timings.steps), ['navigate', 'settle', 'status', 'content']);
   assert.ok(contentPath.endsWith('.json.gz'));
   const compressedSnapshot = await readFile(contentPath);
   assert.equal(compressedSnapshot.subarray(0, 2).toString('hex'), '1f8b');
