@@ -29,7 +29,7 @@
 .tk-icon-button { display: inline-grid; place-items: center; width: 2rem; height: 2rem; border: 1px solid var(--ui-control-border); border-radius: 0.25rem; background: var(--ui-surface); color: var(--ui-text); }
 .tk-tooltip { border: 1px solid var(--ui-border); border-radius: 0.25rem; background: var(--ui-surface); color: var(--ui-text); padding: 4px 8px; font-size: 0.8125rem; }
 .tk-main { padding: 24px 16px; min-width: 0; }
-.tk-notice { margin: 0 0 16px; padding: 8px 12px; border: 1px solid var(--ui-border); border-radius: 0.25rem; background: var(--ui-surface); font-size: 0.875rem; max-width: 75ch; }
+.tk-notice { margin: 0 0 16px; padding: 8px 16px; border: 1px solid var(--ui-border); border-radius: 0.25rem; background: var(--ui-surface); font-size: 0.8125rem; max-width: 75ch; }
 .tk-state h1 { font-size: 1.875rem; font-weight: 600; line-height: 1.2; }
 .tk-state p { font-size: 0.9375rem; color: var(--ui-muted); max-width: 75ch; }
 
