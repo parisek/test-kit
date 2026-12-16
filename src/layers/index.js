@@ -2,9 +2,10 @@
 // settings that its hash binds, its reader, its comparison and its query answer. A new layer is a new entry here.
 import { consoleLayer } from '../console/layer.js';
 import { securityLayer } from '../security/layer.js';
+import { ariaLayer } from '../aria/layer.js';
 import { LAYER_ARTIFACTS } from '../report/catalog.js';
 
-export const LAYERS = Object.freeze({ console: consoleLayer, security: securityLayer });
+export const LAYERS = Object.freeze({ console: consoleLayer, security: securityLayer, aria: ariaLayer });
 // The catalog and this registry name the same kinds. A test checks it too.
 if (JSON.stringify(Object.keys(LAYERS)) !== JSON.stringify(LAYER_ARTIFACTS)) throw new Error('The layer registry and the catalog differ.');
 export const LAYER_KINDS = LAYER_ARTIFACTS;

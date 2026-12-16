@@ -171,3 +171,4 @@ artifact only. The settings hash of a layer binds its version and its own settin
   read-only step. The bounded log is `src/console/collect.js`.
 - `security` (R6.68, #533): `security.js` records the `http:` requests from the navigation on and reads the navigation
   response, the cookies of the context and the settled DOM once, before the console window ends.
+- `aria` (R6.71, #534): `aria.js` reads the aria snapshot of the scope of the screenshot after it.
