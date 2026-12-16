@@ -56,7 +56,7 @@ export function compareConsent(a, b) {
     const key = `${group.origin}\u0000${group.resourceType}`;
     if (seen.has(key)) continue;
     seen.add(key);
-    findings.push({ checkId: 'consent-requests', basis: 'absolute', severity: 'warning', message: `Before consent: a ${group.resourceType} request to ${group.origin}.`,
+    findings.push({ checkId: 'consent-requests', basis: 'absolute', severity: 'warning', message: `Before consent: ${/^[aeiou]/.test(group.resourceType) ? 'an' : 'a'} ${group.resourceType} request to ${group.origin}.`,
       evidence: { origin: group.origin, resourceType: group.resourceType } });
   }
   const oa = originsOf(a.requests), ob = originsOf(b.requests);

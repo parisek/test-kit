@@ -465,7 +465,10 @@ async function captureOne(browser, config, side, target, viewport, runDir, prove
       if (!consentWatch) return;
       phase = 'consent';
       try {
-        artifacts.consent = await storeLayer({ kind: 'consent', provenance: provenance.consent, runDir, targetId: target.id, viewportId: viewport.id, valid, failing: true,
+        // R6.62: a navigation to another origin that the route aborted leaves an error document. That is the failure of the
+        // consent action itself, so its record and its reason are stored; the cell keeps its other artifacts.
+        const consentValid = () => !expired && !edge && !blocked && !unexpectedNavigation && (consentWatch.log.failure !== null || onSide(page.url()));
+        artifacts.consent = await storeLayer({ kind: 'consent', provenance: provenance.consent, runDir, targetId: target.id, viewportId: viewport.id, valid: consentValid, failing: true,
           read: () => consentWatch.act({ page, left: () => config.screenshot.timeoutMs - (performance.now() - cellStart), sweep: Boolean(recipe.lazyImages) }) });
       } finally { consentWatch.dispose(); }
     };

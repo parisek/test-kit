@@ -28,7 +28,8 @@ export function watchConsent({ config, side, startedAt, clock = () => performanc
     // `left()` gives the milliseconds left before the cell deadline. Returns { record, failure }.
     async act({ page, left, sweep }) {
       if (log.windowEnd === null) throw layerError('The consent window has no load event.');
-      const limit = Math.max(0, log.windowEnd - clock()) + (accept ? STEP_EXTRA_MS : 0);
+      // Section 6: the rest of the window plus 8000 ms, also without `accept` (the cookies are read at the window end).
+      const limit = Math.max(0, log.windowEnd - clock()) + STEP_EXTRA_MS;
       if (left() < limit + STEP_MARGIN_MS) throw layerError('The consent step did not start: no time left in the cell.');
       let timer;
       const limited = new Promise((_, reject) => { timer = setTimeout(() => reject(layerError('The consent step reached its time limit.')), limit); });

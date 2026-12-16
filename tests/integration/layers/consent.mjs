@@ -18,6 +18,7 @@ const pages = {
   '/write': bar("fetch('/consent', { method: 'POST', body: 'x' })"),
   '/popup': bar("window.open('/next')"),
   '/away': bar("location.href = '/next'"),
+  '/leave': bar("location.href = 'https://elsewhere.example-site.net/x?token=secret'"),
   '/none': '<p>No bar</p>',
 };
 const site = createServer((request, response) => {
@@ -74,9 +75,20 @@ try {
   assert.equal((await record('popup')).popup, true);
   assert.equal(cell('away').state, 'captured');
   assert.equal((await record('away')).navigated, true);
+  // R6.62: a navigation to another origin fails consent only, with the reason, and the record stays.
+  assert.equal(cell('leave').state, 'captured');
+  assert.equal(cell('leave').artifacts.consent.state, 'failed');
+  assert.match(cell('leave').artifacts.consent.error.message, /navigates to another origin/);
+  assert.equal((await record('leave')).action, 'clicked');
   assert.equal(cell('none').artifacts.consent.state, 'captured');
   assert.equal((await record('none')).action, 'not-found');
 
+  // Without accept the step reads the window and records action none (R6.62).
+  const plainPath = join(directory, 'plain.json');
+  await writeFile(plainPath, JSON.stringify({ ...config, targets: [{ id: 'home', kind: 'page', path: '/' }], cookieBar: { waitMs: 300 } }));
+  const plain = (await capture({ configPath: plainPath, side: 'local' })).run;
+  assert.equal(plain.captures[0].artifacts.consent.state, 'captured', JSON.stringify(plain.captures[0].artifacts.consent));
+  assert.equal(JSON.parse(await readFile(join(runsRoot, plain.id, plain.captures[0].artifacts.consent.path), 'utf8')).action, 'none');
   const report = (await compareRuns({ runsRoot, runA: first.run.id, runB: second.run.id, outputDir: join(directory, 'out') })).report;
   const index = report.entries.find(entry => entry.id === 'home').viewports[0].artifacts.consent;
   assert.equal(index.state, 'complete', index.diagnostic);

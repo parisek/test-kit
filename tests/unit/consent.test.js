@@ -79,7 +79,7 @@ test('consent-requests gives one warning per third-party origin and type, with a
   const a = record([group(origin, 'image', 'first', 'loaded'), group('https://old.example-site.net', 'script')]);
   const b = record([group('https://t.example-site.net', 'script', 'third', 'dropped', 9, 4), group('https://t.example-site.net', 'script', 'third', 'allowed'), group('https://t.example-site.net', 'image')]);
   const result = compareConsent(a, b);
-  assert.deepEqual(result.findings.map(item => item.message), ['Before consent: a script request to https://t.example-site.net.', 'Before consent: a image request to https://t.example-site.net.']);
+  assert.deepEqual(result.findings.map(item => item.message), ['Before consent: a script request to https://t.example-site.net.', 'Before consent: an image request to https://t.example-site.net.']);
   assert.ok(result.findings.every(item => item.severity === 'warning' && item.basis === 'absolute' && !/\d{2,}/.test(JSON.stringify(item.evidence).replace(/https:[^"]+/g, ''))));
   assert.deepEqual(result.detail.origins, { onlyA: [origin, 'https://old.example-site.net'].sort(), onlyB: ['https://t.example-site.net'], onlyAOmitted: 0, onlyBOmitted: 0 });
   assert.equal(result.changed, true);
