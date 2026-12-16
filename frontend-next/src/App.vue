@@ -1,10 +1,11 @@
 <script setup>
-// Wave 2.0-1, step 1 (#574): the build of the 2.0 viewer with reka-ui (R10.20) and the frame of the header (R10.22).
-// The hash router of R10.26 is in state/route.js. The screens follow in the next pull requests; until then every
-// route opens the state "not built yet". A link that names an unknown or invalid part shows a notice.
-// Every state change goes through the action list of state/viewer.js (R10.7).
+// Wave 2.0-1 Shell (#574): the header (R10.22), the hash router (R10.26), the sources (R10.23), the states
+// (R10.27) and Runs (R10.25). The other screens follow in the next pull requests; until then they show
+// the state "not built yet". Every state change goes through the action list of state/viewer.js (R10.7).
 import { computed, onBeforeUnmount, onMounted, watchEffect } from 'vue';
 import IconTooltip from './components/ui/IconTooltip.vue';
+import RunsView from './components/RunsView.vue';
+import { loadSource } from './state/source.js';
 import { createViewer } from './state/viewer.js';
 
 const storage = (() => {
@@ -16,8 +17,27 @@ const storage = (() => {
 })();
 const { state, dispatch } = createViewer({ storage, hash: window.location.hash });
 const onHash = () => dispatch('hash', window.location.hash);
-onMounted(() => window.addEventListener('hashchange', onHash));
-onBeforeUnmount(() => window.removeEventListener('hashchange', onHash));
+
+const get = async (path) => {
+	const response = await fetch(path, { cache: 'no-store' });
+	return { status: response.status, text: await response.text() };
+};
+const load = async () => dispatch('source', await loadSource(get));
+// R10.25: while the page is visible, Runs reads index.json again every 30 seconds.
+let timer = null;
+const refresh = async () => {
+	if (document.visibilityState !== 'visible' || state.source !== 'index') return;
+	dispatch('source', await loadSource(get));
+};
+onMounted(() => {
+	window.addEventListener('hashchange', onHash);
+	load();
+	timer = window.setInterval(refresh, 30000);
+});
+onBeforeUnmount(() => {
+	window.removeEventListener('hashchange', onHash);
+	window.clearInterval(timer);
+});
 
 watchEffect(() => {
 	document.documentElement.classList.toggle('dark', state.theme === 'dark');
@@ -30,12 +50,22 @@ const nav = [
 	{ id: 'live', label: 'Live' },
 ];
 const themeLabel = computed(() => (state.theme === 'dark' ? 'Light theme' : 'Dark theme'));
+// The page part: a state of R10.27, Runs, or "not built yet" for a screen of a later pull request.
+const view = computed(() => {
+	if (state.source === 'loading') return 'loading';
+	if (state.source === 'error') return 'error';
+	if (state.source === 'none') return 'no-data';
+	if (state.route.screen === 'runs' && state.index) {
+		return state.index.reports.length || state.index.runs.length ? 'runs' : 'empty';
+	}
+	return 'not-built';
+});
 </script>
 
 <template>
 	<header class="tk-header">
 		<span class="tk-mark"><span aria-hidden="true">tk</span><span class="sr-only">test kit</span></span>
-		<nav class="tk-nav" aria-label="Main">
+		<nav v-if="!state.adjacent" class="tk-nav" aria-label="Main">
 			<a v-for="item in nav" :key="item.id" :href="`#${item.id}`" :aria-current="state.screen === item.id ? 'page' : undefined">{{ item.label }}</a>
 		</nav>
 		<div class="tk-end">
@@ -48,7 +78,25 @@ const themeLabel = computed(() => (state.theme === 'dark' ? 'Light theme' : 'Dar
 	</header>
 	<main class="tk-main">
 		<p v-if="state.route.notice" class="tk-notice" role="status" data-notice>{{ state.route.notice }}</p>
-		<section class="tk-state" data-state="not-built">
+		<section v-if="view === 'loading'" class="tk-state" data-state="loading" aria-busy="true">
+			<span class="sr-only">Loading</span>
+			<div v-for="n in 4" :key="n" class="tk-skeleton" aria-hidden="true"></div>
+		</section>
+		<section v-else-if="view === 'error'" class="tk-state" data-state="error">
+			<h1>The data cannot be read</h1>
+			<p>{{ state.sourceError }}</p>
+		</section>
+		<section v-else-if="view === 'no-data'" class="tk-state" data-state="no-data">
+			<h1>Open a report</h1>
+			<p>This page found no <code>report.json</code> and no <code>index.json</code> next to it. Open the viewer from a report folder or from the store of a project.</p>
+		</section>
+		<section v-else-if="view === 'empty'" class="tk-state" data-state="empty">
+			<h1>No run yet</h1>
+			<p>The store holds no run and no report. Start the first run in the project:</p>
+			<p><code>npx test-kit run</code></p>
+		</section>
+		<RunsView v-else-if="view === 'runs'" :index="state.index" />
+		<section v-else class="tk-state" data-state="not-built">
 			<h1>Not built yet</h1>
 			<p>This is the viewer of test-kit 2.0 under construction. Its screens arrive wave by wave. The viewer of this release is the 1.x viewer.</p>
 		</section>

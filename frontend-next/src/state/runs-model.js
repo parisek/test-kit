@@ -1,0 +1,60 @@
+// Pure model of the Runs screen (R10.25, R4.4). Input is the parsed index.json (index-list.js).
+import { SUMMARY_KEYS } from './index-list.js';
+
+export const PAIR_KINDS = ['convergence', 'self-baseline', 'update', 'migration', 'deploy', 'adhoc', 'drift'];
+export const TREND_ROWS = 8;
+
+// Two rows compare when both name the same kind, targets and viewports, none null (R10.13, R10.25).
+export function sameScope(row, previous) {
+	if (!row || !previous) return false;
+	return ['kind', 'targets', 'viewports'].every((key) => row[key] != null && row[key] === previous[key]);
+}
+
+// The change of a row against the previous comparable row, as short text; null when it does not compare.
+// Equal counts do not prove equal pages, so the text says counts.
+export function changeText(row, previous) {
+	if (!sameScope(row, previous) || !row.summary || !previous.summary) return null;
+	const parts = [];
+	for (const name of SUMMARY_KEYS) {
+		const delta = row.summary[name] - previous.summary[name];
+		if (delta) parts.push(`${delta > 0 ? '+' : '−'}${Math.abs(delta)} ${name}`);
+	}
+	return parts.length ? parts.join(', ') : 'same counts as the previous run';
+}
+
+// Rows of Runs in file order, newest first. The previous row is the next older entry.
+export function runsRows(reports) {
+	const list = Array.isArray(reports) ? reports : [];
+	return list.map((row, i) => ({ ...row, change: changeText(row, list[i + 1]) }));
+}
+
+// The filters of R10.25: All, With differences, Incomplete, and one for each kind in the file.
+export function filtersOf(rows) {
+	const kinds = [...new Set(rows.map((row) => row.kind).filter((kind) => typeof kind === 'string' && kind !== ''))];
+	return [
+		{ id: 'all', label: 'All' },
+		{ id: 'differences', label: 'With differences' },
+		{ id: 'incomplete', label: 'Incomplete' },
+		...kinds.map((kind) => ({ id: `kind:${kind}`, label: kind })),
+	];
+}
+
+// A row whose summary is null shows "counts unknown" and stays in every filter.
+export function filterRows(rows, filter) {
+	return rows.filter((row) => {
+		if (filter === 'all' || row.summary === null) return true;
+		if (filter === 'differences') return row.summary.unexplained > 0;
+		if (filter === 'incomplete') return row.summary.incomplete > 0;
+		if (typeof filter === 'string' && filter.startsWith('kind:')) return row.kind === filter.slice(5);
+		return true;
+	});
+}
+
+// The unexplained count over the last 8 rows that compare with the newest row, oldest first.
+// A row without counts is a gap (null), never 0 (principle 1). Fewer than two points give no trend.
+export function unexplainedTrend(rows) {
+	const newest = rows[0];
+	if (!newest) return [];
+	const points = rows.filter((row, i) => i === 0 || sameScope(newest, row)).slice(0, TREND_ROWS);
+	return points.reverse().map((row) => ({ id: row.id, value: row.summary ? row.summary.unexplained : null }));
+}

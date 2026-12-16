@@ -15,8 +15,23 @@ assert.ok(serveSource.includes(CSP), 'the CSP of this check must equal the CSP o
 
 const root = fileURLToPath(new URL('../../frontend-next/dist/', import.meta.url));
 const types = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml' };
+// /store/ serves the same build next to an index.json of example-site (R10.23, R10.25); / has no data.
+const summary = { unexplained: 1, explained: 0, match: 1, oracle: 0, unclassified: 0, incomplete: 0 };
+const INDEX = JSON.stringify({
+	schemaVersion: 1,
+	reports: Array.from({ length: 12 }, (_, i) => ({
+		id: `rep${12 - i}`, path: `reports/rep${12 - i}/report.json`, createdAt: `2026-12-${String(16 - i).padStart(2, '0')}T10:00:00.000Z`,
+		kind: 'update', targets: 2, viewports: 1, summary, title: `example-site: <img src=x onerror=alert(1)> a very long title without spaces ${'x'.repeat(80)}`,
+	})),
+	runs: [],
+});
 const server = createServer(async (req, res) => {
-	const path = decodeURIComponent(new URL(req.url, 'http://127.0.0.1').pathname);
+	let path = decodeURIComponent(new URL(req.url, 'http://127.0.0.1').pathname);
+	if (path === '/store/index.json') {
+		res.writeHead(200, { 'Content-Type': 'application/json', 'Content-Security-Policy': CSP });
+		return res.end(INDEX);
+	}
+	if (path.startsWith('/store/')) path = path.slice('/store'.length);
 	const file = normalize(join(root, path.endsWith('/') ? `${path}index.html` : path));
 	if (!file.startsWith(root)) { res.writeHead(400); return res.end(); }
 	try {
@@ -40,7 +55,7 @@ try {
 		const errors = [];
 		page.on('pageerror', (e) => errors.push(e.message));
 		await page.goto(url);
-		await page.waitForSelector('[data-state=not-built]');
+		await page.waitForSelector('[data-state=no-data]');
 		assert.deepEqual(await page.locator('nav a').allTextContents(), ['Tests', 'Runs', 'Live']);
 		await page.hover('[data-theme-toggle]');
 		await page.waitForSelector('[data-tooltip]', { timeout: 5000 });
@@ -63,28 +78,47 @@ try {
 	for (const [width, height] of [[768, 1024], [390, 800]]) {
 		const touch = await browser.newContext({ viewport: { width, height }, hasTouch: true, isMobile: true });
 		const tablet = await touch.newPage();
-		await tablet.goto(url);
-		await tablet.waitForSelector('[data-state=not-built]');
+		await tablet.goto(`${url}store/`);
+		await tablet.waitForSelector('[data-screen=runs]');
 		// The visible size stays (DESIGN.md, touch size of 1.x); the hit area reaches 22 px from the centre in each direction.
-		const missed = await tablet.evaluate(() => [...document.querySelectorAll('nav a, button')].filter((el) => {
+		const missed = await tablet.evaluate(() => [...document.querySelectorAll('nav a, button, main a')].filter((el) => {
+			// elementFromPoint sees only the viewport: bring each control into it first.
+			el.scrollIntoView({ block: 'center' });
 			const r = el.getBoundingClientRect();
 			const cx = r.left + r.width / 2, cy = r.top + r.height / 2;
 			return [[cx, cy - 21], [cx, cy + 21], [cx - 21, cy], [cx + 21, cy]]
 				.some(([x, y]) => !el.contains(document.elementFromPoint(x, y)));
-		}).length);
-		assert.equal(missed, 0, `every control has a 44 px hit area on a coarse pointer at ${width} px (R10.28)`);
+		}).map((el) => el.textContent.trim().slice(0, 30)));
+		assert.deepEqual(missed, [], `every control has a 44 px hit area on a coarse pointer at ${width} px (R10.28)`);
 		await touch.close();
+	}
+	// R10.25: Runs reads index.json as text, wraps long titles and never scrolls sideways.
+	for (const width of [390, 1440]) {
+		const page = await browser.newPage({ viewport: { width, height: 800 } });
+		await page.addInitScript(() => {
+			window.__violations = [];
+			document.addEventListener('securitypolicyviolation', (e) => window.__violations.push(`${e.violatedDirective} ${e.blockedURI}`));
+		});
+		await page.goto(`${url}store/`);
+		await page.waitForSelector('[data-screen=runs]');
+		assert.equal(await page.locator('[data-row]').count(), 12, 'Runs lists every report of index.json');
+		assert.equal(await page.locator('main img').count(), 0, 'a title is text, never markup');
+		assert.match(await page.locator('[data-trend]').textContent(), /last 8 comparable runs/);
+		const scroll = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+		assert.ok(scroll <= 0, `no horizontal page scroll on Runs at ${width} px (R10.22), got ${scroll}`);
+		assert.deepEqual(await page.evaluate(() => window.__violations), [], `no CSP violation on Runs at ${width} px`);
+		await page.close();
 	}
 	// R10.26: an unknown hash opens the nearest valid level with a notice and marks its navigation item.
 	const linked = await browser.newPage({ viewport: { width: 1440, height: 800 } });
-	await linked.goto(`${url}#bogus`);
+	await linked.goto(`${url}store/#bogus`);
 	await linked.waitForSelector('[data-notice]');
 	assert.equal(await linked.locator('nav a[aria-current=page]').textContent(), 'Runs', 'an unknown hash marks Runs (R10.26)');
 	await linked.evaluate(() => { window.location.hash = '#page/home'; });
 	await linked.waitForSelector('[data-notice]', { state: 'detached' });
 	assert.equal(await linked.locator('nav a[aria-current=page]').textContent(), 'Tests', 'a page link marks Tests (R10.22)');
 	await linked.close();
-	console.log('viewer-next: CSP clean, tooltip and theme work, bottom bar at 390 px, 44 px touch targets at 768 and 390 px, hash router notice, no horizontal scroll');
+	console.log('viewer-next: CSP clean, tooltip and theme work, bottom bar at 390 px, 44 px touch targets at 768 and 390 px, hash router notice, Runs from index.json, no horizontal scroll');
 } finally {
 	await browser.close();
 	server.close();

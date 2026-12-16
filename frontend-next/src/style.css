@@ -30,18 +30,27 @@
 .tk-tooltip { border: 1px solid var(--ui-border); border-radius: 0.25rem; background: var(--ui-surface); color: var(--ui-text); padding: 4px 8px; font-size: 0.8125rem; }
 .tk-main { padding: 24px 16px; min-width: 0; }
 .tk-notice { margin: 0 0 16px; padding: 8px 16px; border: 1px solid var(--ui-border); border-radius: 0.25rem; background: var(--ui-surface); font-size: 0.8125rem; max-width: 75ch; }
+.tk-skeleton { height: 2rem; margin: 0 0 8px; border-radius: 0.25rem; background: var(--ui-border); }
+.tk-runs h1 { font-size: 1.875rem; font-weight: 600; line-height: 1.2; margin: 0 0 16px; }
+.tk-filters { display: flex; flex-wrap: wrap; gap: 16px 8px; margin: 0 0 16px; }
+.tk-filter { min-height: 2rem; padding: 0 16px; border: 1px solid var(--ui-control-border); border-radius: 9999px; background: var(--ui-surface); color: var(--ui-text); font-size: 0.8125rem; }
+.tk-filter[aria-pressed=true] { background: var(--ui-active-surface); color: var(--ui-active-text); }
+.tk-trend, .tk-muted { color: var(--ui-muted); font-size: 0.8125rem; }
+.tk-rows { list-style: none; margin: 0; padding: 0; }
+.tk-row { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: baseline; padding: 16px 0; border-bottom: 1px solid var(--ui-border); font-size: 0.9375rem; min-width: 0; }
+.tk-row-title { flex: 1 1 100%; display: block; font-weight: 600; overflow-wrap: anywhere; }
 .tk-state h1 { font-size: 1.875rem; font-weight: 600; line-height: 1.2; }
 .tk-state p { font-size: 0.9375rem; color: var(--ui-muted); max-width: 75ch; }
 
 /* R10.28, PRODUCT.md: every control has a 2.75rem touch area on a coarse pointer. */
 /* As in 1.x: the visible size stays, a transparent ::after gives the hit area. */
-.tk-nav a, .tk-icon-button { position: relative; }
+.tk-nav a, .tk-icon-button, .tk-filter, .tk-row-title { position: relative; }
 @media (pointer: coarse) {
-	.tk-nav a::after, .tk-icon-button::after { content: ""; position: absolute; left: 50%; top: 50%; width: max(100%, 2.75rem); height: max(100%, 2.75rem); transform: translate(-50%, -50%); }
+	.tk-nav a::after, .tk-icon-button::after, .tk-filter::after, a.tk-row-title::after { content: ""; position: absolute; left: 50%; top: 50%; width: max(100%, 2.75rem); height: max(100%, 2.75rem); transform: translate(-50%, -50%); }
 }
 /* R10.22, DESIGN.md: at the mobile width of 390 px the navigation moves to a bottom bar. */
 /* The bottom padding keeps the 2.75rem touch area of R10.28 inside the screen. */
 @media (max-width: 390px) {
-	.tk-nav { position: fixed; inset: auto 0 0 0; justify-content: space-around; padding: 4px 4px max(8px, env(safe-area-inset-bottom)); border-top: 1px solid var(--ui-border); background: var(--ui-surface); }
+	.tk-nav { position: fixed; z-index: 10; inset: auto 0 0 0; justify-content: space-around; padding: 4px 4px max(8px, env(safe-area-inset-bottom)); border-top: 1px solid var(--ui-border); background: var(--ui-surface); }
 	.tk-main { padding-bottom: 72px; }
 }

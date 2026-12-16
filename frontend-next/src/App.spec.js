@@ -1,18 +1,53 @@
-import { describe, expect, it } from 'vitest';
-import { mount } from '@vue/test-utils';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { flushPromises, mount } from '@vue/test-utils';
 import App from './App.vue';
 
+const summary = { unexplained: 1, explained: 0, match: 1, oracle: 0, unclassified: 0, incomplete: 0 };
+const INDEX = {
+	schemaVersion: 1,
+	reports: [
+		{ id: 'rep2', path: 'reports/rep2/report.json', createdAt: '2026-12-16T10:00:00.000Z', kind: 'update', targets: 2, viewports: 1, summary, title: 'local: <b>main</b> → feature' },
+		{ id: 'rep1', path: null, createdAt: '2026-12-15T10:00:00.000Z', kind: 'update', targets: 2, viewports: 1, summary: { ...summary, unexplained: 0, match: 2 } },
+	],
+	runs: [],
+};
+function serve(files) {
+	vi.stubGlobal('fetch', vi.fn(async (path) => {
+		const body = files[path];
+		return body === undefined ? { status: 404, text: async () => '' } : { status: 200, text: async () => (typeof body === 'string' ? body : JSON.stringify(body)) };
+	}));
+}
+async function open(hash = '') {
+	window.location.hash = hash;
+	const wrapper = mount(App, { attachTo: document.body });
+	await flushPromises();
+	return wrapper;
+}
+afterEach(() => {
+	vi.unstubAllGlobals();
+	window.location.hash = '';
+});
+
 describe('App frame (R10.22, R10.28)', () => {
-	it('shows the navigation Tests, Runs, Live and the theme toggle', () => {
-		const wrapper = mount(App, { attachTo: document.body });
+	it('shows the navigation Tests, Runs, Live and the theme toggle', async () => {
+		serve({});
+		const wrapper = await open();
 		expect(wrapper.findAll('nav a').map((a) => a.text())).toEqual(['Tests', 'Runs', 'Live']);
 		expect(wrapper.find('[data-theme-toggle]').attributes('aria-label')).toBe('Dark theme');
-		expect(wrapper.find('[data-state=not-built]').exists()).toBe(true);
+		wrapper.unmount();
+	});
+	it('switches the theme', async () => {
+		serve({});
+		const wrapper = await open();
+		await wrapper.find('[data-theme-toggle]').trigger('click');
+		expect(document.documentElement.classList.contains('dark')).toBe(true);
+		expect(wrapper.find('[data-theme-toggle]').attributes('aria-label')).toBe('Light theme');
+		await wrapper.find('[data-theme-toggle]').trigger('click');
 		wrapper.unmount();
 	});
 	it('shows a notice for an unknown hash and marks the nearest navigation item (R10.26)', async () => {
-		window.location.hash = '#bogus';
-		const wrapper = mount(App, { attachTo: document.body });
+		serve({ 'index.json': INDEX });
+		const wrapper = await open('#bogus');
 		expect(wrapper.find('[data-notice]').text()).toMatch(/Runs opens instead/);
 		expect(wrapper.find('nav a[aria-current=page]').text()).toBe('Runs');
 		window.location.hash = '#component/card';
@@ -20,14 +55,61 @@ describe('App frame (R10.22, R10.28)', () => {
 		await wrapper.vm.$nextTick();
 		expect(wrapper.find('[data-notice]').exists()).toBe(false);
 		expect(wrapper.find('nav a[aria-current=page]').text()).toBe('Tests');
+		expect(wrapper.find('[data-state=not-built]').exists()).toBe(true);
 		wrapper.unmount();
-		window.location.hash = '';
 	});
-	it('switches the theme', async () => {
+});
+
+describe('sources and states (R10.23, R10.27)', () => {
+	it('shows grey rows and no count while loading', () => {
+		vi.stubGlobal('fetch', vi.fn(() => new Promise(() => {})));
 		const wrapper = mount(App, { attachTo: document.body });
-		await wrapper.find('[data-theme-toggle]').trigger('click');
-		expect(document.documentElement.classList.contains('dark')).toBe(true);
-		expect(wrapper.find('[data-theme-toggle]').attributes('aria-label')).toBe('Light theme');
+		expect(wrapper.find('[data-state=loading]').exists()).toBe(true);
+		expect(wrapper.text()).not.toMatch(/\d/);
+		wrapper.unmount();
+	});
+	it('shows No data when report.json and index.json are both missing', async () => {
+		serve({ 'index.json': '<!doctype html><p>front controller</p>' });
+		const wrapper = await open();
+		expect(wrapper.find('[data-state=no-data]').text()).toMatch(/Open a report/);
+		wrapper.unmount();
+	});
+	it('shows the empty store with the start command', async () => {
+		serve({ 'index.json': { schemaVersion: 1, reports: [], runs: [] } });
+		const wrapper = await open();
+		expect(wrapper.find('[data-state=empty]').text()).toMatch(/npx test-kit run/);
+		wrapper.unmount();
+	});
+	it('shows the message of a corrupt source', async () => {
+		serve({ 'report.json': '{', 'index.json': INDEX });
+		const wrapper = await open();
+		expect(wrapper.find('[data-state=error]').text()).toMatch(/report\.json: The file is not valid JSON/);
+		wrapper.unmount();
+	});
+	it('opens the report of an adjacent report.json without the navigation', async () => {
+		serve({ 'report.json': { schemaVersion: 4 }, 'index.json': INDEX });
+		const wrapper = await open();
+		expect(wrapper.find('nav').exists()).toBe(false);
+		expect(wrapper.find('[data-state=not-built]').exists()).toBe(true);
+		wrapper.unmount();
+	});
+});
+
+describe('Runs (R10.25)', () => {
+	it('lists the reports newest first as text, with counts, change and filters', async () => {
+		serve({ 'index.json': INDEX });
+		const wrapper = await open();
+		const rows = wrapper.findAll('[data-row]');
+		expect(rows.map((r) => r.attributes('data-row'))).toEqual(['rep2', 'rep1']);
+		expect(rows[0].find('a').attributes('href')).toBe('#r-rep2');
+		expect(rows[0].find('a').text()).toBe('local: <b>main</b> → feature');
+		expect(rows[0].find('b').exists()).toBe(false);
+		expect(rows[0].find('[data-change]').text()).toBe('+1 unexplained, −1 match');
+		expect(rows[1].find('a').exists()).toBe(false);
+		expect(rows[1].text()).toMatch(/unavailable/);
+		expect(wrapper.find('[data-trend]').text()).toMatch(/0 · 1/);
+		await wrapper.find('[data-filter=differences]').trigger('click');
+		expect(wrapper.findAll('[data-row]').map((r) => r.attributes('data-row'))).toEqual(['rep2']);
 		wrapper.unmount();
 	});
 });

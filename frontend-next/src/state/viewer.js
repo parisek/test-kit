@@ -1,9 +1,8 @@
 // The one action list of the 2.0 viewer (R10.7). Views read `state` and call `dispatch`; they never write state.
 import { reactive } from 'vue';
+import { parseIndex } from './index-list.js';
 import { NAV_OF, parseRoute } from './route.js';
 import { nextTheme, readTheme, writeTheme } from './theme.js';
-
-export const SCREENS = ['tests', 'runs', 'live'];
 
 // The navigation item of a hash (R10.22). Every hash names one: an unknown hash opens the nearest
 // valid level with a notice (R10.26).
@@ -13,14 +12,36 @@ export function screenOf(hash, options) {
 
 export function createViewer({ storage, hash = '', adjacent = false } = {}) {
 	const route = parseRoute(hash, { adjacent });
-	const state = reactive({ theme: readTheme(storage), adjacent, route, screen: NAV_OF[route.screen] ?? null });
+	const state = reactive({
+		theme: readTheme(storage), adjacent, hash, route, screen: NAV_OF[route.screen] ?? null,
+		// R10.23: 'loading', then 'report' (adjacent report.json), 'index', 'none' (No data) or 'error'.
+		source: 'loading', sourceError: null, index: null, report: null,
+	});
+	const setRoute = (value) => {
+		state.hash = value;
+		state.route = parseRoute(value, { adjacent: state.adjacent });
+		state.screen = NAV_OF[state.route.screen] ?? null;
+	};
 	function dispatch(action, value) {
 		if (action === 'theme') {
 			state.theme = nextTheme(state.theme);
 			writeTheme(storage, state.theme);
 		} else if (action === 'hash') {
-			state.route = parseRoute(value, { adjacent: state.adjacent });
-			state.screen = NAV_OF[state.route.screen] ?? null;
+			setRoute(value);
+		} else if (action === 'source') {
+			if (value?.source === 'index') {
+				const parsed = parseIndex(value.data);
+				if (!parsed.ok) Object.assign(state, { source: 'error', sourceError: parsed.error, index: null });
+				else Object.assign(state, { source: 'index', sourceError: null, index: parsed });
+			} else if (value?.source === 'report') {
+				// The Finished run of the report opens directly; the hash forms are the adjacent ones (R10.23).
+				Object.assign(state, { source: 'report', sourceError: null, report: value.data, adjacent: true });
+				setRoute(state.hash);
+			} else if (value?.source === 'none') {
+				Object.assign(state, { source: 'none', sourceError: null });
+			} else {
+				Object.assign(state, { source: 'error', sourceError: value?.path ? `${value.path}: ${value.message}` : (value?.message ?? 'The data cannot be read.') });
+			}
 		}
 	}
 	return { state, dispatch };
