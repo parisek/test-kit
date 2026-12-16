@@ -218,7 +218,8 @@ async function executeWorkflow(command, options = {}, dependencies = {}) {
       // R8.17, R7.8: `expectStatus` and `expectText` change no capture, so they enter neither the scope nor the policy digest.
       // R6.16: `perfBlockPaths` changes no capture either, so it stays out of the side digest.
       const { sides: allSides, ...withStatus } = normalized;
-      const shared = { ...withStatus, targets: withStatus.targets.map(({ expectStatus, expectText, ...target }) => target) };
+      // R6.50: `components` changes no capture, so it is not part of the scope of a baseline either.
+      const shared = { ...(({ components, ...rest }) => rest)(withStatus), targets: withStatus.targets.map(({ expectStatus, expectText, ...target }) => target) };
       return { config: normalized, shared, sideDigest: digest(JSON.stringify((({ perfBlockPaths, ...rest }) => rest)(allSides[side]))), scope: digest(JSON.stringify({ config: shared })) };
     };
     let { config, shared, sideDigest, scope } = await build({});
@@ -281,7 +282,7 @@ async function executeWorkflow(command, options = {}, dependencies = {}) {
     }
     if (command === 'after') {
       const compare = dependencies.compareRuns ?? (await import('../compare/runs.js')).compareRuns;
-      const comparison = await compare({ runsRoot: join(storePath, 'runs'), runA: profile.before, runB: run.id, outputDir: join(storePath, 'reports', run.id), kind, rules: config.rules, known_diffs: config.known_diffs, contentChecks: config.checks, contentExpectedLanguage: config.content?.expectedLanguage, allowlistEntries, standingEntries });
+      const comparison = await compare({ runsRoot: join(storePath, 'runs'), runA: profile.before, runB: run.id, outputDir: join(storePath, 'reports', run.id), kind, rules: config.rules, known_diffs: config.known_diffs, contentChecks: config.checks, contentExpectedLanguage: config.content?.expectedLanguage, componentClassPrefix: config.components?.classPrefix, allowlistEntries, standingEntries });
       state.report = `reports/${run.id}/report.json`;
       output.reportPath = comparison.reportPath;
     }

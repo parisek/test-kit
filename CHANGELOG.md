@@ -8,6 +8,8 @@ Versions follow semver. Each release uses an immutable git tag.
 
 - Durations of a capture (R6.40 to R6.42, #520): `capture`, `run`, `before` and `after` record in `run.json` how long the run, each cell and each step of a cell take, and each behavior step gets `ms`. The report copies the run and cell totals (`runs[].durationMs`, row `durations`), and `query REPORT --target ID --durations` shows the steps. Recorded by default (R5.1 exception): no capture step, artifact or check is added, and no hash changes. A duration is measured on one machine and is never a finding.
 
+- Page to component map (R6.50 to R6.52, #523): with the optional `components.classPrefix`, `diff` and `after` read the stored `html` artifact of each cell and write the components of the server HTML to each row (`components: { a, b }`). `query REPORT --components` lists them, shows where a component is used and names each cell that is not measured. Off by default (R5.1): without the key no map is built, and the key changes no capture and no hash.
+
 ### Changed
 
 - Report schema 4 (R9.28, R9.29, #530): `diff` and `after` write `schemaVersion` 4. It adds `runs[].settingsHash` and a `binding` hash on each artifact index, for the delta of milestone 1.8. Every reader adapts versions 1 to 3. A viewer or reader of 1.6.0 or earlier rejects a version 4 report with a message about `schemaVersion`; the store viewer and `history --publish` copy the viewer of the installed package, so they match.
@@ -15,6 +17,7 @@ Versions follow semver. Each release uses an immutable git tag.
 ### Fixed
 
 - Allowlist file (R9.12, #552): the reader refuses a symbolic link, a FIFO, a device and a directory before any read, as the decisions and standing files do. A FIFO at the allowlist path no longer hangs `diff`, `after` or `record-allowed`.
+- `record-known --standing --help` shows the help (#564). A command followed only by flags and then `--help` or `-h` shows the help, as `record-known --help` does.
 
 ## [1.6.0] - 2026-12-10
 
