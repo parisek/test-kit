@@ -163,6 +163,8 @@ async function executeWorkflow(command, options = {}, dependencies = {}) {
   if (!['run', 'before', 'after', 'report'].includes(command)) throw new Error('Unknown workflow command.');
   // R5.20: only `run` takes an artifact list. A baseline and its comparison keep the list of the configuration or the suite.
   if (command !== 'run' && options.artifacts !== undefined) throw new Error('Only run takes --artifacts.');
+  // R9.22: only `after` writes a report, so only it takes --delta.
+  if (command !== 'after' && options.delta) throw new Error('Only after takes --delta.');
   const configPath = resolve(options.config ?? 'test-kit.config.json');
   const configDir = dirname(configPath);
   const storePath = resolveStore(options);
@@ -282,7 +284,9 @@ async function executeWorkflow(command, options = {}, dependencies = {}) {
     }
     if (command === 'after') {
       const compare = dependencies.compareRuns ?? (await import('../compare/runs.js')).compareRuns;
-      const comparison = await compare({ runsRoot: join(storePath, 'runs'), runA: profile.before, runB: run.id, outputDir: join(storePath, 'reports', run.id), kind, rules: config.rules, known_diffs: config.known_diffs, contentChecks: config.checks, contentExpectedLanguage: config.content?.expectedLanguage, componentClassPrefix: config.components?.classPrefix, allowlistEntries, standingEntries });
+      const comparison = await compare({ runsRoot: join(storePath, 'runs'), runA: profile.before, runB: run.id, outputDir: join(storePath, 'reports', run.id), kind, rules: config.rules, known_diffs: config.known_diffs, contentChecks: config.checks, contentExpectedLanguage: config.content?.expectedLanguage, componentClassPrefix: config.components?.classPrefix, allowlistEntries, standingEntries,
+        // R9.22: with --delta, the report stores its delta against the newest comparable report of the store.
+        ...(options.delta ? { delta: async (report) => (await import('../delta/store.js')).deltaSincePrevious(storePath, report, { excludeId: run.id }) } : {}) });
       state.report = `reports/${run.id}/report.json`;
       output.reportPath = comparison.reportPath;
     }
