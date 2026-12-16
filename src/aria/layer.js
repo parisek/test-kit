@@ -58,7 +58,8 @@ export function answerAria(a, b, origins, maxLines) {
   const unnamed = record => record.controls.filter(control => control.name === null);
   const list = (items, key) => ({ [key]: items.slice(0, maxLines), [`${key}Omitted`]: Math.max(0, items.length - maxLines) });
   return { changed: a.snapshot !== b.snapshot, lines: { ...list(lines.onlyInA.map(line => line.slice(0, MAX_LINE)), 'onlyInA'), ...list(lines.onlyInB.map(line => line.slice(0, MAX_LINE)), 'onlyInB') },
-    unnamed: { a: list(unnamed(a), 'controls'), b: list(unnamed(b), 'controls') } };
+    // `controlsNotRead` is the stored count of controls that the writer or the reader left out, so the list can be short.
+    unnamed: { a: { ...list(unnamed(a), 'controls'), controlsNotRead: a.controlsOmitted }, b: { ...list(unnamed(b), 'controls'), controlsNotRead: b.controlsOmitted } } };
 }
 
 export const ariaLayer = Object.freeze({

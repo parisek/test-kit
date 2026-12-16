@@ -58,6 +58,7 @@ test('control-names warns for each unnamed control of run B, then cuts at 50; ar
   const answer = answerAria(a, b, {}, 1);
   assert.equal(answer.lines.onlyInB.length, 1); assert.equal(answer.lines.onlyInBOmitted, 2);
   assert.deepEqual(answer.unnamed.b.controls, [{ role: 'button', name: null }]);
+  assert.equal(answerAria(a, { ...b, controlsOmitted: 8 }, {}, 1).unnamed.b.controlsNotRead, 8);
 });
 
 test('the aria reader refuses the top level and counts a malformed control (R6.73)', () => {
@@ -76,4 +77,15 @@ test('the aria settings hash binds the Playwright version, so another version is
   const settings = version => settingsHash(LAYERS.aria.settings({}, 'local', { playwrightVersion: version }));
   assert.notEqual(settings('1.65.1'), settings('1.66.0'));
   assert.equal(settings('1.65.1'), settings('1.65.1'));
+});
+
+test('the aria read never runs past the cell deadline (section 6)', async () => {
+  const { readAria: read } = await import('../../src/capture/aria.js');
+  let asked;
+  const page = { locator: () => ({ first: () => ({ count: async () => 1, ariaSnapshot: async ({ timeout }) => { asked = timeout; return '- button "a"'; } }) }) };
+  await read(page, { id: 'home' }, () => 3000);
+  assert.equal(asked, 2000);
+  await assert.rejects(read(page, { id: 'home' }, () => 900), error => /no time left in the cell/.test(error.layerMessage));
+  const slow = { locator: () => ({ first: () => ({ count: async () => 1, ariaSnapshot: async () => { throw Object.assign(new Error('t'), { name: 'TimeoutError' }); } }) }) };
+  await assert.rejects(read(slow, { id: 'home' }, () => 9000), error => /reached its time limit/.test(error.layerMessage));
 });

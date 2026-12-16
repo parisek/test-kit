@@ -134,6 +134,7 @@ async function captureOne(browser, config, side, target, viewport, runDir, prove
   const settleProgress = {};
   // R6.40: the durations of the cell. The timer starts with the navigation step; each return and each failure stores them.
   const cellTimer = createCellTimer(() => performance.now());
+  const cellStart = performance.now();
   cellTimer.step('navigate');
   const deadline = new Promise((_, reject) => {
     timer = setTimeout(() => { expired = true; reject(deadlineError()); }, config.screenshot.timeoutMs);
@@ -415,7 +416,7 @@ async function captureOne(browser, config, side, target, viewport, runDir, prove
     const captureLayers = async () => {
       if (config.artifacts.includes('aria')) {
         phase = 'aria';
-        artifacts.aria = await storeLayer({ kind: 'aria', provenance: provenance.aria, runDir, targetId: target.id, viewportId: viewport.id, valid, read: () => readAria(page, target) });
+        artifacts.aria = await storeLayer({ kind: 'aria', provenance: provenance.aria, runDir, targetId: target.id, viewportId: viewport.id, valid, read: () => readAria(page, target, () => config.screenshot.timeoutMs - (performance.now() - cellStart)) });
       }
       if (securityWatch) {
         phase = 'security';
