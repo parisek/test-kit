@@ -33,6 +33,11 @@ test('untrusted text: control characters become spaces, URLs keep the origin onl
     ['(see https://host.example-site.net/a[1]?token=secret)', '(see https://host.example-site.net'],
     ['http://user:secret@host.example-site.net:99999/x', 'http://host.example-site.net:99999'],
     ['WSS://Host.Example-Site.net/socket?token=secret', 'wss://host.example-site.net'],
+    ['Not allowed to load local resource: file:///home/someone/private/a.png', 'Not allowed to load local resource: file://'],
+    ['fetch //cdn.example-site.net/a.js?token=secret', 'fetch //cdn.example-site.net'],
+    ['x_https://example-site.net/p?token=secret', 'x_https://example-site.net'],
+    ['https://example-site.net;jsessionid=secret/x', 'https://example-site.net'],
+    ['chrome-extension://abcdef/private.js', 'chrome-extension://abcdef'],
   ]) {
     assert.equal(messageText(input, 500), output, input);
     assert.doesNotMatch(messageText(input, 500), /secret|private/);
@@ -110,6 +115,10 @@ test('console checks: every error of run B, and each error of B that run A lacks
   assert.ok(result.findings.every(finding => !('count' in finding.evidence)), 'The evidence holds no count, so the fingerprint stays equal across runs.');
   assert.equal(result.changed, true);
   assert.deepEqual(result.counts, { errors: 3 });
+  // The own origin matches only as a whole host and port; a default port in the text reads as the origin.
+  const hosts = compareConsole(record([item('error', 'x https://example-site.net:443'), item('error', 'y https://example-site.net.cdn.example')]),
+    record([item('error', 'x http://127.0.0.1:8'), item('error', 'y http://127.0.0.1:8.cdn.example')]), { a: 'https://example-site.net', b: 'http://127.0.0.1:8' });
+  assert.deepEqual(hosts.findings.filter(finding => finding.checkId === 'console-change').map(finding => finding.message), ['New console error: y http://127.0.0.1:8.cdn.example']);
   assert.deepEqual(compareConsole(a, a, { a: 'x', b: 'x' }).findings.map(finding => finding.checkId), ['console-errors']);
   assert.equal(compareConsole(a, a, { a: 'x', b: 'x' }).changed, false);
   const answer = answerConsole(a, b, { a: 'http://127.0.0.1:8080', b: 'https://example-site.net' }, 1);
@@ -177,4 +186,46 @@ test('compareLayerArtifact: a changed file fails, a bad top level fails with the
   assert.match(refused.artifact.diagnostic, /console file of run b is invalid/);
   assert.equal(refused.findings.length, 0);
   assert.equal((await pair(t, { versionB: '9.9.9' })).artifact.state, 'incompatible');
+});
+
+test('storeLayer fails the artifact alone: over 2 MiB, a page that left its side, a read error (section 6, "New layers")', async t => {
+  const { storeLayer } = await import('../../src/layers/store.js');
+  const { readdir } = await import('node:fs/promises');
+  const runDir = await mkdtemp(join(tmpdir(), 'test-kit-layer-store-'));
+  t.after(() => rm(runDir, { recursive: true, force: true }));
+  const provenance = { tool: 'test-kit-console', version: CONSOLE_VERSION, browserVersion: '1', settingsHash: 'sha256:x' };
+  const base = { kind: 'console', provenance, runDir, targetId: 'home', viewportId: 'phone' };
+  const ok = await storeLayer({ ...base, read: () => record([]) });
+  assert.equal(ok.state, 'captured');
+  assert.equal(ok.path, 'console/home/phone.json');
+  for (const options of [{ read: () => ({ text: 'x'.repeat(2 * 1024 * 1024) }) }, { read: () => record([]), valid: () => false }, { read: () => { throw new Error('secret page text'); } }]) {
+    await rm(join(runDir, 'console'), { recursive: true, force: true });
+    const failed = await storeLayer({ ...base, ...options });
+    assert.equal(failed.state, 'failed');
+    assert.equal(failed.error.code, 'CONSOLE_CAPTURE_FAILED');
+    assert.doesNotMatch(failed.error.message, /secret/);
+    assert.equal(failed.path, undefined);
+    assert.deepEqual(await readdir(runDir), [], 'A failed step leaves no file.');
+  }
+});
+
+test('query --artifact console names the run of a refused file and quotes no stored text', async t => {
+  const { queryArtifact } = await import('../../src/query/artifact.js');
+  const { artifact, findings } = await pair(t);
+  const root = await mkdtemp(join(tmpdir(), 'test-kit-console-query-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const report = { schemaVersion: SCHEMA_VERSION, meta: { title: 't', generated: new Date(0).toISOString(), matchBelow: 3, primaryViewport: 'phone', viewports: [{ id: 'phone', width: 400, height: 800 }] },
+    runs: [{ id: 'a' }, { id: 'b' }], pair: { kind: 'update', aRunId: 'a', bRunId: 'b' }, causes: [], rules: {},
+    checks: Object.fromEntries(['console-errors', 'console-change'].map(id => [id, { basis: LAYER_CHECKS[id].basis, layer: 'package', title: LAYER_CHECKS[id].title }])),
+    entries: [{ id: 'home', kind: 'page', title: 'home', path: '/', artifacts: {}, viewports: [{ id: 'phone', state: 'complete', availability: { a: 'ok', b: 'ok' }, artifacts: { console: artifact } }] }], findings };
+  await writeFile(join(root, 'report.json'), JSON.stringify(report));
+  await mkdir(join(root, 'runs/a/console/home'), { recursive: true });
+  await mkdir(join(root, 'runs/b/console/home'), { recursive: true });
+  await writeFile(join(root, artifact.a.src), JSON.stringify(record([item('error', 'old')])));
+  await writeFile(join(root, artifact.b.src), '{"items": "secret page text');
+  await assert.rejects(queryArtifact(join(root, 'report.json'), { target: 'home', viewport: 'phone', artifact: 'console' }),
+    error => /console file of run B \(b\)/.test(error.message) && !/secret/.test(error.message));
+  await writeFile(join(root, artifact.b.src), JSON.stringify(record([item('error', 'old'), item('error', 'new')])));
+  const answer = await queryArtifact(join(root, 'report.json'), { target: 'home', viewport: 'phone', artifact: 'console' });
+  assert.deepEqual(answer.facts.added, [{ kind: 'error', text: 'new', source: null }]);
 });

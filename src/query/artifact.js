@@ -110,9 +110,13 @@ export async function queryArtifact(reportPath, { target, viewport, artifact, ma
   if (LAYER_ARTIFACTS.includes(artifact)) {
     if (index.state === 'complete' && index.a?.src && index.b?.src) {
       const layer = LAYERS[artifact];
-      const side = async src => layer.read(JSON.parse(await readSidecar(root, src, MAX_LAYER_BYTES)));
+      // The reader refuses a whole file and names the run (section 6, "New layers"). No stored text reaches the message.
+      const side = async (src, name, id) => {
+        try { return layer.read(JSON.parse(await readSidecar(root, src, MAX_LAYER_BYTES))); }
+        catch { throw new Error(`The ${artifact} file of run ${name} (${markCut(String(id), 100)}) is missing, invalid, or exceeds its limit.`); }
+      };
       const origin = id => { const run = (report.runs ?? []).find(item => item?.id === id); try { return new URL(run.settings.sides[run.side].origin).origin; } catch { return null; } };
-      result.facts = layer.answer(await side(index.a.src), await side(index.b.src), { a: origin(report.pair?.aRunId), b: origin(report.pair?.bRunId) }, maxLines);
+      result.facts = layer.answer(await side(index.a.src, 'A', report.pair?.aRunId), await side(index.b.src, 'B', report.pair?.bRunId), { a: origin(report.pair?.aRunId), b: origin(report.pair?.bRunId) }, maxLines);
       if (!fitLists(result, () => layer.lists(result.facts))) throw new Error('The answer exceeds the query byte limit. Open the report in the viewer.');
     }
     return bounded(result);

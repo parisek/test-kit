@@ -27,7 +27,14 @@ export function readConsole(value) {
 }
 
 // R6.66: for the match of `console-change` the own origin of each side reads as `<own>`, so a local and a remote side compare.
-const own = (text, origin) => typeof origin === 'string' && origin ? text.split(origin).join('<own>') : text;
+// The origin matches only as a whole: the next character may not continue a host or a port. A default port in the text
+// (`:443`) is read as the origin without it.
+const escape = value => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+const own = (text, origin) => {
+  if (typeof origin !== 'string' || !origin) return text;
+  const port = origin.startsWith('https:') ? '(?::443)?' : origin.startsWith('http:') ? '(?::80)?' : '';
+  return text.replace(new RegExp(`${escape(origin)}${port}(?![A-Za-z0-9.:-])`, 'gi'), '<own>');
+};
 const key = (item, origin) => `${item.kind}\u0000${own(item.text, origin)}`;
 const evidence = item => ({ kind: item.kind, text: item.text, source: item.source });
 const message = (prefix, item) => `${prefix} ${item.kind}: ${item.text || '(no text)'}`;

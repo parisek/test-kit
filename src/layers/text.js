@@ -22,17 +22,20 @@ export function originOf(value, max = 300) {
   } catch { return null; }
 }
 
-// Every absolute URL with a scheme of the web in a text, reduced to its origin. A URL runs from its scheme to the next
-// white space, quote, backtick or angle bracket: brackets and parentheses stay inside it, so a query string such as
-// `?q=(x)&token=y` goes with the path. The origin is read from the authority by hand, so an invalid URL, an IPv6 host
-// and user info are handled too: the user info goes, the host and the port stay. The path, the query string and the
-// fragment go. A part of a URL after a white space is text, not URL.
-const URL_IN_TEXT = /\b(https?|wss?):\/\/[^\s"'<>`]*/gi;
-function reduceUrl(match, scheme) {
-  const rest = match.slice(scheme.length + 3);
-  const authority = rest.split(/[/?#\\]/, 1)[0];
+// Every URL in a text, reduced to its origin (R6.65). A URL is `<scheme>://...` with any scheme (`http`, `file`,
+// `chrome-extension`, ...) or a protocol-relative `//host...`. It runs to the next white space, quote, backtick or angle
+// bracket: brackets and parentheses stay inside it, so a query string such as `?q=(x)&token=y` goes with the path. The
+// origin is read from the authority by hand, so an invalid URL, an IPv6 host and user info are handled too: the user info
+// goes, the host and the port stay, and the path, the query string, the fragment and any `;` parameter go. A `file:` URL
+// keeps `file://` only. A part of a URL after a white space is text, not URL.
+const URL_IN_TEXT = /(?<![A-Za-z0-9+.-])([A-Za-z][A-Za-z0-9+.-]*:)?\/\/[^\s"'<>`]*/g;
+function reduceUrl(match, scheme = '') {
+  // A protocol-relative reference needs a host after the slashes; `a // b` or `///` is text.
+  if (!scheme && !/^\/\/[A-Za-z0-9[]/.test(match)) return match;
+  const rest = match.slice(scheme.length + 2);
+  const authority = rest.split(/[/?#\\;]/, 1)[0];
   const host = authority.slice(authority.lastIndexOf('@') + 1);
-  return `${scheme.toLowerCase()}://${host.toLowerCase()}`;
+  return `${scheme.toLowerCase()}//${host.toLowerCase()}`;
 }
 export function originsOnly(text) {
   return text.replace(URL_IN_TEXT, reduceUrl);
