@@ -107,23 +107,40 @@ export function parseServerHtml(text) {
 	const jsonLd = [];
 	const elements = [];
 	const labelFor = new Set();
-	const stack = []; // open elements: { name, element, hidden, label, unclosed }
+	// The open elements. Counters and a chain of guards replace scans of the stack, so each token costs O(1)
+	// amortized and the whole read stays linear in the length of the text, also with many unclosed elements.
+	const stack = []; // open elements: { name, hidden, label, guard, button }
+	const openCount = new Map();
+	const guards = []; // every guard in creation order: { hidden, label, unclosed, parent }
+	const buttons = []; // open buttons: { element, hiddenDepth }
+	let guard = null, hiddenDepth = 0, labelDepth = 0;
 	const words = [];
 	let index = 0, inBody = false, templates = 0, headNoscript = 0;
-	const openHidden = () => stack.some((item) => item.hidden);
 	const addText = (raw) => {
 		if (!inBody || templates || headNoscript) return;
 		const value = decodeText(raw);
 		if (!value.trim()) return;
-		for (const item of stack) if (item.element?.name === 'button') item.element.text += value;
-		if (!openHidden()) words.push(value);
+		// R6.55: text inside a hidden descendant does not name a button.
+		for (const item of buttons) if (item.hiddenDepth === hiddenDepth) item.element.text += value;
+		if (!hiddenDepth) words.push(value);
+	};
+	const pop = () => {
+		const item = stack.pop();
+		openCount.set(item.name, openCount.get(item.name) - 1);
+		if (item.hidden) hiddenDepth--;
+		if (item.label) labelDepth--;
+		if (item.guard) guard = item.guard.parent;
+		if (item.button) buttons.pop();
+		return item;
 	};
 	// Closes the open elements down to the nearest one named `name`. An element closed without its own end tag is unclosed.
 	const close = (name) => {
-		const at = stack.findLastIndex((item) => item.name === name);
-		if (at < 0) return;
-		const removed = stack.splice(at);
-		for (const item of removed.slice(1)) item.unclosed = true;
+		if (!openCount.get(name)) return;
+		for (;;) {
+			const item = pop();
+			if (item.name === name) return;
+			if (item.guard) item.guard.unclosed = true;
+		}
 	};
 	while (index < length) {
 		const open = text.indexOf('<', index);
@@ -178,26 +195,40 @@ export function parseServerHtml(text) {
 			continue;
 		}
 		if (inBody) {
+			// The HTML parser closes an open button at the start tag of a button, so at most one button is open.
+			if (name === 'button') close('button');
 			const hiddenHere = has(attrs, 'hidden');
-			const ancestorsHidden = openHidden();
-			const element = { name, attrs, hidden: hiddenHere || ancestorsHidden, inLabel: stack.some((item) => item.name === 'label'),
-				guards: stack.filter((item) => item.hidden || item.name === 'label'), text: '', imageAlt: false };
+			const element = { name, attrs, hidden: hiddenHere || hiddenDepth > 0, inLabel: labelDepth > 0, guard, text: '', imageAlt: false };
 			// A hidden element counts only when an end tag that the check needs is missing: then it cannot be decided.
-			if (!element.hidden || element.guards.length) elements.push(element);
-			if (name === 'label' && filled(attrs.for)) labelFor.add(attrs.for);
-			if (name === 'img' && filled(attrs.alt)) for (const item of stack) if (item.element?.name === 'button') item.element.imageAlt = true;
-			if (!VOID.has(name) && name !== 'body' && name !== 'html') stack.push({ name, element, hidden: hiddenHere, unclosed: false });
+			if (!element.hidden || guard) elements.push(element);
+			// R6.55: a hidden label names no control.
+			if (name === 'label' && filled(attrs.for) && !element.hidden) labelFor.add(attrs.for);
+			if (name === 'img' && filled(attrs.alt)) for (const item of buttons) if (item.hiddenDepth === hiddenDepth) item.element.imageAlt = true;
+			if (!VOID.has(name) && name !== 'body' && name !== 'html') {
+				const item = { name, hidden: hiddenHere, label: name === 'label', guard: null, button: name === 'button' };
+				if (hiddenHere || item.label) { item.guard = { hidden: hiddenHere, label: item.label, unclosed: false, parent: guard }; guards.push(item.guard); guard = item.guard; }
+				if (hiddenHere) hiddenDepth++;
+				if (item.label) labelDepth++;
+				if (item.button) buttons.push({ element, hiddenDepth });
+				openCount.set(name, (openCount.get(name) ?? 0) + 1);
+				stack.push(item);
+			}
 		}
 		if (SKIPPED.has(name)) index = skipText(text, name, index);
 	}
 	// An element still open at the end of the text has no end tag.
-	for (const item of stack) item.unclosed = true;
+	for (const item of stack) if (item.guard) item.guard.unclosed = true;
 	// `hiddenOpen`: a hidden ancestor has no end tag, so the check cannot tell whether the element is hidden.
 	// `labelOpen`: an enclosing label has no end tag, so the check cannot tell whether the label holds the element.
+	// A guard is created after its parent, so one pass in creation order fills both flags of the whole chain.
+	for (const item of guards) {
+		item.hiddenOpen = (item.hidden && item.unclosed) || Boolean(item.parent?.hiddenOpen);
+		item.labelOpen = (item.label && item.unclosed) || Boolean(item.parent?.labelOpen);
+	}
 	for (const element of elements) {
-		element.hiddenOpen = element.guards.some((item) => item.hidden && item.unclosed);
-		element.labelOpen = element.guards.some((item) => item.name === 'label' && item.unclosed);
-		delete element.guards;
+		element.hiddenOpen = Boolean(element.guard?.hiddenOpen);
+		element.labelOpen = Boolean(element.guard?.labelOpen);
+		delete element.guard;
 	}
 	return { head, metas, jsonLd, elements: elements.filter((element) => element.hiddenOpen || !element.hidden), labelFor, text: words.join(' ') };
 }

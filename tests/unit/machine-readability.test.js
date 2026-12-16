@@ -12,6 +12,7 @@ import { normalizeConfig } from '../../src/config/normalize.js';
 import { parseCommand } from '../../src/cli/run.js';
 import { compareContentArtifact } from '../../src/content/compare-artifact.js';
 import { validateContentComparison } from '../../src/content/compare.js';
+import { summarizeRunFeedback } from '../../src/workflow/feedback.js';
 
 const doc = (text = 'Example site') => ({ schemaVersion: 1, extractorVersion: '1.1.0', source: 'settled-dom', title: 'Example', lang: 'en', text,
 	headings: [{ level: 1, text: 'Example' }], images: [], links: [], omitted: { headings: 0, images: 0, links: 0, text: false } });
@@ -148,6 +149,24 @@ test('R6.56: text-without-js compares the words of the server body with the sett
 	assert.equal(cut[0].evidence.settledCut, true);
 });
 
+test('R6.53: the tokenizer stays linear with many unclosed or nested elements', () => {
+	// Valid HTML may leave out end tags; site HTML is untrusted, so the read must not grow with the square of the size.
+	for (const html of ['<body><table>' + '<tr><td>a<td>b<td>c<td>d'.repeat(20000), '<body>' + '<div>'.repeat(400000), '<body>' + '<label hidden><span>'.repeat(100000) + '<input>',
+		'<body>' + '<div>'.repeat(200000) + '</x>'.repeat(200000)]) {
+		const started = performance.now();
+		parseServerHtml(html);
+		assert.ok(performance.now() - started < 10000, `${html.slice(0, 30)}: ${Math.round(performance.now() - started)} ms`);
+	}
+});
+
+test('R6.55: hidden content names no control', () => {
+	assert.deepEqual(messages(run('control-label', '<body><button><span hidden>Go</span></button><button><span hidden><img alt="Go"></span></button></body>')),
+		['A button has no text or name in the server HTML.', 'A button has no text or name in the server HTML.']);
+	assert.deepEqual(messages(run('control-label', '<body><div hidden><label for="q">Search</label></div><input id="q"></body>')), ['A input has no name in the server HTML.']);
+	// A button start tag closes an open button, as the HTML parser does.
+	assert.deepEqual(run('control-label', '<body><button>One<button>Two</button></body>'), []);
+});
+
 test('R6.53: a side without usable server HTML gives one incomplete finding with the reason', () => {
 	for (const id of MACHINE_READABILITY) {
 		const findings = builtinChecks[id].check(doc(), { targetId: 'home', viewportId: 'desktop', serverHtml: { reason: 'The response is not HTML.' } });
@@ -197,5 +216,23 @@ test('R6.53: compareContentArtifact gives the stored html artifact of each side 
 		gone.run.settings = normalizeConfig({ ...base, targets: [{ id: 'home', kind: 'page', path: '/', expectStatus: 410 }] });
 		const expected = await compare(gone, gone, 'gone');
 		assert.equal(expected.result.artifact.state, 'complete');
+	} finally { await rm(root, { recursive: true, force: true }); }
+});
+
+test('R6.53: run feedback gives the stored html artifact of the cell to the checks', async () => {
+	const root = await mkdtemp(join(tmpdir(), 'tk-machine-run-'));
+	try {
+		const settings = normalizeConfig({ schemaVersion: 1, sides: { local: { origin: 'http://127.0.0.1:8000' } }, targets: [{ id: 'home', kind: 'page', path: '/' }],
+			viewports: [{ id: 'desktop', width: 1280, height: 900 }], artifacts: ['content', 'html'], checks: ['machine-readability'] });
+		const dir = join(root, 'runs', 'run-1');
+		await mkdir(join(dir, 'content', 'home'), { recursive: true }); await mkdir(join(dir, 'html', 'home'), { recursive: true });
+		await writeFile(join(dir, 'content', 'home', 'desktop.json.gz'), gzipSync(JSON.stringify(doc())));
+		await writeFile(join(dir, 'html', 'home', 'desktop.txt'), GOOD.replace('<meta name="description" content="An example page.">', ''));
+		const content = { kind: 'content', tool: 'test-kit-content', version: '1.1.0', settingsHash: 'sha256:' + 'a'.repeat(64), browserVersion: 'chromium 1', state: 'captured', path: 'content/home/desktop.json.gz' };
+		const html = { kind: 'html', tool: 'playwright', version: '1', settingsHash: 'sha256:' + 'b'.repeat(64), browserVersion: 'chromium 1', contentType: 'text/html', state: 'captured', path: 'html/home/desktop.txt' };
+		const run = { id: 'run-1', side: 'local', state: 'complete', settings, captures: [{ targetId: 'home', viewportId: 'desktop', state: 'captured', statusCode: 200, artifacts: { content, html } }] };
+		const feedback = await summarizeRunFeedback(run, join(root, 'runs'), { persist: false });
+		assert.equal(feedback.state, 'complete');
+		assert.deepEqual(feedback.findings.map((item) => item.checkId), ['meta-description']);
 	} finally { await rm(root, { recursive: true, force: true }); }
 });
