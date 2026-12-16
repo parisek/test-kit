@@ -504,6 +504,8 @@ async function captureOne(browser, config, side, target, viewport, runDir, prove
       await runPackStep();
       await captureLayers();
       await captureConsent();
+      // R3.3, R3.10: a refused request outside the click (the wait for the window end) still fails the cell.
+      if (edge || blocked || unexpectedNavigation) throw new Error('Nonlocal navigation');
       await captureBehavior();
       if (edge) throw new Error('Remote edge stop');
       return { ...identity, state: 'captured', statusCode, finalPath, ...stored(), artifacts, ...droppedFields(droppedLog), timings: cellTimer.timings() };
@@ -550,6 +552,8 @@ async function captureOne(browser, config, side, target, viewport, runDir, prove
     await runPackStep();
     await captureLayers();
     await captureConsent();
+    // R3.3, R3.10: a refused request outside the click (the wait for the window end) still fails the cell.
+    if (edge || blocked || unexpectedNavigation) throw new Error('Nonlocal navigation');
     await captureBehavior();
     // R3.6: a behavior step can also meet the edge.
     if (edge) throw new Error('Remote edge stop');
