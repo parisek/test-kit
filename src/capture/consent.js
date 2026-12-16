@@ -11,11 +11,16 @@ export function watchConsent({ config, side, startedAt, clock = () => performanc
   const log = createConsentLog({ origin: config.sides[side].origin, remote: config.sides[side].remote === true, startedAt });
   let cookieTimer = null;
   let cookies = null;
+  // R6.62: a new document of the page that the click causes ends the after window. A same-document URL change
+  // (pushState, a hash) sends no navigation request, so it does not end it.
+  let onNavigation = null;
   return {
     log,
     request: ({ url, resourceType, outcome }) => recordConsentRequest(log, { url, resourceType, outcome, at: clock() }),
     fail: reason => failConsent(log, reason),
     popup: () => { log.popup = true; },
+    // The route calls it for a top-level navigation request of the page while the click acts.
+    navigation: () => { if (log.stage !== 'after') return; log.navigated = true; onNavigation?.(); },
     // The load event of the navigation. The cookies of the context are read at the end of the window, also when a
     // read-only step still runs then (R6.61).
     loaded(context) {
@@ -32,7 +37,8 @@ export function watchConsent({ config, side, startedAt, clock = () => performanc
       const limit = Math.max(0, log.windowEnd - clock()) + STEP_EXTRA_MS;
       if (left() < limit + STEP_MARGIN_MS) throw layerError('The consent step did not start: no time left in the cell.');
       let timer;
-      const limited = new Promise((_, reject) => { timer = setTimeout(() => reject(layerError('The consent step reached its time limit.')), limit); });
+      let over = false;
+      const limited = new Promise((_, reject) => { timer = setTimeout(() => { over = true; log.stage = 'closed'; reject(layerError('The consent step reached its time limit.')); }, limit); });
       try {
         return await Promise.race([limited, (async () => {
           // When the read-only steps end early, the step waits for the rest of the window (R6.61).
@@ -52,9 +58,9 @@ export function watchConsent({ config, side, startedAt, clock = () => performanc
             if (!found) action = 'not-found';
             else {
               // R6.62: the requests of the next 3000 ms are `after`. A navigation that the click causes ends this window.
-              let navigated;
-              const ended = new Promise(resolve => { navigated = frame => { if (frame === page.mainFrame()) { log.navigated = true; resolve(); } }; });
-              page.on('framenavigated', navigated);
+              const ended = new Promise(resolve => { onNavigation = resolve; });
+              // After the limit the step does nothing more: no click, and no exception of R6.62.
+              if (over) return { record: consentRecord(log, { waitMs, sweep, cookies: list, action }), failure: log.failure };
               log.stage = 'after';
               try {
                 await button.click({ timeout: FIND_MS });
@@ -63,7 +69,7 @@ export function watchConsent({ config, side, startedAt, clock = () => performanc
               } catch {
                 action = 'failed';
                 failConsent(log, 'The click on the cookieBar.accept button failed.');
-              } finally { page.off('framenavigated', navigated); log.stage = 'closed'; }
+              } finally { onNavigation = null; log.stage = 'closed'; }
             }
           }
           return { record: consentRecord(log, { waitMs, sweep, cookies: list, action }), failure: log.failure };

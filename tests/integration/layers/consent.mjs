@@ -18,6 +18,7 @@ const pages = {
   '/write': bar("fetch('/consent', { method: 'POST', body: 'x' })"),
   '/popup': bar("window.open('/next')"),
   '/away': bar("location.href = '/next'"),
+  '/push': bar("history.pushState({}, '', '/pushed'); setTimeout(() => fetch('/late.json'), 300)"),
   '/redir': bar("location.href = '/hop'"),
   '/leave': bar("location.href = 'https://elsewhere.example-site.net/x?token=secret'"),
   '/none': '<p>No bar</p>',
@@ -87,6 +88,10 @@ try {
   assert.equal(cell('redir').state, 'captured');
   assert.equal(cell('redir').artifacts.consent.state, 'failed', JSON.stringify(cell('redir').artifacts.consent));
   assert.match(cell('redir').artifacts.consent.error.message, /navigates to another origin/);
+  // A same-document URL change is no navigation: the after window keeps its requests (R6.62).
+  const push = await record('push');
+  assert.equal(push.navigated, false);
+  assert.deepEqual(push.after.map(group => group.resourceType), ['fetch']);
   assert.equal(cell('none').artifacts.consent.state, 'captured');
   assert.equal((await record('none')).action, 'not-found');
 

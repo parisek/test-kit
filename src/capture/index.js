@@ -218,6 +218,7 @@ async function captureOne(browser, config, side, target, viewport, runDir, prove
         // leaves the machine. They fail the consent artifact only, and the cell keeps its other artifacts. A popup of the
         // consent action is closed and recorded.
         if (consentActing() && !ownPage) { consentWatch.popup(); await route.abort('blockedbyclient'); return; }
+        if (consentActing() && topLevel && request.isNavigationRequest()) consentWatch.navigation();
         const leaves = originBound && topLevel && request.isNavigationRequest() && !isOwnOrigin(request.url(), config.sides[side].origin);
         if (consentActing() && (decision === 'block' || (decision === 'allow' && leaves))) {
           consentWatch.fail(!['GET', 'HEAD'].includes(request.method()) ? 'The consent action sends a request that writes data.' : 'The consent action navigates to another origin.');
@@ -504,8 +505,8 @@ async function captureOne(browser, config, side, target, viewport, runDir, prove
       await runPackStep();
       await captureLayers();
       await captureConsent();
-      // R3.3, R3.10: a refused request outside the click (the wait for the window end) still fails the cell.
-      if (edge || blocked || unexpectedNavigation) throw new Error('Nonlocal navigation');
+      // R3.3, R3.10: with consent, a refused request outside the click (the wait for the window end) still fails the cell.
+      if (consentWatch && (edge || blocked || unexpectedNavigation)) throw new Error('Nonlocal navigation');
       await captureBehavior();
       if (edge) throw new Error('Remote edge stop');
       return { ...identity, state: 'captured', statusCode, finalPath, ...stored(), artifacts, ...droppedFields(droppedLog), timings: cellTimer.timings() };
@@ -552,8 +553,8 @@ async function captureOne(browser, config, side, target, viewport, runDir, prove
     await runPackStep();
     await captureLayers();
     await captureConsent();
-    // R3.3, R3.10: a refused request outside the click (the wait for the window end) still fails the cell.
-    if (edge || blocked || unexpectedNavigation) throw new Error('Nonlocal navigation');
+    // R3.3, R3.10: with consent, a refused request outside the click (the wait for the window end) still fails the cell.
+    if (consentWatch && (edge || blocked || unexpectedNavigation)) throw new Error('Nonlocal navigation');
     await captureBehavior();
     // R3.6: a behavior step can also meet the edge.
     if (edge) throw new Error('Remote edge stop');
