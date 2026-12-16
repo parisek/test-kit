@@ -90,6 +90,8 @@ test('the console reader refuses the top level and counts a malformed item as om
   const good = { kind: 'error', text: 'ok', source: null, count: 1 };
   const read = readConsole({ items: [good, { ...good, kind: 'log' }, { ...good, text: 'a\nb' }, { ...good, text: 'x'.repeat(501) }, { ...good, source: 'https://e.example/p' }, { ...good, count: 0 }], itemsOmitted: 2, policyOmitted: 3 });
   assert.deepEqual(read, { items: [good], itemsOmitted: 7, policyOmitted: 3 });
+  // A stored text that still holds a URL path or query string is malformed (R6.65, R6.67).
+  assert.deepEqual(readConsole({ items: [good, { ...good, text: 'leak https://a.example-site.net/private?token=secret' }], itemsOmitted: 0, policyOmitted: 0 }), { items: [good], itemsOmitted: 1, policyOmitted: 0 });
   // Equal kind and text are one item, so a second one is malformed.
   assert.deepEqual(readConsole({ items: [good, { ...good, count: 4 }], itemsOmitted: 0, policyOmitted: 0 }), { items: [good], itemsOmitted: 1, policyOmitted: 0 });
 });

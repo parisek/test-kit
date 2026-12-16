@@ -2,6 +2,7 @@
 // `query` and the count of `summary`. Pure: no DOM, no file system (R4.4).
 import { CONSOLE_VERSION, ITEM_KINDS, ERROR_KINDS, MAX_ITEMS, MAX_TEXT } from './collect.js';
 import { boundedText, isOrigin, isCount, isPlain, LayerShapeError } from '../layers/shape.js';
+import { originsOnly } from '../layers/text.js';
 
 const isError = item => ERROR_KINDS.includes(item.kind);
 
@@ -17,7 +18,9 @@ export function readConsole(value) {
     // Equal kind and text are one item (R6.65), so a second item with them is malformed.
     const key = isPlain(item) ? `${item.kind}\u0000${item.text}` : null;
     if (isPlain(item) && ITEM_KINDS.includes(item.kind) && boundedText(item.text, MAX_TEXT) && (item.source === null || isOrigin(item.source))
-      && isCount(item.count) && item.count >= 1 && !seen.has(key)) { seen.add(key); items.push({ kind: item.kind, text: item.text, source: item.source, count: item.count }); }
+      && isCount(item.count) && item.count >= 1 && !seen.has(key)
+      // Every URL in a text is reduced to its origin (R6.65), so a stored text with a path or a query string is malformed.
+      && originsOnly(item.text) === item.text) { seen.add(key); items.push({ kind: item.kind, text: item.text, source: item.source, count: item.count }); }
     else malformed += 1;
   }
   return { items, itemsOmitted: value.itemsOmitted + malformed, policyOmitted: value.policyOmitted };
