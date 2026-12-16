@@ -13,9 +13,9 @@ const items = (owner, key, counter, valid, malformed) => owner[key].filter(item 
   return false;
 });
 const plainText = (value, max) => boundedText(value, max) && originsOnly(value) === value;
-const isStop = item => isPlain(item) && plainText(item.role, MAX_ROLE) && item.role !== '' && plainText(item.name, MAX_NAME) && typeof item.visible === 'boolean';
+const isStop = item => isPlain(item) && plainText(item.role, MAX_ROLE) && item.role !== '' && plainText(item.name, MAX_NAME) && (typeof item.visible === 'boolean' || item.visible === null);
 const isControl = item => isPlain(item) && plainText(item.role, MAX_ROLE) && item.role !== '' && plainText(item.name, MAX_NAME);
-const isAnimation = item => isPlain(item) && boundedText(item.name, MAX_NAME) && (item.iterations === null || isCount(item.iterations)) && isCount(item.durationMs);
+const isAnimation = item => isPlain(item) && plainText(item.name, MAX_NAME) && (item.iterations === null || isCount(item.iterations)) && isCount(item.durationMs);
 
 function probe(name, value, malformed) {
   if (!isPlain(value) || !STATES.includes(value.state)) throw new LayerShapeError(`The ${name} probe is outside the bounds of R6.74.`);
@@ -68,10 +68,9 @@ export function compareInteraction(a, b) {
   const add = (message, evidence) => findings.push({ checkId: 'interaction', basis: 'absolute', severity: 'warning', message, evidence });
   const keys = done('keyboard') ? b.keyboard : { trap: false, focus: [] };
   if (keys.trap) add('A keyboard trap: focus stays on one element for 3 presses of Tab.', { probe: 'keyboard', trap: true });
-  const hidden = keys.focus.filter(stop => !stop.visible);
-  // A repeated stop (the same role and name) gives one finding, so the message and the fingerprint stay stable.
-  const seen = new Set();
-  const unique = hidden.filter(stop => { const key = `${stop.role}\u0000${stop.name}`; if (seen.has(key)) return false; seen.add(key); return true; });
+  // R6.77: one finding for each focus stop with `visible: false`; `null` (not measured) gives none.
+  const hidden = keys.focus.filter(stop => stop.visible === false);
+  const unique = hidden;
   for (const stop of unique.slice(0, MAX_FOCUS_FINDINGS))
     add(`No visible focus style on ${label(stop)}. The probe reads outline and box-shadow only; a background, border or underline style reads as not visible.`, { probe: 'keyboard', role: stop.role, name: stop.name });
   // The message holds no count, so its fingerprint stays equal when the count changes.

@@ -500,10 +500,13 @@ async function captureOne(browser, config, side, target, viewport, runDir, prove
       phase = 'interaction';
       // R6.62: after a navigation of the consent action the probes would read another document.
       // A navigation to another origin that the route aborted leaves an error document: the same reason applies.
-      const read = consentWatch?.log.navigated || (consentWatch?.log.failure && !onSide(page.url()))
+      const skip = Boolean(consentWatch?.log.navigated || (consentWatch?.log.failure && !onSide(page.url())));
+      const read = skip
         ? async () => ({ record: skippedRecord('the consent action navigated'), failure: null })
         : () => runInteraction({ page, viewport, left: () => config.screenshot.timeoutMs - (performance.now() - cellStart) });
-      artifacts.interaction = await storeLayer({ kind: 'interaction', provenance: provenance.interaction, runDir, targetId: target.id, viewportId: viewport.id, valid, failing: true, read });
+      // A skipped record reads nothing of the page, so an error document left by the consent action does not fail it.
+      const skipValid = () => !expired && !edge && !blocked && !unexpectedNavigation;
+      artifacts.interaction = await storeLayer({ kind: 'interaction', provenance: provenance.interaction, runDir, targetId: target.id, viewportId: viewport.id, valid: skip ? skipValid : valid, failing: true, read });
     };
     const captureBehavior = async () => {
       if (!config.artifacts.includes('behavior')) return;
@@ -533,6 +536,8 @@ async function captureOne(browser, config, side, target, viewport, runDir, prove
       // R3.3, R3.10: with consent, a refused request outside the click (the wait for the window end) still fails the cell.
       if (consentWatch && (edge || blocked || unexpectedNavigation)) throw new Error('Nonlocal navigation');
       await captureInteraction();
+      // R3.3, R3.10: a request that a probe makes the route refuse fails the cell, as after any other step.
+      if (edge || blocked || unexpectedNavigation) throw new Error('Nonlocal navigation');
       await captureBehavior();
       if (edge) throw new Error('Remote edge stop');
       settleConsent();
@@ -583,6 +588,8 @@ async function captureOne(browser, config, side, target, viewport, runDir, prove
     // R3.3, R3.10: with consent, a refused request outside the click (the wait for the window end) still fails the cell.
     if (consentWatch && (edge || blocked || unexpectedNavigation)) throw new Error('Nonlocal navigation');
     await captureInteraction();
+    // R3.3, R3.10: a request that a probe makes the route refuse fails the cell, as after any other step.
+    if (edge || blocked || unexpectedNavigation) throw new Error('Nonlocal navigation');
     await captureBehavior();
     // R3.6: a behavior step can also meet the edge.
     if (edge) throw new Error('Remote edge stop');

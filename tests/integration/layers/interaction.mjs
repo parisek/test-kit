@@ -16,9 +16,10 @@ const pages = {
 <div style="width: 400px">Wide block</div><div id="clip" style="width: 60px; overflow: hidden; white-space: nowrap">A long text that is cut</div><div class="spin"></div>`,
   '/trap': `<a href="/x">Before</a><input id="trap" aria-label="Trap" onkeydown="if (event.key === 'Tab') event.preventDefault()"><a href="/y">After</a>`,
   '/opaque': `<a href="/a">First</a><iframe sandbox="allow-scripts" srcdoc="<a href='#1'>1</a><a href='#2'>2</a><a href='#3'>3</a><a href='#4'>4</a>"></iframe>
-<x-closed></x-closed><script>customElements.define('x-closed', class extends HTMLElement { constructor() { super(); const root = this.attachShadow({ mode: 'closed' });
+<x-closed></x-closed><x-closed tabindex="0"></x-closed><script>customElements.define('x-closed', class extends HTMLElement { constructor() { super(); const root = this.attachShadow({ mode: 'closed' });
 root.innerHTML = '<button>a</button><button>b</button><button>c</button><button>d</button>'; } });</script><a href="/z">Last</a>`,
   '/away': `<button id="go" onclick="location.href = '/next'">Accept</button>`,
+  '/leave': `<button id="go" onclick="location.href = 'https://elsewhere.example-site.net/'">Accept</button>`,
   '/next': '<p>Next</p>',
 };
 const site = createServer((request, response) => {
@@ -62,7 +63,8 @@ try {
   const opaque = JSON.parse(await readFile(join(first.runDir, cell('opaque').artifacts.interaction.path), 'utf8'));
   assert.equal(opaque.keyboard.trap, false, JSON.stringify(opaque.keyboard));
   assert.equal(opaque.keyboard.focus.at(-1).name, 'Last');
-  assert.equal(opaque.keyboard.focus.length, 4);
+  assert.equal(opaque.keyboard.focus.length, 5);
+  assert.ok(opaque.keyboard.focus.slice(1, 4).every(stop => stop.visible === null), 'An opaque stop is not measured.');
   const report = (await compareRuns({ runsRoot, runA: first.run.id, runB: second.run.id, outputDir: join(directory, 'out') })).report;
   const index = report.entries.find(entry => entry.id === 'home').viewports[0].artifacts.interaction;
   assert.equal(index.state, 'complete', index.diagnostic);
@@ -77,13 +79,18 @@ try {
   assert.ok(answer.facts.b.notes.some(note => note.includes('prefers-reduced-motion')));
 
   // R6.62: after a navigation of the consent action the probes are skipped, and the report reads the artifact as missing.
-  const away = { ...config, sides: { local: { origin, thirdParty: 'drop' } }, targets: [{ id: 'away', kind: 'page', path: '/away' }], artifacts: ['screenshot', 'consent', 'interaction'], cookieBar: { accept: '#go', waitMs: 0 } };
+  const away = { ...config, sides: { local: { origin, thirdParty: 'drop' } }, targets: [{ id: 'away', kind: 'page', path: '/away' }, { id: 'leave', kind: 'page', path: '/leave' }], artifacts: ['screenshot', 'consent', 'interaction'], cookieBar: { accept: '#go', waitMs: 0 } };
   await writeFile(configPath, JSON.stringify(away));
   const third = await capture({ configPath, side: 'local' });
-  const skipped = third.run.captures[0].artifacts.interaction;
+  const skipped = third.run.captures.find(item => item.targetId === 'away').artifacts.interaction;
   assert.equal(skipped.state, 'captured');
   const skippedRecord = JSON.parse(await readFile(join(third.runDir, skipped.path), 'utf8'));
   assert.deepEqual(skippedRecord.keyboard, { state: 'skipped', reason: 'the consent action navigated' });
+  // A navigation to another origin that the route aborted also skips the probes (R6.62).
+  const left = third.run.captures.find(item => item.targetId === 'leave');
+  assert.equal(left.state, 'captured');
+  assert.equal(left.artifacts.interaction.state, 'captured', JSON.stringify(left.artifacts.interaction));
+  assert.equal(JSON.parse(await readFile(join(third.runDir, left.artifacts.interaction.path), 'utf8')).motion.state, 'skipped');
   console.log(`interaction artifact check passed (one run of two cells: ${Math.round(perRun)} ms)`);
 } finally {
   site.close();

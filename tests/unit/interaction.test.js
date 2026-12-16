@@ -95,3 +95,11 @@ test('the probes stop at their limit, keep finished probes and do not wait for a
   assert.deepEqual(record.keyboard, { state: 'failed', reason: 'The probes reached their time limit.' });
   await assert.rejects(runInteraction({ page: stuckPage(), viewport: { width: 800, height: 600 }, left: () => 10500 }), error => /no time left in the cell/.test(error.layerMessage));
 });
+
+test('each focus stop without a visible style gives a finding, and an unmeasured stop gives none (R6.77)', () => {
+  const a = readInteraction(JSON.parse(JSON.stringify(interactionRecord(raw))));
+  const focus = [{ role: 'button', name: 'Close', visible: false }, { role: 'button', name: 'Close', visible: false }, { role: 'iframe', name: '', visible: null }];
+  const b = readInteraction(JSON.parse(JSON.stringify(interactionRecord({ ...raw, keyboard: { ...raw.keyboard, focus } }))));
+  assert.equal(b.keyboard.focus[2].visible, null);
+  assert.equal(compareInteraction(a, b).findings.filter(item => item.evidence.probe === 'keyboard').length, 2);
+});

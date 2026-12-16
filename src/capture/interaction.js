@@ -67,11 +67,13 @@ const INSTALL = ({ key, roles }) => {
       const same = element === state.last;
       state.last = element;
       state.visited.add(element);
-      // R6.75: a frame of another origin, or a host whose focus sits in a closed shadow root, is one stop and never a
-      // trap. The probe cannot read the focus style inside it, so the stop reads `visible: true` (no finding).
-      const native = /^(A|BUTTON|INPUT|SELECT|TEXTAREA|SUMMARY|IFRAME|FRAME)$/.test(element.tagName) || element.isContentEditable;
-      const opaque = element.tagName === 'IFRAME' || element.tagName === 'FRAME' || (!element.shadowRoot && !native && element.tabIndex < 0 && !element.hasAttribute('tabindex'));
-      if (opaque) return { same, opaque, stop: { role: role(element), name: name(element), visible: true } };
+      // R6.75: a frame of another origin, or a host whose focus moves inside a closed shadow root, is one stop and never
+      // a trap. The probe cannot read the focus style inside it, so the stop reads `visible: null` (not measured).
+      // A move between two elements of one closed shadow root reaches the document as no event at all, so the probe
+      // cannot see it. A custom element without an open shadow root, the usual host of a closed one, counts as such a
+      // host when it keeps the focus (an approximation; a trap inside a closed root is not visible to the probe).
+      const opaque = element.tagName === 'IFRAME' || element.tagName === 'FRAME' || (same && element.tagName.includes('-') && !element.shadowRoot);
+      if (opaque) return { same, opaque, stop: { role: role(element), name: name(element), visible: null } };
       let visible = false;
       for (let node = element, level = 0; node && level <= 2; node = up(node), level++) {
         const now = ring(node);
@@ -152,6 +154,8 @@ export async function runInteraction({ page, viewport, left, clock = () => perfo
         if (result.left) { ended = true; break; }
         repeats = result.same ? repeats + 1 : 1;
         if (!result.same) focus.push(result.stop);
+        // A host that turns out to hold a closed shadow root: its first reading was not of the focused element.
+        else if (result.opaque && focus.length) focus.at(-1).visible = null;
         if (repeats >= TRAP_PRESSES && !result.opaque) { trap = true; break; }
       }
       if (stopped) return;

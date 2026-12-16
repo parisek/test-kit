@@ -25,7 +25,8 @@ const text = (value, max) => cleanText(originsOnly(cleanText(String(value ?? '')
 const count = value => Number.isSafeInteger(value) && value >= 0 ? value : 0;
 const reason = value => cleanText(String(value ?? 'The probe failed.'), 300);
 
-const stop = item => ({ role: text(item?.role, MAX_ROLE) || 'generic', name: text(item?.name, MAX_NAME), visible: item?.visible === true });
+// `visible` is null for a stop that the probe cannot see into (section 6: an unmeasured value is null).
+const stop = item => ({ role: text(item?.role, MAX_ROLE) || 'generic', name: text(item?.name, MAX_NAME), visible: item?.visible === null ? null : item?.visible === true });
 const control = item => ({ role: text(item?.role, MAX_ROLE) || 'generic', name: text(item?.name, MAX_NAME) });
 
 function keyboard(raw) {

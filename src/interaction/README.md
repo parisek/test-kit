@@ -12,9 +12,10 @@ The `interaction` artifact (spec R6.74 to R6.77, #535). Opt-in (R5.1).
   - Keyboard (R6.75): the probe moves the focus start to the top of the document (a short `tabindex` on the body, focus,
     blur; this runs the blur handlers of the page once). Then it reads the outline and box-shadow of every element
     without focus, once, before the first press. Each stop compares the element and two ancestors with that style.
-    The probe follows the focus into open shadow roots and same-origin frames. A frame of another origin, or a host
-    whose focus sits in a closed shadow root, is one stop, is never a trap, and reads `visible: true` (the probe cannot
-    see its style). Role and name
+    The probe follows the focus into open shadow roots and same-origin frames. A frame of another origin is one stop, is
+    never a trap, and reads `visible: null` (not measured). A move inside a closed shadow root sends no event to the
+    document, so a custom element without an open shadow root that keeps the focus counts as such a host: one stop,
+    never a trap, `visible: null` (an approximation). Each stop with `visible: false` gives one finding. Role and name
     are an approximation from the DOM (`role`, the implicit role of common elements, `aria-label`, `aria-labelledby`,
     labels, text). `unreachable` is only read when the focus left the page; after a trap or 200 presses it is `null`.
   - Zoom and reflow (R6.76): the viewport is set to half its size, then to 320 CSS px wide, then restored.
