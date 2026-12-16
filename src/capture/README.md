@@ -159,3 +159,13 @@ See `src/styleguide/README.md`.
 `timings.js` holds the pure cell timer and the reader of R6.42. `captureOne` starts the timer with the step `navigate` and moves it at each step: `html` and `status` (through `storeResponse`), `settle`, `content`, `screenshot`, `layout`, `packs` and `behavior`. Each return and each failure stores `timings: { ms, steps }` in the entry; a failed entry holds the step that failed with its time up to the failure. With `--retries`, the capture loop sets `ms` to the time of every attempt and wait; `steps` stays that of the last attempt. A kept entry (R5.13) and a `RUN_STOPPED` entry get no `timings`. The last write of `run.json` adds `timings: { ms }` for the run. The clock is `performance.now()`; tests pass `dependencies.clock`. `timings` enters no hash.
 
 A behavior step gets `ms` only when it ran. A `skipped` step and a step of a contract that does not apply had no time, so they have no `ms`, never 0. The readers of a snapshot and of a stored comparison drop an `ms` outside R6.42.
+
+## New layers of 1.9 (section 6, "New layers")
+
+A layer of 1.9 is a capture artifact with its own sidecar and entry (`src/layers/`). Its read-only step runs after the
+screenshot, the layout read and the packs, before `behavior`, on the one navigation of the cell. Each failure fails that
+artifact only. The settings hash of a layer binds its version and its own settings, and enters no other capture hash.
+`--keep-existing` never copies a cell that selects a layer.
+
+- `console` (R6.65, #532): `console.js` attaches the listeners before the navigation and ends the window after the last
+  read-only step. The bounded log is `src/console/collect.js`.

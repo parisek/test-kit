@@ -23,6 +23,8 @@ import { sizeMismatch } from '../report/size.js';
 import { warningsForRow } from '../report/warnings.js';
 import { missingCellDiagnostic } from './missing.js';
 import { comparePackArtifact, PACK_ARTIFACT_KINDS } from './packs.js';
+import { compareLayerArtifact, layerCatalog } from '../layers/compare.js';
+import { LAYER_KINDS } from '../layers/index.js';
 import { validateSelection, cellSelected, recordSelection } from '../capture/selection.js';
 import { isDesignRun, designPairProblem } from '../design/compare.js';
 import { sha256 } from '../design/png.js';
@@ -414,6 +416,11 @@ export async function compareRuns({ runsRoot, runA: aId, runB: bId, outputDir, k
 					findings.push({ ...finding, checkId, layer: LIGHTHOUSE_CHECKS[checkId].layer, ...(LIGHTHOUSE_CHECKS[checkId].basis === 'absolute' ? { runId: b.id } : {}), id: `lighthouse-${target.id}-${viewport.id}-${index}` });
 				});
 			}
+			// Section 6, "New layers": a 1.9 capture artifact that a run selects. Selecting it selects its checks.
+			for (const kind of LAYER_KINDS.filter(kind => requested.has(kind))) {
+				const layer = await compareLayerArtifact({ kind, a, b, ac, bc, runsRoot, output, targetId: target.id, viewportId: viewport.id });
+				row.artifacts[kind] = layer.artifact; findings.push(...layer.findings); Object.assign(checks, { ...layerCatalog(kind), ...checks });
+			}
 			// R13.51: a pack result that `capture --packs` stored in run B. A run with none adds nothing (R5.1).
 			for (const kind of PACK_ARTIFACT_KINDS) {
 				const pack = await comparePackArtifact({ kind, b, bc, runsRoot, output, targetId: target.id, viewportId: viewport.id });
@@ -421,7 +428,7 @@ export async function compareRuns({ runsRoot, runA: aId, runB: bId, outputDir, k
 				row.artifacts[kind] = pack.artifact; findings.push(...pack.findings); Object.assign(checks, { ...pack.catalog, ...checks });
 			}
 			// R8.7: an incomplete status artifact makes the cell incomplete, like any other selected artifact (#295).
-			const states = ['screenshot', 'html', 'status', 'content', 'behavior', 'lighthouse'].filter(kind => requested.has(kind)).map(kind => row.artifacts[kind]?.state ?? 'missing');
+			const states = ['screenshot', 'html', 'status', 'content', 'behavior', 'lighthouse', ...LAYER_KINDS].filter(kind => requested.has(kind)).map(kind => row.artifacts[kind]?.state ?? 'missing');
 			if (row.artifacts.layout) states.push(row.artifacts.layout.state);
 			states.push(...PACK_ARTIFACT_KINDS.filter(kind => row.artifacts[kind]).map(kind => row.artifacts[kind].state));
 			if (!states.length) states.push('missing');
@@ -446,7 +453,7 @@ export async function compareRuns({ runsRoot, runA: aId, runB: bId, outputDir, k
       ...(target.settle !== undefined ? { settle: target.settle } : {}),
       ...(target.settleBySide?.[run.side] !== undefined ? { settleBySide: { [run.side]: target.settleBySide[run.side] } } : {}) })) }, tools: run.tools })), pair: { kind, aRunId: a.id, bRunId: b.id }, checks, entries, causes: [], findings, rules: {} };
 	const responseTools = new Map();
-	for (const entry of entries) for (const row of entry.viewports) for (const kind of ['html', 'status', 'content', 'behavior', 'lighthouse', 'layout']) {
+	for (const entry of entries) for (const row of entry.viewports) for (const kind of ['html', 'status', 'content', 'behavior', 'lighthouse', 'layout', ...LAYER_KINDS]) {
 		const index = row.artifacts[kind]?.diff;
 		if (index) responseTools.set(index.settingsHash, { name: index.tool, version: index.version, settingsHash: index.settingsHash });
 		const normalized = row.artifacts[kind]?.normalizedA;

@@ -2,21 +2,22 @@ import { builtinChecks } from '../checks/index.js';
 import { parseIdList } from '../capture/selection.js';
 import { CAPTURE_ARTIFACTS } from '../config/normalize.js';
 import { PAIR_KINDS } from '../report/model.js';
+import { LAYER_ARTIFACTS } from '../report/catalog.js';
 export const COMMANDS = Object.fromEntries(['capture', 'diff', 'summary', 'serve', 'query', 'record-known', 'record-allowed', 'record-decision', 'perf', 'run', 'before', 'after', 'report', 'history', 'import', 'note', 'bundle', 'delta'].map(name => [name, {}]));
 const HELP = `test-kit: testing and comparison tool for sites
 Usage: test-kit <command> [options]
   run|before|after [--config FILE] [--side ID] [--target ID,ID|--path PATH] [--selector CSS] [--viewport ID] [--suite all|visual|content|behavior] [--checks ID,ID] [--contracts NAME,NAME] [--store PATH] [--ddev]
-  run [--artifacts screenshot,html,status,content,behavior,layout]   Capture these artifacts for this run only. Do not combine with --suite or --selector.
+  run [--artifacts screenshot,html,status,content,behavior,layout,console]   Capture these artifacts for this run only. Do not combine with --suite or --selector.
   after [--allowlist FILE]   Also read the allowlist from FILE. The default is test-kit.allowlist.json beside the config.
   after [--standing FILE]   Also read the standing known differences from FILE. The default is test-kit.standing.json beside the config.
   report [--config FILE] [--store PATH] [--run ID] [--port N|--export DIR]
   history [--config FILE] [--store PATH] [--port N|--export DIR|--publish DIR]
   history --prune [--keep N] [--reports] [--yes] [--config FILE] [--store PATH]   List the runs it would remove. With --yes, remove the oldest runs beyond --keep (default 20) for each side. With --reports, first the oldest reports beyond --keep for each pair of sides.
-  capture --side ID [--config FILE] [--label TEXT] [--artifacts screenshot,html,status,content,behavior,layout] [--target ID,ID] [--viewport ID,ID] [--packs] [--retries 0..2] [--keep-existing]
+  capture --side ID [--config FILE] [--label TEXT] [--artifacts screenshot,html,status,content,behavior,layout,console] [--target ID,ID] [--viewport ID,ID] [--packs] [--retries 0..2] [--keep-existing]
   import --side ID [--config FILE] [--label TEXT] [--target ID,ID] [--viewport ID,ID]
   diff RUN_A RUN_B --output DIRECTORY [--config FILE] [--kind KIND] [--checks ID,ID] [--target ID,ID] [--viewport ID,ID] [--allowlist FILE] [--decisions FILE] [--standing FILE]
   summary REPORT [--max-targets N] [--filter FILTER] [--target ID]
-  query REPORT --target ID [--viewport ID] --artifact html|status|content|behavior|layout|lighthouse|lint|a11y [--max-lines N]
+  query REPORT --target ID [--viewport ID] --artifact html|status|content|behavior|layout|lighthouse|console|lint|a11y [--max-lines N]
   query REPORT --target ID --durations [--viewport ID] [--store PATH] [--config FILE]   Durations of each viewport from run.json (R6.41), measured on the machine of each run.
   query REPORT --components [--target ID] [--component ID] [--max-targets N]   The components in the server HTML of each page (R6.52), with components.classPrefix.
   record-known REPORT --config FILE --target ID --viewport ID --artifact screenshot|html|status|content --cause ID --reason TEXT
@@ -113,7 +114,7 @@ export function parseCommand(argv) {
   if (command === 'query' && options.component !== undefined && !/^[A-Za-z0-9_-]{1,64}$/.test(options.component)) throw new Error('--component must be a component ID: 1 to 64 letters, digits, _ and -');
   if (command === 'query' && options.durations && (!options.target || options.artifact !== undefined || options['max-lines'] !== undefined)) throw new Error('query --durations requires --target and takes no --artifact or --max-lines');
   if (command === 'query' && !options.durations && !options.components && (options.store !== undefined || options.config !== undefined)) throw new Error('--store and --config need --durations');
-  if (command === 'query' && !options.durations && !options.components && (!options.target || (!options.viewport && !['lint', 'a11y'].includes(options.artifact)) || !['html', 'status', 'content', 'behavior', 'layout', 'lighthouse', 'lint', 'a11y'].includes(options.artifact))) throw new Error('query requires --target, --artifact html|status|content|behavior|layout|lighthouse|lint|a11y, and --viewport (optional for lint and a11y)');
+  if (command === 'query' && !options.durations && !options.components && (!options.target || (!options.viewport && !['lint', 'a11y'].includes(options.artifact)) || !['html', 'status', 'content', 'behavior', 'layout', 'lighthouse', ...LAYER_ARTIFACTS, 'lint', 'a11y'].includes(options.artifact))) throw new Error(`query requires --target, --artifact html|status|content|behavior|layout|lighthouse|${LAYER_ARTIFACTS.join('|')}|lint|a11y, and --viewport (optional for lint and a11y)`);
   // R9.15: `record-known --standing` takes its own flags. Without the switch, they are refused.
   const STANDING_ONLY = ['standing-file', 'max-ratio', 'max-size-delta', 'ref', 'owner', 'review-by', 'id'];
   if (command === 'record-known' && !options.standing && STANDING_ONLY.some(name => options[name] !== undefined)) throw new Error('--standing-file, --max-ratio, --max-size-delta, --ref, --owner, --review-by and --id need --standing.');

@@ -30,6 +30,9 @@ import { planPackRun } from '../packs/select.js';
 import { createCellTimer, elapsedMs } from './timings.js';
 import { runPagePacks } from './packs.js';
 import { gitSha } from './git.js';
+import { LAYERS, LAYER_KINDS, layerTool } from '../layers/index.js';
+import { storeLayer } from '../layers/store.js';
+import { watchConsole } from './console.js';
 import { createKeepFinder } from './keep-store.js';
 import { DEADLINE_CODE, deadlineError, isTransientFailure, markTransient, navigationAbortCode, captureWithRetries, parseRetries } from './retry.js';
 
@@ -155,6 +158,8 @@ async function captureOne(browser, config, side, target, viewport, runDir, prove
         extra.close().catch(() => {});
       }
     });
+    // R6.65: the console window starts with the navigation of the cell. The listeners exist before the first request.
+    const consoleWatch = config.artifacts.includes('console') ? watchConsole(page) : null;
     const assets = { requests: 0, failed: 0, httpErrors: 0 };
     page.on('request', request => { if (!request.isNavigationRequest()) assets.requests++; });
     page.on('requestfailed', request => { if (!request.isNavigationRequest()) assets.failed++; });
@@ -323,7 +328,8 @@ async function captureOne(browser, config, side, target, viewport, runDir, prove
     // that ends on another origin fails here, before any artifact of it is stored.
     if (originBound && !onSide(response.url())) throw new Error('Nonlocal navigation');
     artifacts = await storeResponse({ response, origin: config.sides[side].origin, requested: config.artifacts, runDir, targetId: target.id, viewportId: viewport.id, provenance, assets, active: () => !expired, artifacts, onStep: kind => cellTimer.step(kind) });
-    if (!config.artifacts.includes('screenshot') && !config.artifacts.includes('content') && !config.artifacts.includes('behavior') && !(config.artifacts.includes('layout') && target.layout) && !packRun?.ids.length) {
+    if (!config.artifacts.includes('screenshot') && !config.artifacts.includes('content') && !config.artifacts.includes('behavior') && !(config.artifacts.includes('layout') && target.layout) && !packRun?.ids.length
+      && !LAYER_KINDS.some(kind => config.artifacts.includes(kind))) {
       if (edge || blocked || unexpectedNavigation || !onSide(page.url())) throw new Error('Nonlocal navigation');
       return { ...identity, state: 'captured', statusCode, finalPath, ...stored(), artifacts, ...droppedFields(droppedLog), timings: cellTimer.timings() };
     }
@@ -396,6 +402,15 @@ async function captureOne(browser, config, side, target, viewport, runDir, prove
         artifacts.layout = { ...index, state: 'failed', error: { code: 'LAYOUT_CAPTURE_FAILED', message: error?.code === 'LAYOUT_SELECTOR_INVALID' ? error.message : 'Layout record is unavailable or exceeds its limit.' } };
       }
     };
+    // Section 6, "New layers": the read-only steps of the 1.9 capture artifacts run after the screenshot, so they cannot
+    // change its pixels. The console window ends with the last read-only step (R6.65).
+    const valid = () => !expired && !edge && !blocked && !unexpectedNavigation && onSide(page.url());
+    const captureLayers = async () => {
+      if (consoleWatch) {
+        phase = 'console';
+        artifacts.console = await storeLayer({ kind: 'console', provenance: provenance.console, runDir, targetId: target.id, viewportId: viewport.id, valid, read: () => consoleWatch.stop() });
+      }
+    };
     const captureBehavior = async () => {
       if (!config.artifacts.includes('behavior')) return;
       phase = 'behavior';
@@ -419,6 +434,7 @@ async function captureOne(browser, config, side, target, viewport, runDir, prove
       if (edge || blocked || expired || !onSide(page.url())) throw new Error('Capture is unavailable.');
       await captureLayout();
       await runPackStep();
+      await captureLayers();
       await captureBehavior();
       if (edge) throw new Error('Remote edge stop');
       return { ...identity, state: 'captured', statusCode, finalPath, ...stored(), artifacts, ...droppedFields(droppedLog), timings: cellTimer.timings() };
@@ -463,6 +479,7 @@ async function captureOne(browser, config, side, target, viewport, runDir, prove
     const final = new URL(page.url());
     await captureLayout();
     await runPackStep();
+    await captureLayers();
     await captureBehavior();
     // R3.6: a behavior step can also meet the edge.
     if (edge) throw new Error('Remote edge stop');
@@ -572,7 +589,10 @@ export async function capture({ configPath, side, label = '', runsRoot, artifact
       }
     } finally { await probe.close(); }
     run.tools.push({ name: 'chromium', version: browser.version(), settingsHash: hash });
-    const provenance = Object.fromEntries(config.artifacts.filter(kind => kind !== 'screenshot').map(kind => [kind, {
+    // Section 6, "New layers": the settings hash of a 1.9 capture artifact binds its version and its own settings only (R6.4).
+    const layerProvenance = kind => ({ tool: layerTool(kind), version: LAYERS[kind].version, browserVersion: browser.version(),
+      settingsHash: settingsHash({ artifact: kind, version: LAYERS[kind].version, settings: LAYERS[kind].settings(config, side), browser: BROWSER_SETTINGS }) });
+    const provenance = Object.fromEntries(config.artifacts.filter(kind => kind !== 'screenshot').map(kind => [kind, LAYER_KINDS.includes(kind) ? layerProvenance(kind) : {
       tool: kind === 'behavior' ? 'test-kit-behavior' : kind === 'layout' ? 'test-kit-layout' : 'playwright', version: kind === 'behavior' ? BEHAVIOR_VERSION : kind === 'layout' ? LAYOUT_VERSION : tool.version, browserVersion: browser.version(),
       settingsHash: settingsHash({ ...(kind === 'content' ? contentSettings(config, side) : kind === 'layout' ? layoutSettings(config, side, undefined, LAYOUT_VERSION) : responseSettings(config, kind)), browser: BROWSER_SETTINGS }),
     }]));

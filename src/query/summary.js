@@ -8,6 +8,7 @@ import { allowlistCounts } from '../allowlist/model.js';
 import { decisionCounts } from '../decisions/model.js';
 import { standingCounts } from '../standing/model.js';
 import { layoutTotals } from '../report/layout.js';
+import { layerTotals } from '../report/layers.js';
 import { sizeMismatches } from '../report/size.js';
 import { clip, markCut, wasCut, outputBytes, OUTPUT_BYTE_LIMIT } from './bound.js';
 
@@ -46,6 +47,8 @@ export function summarizeReport(input, { maxTargets = 20, filter = 'all', target
 		&& entry.viewports.some((row) => Number.isSafeInteger(row.artifacts?.content?.diff?.lineGaps) && row.artifacts.content.diff.lineGaps > 0)).length;
 	// R6.15: layout differences by kind. The key appears only above zero, so the pinned output stays the same.
 	const layout = layoutTotals(report, target);
+	// Section 6, "New layers": the counts of the 1.9 capture artifacts (R6.67). Each key appears only when a cell has a fact.
+	const layers = layerTotals(report, target);
 	// R8.18, #390: cells whose screenshots differ in size. The key appears only when there is one, so the pinned output stays the same.
 	const sized = sizeMismatches(report, target);
 	const allowlisted = { counts: allowlistCounts(report, target) };
@@ -82,6 +85,7 @@ export function summarizeReport(input, { maxTargets = 20, filter = 'all', target
 		...(Object.values(decided).some((count) => count > 0) ? { decisions: decided } : {}),
 		...(Object.values(standing).some((count) => count > 0) ? { standing } : {}),
 		...(Object.keys(layout).length ? { layout } : {}),
+		...layers,
 		...(sized.length ? { sizeMismatches: sized.slice(0, max).map((item) => ({ id: cut(item.id), ...flag(item.id), viewport: cut(item.viewport), axis: item.axis, percent: item.percent })), sizeMismatchesOmitted: Math.max(0, sized.length - max) } : {}),
 		// R4.5: cells outside a recorded selection or filter. The key appears only when the report skipped one, so the pinned output stays the same.
 		...(Number.isSafeInteger(report.meta?.skipped) && report.meta.skipped > 0 ? { skipped: report.meta.skipped } : {}),

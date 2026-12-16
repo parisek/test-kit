@@ -14,6 +14,8 @@ Versions follow semver. Each release uses an immutable git tag.
 
 - Contrast facts (R6.47, R6.48, #525): with the `a11y` pack, the stored artifact keeps the ratio, the expected ratio, the colours and the text size of each `color-contrast` node of axe (violations, incomplete and passes, also inside frames). `query REPORT --target ID --viewport ID --artifact a11y` shows them with counts. The key is data, not a check: the findings, states and classes stay the same.
 
+- Console artifact (R6.65 to R6.67, #532): `--artifacts console` records the console errors and warnings, the uncaught page errors and the failed requests of each cell, from the navigation to the end of the read-only steps, as bounded untrusted text with every URL reduced to its origin. It selects the checks `console-errors` (each error of run B) and `console-change` (each error of run B that run A lacks). `query --artifact console` and `summary` (`console`) show the facts. Opt-in: nothing runs by default. A report that holds the artifact is refused by the readers of 1.8 and earlier (unknown artifact kind).
+
 ### Changed
 
 - Report schema 4 (R9.28, R9.29, #530): `diff` and `after` write `schemaVersion` 4. It adds `runs[].settingsHash` and a `binding` hash on each artifact index, for the delta of milestone 1.8. Every reader adapts versions 1 to 3. A viewer or reader of 1.6.0 or earlier rejects a version 4 report with a message about `schemaVersion`; the store viewer and `history --publish` copy the viewer of the installed package, so they match.

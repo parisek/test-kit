@@ -6,7 +6,11 @@ export const ENTRY_KINDS = Object.freeze(['page', 'component', 'project']);
 // The reserved id of the project entry that holds lint findings with no component (R9.11).
 export const PROJECT_TARGET = '@project';
 // Artifacts of a pair comparison. Each has side A, side B and a difference.
-export const RELATIVE_ARTIFACTS = Object.freeze(['screenshot', 'html', 'status', 'content', 'behavior', 'lighthouse', 'layout']);
+// The capture artifacts of 1.9 (section 6, "New layers"). Each is opt-in, has side A, side B and a difference, and
+// selects its own checks (layer `package`). A reader of 1.8 does not know these kinds: its report validator refuses a
+// report that holds one ("Unknown artifact kind"), so an older viewer or `query` names the report invalid and reads nothing.
+export const LAYER_ARTIFACTS = Object.freeze(['console']);
+export const RELATIVE_ARTIFACTS = Object.freeze(['screenshot', 'html', 'status', 'content', 'behavior', 'lighthouse', 'layout', ...LAYER_ARTIFACTS]);
 // Artifacts that exist only as an absolute result of one run (R9.9).
 export const ABSOLUTE_ARTIFACTS = Object.freeze(['lint', 'a11y']);
 export const ARTIFACT_KINDS = Object.freeze([...RELATIVE_ARTIFACTS, ...ABSOLUTE_ARTIFACTS]);
@@ -35,6 +39,13 @@ export const LIGHTHOUSE_CHECKS = Object.freeze({
 // The one check of the layout artifact (R6.15). Each layout difference is a relative finding of it.
 export const LAYOUT_CHECK_ID = 'layout';
 export const LAYOUT_CHECK = Object.freeze({ basis: 'relative', layer: 'package', title: 'Layout record difference' });
+
+// The checks of the 1.9 capture artifacts. Selecting the artifact selects its checks (R5.1, section 6 "New layers").
+// `artifact` names the artifact that selects the check.
+export const LAYER_CHECKS = Object.freeze({
+	'console-errors': Object.freeze({ basis: 'absolute', layer: 'package', title: 'Console errors on the page', artifact: 'console' }),
+	'console-change': Object.freeze({ basis: 'relative', layer: 'package', title: 'New console errors', artifact: 'console' }),
+});
 
 export const LIGHTHOUSE_CAUSE_CHECK = Object.freeze({ 'performance-change': 'lighthouse-change', 'performance-budget': 'lighthouse-budget' });
 

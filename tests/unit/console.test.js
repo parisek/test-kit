@@ -1,0 +1,157 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { mkdtemp, mkdir, writeFile, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { createHash } from 'node:crypto';
+import { createConsoleLog, recordConsoleMessage, recordPageError, recordRequestFailed, consoleRecord, MAX_ITEMS, CONSOLE_VERSION } from '../../src/console/collect.js';
+import { readConsole, compareConsole, answerConsole } from '../../src/console/layer.js';
+import { cleanText, originOf, messageText } from '../../src/layers/text.js';
+import { compareLayerArtifact } from '../../src/layers/compare.js';
+import { LAYERS, LAYER_KINDS } from '../../src/layers/index.js';
+import { LAYER_ARTIFACTS, LAYER_CHECKS, ARTIFACT_KINDS } from '../../src/report/catalog.js';
+import { layerTotals } from '../../src/report/layers.js';
+import { normalizeConfig } from '../../src/config/normalize.js';
+import { entryProblem } from '../../src/capture/keep.js';
+import { settingsHash } from '../../src/config/settings.js';
+import { parseCommand } from '../../src/cli/run.js';
+import { validateReport, SCHEMA_VERSION } from '../../src/report/model.js';
+
+test('untrusted text: control characters become spaces, URLs keep the origin only (section 6, "New layers")', () => {
+  assert.equal(cleanText('a\u0000b\nc\u0085d\u007f', 100), 'a b c d ');
+  assert.equal(cleanText('abcdef', 3), 'abc');
+  assert.equal(cleanText(7, 3), null);
+  assert.equal(originOf('https://Example-Site.net:8443/a/b?c=d#e'), 'https://example-site.net:8443');
+  assert.equal(originOf('data:text/plain,x'), null);
+  assert.equal(originOf('/relative'), null);
+  assert.equal(messageText('Failed http://127.0.0.1:8080/private?token=secret#x and https://example-site.net/y.', 500), 'Failed http://127.0.0.1:8080 and https://example-site.net');
+});
+
+test('the console log keeps error and warning messages, page errors and failed requests, bounded (R6.65)', () => {
+  const log = createConsoleLog();
+  recordConsoleMessage(log, { type: 'log', text: 'not kept', url: 'http://127.0.0.1:1/' });
+  recordConsoleMessage(log, { type: 'error', text: 'Broken http://127.0.0.1:1/a?b=c', url: 'http://127.0.0.1:1/app.js?v=1' });
+  recordConsoleMessage(log, { type: 'error', text: 'Broken http://127.0.0.1:1/a?b=c', url: 'http://127.0.0.1:1/app.js?v=1' });
+  recordConsoleMessage(log, { type: 'warning', text: 'Careful\nnow', url: '' });
+  recordPageError(log, { message: 'x is not defined', stack: 'ReferenceError: x is not defined\n    at http://127.0.0.1:1/app.js:1:2' });
+  recordRequestFailed(log, { url: 'http://127.0.0.1:1/api?token=secret', errorText: 'net::ERR_CONNECTION_RESET' });
+  const record = consoleRecord(log);
+  assert.deepEqual(record, { items: [
+    { kind: 'error', text: 'Broken http://127.0.0.1:1', source: 'http://127.0.0.1:1', count: 2 },
+    { kind: 'warning', text: 'Careful now', source: null, count: 1 },
+    { kind: 'pageerror', text: 'x is not defined', source: 'http://127.0.0.1:1', count: 1 },
+    { kind: 'requestfailed', text: 'net::ERR_CONNECTION_RESET http://127.0.0.1:1', source: 'http://127.0.0.1:1', count: 1 },
+  ], itemsOmitted: 0, policyOmitted: 0 });
+  const long = createConsoleLog();
+  recordConsoleMessage(long, { type: 'error', text: 'x'.repeat(900), url: null });
+  assert.equal(consoleRecord(long).items[0].text.length, 500);
+  const many = createConsoleLog();
+  for (let index = 0; index < MAX_ITEMS + 7; index += 1) recordConsoleMessage(many, { type: 'error', text: `e${index}`, url: null });
+  const bounded = consoleRecord(many);
+  assert.equal(bounded.items.length, MAX_ITEMS);
+  assert.equal(bounded.items[0].text, 'e0');
+  assert.equal(bounded.itemsOmitted, 7);
+});
+
+test('a request that the policy aborts is no failed request, and its console message counts in policyOmitted (R6.65)', () => {
+  const log = createConsoleLog();
+  // The console message can come before the request event. The decision waits for the end of the window.
+  recordConsoleMessage(log, { type: 'error', text: 'Failed to load resource: net::ERR_BLOCKED_BY_CLIENT.Inspector', url: 'https://third.example-site.net/p.png?x=1' });
+  recordRequestFailed(log, { url: 'https://third.example-site.net/p.png?x=1', errorText: 'net::ERR_BLOCKED_BY_CLIENT.Inspector' });
+  // The same text for a URL that the policy did not abort (an extension, for example) stays an item.
+  recordConsoleMessage(log, { type: 'error', text: 'Failed to load resource: net::ERR_BLOCKED_BY_CLIENT', url: 'https://other.example-site.net/q.js' });
+  const record = consoleRecord(log);
+  assert.equal(record.policyOmitted, 1);
+  assert.deepEqual(record.items, [{ kind: 'error', text: 'Failed to load resource: net::ERR_BLOCKED_BY_CLIENT', source: 'https://other.example-site.net', count: 1 }]);
+});
+
+test('the console reader refuses the top level and counts a malformed item as omitted (R6.67)', () => {
+  for (const value of [null, [], { items: {} }, { items: [], itemsOmitted: -1, policyOmitted: 0 }, { items: new Array(101).fill(null), itemsOmitted: 0, policyOmitted: 0 }])
+    assert.throws(() => readConsole(value), error => error.code === 'LAYER_SHAPE');
+  const good = { kind: 'error', text: 'ok', source: null, count: 1 };
+  const read = readConsole({ items: [good, { ...good, kind: 'log' }, { ...good, text: 'a\nb' }, { ...good, text: 'x'.repeat(501) }, { ...good, source: 'https://e.example/p' }, { ...good, count: 0 }], itemsOmitted: 2, policyOmitted: 3 });
+  assert.deepEqual(read, { items: [good], itemsOmitted: 7, policyOmitted: 3 });
+});
+
+const record = items => ({ items, itemsOmitted: 0, policyOmitted: 0 });
+const item = (kind, text, source = null) => ({ kind, text, source, count: 1 });
+
+test('console checks: every error of run B, and each error of B that run A lacks; the own origin matches as <own> (R6.66)', () => {
+  const a = record([item('error', 'Boom at http://127.0.0.1:8080'), item('warning', 'old warning')]);
+  const b = record([item('error', 'Boom at https://example-site.net'), item('pageerror', 'x is not defined'), item('warning', 'new warning'), item('requestfailed', 'net::ERR_FAILED https://example-site.net')]);
+  const result = compareConsole(a, b, { a: 'http://127.0.0.1:8080', b: 'https://example-site.net' });
+  assert.deepEqual(result.findings.filter(finding => finding.checkId === 'console-errors').map(finding => finding.message),
+    ['Console error: Boom at https://example-site.net', 'Console pageerror: x is not defined', 'Console requestfailed: net::ERR_FAILED https://example-site.net']);
+  assert.deepEqual(result.findings.filter(finding => finding.checkId === 'console-change').map(finding => finding.message),
+    ['New console pageerror: x is not defined', 'New console requestfailed: net::ERR_FAILED https://example-site.net']);
+  assert.ok(result.findings.every(finding => !('count' in finding.evidence)), 'The evidence holds no count, so the fingerprint stays equal across runs.');
+  assert.equal(result.changed, true);
+  assert.deepEqual(result.counts, { errors: 3 });
+  assert.deepEqual(compareConsole(a, a, { a: 'x', b: 'x' }).findings.map(finding => finding.checkId), ['console-errors']);
+  assert.equal(compareConsole(a, a, { a: 'x', b: 'x' }).changed, false);
+  const answer = answerConsole(a, b, { a: 'http://127.0.0.1:8080', b: 'https://example-site.net' }, 1);
+  assert.equal(answer.b.items.length, 1);
+  assert.equal(answer.b.itemsOmitted, 3);
+  assert.equal(answer.added.length, 1);
+  assert.equal(answer.addedOmitted, 1);
+});
+
+test('the console artifact is opt-in, never kept, and the catalog and the registry agree (R5.1, R5.13)', () => {
+  const base = { schemaVersion: 1, sides: { local: { origin: 'http://127.0.0.1:8080' } }, targets: [{ id: 'home', kind: 'page', path: '/' }], viewports: [{ id: 'phone', width: 400, height: 800 }] };
+  assert.deepEqual(normalizeConfig(base).artifacts, ['screenshot']);
+  assert.deepEqual(normalizeConfig({ ...base, artifacts: ['screenshot', 'console'] }).artifacts, ['screenshot', 'console']);
+  assert.deepEqual(LAYER_KINDS, LAYER_ARTIFACTS);
+  assert.ok(LAYER_ARTIFACTS.every(kind => ARTIFACT_KINDS.includes(kind)));
+  for (const [kind, layer] of Object.entries(LAYERS)) for (const id of layer.checks) assert.equal(LAYER_CHECKS[id].artifact, kind);
+  assert.equal(parseCommand(['capture', '--side', 'local', '--artifacts', 'screenshot,console']).options.artifacts, 'screenshot,console');
+  assert.equal(parseCommand(['query', 'report.json', '--target', 'home', '--viewport', 'phone', '--artifact', 'console']).options.artifact, 'console');
+  const target = { id: 'home', kind: 'page', path: '/' };
+  const recipe = { version: 1, scope: { selector: null, box: 'border' }, settle: {} };
+  const entry = { targetId: 'home', viewportId: 'phone', state: 'captured', statusCode: 200, finalPath: '/', settleHash: settingsHash({}), scopeHash: settingsHash(recipe.scope), recipe, artifacts: {} };
+  assert.equal(entryProblem(entry, { settings: { targets: [target] } }, { target, viewport: { id: 'phone' }, requested: ['console'], provenance: {}, recipe, settleHash: settingsHash({}) }), 'layers');
+});
+
+async function pair(t, { valueA, valueB, tamper = false, versionB = CONSOLE_VERSION } = {}) {
+  const root = await mkdtemp(join(tmpdir(), 'test-kit-console-unit-'));
+  const output = await mkdtemp(join(tmpdir(), 'test-kit-console-out-'));
+  t.after(() => Promise.all([rm(root, { recursive: true, force: true }), rm(output, { recursive: true, force: true })]));
+  const make = async (id, value, version) => {
+    const bytes = Buffer.from(JSON.stringify(value));
+    await mkdir(join(root, id, 'console/home'), { recursive: true });
+    await writeFile(join(root, id, 'console/home/phone.json'), tamper && id === 'b' ? Buffer.concat([bytes, Buffer.from(' ')]) : bytes);
+    const run = { id, side: 'local', settings: { sides: { local: { origin: 'http://127.0.0.1:1' } }, viewports: [{ id: 'phone', width: 400, height: 800 }], targets: [{ id: 'home', kind: 'page', path: '/' }] }, captureSettings: { browser: { name: 'chromium' } } };
+    const capture = { targetId: 'home', viewportId: 'phone', state: 'captured', artifacts: { console: { kind: 'console', tool: 'test-kit-console', version, browserVersion: '1', settingsHash: 'sha256:x', state: 'captured',
+      path: 'console/home/phone.json', bytes: bytes.length, sha256: 'sha256:' + createHash('sha256').update(bytes).digest('hex') } } };
+    return { run, capture };
+  };
+  const a = await make('a', valueA ?? record([item('error', 'old')]), CONSOLE_VERSION);
+  const b = await make('b', valueB ?? record([item('error', 'old'), item('error', 'new')]), versionB);
+  return compareLayerArtifact({ kind: 'console', a: a.run, b: b.run, ac: a.capture, bc: b.capture, runsRoot: root, output, targetId: 'home', viewportId: 'phone' });
+}
+
+test('compareLayerArtifact writes the index at viewport scope with a, b, diff and scope.checks (section 6, "New layers")', async t => {
+  const { artifact, findings } = await pair(t);
+  assert.equal(artifact.state, 'complete');
+  assert.deepEqual(artifact.scope, { checks: ['console-errors', 'console-change'] });
+  assert.equal(artifact.a.src, 'runs/a/console/home/phone.json');
+  assert.equal(artifact.diff.src, 'diff/console/home/phone.json');
+  assert.deepEqual(artifact.diff.counts, { errors: 2 });
+  assert.deepEqual(findings.map(finding => [finding.checkId, finding.runId ?? null, Boolean(finding.evidenceFingerprint)]),
+    [['console-errors', 'b', true], ['console-errors', 'b', true], ['console-change', null, false]]);
+  const report = { schemaVersion: SCHEMA_VERSION, meta: { title: 't', generated: new Date(0).toISOString(), matchBelow: 3, primaryViewport: 'phone', viewports: [{ id: 'phone', width: 400, height: 800 }] },
+    runs: [{ id: 'a' }, { id: 'b' }], pair: { kind: 'update', aRunId: 'a', bRunId: 'b' }, causes: [], rules: {},
+    checks: Object.fromEntries(['console-errors', 'console-change'].map(id => [id, { basis: LAYER_CHECKS[id].basis, layer: 'package', title: LAYER_CHECKS[id].title }])),
+    entries: [{ id: 'home', kind: 'page', title: 'home', path: '/', artifacts: {}, viewports: [{ id: 'phone', state: 'complete', availability: { a: 'ok', b: 'ok' }, artifacts: { console: artifact } }] }], findings };
+  assert.deepEqual(validateReport(report), []);
+  assert.deepEqual(layerTotals(report), { console: { cells: 1, errors: 2 } });
+  assert.deepEqual(layerTotals({ entries: [] }), {});
+});
+
+test('compareLayerArtifact: a changed file fails, a bad top level fails with the run named, another version is incompatible', async t => {
+  assert.equal((await pair(t, { tamper: true })).artifact.state, 'failed');
+  const refused = await pair(t, { valueB: { items: 'x' } });
+  assert.equal(refused.artifact.state, 'failed');
+  assert.match(refused.artifact.diagnostic, /console file of run b is invalid/);
+  assert.equal(refused.findings.length, 0);
+  assert.equal((await pair(t, { versionB: '9.9.9' })).artifact.state, 'incompatible');
+});

@@ -1,6 +1,7 @@
 // R5.13: keep-existing references. This file holds the pure rules: which stored capture may stand for a cell,
 // and what the new entry is. It reads no file system. Stored data is untrusted, so every field is checked.
 import { settingsHash } from '../config/settings.js';
+import { LAYER_ARTIFACTS as LAYER_KINDS } from '../report/catalog.js';
 import { sanitizeDropped } from '../report/dropped.js';
 import { REFERENCE_KEPT, sanitizeWarnings, withWarning } from '../report/warnings.js';
 
@@ -62,6 +63,8 @@ export function runProblem(source, current) {
 export function entryProblem(entry, source, cell) {
   const { target, viewport, requested, provenance, recipe, settleHash } = cell;
   if (requested.includes('behavior')) return 'behavior';
+  // Section 6, "New layers": a cell that selects a 1.9 capture artifact is never copied.
+  if (requested.some(kind => LAYER_KINDS.includes(kind))) return 'layers';
   // R8.17, R7.8: `expectStatus` and `expectText` change no capture, so they do not decide whether a kept cell may stand.
   const declared = item => { if (!plain(item)) return item; const { expectStatus, expectText, ...rest } = item; return rest; };
   if (!Array.isArray(source.settings.targets) || !same(declared(source.settings.targets.find(item => item?.id === target.id)), declared(target))) return 'target';
