@@ -7,7 +7,7 @@ export default defineConfig({
 	base: './',
 	plugins: [vue(), tailwind()],
 	build: {
-		outDir: process.env.TEST_KIT_VIEWER_NEXT_OUT ?? 'dist',
+		outDir: 'dist',
 		emptyOutDir: true,
 		sourcemap: false,
 		rolldownOptions: {

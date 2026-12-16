@@ -213,7 +213,7 @@ Every component below is built from the tokens above. A new component that uses 
 
 ## Implementation
 
-Stack: Vue 3, shadcn-vue components copied into `frontend/`, Reka UI, Tailwind 4, unified with `parisek/styleguide` (owner direction, 2026-11-28). Pending: the `reka-ui` dependency is not approved until its own Tier 3 change merges. `reka-ui` is a new runtime dependency: its own Tier 3 change.
+Stack: Vue 3, shadcn-vue components copied into `frontend-next/src/components/ui/` (into `frontend/` after 2.0-R), Reka UI, Tailwind 4, unified with `parisek/styleguide` (owner direction, 2026-11-28). The owner approved the new runtime dependency `reka-ui` at gate 8 (#581, 2026-12-15); it enters in its own Tier 3 pull request (#592, R10.20).
 
 Spike of 2026-12-06 (`main` dfcd55b, reka-ui 2.12.0, measured on one machine):
 - ToggleGroup, Select, Dialog as a sheet, Tooltip, Collapsible and Listbox work under the viewer CSP `style-src 'self'`. They set styles through CSSOM only.

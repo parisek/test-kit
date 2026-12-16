@@ -50,9 +50,25 @@ try {
 		assert.ok(scroll <= 0, `no horizontal page scroll at ${width} px (R10.8), got ${scroll}`);
 		assert.deepEqual(await page.evaluate(() => window.__violations), [], `no CSP violation at ${width} px`);
 		assert.deepEqual(errors, [], `no page error at ${width} px`);
+		const nav = await page.evaluate(() => {
+			const box = document.querySelector('nav').getBoundingClientRect();
+			return { position: getComputedStyle(document.querySelector('nav')).position, bottom: Math.round(box.bottom), height: innerHeight };
+		});
+		if (width === 390) assert.deepEqual([nav.position, nav.bottom], ['fixed', nav.height], 'the navigation is a bottom bar at 390 px (R10.22)');
+		else assert.notEqual(nav.position, 'fixed', 'the navigation stays in the header at 1440 px (R10.22)');
 		await page.close();
 	}
-	console.log('viewer-next: CSP clean, tooltip and theme work, no horizontal scroll at 390 and 1440 px');
+	// R10.28: on a coarse pointer every control has a 2.75rem (44 px) touch area, also on a tablet width.
+	const touch = await browser.newContext({ viewport: { width: 768, height: 1024 }, hasTouch: true, isMobile: true });
+	const tablet = await touch.newPage();
+	await tablet.goto(url);
+	await tablet.waitForSelector('[data-state=not-built]');
+	const small = await tablet.evaluate(() => [...document.querySelectorAll('nav a, button')]
+		.map((el) => el.getBoundingClientRect())
+		.filter((r) => r.width < 44 || r.height < 44).length);
+	assert.equal(small, 0, 'every control is at least 44 px on a coarse pointer (R10.28)');
+	await touch.close();
+	console.log('viewer-next: CSP clean, tooltip and theme work, bottom bar at 390 px, 44 px touch targets, no horizontal scroll');
 } finally {
 	await browser.close();
 	server.close();

@@ -29,12 +29,15 @@
 .tk-icon-button { display: inline-grid; place-items: center; width: 2rem; height: 2rem; border: 1px solid var(--ui-control-border); border-radius: 0.25rem; background: var(--ui-surface); color: var(--ui-text); }
 .tk-tooltip { border: 1px solid var(--ui-border); border-radius: 0.25rem; background: var(--ui-surface); color: var(--ui-text); padding: 4px 8px; font-size: 0.8125rem; }
 .tk-main { padding: 24px 16px; min-width: 0; }
-.tk-state h1 { font-size: 1.125rem; font-weight: 600; }
+.tk-state h1 { font-size: 1.875rem; font-weight: 600; line-height: 1.2; }
 .tk-state p { font-size: 0.9375rem; color: var(--ui-muted); max-width: 75ch; }
 
-/* R10.22: at 390 px the navigation moves to a bottom bar; every control keeps a 2.75rem touch area (R10.28). */
+/* R10.28, PRODUCT.md: every control has a 2.75rem touch area on a coarse pointer. */
+@media (pointer: coarse) {
+	.tk-nav a, .tk-icon-button { min-height: 2.75rem; min-width: 2.75rem; }
+}
+/* R10.22: at a phone width the navigation moves to a bottom bar. */
 @media (max-width: 480px) {
 	.tk-nav { position: fixed; inset: auto 0 0 0; justify-content: space-around; padding: 4px; border-top: 1px solid var(--ui-border); background: var(--ui-surface); }
-	.tk-nav a, .tk-icon-button { min-height: 2.75rem; min-width: 2.75rem; }
 	.tk-main { padding-bottom: 72px; }
 }
