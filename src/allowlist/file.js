@@ -1,5 +1,6 @@
 // Reads and writes `test-kit.allowlist.json` (R9.12). The only module of the area that touches the file system.
-import { open, writeFile, rename, unlink } from 'node:fs/promises';
+import { constants } from 'node:fs';
+import { open, lstat, writeFile, rename, unlink } from 'node:fs/promises';
 import { resolve, dirname, join } from 'node:path';
 import { ALLOWLIST_FILE, MAX_FILE_BYTES, normalizeAllowlist, parseAllowlist, tripleKey } from './model.js';
 
@@ -8,16 +9,31 @@ export function allowlistPath({ configPath = 'test-kit.config.json', override } 
 	return override !== undefined ? resolve(override) : join(dirname(resolve(configPath)), ALLOWLIST_FILE);
 }
 
-// Returns the bytes of the file, or null when the file does not exist. A directory, a device or a file over 1 MB is an error.
+// O_NOFOLLOW refuses a symbolic link at open. O_NONBLOCK makes the open of a FIFO return at once, so a FIFO that replaces
+// the file after `lstat` cannot hang the command; `fstat` then refuses it. Both are 0 where the platform has no flag (#552).
+const READ_FLAGS = constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0) | (constants.O_NONBLOCK ?? 0);
+const NOT_REGULAR = 'Invalid allowlist: the path is not a regular file. A symbolic link, a FIFO, a device and a directory are refused.';
+
+// Returns the bytes of the file, or null when the file does not exist. Anything but a regular file, or a file over 1 MB, is an error.
+// The same discipline as the decisions and standing files (R9.14, R9.15): `lstat` refuses a link before any open, and
+// `fstat` of the handle must show the same regular file (dev and ino), so a path that changes between the two calls is refused.
 async function readBytes(file) {
-	let handle;
-	try { handle = await open(file, 'r'); } catch (error) {
+	let entry;
+	try { entry = await lstat(file); } catch (error) {
 		if (error.code === 'ENOENT') return null;
+		throw error;
+	}
+	if (!entry.isFile()) throw new Error(NOT_REGULAR);
+	let handle;
+	try { handle = await open(file, READ_FLAGS); } catch (error) {
+		if (error.code === 'ENOENT') throw new Error('Invalid allowlist: the file changed during reading.');
+		if (error.code === 'ELOOP') throw new Error(NOT_REGULAR);
 		throw error;
 	}
 	try {
 		const info = await handle.stat();
-		if (!info.isFile()) throw new Error('Invalid allowlist: the path is not a file.');
+		if (!info.isFile()) throw new Error(NOT_REGULAR);
+		if (info.dev !== entry.dev || info.ino !== entry.ino) throw new Error('Invalid allowlist: the file changed during reading.');
 		if (info.size > MAX_FILE_BYTES) throw new Error('Invalid allowlist: the file is larger than 1 MB.');
 		const bytes = Buffer.alloc(info.size + 1);
 		let length = 0;
