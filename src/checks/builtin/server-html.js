@@ -113,6 +113,7 @@ export function parseServerHtml(text) {
 	const openCount = new Map();
 	const guards = []; // every guard in creation order: { hidden, label, unclosed, parent }
 	const buttons = []; // open buttons: { element, hiddenDepth }
+	const textGuards = []; // guards under which text was left out
 	let guard = null, hiddenDepth = 0, labelDepth = 0;
 	const words = [];
 	let index = 0, inBody = false, templates = 0, headNoscript = 0;
@@ -123,6 +124,8 @@ export function parseServerHtml(text) {
 		// R6.55: text inside a hidden descendant does not name a button.
 		for (const item of buttons) if (item.hiddenDepth === hiddenDepth) item.element.text += value;
 		if (!hiddenDepth) words.push(value);
+		// The text under a hidden element is left out. If that element has no end tag, `text-without-js` cannot decide.
+		else if (guard && !guard.droppedText) { guard.droppedText = true; textGuards.push(guard); }
 	};
 	const pop = () => {
 		const item = stack.pop();
@@ -210,7 +213,7 @@ export function parseServerHtml(text) {
 			if (name === 'img' && filled(attrs.alt) && !hiddenHere) for (const item of buttons) if (item.hiddenDepth === hiddenDepth) item.element.imageAlt = true;
 			if (!VOID.has(name) && name !== 'body' && name !== 'html') {
 				const item = { name, hidden: hiddenHere, label: name === 'label', guard: null, button: name === 'button' };
-				if (hiddenHere || item.label) { item.guard = { hidden: hiddenHere, label: item.label, unclosed: false, parent: guard }; guards.push(item.guard); guard = item.guard; }
+				if (hiddenHere || item.label) { item.guard = { name, hidden: hiddenHere, label: item.label, unclosed: false, parent: guard }; guards.push(item.guard); guard = item.guard; }
 				if (hiddenHere) hiddenDepth++;
 				if (item.label) labelDepth++;
 				if (item.button) buttons.push({ element, hiddenDepth });
@@ -234,7 +237,11 @@ export function parseServerHtml(text) {
 		element.labelOpen = Boolean(element.guard?.labelOpen);
 		delete element.guard;
 	}
-	return { head, metas, jsonLd, elements: elements.filter((element) => element.hiddenOpen || !element.hidden), labelFor, text: words.join(' ') };
+	// R6.53: the first hidden element with left-out text and a missing end tag, or null.
+	const openText = textGuards.find((item) => item.hiddenOpen);
+	let textUndecided = null;
+	if (openText) { let item = openText; while (!(item.hidden && item.unclosed)) item = item.parent; textUndecided = item.name; }
+	return { head, metas, jsonLd, elements: elements.filter((element) => element.hiddenOpen || !element.hidden), labelFor, text: words.join(' '), textUndecided };
 }
 
 function skipText(text, name, from) {

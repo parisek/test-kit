@@ -1,5 +1,5 @@
 import { snapshot, finding } from './shared.js';
-import { serverDocument } from './server-html.js';
+import { serverDocument, cutValue } from './server-html.js';
 export const id = 'text-without-js';
 export const title = 'Text without JavaScript';
 export const basis = 'absolute';
@@ -33,6 +33,8 @@ export function check(value, ctx = {}) {
   if (!doc) return findings;
   const result = wordShare(doc.text, page.text);
   if (result.settledWords < MIN_WORDS || result.sharedWords / result.settledWords >= MIN_SHARE) return [];
+  // R6.53: text under a hidden element whose end tag is missing is left out, so a low share cannot be decided. Never guess.
+  if (doc.textUndecided) return [finding(ctx, id, `The check cannot decide the text: the ${cutValue(doc.textUndecided)} element with hidden has no end tag.`, { needsReview: true, element: cutValue(doc.textUndecided) })];
   // At most 20 lines of the settled text whose words are all absent from the server text.
   const lines = [];
   for (const line of page.text.split('\n')) {

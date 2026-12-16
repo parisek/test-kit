@@ -143,6 +143,11 @@ test('R6.56: text-without-js compares the words of the server body with the sett
 	const [found] = run('text-without-js', '<body><main><h1>Example site</h1></main><script>document.write("w0x0")</script></body>', {}, doc(settled));
 	assert.equal(found.severity, 'warning');
 	assert.deepEqual({ ...found.evidence, lines: found.evidence.lines.length }, { serverWords: 2, settledWords: 62, sharedWords: 2, share: 0.032, lines: 6 });
+	// Text under a hidden element without its end tag cannot be decided: a review warning, never a guess (R6.53).
+	const words = Array.from({ length: 80 }, (_, index) => `v${index}`).join(' ');
+	const [open] = run('text-without-js', `<body><ul><li hidden>Old<li>${words}</ul></body>`, {}, doc(words));
+	assert.deepEqual([open.severity, open.evidence], ['warning', { needsReview: true, element: 'li' }]);
+	assert.deepEqual(run('text-without-js', `<body><ul><li hidden>Old</li><li>${words}</ul></body>`, {}, doc(words)), []);
 	const enough = Array.from({ length: 60 }, (_, index) => `w${index}`).join(' ');
 	assert.deepEqual(run('text-without-js', `<body>${enough}</body>`, {}, doc(enough)), []);
 	const cut = run('text-without-js', '<body></body>', {}, { ...doc(enough), omitted: { headings: 0, images: 0, links: 0, text: true } });
