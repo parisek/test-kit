@@ -56,6 +56,9 @@ try {
   const artifact = await runAxe(page);
   assert.equal(artifact.status, 'complete');
   assert.deepEqual(artifact.frames, { injected: 2, unreachable: 3 });
+  // R6.47: a color-contrast pass inside a frame keeps its node, with the frame chain in front of its target.
+  const passes = (artifact.contrast?.nodes ?? []).filter(node => node.result === 'pass');
+  assert.ok(passes.some(node => node.selector.startsWith('iframe')), `a contrast pass of a frame is kept: ${passes.map(node => node.selector)}`);
   assert.ok(Date.now() - started < 20000, 'the foreign frame does not stall the run');
 
   const result = runChecks(plan, { artifact: 'a11y', value: artifact }, { targetId: 'example-site' });

@@ -11,6 +11,8 @@ Versions follow semver. Each release uses an immutable git tag.
 
 - Page to component map (R6.50 to R6.52, #523): with the optional `components.classPrefix`, `diff` and `after` read the stored `html` artifact of each cell and write the components of the server HTML to each row (`components: { a, b }`). `query REPORT --components` lists them, shows where a component is used and names each cell that is not measured. Off by default (R5.1): without the key no map is built, and the key changes no capture and no hash.
 
+- Contrast facts (R6.47, R6.48, #525): with the `a11y` pack, the stored artifact keeps the ratio, the expected ratio, the colours and the text size of each `color-contrast` node of axe (violations, incomplete and passes, also inside frames). `query REPORT --target ID --viewport ID --artifact a11y` shows them with counts. The key is data, not a check: the findings, states and classes stay the same.
+
 - Speed facts (R6.57, R6.58, #529): the `lighthouse` comparison sidecar gets `facts` with the LCP element (from `lcp-breakdown-insight` of Lighthouse 13) and the page weight (`total-byte-weight`) of each side. `query REPORT --target ID --viewport ID --artifact lighthouse` returns them beside the metrics; an older sidecar returns `facts: null` and says to run `diff` again. No finding, budget or class.
 
 ### Changed
