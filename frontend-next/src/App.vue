@@ -26,9 +26,13 @@ const load = async () => dispatch('source', await loadSource(get));
 // R10.25: while the page is visible, Runs reads index.json again every 30 seconds.
 let timer = null;
 // A failed read keeps the last list and says so; the next read that works clears it.
+// Reads may finish out of order: only the newest read that was started is applied.
+let reads = 0;
 const refresh = async () => {
 	if (document.visibilityState !== 'visible' || !state.index) return;
-	dispatch('refresh', await loadSource(get));
+	const read = ++reads;
+	const result = await loadSource(get);
+	if (read === reads) dispatch('refresh', result);
 };
 onMounted(() => {
 	window.addEventListener('hashchange', onHash);

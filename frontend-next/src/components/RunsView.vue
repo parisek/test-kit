@@ -8,7 +8,9 @@ const props = defineProps({ index: { type: Object, required: true } });
 const filter = ref('all');
 const rows = computed(() => runsRows(props.index.reports));
 const filters = computed(() => filtersOf(rows.value));
-const shown = computed(() => filterRows(rows.value, filter.value));
+// A kind filter whose kind left the file after a read again falls back to All.
+const active = computed(() => (filters.value.some((item) => item.id === filter.value) ? filter.value : 'all'));
+const shown = computed(() => filterRows(rows.value, active.value));
 const trend = computed(() => unexplainedTrend(rows.value));
 
 const localTime = (iso) => {
@@ -23,7 +25,7 @@ const localTime = (iso) => {
 		<h1>Runs</h1>
 		<p v-if="index.skipped" class="tk-notice" role="status" data-skipped>Not listed because of an invalid id: {{ index.skipped }}.</p>
 		<div class="tk-filters" role="group" aria-label="Filter runs">
-			<button v-for="item in filters" :key="item.id" type="button" class="tk-filter" :aria-pressed="filter === item.id ? 'true' : 'false'" :data-filter="item.id" @click="filter = item.id">{{ item.label }}</button>
+			<button v-for="item in filters" :key="item.id" type="button" class="tk-filter" :aria-pressed="active === item.id ? 'true' : 'false'" :data-filter="item.id" @click="filter = item.id">{{ item.label }}</button>
 		</div>
 		<p v-if="trend.length > 1" class="tk-trend" data-trend>
 			Unexplained over the last {{ trend.length }} comparable runs, oldest first:
@@ -31,9 +33,9 @@ const localTime = (iso) => {
 		</p>
 		<ol class="tk-rows">
 			<li v-for="row in shown" :key="row.id" class="tk-row" :data-row="row.id" :data-available="row.available ? 'true' : 'false'">
-				<a v-if="row.available" :href="`#r-${row.id}`" class="tk-row-title">{{ row.title ?? row.id }}</a>
-				<span v-else class="tk-row-title">{{ row.title ?? row.id }} <span class="tk-muted">(unavailable)</span></span>
-				<span class="tk-muted" :title="row.createdAt ?? undefined">{{ localTime(row.createdAt) }}</span>
+				<a v-if="row.available" :href="`#r-${row.id}`" class="tk-row-title" :class="{ 'tk-record': !row.title }">{{ row.title ?? row.id }}</a>
+				<span v-else class="tk-row-title"><span :class="{ 'tk-record': !row.title }">{{ row.title ?? row.id }}</span> <span class="tk-muted">(unavailable)</span></span>
+				<span class="tk-record tk-muted" :title="row.createdAt ?? undefined">{{ localTime(row.createdAt) }}</span>
 				<span v-if="rowVerdict(row.summary)" class="tk-verdict" :data-status="rowVerdict(row.summary).name"><span class="tk-dot" aria-hidden="true"></span>{{ rowVerdict(row.summary).word }}</span>
 				<span data-counts>
 					<template v-if="row.summary">

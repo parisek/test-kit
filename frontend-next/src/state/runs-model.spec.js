@@ -20,7 +20,7 @@ describe('Runs model (R10.25)', () => {
 		expect(runsRows(undefined)).toEqual([]);
 	});
 	it('offers All, With differences, Incomplete and one filter for each kind', () => {
-		const rows = runsRows([row('a'), row('b', { kind: 'deploy' }), row('c', { kind: null })]);
+		const rows = runsRows([row('a'), row('b', { kind: 'deploy' }), row('c', { kind: null }), row('d', { kind: 'x\u202Ey' })]);
 		expect(filtersOf(rows).map((f) => f.id)).toEqual(['all', 'differences', 'incomplete', 'kind:update', 'kind:deploy']);
 	});
 	it('never hides a row whose counts are unknown', () => {

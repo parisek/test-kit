@@ -29,7 +29,8 @@ export function runsRows(reports) {
 
 // The filters of R10.25: All, With differences, Incomplete, and one for each kind in the file.
 export function filtersOf(rows) {
-	const kinds = [...new Set(rows.map((row) => row.kind).filter((kind) => typeof kind === 'string' && kind !== ''))];
+	// A kind with a control or format character (for example a bidi override) gets no filter.
+	const kinds = [...new Set(rows.map((row) => row.kind).filter((kind) => typeof kind === 'string' && kind !== '' && !/[\p{Cc}\p{Cf}]/u.test(kind)))];
 	return [
 		{ id: 'all', label: 'All' },
 		{ id: 'differences', label: 'With differences' },
