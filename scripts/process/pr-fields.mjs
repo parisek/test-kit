@@ -21,16 +21,25 @@ const FENCE = /^ {0,3}(?:(`{3,})[^`\n]*\n[\s\S]*?(?:^ {0,3}\1`*[ \t]*$|(?![\s\S]
 // An HTML comment. An unclosed comment hides the rest of the body, as it does in the rendered page.
 const COMMENT = /<!--[\s\S]*?(?:-->|(?![\s\S]))/;
 
-// Comments and fences in one pass, in document order: whichever opens first hides the other.
-// "<!--" inside a fence opens no comment, and "```" inside a comment opens no fence, as in the rendered page.
-const HIDDEN = new RegExp(`${COMMENT.source}|${FENCE.source}`, 'gm');
+// A code span: a whole run of backticks, then text up to a run of the same length, inside one paragraph (#567).
+// A blank line or a line that opens a block (an HTML comment, a list item, a heading, a fence, a quote) ends the
+// paragraph, so the span cannot cross it. It does not hide its text, but "<!--" inside it opens no comment, as in the rendered page.
+const CODE_SPAN = /(?<!`)(`+)(?!`)(?:(?!\n(?:[ \t]*\n| {0,3}(?:<!--|[-*+][ \t]|\d{1,9}[.)][ \t]|#{1,6}(?:[ \t]|$)|`{3}|~{3}|>)))[\s\S])*?[^`]\1(?!`)/;
+
+// Comments, fences and code spans in one pass, in document order: whichever opens first decides.
+// "<!--" inside a fence or a code span opens no comment, and "```" inside a comment opens no fence, as in the rendered page.
+// FENCE holds groups 1 and 2, so the backtick run of the code span is group 3 here.
+const HIDDEN = new RegExp(`${COMMENT.source}|${FENCE.source}|${CODE_SPAN.source.replace('\\1', '\\3')}`, 'gm');
+
+// A comment or a fence is removed. A code span stays, with its comment markers made inert.
+const hide = (match, fence, tilde, span) => (span === undefined ? '' : match.replace(/<!--|-->/g, ''));
 
 // A list marker: "-", "*" or "+", or a number with "." or ")".
 const MARKER = String.raw`(?:[-*+]|\d{1,9}[.)])`;
 
 // The text of the agent record section, without HTML comments and fenced code. Empty when the section is missing.
 export function recordSection(body) {
-	const text = String(body ?? '').replace(/\r\n?/g, '\n').replace(HIDDEN, '');
+	const text = String(body ?? '').replace(/\r\n?/g, '\n').replace(HIDDEN, hide);
 	const start = text.indexOf(`${SECTION}\n`);
 	if (start < 0) return '';
 	const rest = text.slice(start + SECTION.length + 1);
