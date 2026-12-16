@@ -1,6 +1,6 @@
 // Reads the reports of a delta (R9.22, R11.40, #522). The report files are untrusted: every read is bounded.
 import { constants } from 'node:fs';
-import { lstat, open, readdir } from 'node:fs/promises';
+import { lstat, open, readdir, readlink, realpath } from 'node:fs/promises';
 import { resolve, relative, join, sep, isAbsolute, dirname, basename } from 'node:path';
 import { adaptReport } from '../report/model.js';
 import { CAPTURE_RUN_ID } from '../query/durations.js';
@@ -35,6 +35,12 @@ async function plainPath(root, file) {
 	return entry;
 }
 
+// The path of an open file as the kernel resolved it, or null where Node cannot ask for it (macOS, Windows).
+async function kernelPath(handle) {
+	if (process.platform !== 'linux') return null;
+	try { return await readlink(`/proc/self/fd/${handle.fd}`); } catch { return null; }
+}
+
 function sameFile(a, b) {
 	return a.dev === b.dev && a.ino === b.ino;
 }
@@ -45,7 +51,7 @@ function sameFile(a, b) {
  * short message on any failed check. The folders above a root are where the person put the store; they are not
  * checked (the macOS temp folder is a link).
  */
-export async function readReportFile(path, { roots, maxBytes = MAX_REPORT_BYTES }) {
+export async function readReportFile(path, { roots, maxBytes = MAX_REPORT_BYTES, openedPath = kernelPath }) {
 	const file = resolve(path);
 	const root = roots.map((item) => resolve(item)).find((item) => inside(item, file));
 	if (!root) throw new Error('The report must be a file inside the store or the current directory.');
@@ -55,9 +61,13 @@ export async function readReportFile(path, { roots, maxBytes = MAX_REPORT_BYTES 
 	try {
 		const info = await handle.stat();
 		if (!info.isFile()) throw new Error('The report path is not a regular file.');
-		// O_NOFOLLOW guards only the last component. A folder of the path that changed between the check and the open
+		// O_NOFOLLOW guards only the last component. A folder of the path that changes between the check and the open
 		// can lead to another file. The open file must be the checked file, and the path must still be plain after it.
+		// A walk of lstat calls is not atomic, so a folder swapped back and forth during both walks can still pass them.
+		// Where the kernel names the path of the open file (Linux), that path must be inside the real root.
 		if (!sameFile(info, checked) || !sameFile(info, await plainPath(root, file))) throw new Error('The report path changed during reading.');
+		const opened = await openedPath(handle);
+		if (opened !== null && !inside(await realpath(root), opened)) throw new Error('The report path changed during reading.');
 		if (info.size > maxBytes) throw new Error('The report exceeds the size limit.');
 		const bytes = Buffer.alloc(info.size + 1);
 		let count = 0;

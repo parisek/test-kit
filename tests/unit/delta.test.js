@@ -192,6 +192,9 @@ test('R11.40: a report file is a regular file inside the store or the current di
 		await symlink(dir, `${dir}-root-link`);
 		try { await assert.rejects(readReportFile(join(`${dir}-root-link`, 'reports', RUN_A, 'report.json'), { roots: [`${dir}-root-link`] }), /symbolic link/); }
 		finally { await rm(`${dir}-root-link`, { force: true }); }
+		// The open file must lie inside the real root, as the kernel names it (Linux); a path elsewhere is refused.
+		await assert.rejects(readReportFile(file, { roots: [dir], openedPath: async () => '/elsewhere/report.json' }), /changed during reading/);
+		assert.equal((await readReportFile(file, { roots: [dir], openedPath: async () => null })).report.meta.generated, '2026-12-01T10:05:00.000Z');
 		await mkdir(join(dir, 'reports', 'folder', 'report.json'), { recursive: true });
 		await assert.rejects(readReportFile(join(dir, 'reports', 'folder', 'report.json'), { roots: [dir] }), /not a regular file/);
 		await assert.rejects(readReportFile(file, { roots: [dir], maxBytes: 10 }), /size limit/);
