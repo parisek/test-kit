@@ -4,9 +4,10 @@ import { consoleLayer } from '../console/layer.js';
 import { securityLayer } from '../security/layer.js';
 import { ariaLayer } from '../aria/layer.js';
 import { consentLayer } from '../consent/layer.js';
+import { interactionLayer } from '../interaction/layer.js';
 import { LAYER_ARTIFACTS } from '../report/catalog.js';
 
-export const LAYERS = Object.freeze({ console: consoleLayer, security: securityLayer, aria: ariaLayer, consent: consentLayer });
+export const LAYERS = Object.freeze({ console: consoleLayer, security: securityLayer, aria: ariaLayer, consent: consentLayer, interaction: interactionLayer });
 // The catalog and this registry name the same kinds. A test checks it too.
 if (JSON.stringify(Object.keys(LAYERS)) !== JSON.stringify(LAYER_ARTIFACTS)) throw new Error('The layer registry and the catalog differ.');
 export const LAYER_KINDS = LAYER_ARTIFACTS;
