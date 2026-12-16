@@ -1,6 +1,6 @@
 # Viewer workflow and navigation map
 
-Status: design authority for viewer 2.0 (milestone 2.0, roadmap #5, gate 5). The owner accepted variant M of the design canvas as the binding design on 2026-12-06 (#515). `frontend/` follows the 1.x text of this file (commit `dfcd55b`) until wave 2.0-1 lands. The specification wins where it disagrees; wave 2.0-1 changes R10.2 to R10.5, R10.10, R10.13, R10.14, R10.17 and R10.18, and every other requirement that names a 1.x view (R3.1, R4.5, R5.11, R6.15, R8.15, R8.18, R9.12, R13.52), and wave 2.0-2 changes the viewer part of R9.14. A change to a rule or a path in this file is Tier 3. A record of an approved decision is Tier 1 (`docs/vision.md`, Design authority, rule 6). It serves principles 1, 2 and 3 of `docs/vision.md` (V1 to V6 in `PRODUCT.md`). Sample data comes from `example-site`.
+Status: design authority for viewer 2.0 (milestone 2.0, roadmap #5, gate 5). The owner accepted variant M of the design canvas as the binding design on 2026-12-06 (#515). `frontend/` follows the 1.x text of this file (commit `dfcd55b`) until wave 2.0-R (R10.50). The 2.0 viewer is built in `frontend-next/` (R10.20). The specification wins where it disagrees; R10.20 to R10.89 hold the 2.0 rules (R10.60 to R10.89 follow with stream D6), R10.21 maps every requirement outside section 10 that names a 1.x view to its 2.0 place, and R9.14 holds the viewer part of Record decision. A change to a rule or a path in this file is Tier 3. A record of an approved decision is Tier 1 (`docs/vision.md`, Design authority, rule 6). It serves principles 1, 2 and 3 of `docs/vision.md` (V1 to V6 in `PRODUCT.md`). Sample data comes from `example-site`.
 
 A line marked **Open point** is not binding until the owner decides it (`docs/vision.md`, Design authority, rule 1).
 
@@ -8,7 +8,7 @@ A line marked **Open point** is not binding until the owner decides it (`docs/vi
 
 | Reader | Situation | Job |
 | --- | --- | --- |
-| Developer (primary) | Starts a run and keeps the viewer open, or gets a link to one finding. Desktop browser, sometimes a phone. | See what needs a decision while the run goes on. Decide each item: OK, not OK, not sure yet. |
+| Developer (primary) | Starts a run and keeps the viewer open, or gets a link to one finding. Desktop browser, sometimes a phone. | Follow the progress of a run, then see what needs a decision when its report exists (R10.24, owner decision of 2026-12-15 on a card in the project thread). Decide each item: OK, not OK, not sure yet. |
 | Project lead | Opens Runs to check the latest run. | Answer "what is still open, what got fixed, what got slower since the previous run?" |
 | Designer | Opens a component or a site layer (contrast). | Check a component against the design file and the token color pairs. |
 | Agent | Reads the CLI and bounded JSON (`summary`, `query`, `report.json`, 1.8 commands). | Not a viewer user. The viewer must not change this interface. |
@@ -19,8 +19,8 @@ The canvas screen names are in brackets. The data that each screen needs is in #
 
 | Screen | Holds | Reached from |
 | --- | --- | --- |
-| **Runs** (M0) | The running run with progress and results so far; finished runs, newest first, with result, delta against the previous run and time; unexplained over the last 8 runs; run time over the same runs. Filters: All, With differences, pair. | Navigation; directory root |
-| **Run review** (M3) | The run sentence and delta; progress while running; "To decide" cards with decision groups; "Still running"; "Fixed since"; "Slower than usual"; Collected. | Run chip; a row of Runs |
+| **Runs** (M0) | The running run with progress and the estimate (no results before the report, R10.24); finished runs, newest first, with result, delta against the previous run and time; unexplained over the last 8 runs; run time over the same runs. Filters: All, With differences, Incomplete, one for each pair kind (R10.25). | Navigation; directory root |
+| **Run review** (M3) | The run sentence and delta; progress while running; once the report exists, "To decide" cards with decision groups; "Still running"; "Fixed since"; "Slower than usual"; Collected. | Run chip; a row of Runs |
 | **Finished run** (M3b) | Unexplained and explained items, each with "Open evidence"; the folded match line; fixed since; slower than usual. | A finished row of Runs |
 | **Exceptions** (M-Exceptions) | Only the exceptions of a run, sorted by how narrow, how new, how many places; near misses; for the item in focus: where it happens, what is different about the failing case, the decision group. | Run review, Finished run |
 | **Tests** (M1, atlas) | Components and pages by test type, with the result of the last finished run and the time against the median. | Navigation |
@@ -93,18 +93,19 @@ The viewer is a static application. It cannot run a command or write a file. A d
 
 | Group | Action (key) | What the viewer copies | Shown when |
 | --- | --- | --- | --- |
-| This is OK | Known difference… (1) | `test-kit record-known REPORT --config FILE --target ID --viewport ID --artifact screenshot\|html\|status\|content --cause ID --reason TEXT`, one line per viewport. `--config`, `--cause` and `--reason` stay placeholders (owner decision of 2026-10-22). The viewer never puts typed text into a command. | A relative finding that a known difference can explain. Where 1.x offers it (R6.13). |
-| This is OK | Record decision… (1) | `test-kit record-decision ...` for a layout difference against a design side (R9.14). A layout difference is explained only by a decision. **Open point:** R9.14 says the viewer shows no decision yet; this action needs that part of R9.14 to change in wave 2.0-2. Only the decision `report-only` explains a difference, so only it belongs under "This is OK"; the place of `implement` is part of the same open point. | A layout finding. It takes the place of Known difference. |
-| This is OK | Allowlist entry… | `test-kit record-allowed REPORT --config FILE --target ID --check ID [--viewport ID] --fingerprint HASH --reason TEXT --owner TEXT` (#331, R9.12). The viewer fills in the report, target, check, viewport (none for a finding without one) and the `evidenceFingerprint`. `--config`, `--reason` and `--owner` stay placeholders. | An unexplained absolute finding with an `evidenceFingerprint`. |
+| This is OK | Known difference… (1) | `test-kit record-known REPORT --config FILE --target ID --viewport ID --artifact screenshot\|html\|status\|content --cause ID --reason TEXT`, one line per viewport. `--config`, `--cause` and `--reason` stay placeholders (owner decision of 2026-10-22). The viewer never puts typed text into a command. | A relative finding that a known difference can explain. Where 1.x offers it (R7.3 with R9.12). |
+| This is OK | Record decision… report-only (1) | `test-kit record-decision ...` with `report-only` for a layout difference against a design side (R9.14). A layout difference is explained only by a decision, and only `report-only` explains it (gate 8, 2026-12-15). | A layout finding. It takes the place of Known difference. |
+| This is OK | Allowlist entry… (1) | `test-kit record-allowed REPORT --config FILE --target ID --check ID [--viewport ID] --fingerprint HASH --reason TEXT --owner TEXT` (#331, R9.12). The viewer fills in the report, target, check, viewport (none for a finding without one) and the `evidenceFingerprint`. `--config`, `--reason` and `--owner` stay placeholders. | An unexplained absolute finding with an `evidenceFingerprint`. Known difference is then absent, so this action takes key 1. |
 | This is not OK | Fix (2) | The link to the item. | Every finding. |
+| This is not OK | Record decision… implement | `test-kit record-decision ...` with `implement` (R9.14). `implement` labels the difference and never explains it (gate 8, 2026-12-15). | A layout finding. |
 | Not sure yet | Pass on (3) | The link, or the bundle command of R11.10 with `--output DIR` as a placeholder. | Every finding. |
 | Not sure yet | Noise or unstable (4) | `test-kit run --config FILE --target ID --viewport ID`. Copying it stores nothing; the run stores its evidence as any run does. | Every finding. |
 
-**Open point:** the exact flags of `record-decision` in the command box follow R9.14 at the time of wave 2.0-2. `--reason` and `--owner` stay placeholders.
+The exact flags of `record-decision` in the command box follow R9.14 when wave 2.0-2 (#576) is built; the part and the property are copied in single quotes (R10.41). `--reason` and `--owner` stay placeholders.
 
 ## Deep link
 
-**Open point (wave 2.0-1, needs an owner answer and a change to R10.14):** 2.0 adds links for Runs, a run, Tests, a component, a page and a site layer. Proposal: keep `#r-<report id>/<view>/<target id>/<viewport id>/<artifact>/<finding id>?mode=` for the evidence of one finding, so every 1.x finding link still opens its evidence, and add `#runs`, `#run/<run id>`, `#tests`, `#component/<id>`, `#page/<id>` and `#layer/<id>`. Each part is percent-encoded. A report id passes `validId`; the other ids are matched against the report data, as in R10.14, so `@project` works. The hash never carries a URL. `#live/...` stays as in R10.17. The `mode` values change with the screenshot modes of `DESIGN.md` (Side by side, Slider, Difference, Blink); an old link with `mode=overlay` opens Side by side and says so.
+Decided at gate 8 (#581, 2026-12-15; R10.26). 2.0 adds links for Runs, a run, Tests, a component, a page and a site layer. The viewer keeps `#r-<report id>/<view>/<target id>/<viewport id>/<artifact>/<finding id>?mode=` for the evidence of one finding, so every 1.x finding link still opens its evidence, and adds `#runs`, `#run/<run id>` (the Run review of a running run; a finished run opens through `#r-<report id>`), `#tests`, `#component/<id>`, `#page/<id>` and `#layer/<id>`. Each part is percent-encoded. A report id passes `validId`; the other ids are matched against the report data, as in R10.14, so `@project` works. The hash never carries a URL. `#live/...` stays as in R10.17. The `mode` values change with the screenshot modes of `DESIGN.md` (Side by side, Slider, Difference, Blink); an old link with `mode=overlay` opens Side by side and says so.
 
 ## Live page (R10.17, R10.18)
 
