@@ -42,7 +42,10 @@ try {
   assert.ok(first.run.tools.some(tool => tool.artifact === 'aria' && tool.name === 'test-kit-aria'));
   // R6.71, R6.72: the settings hash of the entry binds the Playwright version of the capture.
   const playwrightVersion = createRequire(import.meta.url)('playwright/package.json').version;
-  assert.equal(home.settingsHash, settingsHash({ artifact: 'aria', version: LAYERS.aria.version, settings: { playwright: playwrightVersion }, browser: first.run.captureSettings.browser }));
+  const layerHash = settingsHash({ artifact: 'aria', version: LAYERS.aria.version, settings: { playwright: playwrightVersion }, browser: first.run.captureSettings.browser });
+  assert.equal(home.settingsHash, settingsHash({ layer: layerHash, scope: null }));
+  // The scope enters the hash too, so a component snapshot never compares with a page snapshot (R8.9).
+  assert.equal(first.run.captures.find(item => item.targetId === 'card').artifacts.aria.settingsHash, settingsHash({ layer: layerHash, scope: '.card' }));
 
   const report = (await compareRuns({ runsRoot, runA: first.run.id, runB: second.run.id, outputDir: join(directory, 'out') })).report;
   const index = report.entries.find(entry => entry.id === 'home').viewports[0].artifacts.aria;

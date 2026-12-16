@@ -11,5 +11,6 @@ The `aria` artifact (spec R6.71 to R6.73, #534). Opt-in (R5.1).
   then one finding with `evidence.truncated: true`, R8.14) and `aria-change` (relative: one finding when the snapshot of
   B differs from A, with at most 20 lines of 200 characters on each side). `query --artifact aria` returns the changed
   lines and the unnamed controls, bounded by `--max-lines`.
-- The settings hash binds the Playwright version, so two snapshots of other versions are `incompatible` (R8.9).
+- The settings hash binds the Playwright version and the scope of the target (its selector, or none), so two snapshots
+  of other versions or of another scope are `incompatible` (R8.9, as R7.9 does for content).
 - The browser read is `src/capture/aria.js`.

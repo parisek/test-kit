@@ -80,6 +80,9 @@ function targetProvenance(config, side, target, provenance) {
   if (provenance.content) result.content = { ...provenance.content, settingsHash: settingsHash({ ...contentSettings(config, side, target), browser: BROWSER_SETTINGS }) };
   // R6.14: the layout read binds the settle recipe of the target, like the content snapshot.
   if (provenance.layout) result.layout = { ...provenance.layout, settingsHash: settingsHash({ ...layoutSettings(config, side, target, LAYOUT_VERSION), browser: BROWSER_SETTINGS }) };
+  // R6.71, R8.9: the aria record depends on its scope (the body, or the first match of each selector), so a component
+  // snapshot never compares with a page snapshot (as for content, R7.9).
+  if (provenance.aria) result.aria = { ...provenance.aria, settingsHash: settingsHash({ layer: provenance.aria.settingsHash, scope: target.selector ?? null }) };
   return result;
 }
 
