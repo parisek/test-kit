@@ -16,6 +16,7 @@ Versions follow semver. Each release uses an immutable git tag.
 
 ### Fixed
 
+- Allowlist file (R9.12, #552): the reader refuses a symbolic link, a FIFO, a device and a directory before any read, as the decisions and standing files do. A FIFO at the allowlist path no longer hangs `diff`, `after` or `record-allowed`.
 - `record-known --standing --help` shows the help (#564). A command followed only by flags and then `--help` or `-h` shows the help, as `record-known --help` does.
 
 ## [1.6.0] - 2026-12-10
