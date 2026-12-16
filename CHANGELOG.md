@@ -11,6 +11,8 @@ Versions follow semver. Each release uses an immutable git tag.
 
 - Page to component map (R6.50 to R6.52, #523): with the optional `components.classPrefix`, `diff` and `after` read the stored `html` artifact of each cell and write the components of the server HTML to each row (`components: { a, b }`). `query REPORT --components` lists them, shows where a component is used and names each cell that is not measured. Off by default (R5.1): without the key no map is built, and the key changes no capture and no hash.
 
+- Contrast facts (R6.47, R6.48, #525): with the `a11y` pack, the stored artifact keeps the ratio, the expected ratio, the colours and the text size of each `color-contrast` node of axe (violations, incomplete and passes, also inside frames). `query REPORT --target ID --viewport ID --artifact a11y` shows them with counts. The key is data, not a check: the findings, states and classes stay the same.
+
 - Machine readability checks (R6.53 to R6.56, #528): eight opt-in content checks read the stored server HTML (`meta-description`, `canonical`, `robots-noindex`, `json-ld`, `landmarks`, `button-link`, `control-label`, `text-without-js`). The name `machine-readability` selects all eight. They need the `html` artifact. The content check version rises to 1.2.0; sidecars of 1.0.0 and 1.1.0 still load.
 
 ### Changed
