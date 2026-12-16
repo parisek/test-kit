@@ -140,8 +140,9 @@ async function captureOne(browser, config, side, target, viewport, runDir, prove
   // R6.60: the consent log of the cell. It starts with the navigation.
   let consentWatch = null;
   // R6.62: the exceptions of the consent action hold only for what the click causes: from the click to the end of the
-  // window after it. Before the click (the wait for the window end, the cookie read) R3.3 and R3.10 apply as always.
-  const consentActing = () => phase === 'consent' && consentWatch?.log.stage === 'after';
+  // consent step, and after a navigation of the click to the end of the cell (the page is then no evidence of the side,
+  // and interaction is skipped). Before the click R3.3 and R3.10 apply as always.
+  const consentActing = () => Boolean(consentWatch?.log.clicked) && (phase === 'consent' || consentWatch.log.navigated);
   cellTimer.step('navigate');
   const deadline = new Promise((_, reject) => {
     timer = setTimeout(() => { expired = true; reject(deadlineError()); }, config.screenshot.timeoutMs);
@@ -195,9 +196,12 @@ async function captureOne(browser, config, side, target, viewport, runDir, prove
     page.setDefaultNavigationTimeout(config.screenshot.timeoutMs);
     await context.route('**/*', async route => {
       const request = route.request();
+      // The handler waits for the network below. The consent state at the start of the request decides it, so a
+      // redirect that arrives later is judged as the request was.
+      const acting = consentActing();
       // R3.6: after an edge stop the capture sends no further request.
       if (edge) { await route.abort('blockedbyclient'); return; }
-      if ((recipe.reveal?.length || recipe.lazyImages) && phase !== 'navigation' && phase !== 'behavior' && !consentActing()
+      if ((recipe.reveal?.length || recipe.lazyImages) && phase !== 'navigation' && phase !== 'behavior' && !acting
         && request.isNavigationRequest()) {
         // A popup can request its first URL before Playwright creates its frame.
         let topLevel = true;
@@ -217,10 +221,10 @@ async function captureOne(browser, config, side, target, viewport, runDir, prove
         // R6.62: the route still aborts a write and a navigation to another origin of the consent action, so nothing
         // leaves the machine. They fail the consent artifact only, and the cell keeps its other artifacts. A popup of the
         // consent action is closed and recorded.
-        if (consentActing() && !ownPage) { consentWatch.popup(); await route.abort('blockedbyclient'); return; }
-        if (consentActing() && topLevel && request.isNavigationRequest()) consentWatch.navigation();
+        if (acting && !ownPage) { consentWatch.popup(); await route.abort('blockedbyclient'); return; }
+        if (acting && topLevel && request.isNavigationRequest()) consentWatch.navigation();
         const leaves = originBound && topLevel && request.isNavigationRequest() && !isOwnOrigin(request.url(), config.sides[side].origin);
-        if (consentActing() && (decision === 'block' || (decision === 'allow' && leaves))) {
+        if (acting && (decision === 'block' || (decision === 'allow' && leaves))) {
           consentWatch.fail(!['GET', 'HEAD'].includes(request.method()) ? 'The consent action sends a request that writes data.' : 'The consent action navigates to another origin.');
           await route.abort('blockedbyclient');
           return;
@@ -269,7 +273,7 @@ async function captureOne(browser, config, side, target, viewport, runDir, prove
           // differs. Only a redirect that R3.10 permits gets this code; a refused one keeps the R3.7 code.
           const left = originBound && topLevel && location && redirect && !refused
             ? redirectLeavesOrigin({ from: request.url(), location, origin: config.sides[side].origin }) : null;
-          if ((left || refused) && consentActing() && topLevel && request.isNavigationRequest()) {
+          if ((left || refused) && acting && topLevel && request.isNavigationRequest()) {
             // R6.62: a redirect of the click navigation that leaves the side fails consent only, with the reason.
             consentWatch.fail(write ? 'The consent action sends a request that writes data.' : 'The consent action navigates to another origin.');
             await route.abort('blockedbyclient');

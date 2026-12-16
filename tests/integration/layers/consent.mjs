@@ -19,6 +19,8 @@ const pages = {
   '/popup': bar("window.open('/next')"),
   '/away': bar("location.href = '/next'"),
   '/push': bar("history.pushState({}, '', '/pushed'); setTimeout(() => fetch('/late.json'), 300)"),
+  '/later': bar("setTimeout(() => { location.href = '/hop'; }, 50)"),
+  '/onward': bar("location.href = '/posting'"),
   '/redir': bar("location.href = '/hop'"),
   '/leave': bar("location.href = 'https://elsewhere.example-site.net/x?token=secret'"),
   '/none': '<p>No bar</p>',
@@ -27,6 +29,7 @@ const pages = {
 const site = createServer((request, response) => {
   const path = new URL(request.url, 'http://x').pathname;
   if (request.method !== 'GET') { writes.push(path); response.writeHead(204); response.end(); return; }
+  if (path === '/posting') { response.writeHead(200, { 'Content-Type': 'text/html' }); response.end("<script>fetch('/save', { method: 'POST', body: 'x' })</script>"); return; }
   if (path === '/hop') { response.writeHead(302, { Location: 'https://elsewhere.example-site.net/x' }); response.end(); return; }
   if (pages[path] !== undefined) {
     response.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Set-Cookie': 'visit=secret-value; Path=/private; HttpOnly' });
@@ -88,6 +91,15 @@ try {
   assert.equal(cell('redir').state, 'captured');
   assert.equal(cell('redir').artifacts.consent.state, 'failed', JSON.stringify(cell('redir').artifacts.consent));
   assert.match(cell('redir').artifacts.consent.error.message, /navigates to another origin/);
+  // A later navigation of the click that redirects away, and a write of the page that the click opened, fail consent
+  // only: the request is judged by the consent state at its start (R6.62).
+  for (const id of ['later', 'onward']) {
+    assert.equal(cell(id).state, 'captured', `${id}: ${JSON.stringify(cell(id).error)}`);
+    assert.equal(cell(id).artifacts.consent.state, 'failed', `${id}: ${JSON.stringify(cell(id).artifacts.consent)}`);
+  }
+  assert.match(cell('later').artifacts.consent.error.message, /navigates to another origin/);
+  assert.match(cell('onward').artifacts.consent.error.message, /writes data/);
+  assert.deepEqual(writes, []);
   // A same-document URL change is no navigation: the after window keeps its requests (R6.62).
   const push = await record('push');
   assert.equal(push.navigated, false);

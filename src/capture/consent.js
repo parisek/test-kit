@@ -20,7 +20,7 @@ export function watchConsent({ config, side, startedAt, clock = () => performanc
     fail: reason => failConsent(log, reason),
     popup: () => { log.popup = true; },
     // The route calls it for a top-level navigation request of the page while the click acts.
-    navigation: () => { if (log.stage !== 'after') return; log.navigated = true; onNavigation?.(); },
+    navigation: () => { if (!log.clicked) return; log.navigated = true; onNavigation?.(); },
     // The load event of the navigation. The cookies of the context are read at the end of the window, also when a
     // read-only step still runs then (R6.61).
     loaded(context) {
@@ -62,10 +62,16 @@ export function watchConsent({ config, side, startedAt, clock = () => performanc
               // After the limit the step does nothing more: no click, and no exception of R6.62.
               if (over) return { record: consentRecord(log, { waitMs, sweep, cookies: list, action }), failure: log.failure };
               log.stage = 'after';
+              log.clicked = true;
               try {
                 await button.click({ timeout: FIND_MS });
                 action = 'clicked';
-                await Promise.race([sleep(AFTER_MS), ended]);
+                const afterEnd = clock() + AFTER_MS;
+                // A navigation of the click ends the after window. Its own requests and the requests of the document
+                // it loads still belong to the click (R6.62), so the step waits for that load, at most to the end of
+                // the after window, before it stores the record.
+                const loaded = page.waitForEvent('load', { timeout: AFTER_MS }).catch(() => {});
+                if (await Promise.race([sleep(AFTER_MS).then(() => false), ended.then(() => true)])) await Promise.race([loaded, sleep(afterEnd - clock())]);
               } catch {
                 action = 'failed';
                 failConsent(log, 'The click on the cookieBar.accept button failed.');
