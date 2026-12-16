@@ -499,7 +499,8 @@ async function captureOne(browser, config, side, target, viewport, runDir, prove
       if (!config.artifacts.includes('interaction')) return;
       phase = 'interaction';
       // R6.62: after a navigation of the consent action the probes would read another document.
-      const read = consentWatch?.log.navigated
+      // A navigation to another origin that the route aborted leaves an error document: the same reason applies.
+      const read = consentWatch?.log.navigated || (consentWatch?.log.failure && !onSide(page.url()))
         ? async () => ({ record: skippedRecord('the consent action navigated'), failure: null })
         : () => runInteraction({ page, viewport, left: () => config.screenshot.timeoutMs - (performance.now() - cellStart) });
       artifacts.interaction = await storeLayer({ kind: 'interaction', provenance: provenance.interaction, runDir, targetId: target.id, viewportId: viewport.id, valid, failing: true, read });

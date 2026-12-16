@@ -15,6 +15,9 @@ const pages = {
 <a href="/a?token=secret">Home</a><button id="plain">Plain https://example-site.net/private</button><div role="button">Fake</div>
 <div style="width: 400px">Wide block</div><div id="clip" style="width: 60px; overflow: hidden; white-space: nowrap">A long text that is cut</div><div class="spin"></div>`,
   '/trap': `<a href="/x">Before</a><input id="trap" aria-label="Trap" onkeydown="if (event.key === 'Tab') event.preventDefault()"><a href="/y">After</a>`,
+  '/opaque': `<a href="/a">First</a><iframe sandbox="allow-scripts" srcdoc="<a href='#1'>1</a><a href='#2'>2</a><a href='#3'>3</a><a href='#4'>4</a>"></iframe>
+<x-closed></x-closed><script>customElements.define('x-closed', class extends HTMLElement { constructor() { super(); const root = this.attachShadow({ mode: 'closed' });
+root.innerHTML = '<button>a</button><button>b</button><button>c</button><button>d</button>'; } });</script><a href="/z">Last</a>`,
   '/away': `<button id="go" onclick="location.href = '/next'">Accept</button>`,
   '/next': '<p>Next</p>',
 };
@@ -27,7 +30,7 @@ await new Promise(resolve => site.listen(0, '127.0.0.1', resolve));
 try {
   const origin = `http://127.0.0.1:${site.address().port}`;
   const configPath = join(directory, 'config.json');
-  const config = { schemaVersion: 1, sides: { local: { origin } }, targets: [{ id: 'home', kind: 'page', path: '/' }, { id: 'trap', kind: 'page', path: '/trap' }],
+  const config = { schemaVersion: 1, sides: { local: { origin } }, targets: [{ id: 'home', kind: 'page', path: '/' }, { id: 'trap', kind: 'page', path: '/trap' }, { id: 'opaque', kind: 'page', path: '/opaque' }],
     viewports: [{ id: 'wide', width: 1024, height: 768 }], artifacts: ['screenshot', 'interaction'], runsRoot: 'runs' };
   await writeFile(configPath, JSON.stringify(config));
   const runsRoot = join(directory, 'runs');
@@ -55,6 +58,11 @@ try {
   assert.deepEqual(trap.keyboard.focus.map(stop => stop.name), ['Before', 'Trap']);
   assert.equal(trap.keyboard.unreachable, null, 'A trap ends the probe, so no unreachable list.');
 
+  // R6.75: a frame of another origin and a closed shadow root are one stop each and never a trap.
+  const opaque = JSON.parse(await readFile(join(first.runDir, cell('opaque').artifacts.interaction.path), 'utf8'));
+  assert.equal(opaque.keyboard.trap, false, JSON.stringify(opaque.keyboard));
+  assert.equal(opaque.keyboard.focus.at(-1).name, 'Last');
+  assert.equal(opaque.keyboard.focus.length, 4);
   const report = (await compareRuns({ runsRoot, runA: first.run.id, runB: second.run.id, outputDir: join(directory, 'out') })).report;
   const index = report.entries.find(entry => entry.id === 'home').viewports[0].artifacts.interaction;
   assert.equal(index.state, 'complete', index.diagnostic);

@@ -67,6 +67,11 @@ const INSTALL = ({ key, roles }) => {
       const same = element === state.last;
       state.last = element;
       state.visited.add(element);
+      // R6.75: a frame of another origin, or a host whose focus sits in a closed shadow root, is one stop and never a
+      // trap. The probe cannot read the focus style inside it, so the stop reads `visible: true` (no finding).
+      const native = /^(A|BUTTON|INPUT|SELECT|TEXTAREA|SUMMARY|IFRAME|FRAME)$/.test(element.tagName) || element.isContentEditable;
+      const opaque = element.tagName === 'IFRAME' || element.tagName === 'FRAME' || (!element.shadowRoot && !native && element.tabIndex < 0 && !element.hasAttribute('tabindex'));
+      if (opaque) return { same, opaque, stop: { role: role(element), name: name(element), visible: true } };
       let visible = false;
       for (let node = element, level = 0; node && level <= 2; node = up(node), level++) {
         const now = ring(node);
@@ -125,9 +130,9 @@ const INSTALL = ({ key, roles }) => {
 const frames = page => page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
 
 // `left()` gives the milliseconds left before the cell deadline. Returns { record, failure } for `storeLayer`.
-export async function runInteraction({ page, viewport, left, clock = () => performance.now() }) {
-  if (left() < PROBE_LIMIT_MS + STEP_MARGIN_MS) throw layerError('The interaction step did not start: no time left in the cell.');
-  const end = clock() + PROBE_LIMIT_MS;
+export async function runInteraction({ page, viewport, left, clock = () => performance.now(), limitMs = PROBE_LIMIT_MS }) {
+  if (left() < limitMs + STEP_MARGIN_MS) throw layerError('The interaction step did not start: no time left in the cell.');
+  const end = clock() + limitMs;
   let stopped = false;
   const key = `__testKitProbe${Math.random().toString(36).slice(2)}`;
   const call = (method, ...args) => page.evaluate(({ key, method, args }) => globalThis[key][method](...args), { key, method, args });
@@ -147,7 +152,7 @@ export async function runInteraction({ page, viewport, left, clock = () => perfo
         if (result.left) { ended = true; break; }
         repeats = result.same ? repeats + 1 : 1;
         if (!result.same) focus.push(result.stop);
-        if (repeats >= TRAP_PRESSES) { trap = true; break; }
+        if (repeats >= TRAP_PRESSES && !result.opaque) { trap = true; break; }
       }
       if (stopped) return;
       raw.keyboard = { focus, trap, capped: !ended && !trap, ...(ended ? await call('unreachable', MAX_UNREACHABLE).then(({ list, total }) => ({ unreachable: list, unreachableCount: total })) : { unreachable: null }) };
@@ -182,9 +187,12 @@ export async function runInteraction({ page, viewport, left, clock = () => perfo
     if (outcome === 'error') throw layerError('The interaction probes failed.');
     const record = interactionRecord(raw, 'The probes reached their time limit.');
     // Section 6, "New layers": a step that reaches its limit fails its artifact. The probes that finished stay in the file.
-    return { record, failure: outcome === 'limit' ? 'The interaction step reached its time limit of 10000 ms.' : null };
+    return { record, failure: outcome === 'limit' ? `The interaction step reached its time limit of ${limitMs} ms.` : null };
   } finally {
     clearTimeout(timer);
-    await call('remove').catch(() => {});
+    // A page whose main thread is blocked never answers. The clean-up waits at most 500 ms, so the step keeps its limit.
+    let wait;
+    await Promise.race([call('remove').catch(() => {}), new Promise(resolve => { wait = setTimeout(resolve, 500); })]);
+    clearTimeout(wait);
   }
 }
