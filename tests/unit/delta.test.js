@@ -188,6 +188,10 @@ test('R11.40: a report file is a regular file inside the store or the current di
 		await assert.rejects(readReportFile(file, { roots: [join(dir, 'other')] }), /inside the store or the current directory/);
 		await symlink(join(dir, 'reports'), join(dir, 'linked'));
 		await assert.rejects(readReportFile(join(dir, 'linked', RUN_A, 'report.json'), { roots: [dir] }), /symbolic link/);
+		// A root that is itself a symbolic link is refused too (the folders above the root are not checked).
+		await symlink(dir, `${dir}-root-link`);
+		try { await assert.rejects(readReportFile(join(`${dir}-root-link`, 'reports', RUN_A, 'report.json'), { roots: [`${dir}-root-link`] }), /symbolic link/); }
+		finally { await rm(`${dir}-root-link`, { force: true }); }
 		await mkdir(join(dir, 'reports', 'folder', 'report.json'), { recursive: true });
 		await assert.rejects(readReportFile(join(dir, 'reports', 'folder', 'report.json'), { roots: [dir] }), /not a regular file/);
 		await assert.rejects(readReportFile(file, { roots: [dir], maxBytes: 10 }), /size limit/);

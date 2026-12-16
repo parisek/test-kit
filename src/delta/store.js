@@ -20,28 +20,44 @@ function inside(base, path) {
 	return Boolean(offset) && offset !== '..' && !offset.startsWith(`..${sep}`) && !isAbsolute(offset);
 }
 
+// Checks each component from the root (the root too) to the file with lstat: no symbolic link, folders, then a regular
+// file. Returns the lstat of the file.
+async function plainPath(root, file) {
+	const paths = [root];
+	let current = root;
+	for (const part of relative(root, file).split(sep)) paths.push(current = join(current, part));
+	let entry;
+	for (const [index, path] of paths.entries()) {
+		try { entry = await lstat(path); } catch (error) { throw new Error(error?.code === 'ENOENT' ? 'The report file does not exist.' : 'The report file cannot be read.'); }
+		if (entry.isSymbolicLink()) throw new Error('The report path holds a symbolic link.');
+		if (index < paths.length - 1 ? !entry.isDirectory() : !entry.isFile()) throw new Error('The report path is not a regular file.');
+	}
+	return entry;
+}
+
+function sameFile(a, b) {
+	return a.dev === b.dev && a.ino === b.ino;
+}
+
 /**
- * Reads one report file: a regular file inside one of `roots`, no symbolic link from that root to the file, at most
- * `maxBytes`. Returns `{ report, bytes }` with the adapted report. Throws a short message on any failed check.
+ * Reads one report file: a regular file inside one of `roots`, no symbolic link from that root to the file and the
+ * root itself no symbolic link, at most `maxBytes`. Returns `{ report, bytes }` with the adapted report. Throws a
+ * short message on any failed check. The folders above a root are where the person put the store; they are not
+ * checked (the macOS temp folder is a link).
  */
 export async function readReportFile(path, { roots, maxBytes = MAX_REPORT_BYTES }) {
 	const file = resolve(path);
 	const root = roots.map((item) => resolve(item)).find((item) => inside(item, file));
 	if (!root) throw new Error('The report must be a file inside the store or the current directory.');
-	let current = root;
-	const parts = relative(root, file).split(sep);
-	for (const [index, part] of parts.entries()) {
-		current = join(current, part);
-		let entry;
-		try { entry = await lstat(current); } catch (error) { throw new Error(error?.code === 'ENOENT' ? 'The report file does not exist.' : 'The report file cannot be read.'); }
-		if (entry.isSymbolicLink()) throw new Error('The report path holds a symbolic link.');
-		if (index < parts.length - 1 ? !entry.isDirectory() : !entry.isFile()) throw new Error('The report path is not a regular file.');
-	}
+	const checked = await plainPath(root, file);
 	let handle;
 	try { handle = await open(file, READ_FLAGS); } catch { throw new Error('The report file cannot be read.'); }
 	try {
 		const info = await handle.stat();
 		if (!info.isFile()) throw new Error('The report path is not a regular file.');
+		// O_NOFOLLOW guards only the last component. A folder of the path that changed between the check and the open
+		// can lead to another file. The open file must be the checked file, and the path must still be plain after it.
+		if (!sameFile(info, checked) || !sameFile(info, await plainPath(root, file))) throw new Error('The report path changed during reading.');
 		if (info.size > maxBytes) throw new Error('The report exceeds the size limit.');
 		const bytes = Buffer.alloc(info.size + 1);
 		let count = 0;
