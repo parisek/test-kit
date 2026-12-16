@@ -85,6 +85,9 @@ test('tests --component reads the newest reports and skips a bad one (R11.30, R1
 	const bounded = await testInventory({ component: 'card', cwd: dir, last: 5, limits: { bytes: 1 } });
 	assert.equal(bounded.results.length, 0);
 	assert.ok(bounded.reportsOmitted > 0);
+	// A file above the limit of one report is skipped and counted, and the walk goes on (R11.31).
+	const large = await testInventory({ component: 'card', cwd: dir, last: 5, limits: { report: 10 } });
+	assert.deepEqual([large.results.length, large.reportsSkipped, large.reportsOmitted], [0, 5, 0]);
 	// A component that no source holds exits 1 with a message.
 	await assert.rejects(testInventory({ component: 'hero', cwd: dir }), /No target of component hero/);
 	await assert.rejects(testInventory({ component: '-bad', cwd: dir }), /safe ID/);

@@ -4,7 +4,7 @@
 import { lstat, readdir } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { resolveStore } from '../workflow/index.js';
-import { readReportFile } from '../delta/store.js';
+import { readReportFile, MAX_REPORT_BYTES } from '../delta/store.js';
 import { CAPTURE_RUN_ID } from './durations.js';
 import { cellClass, cellState, targetClass, findingsFor, findingIsExplained } from '../report/classify.js';
 import { BEHAVIOR_PREFIX } from '../report/catalog.js';
@@ -82,7 +82,7 @@ export function reportInventory(report, reportId, component) {
 // R11.31: the newest report folders, newest first by report ID, at most 200 and 64 MiB. A file that fails a check is
 // skipped and does not count toward N.
 export async function walkReports(storePath, { last, limits = {} }) {
-	const maxFolders = limits.folders ?? MAX_FOLDERS, maxBytes = limits.bytes ?? MAX_WALK_BYTES;
+	const maxFolders = limits.folders ?? MAX_FOLDERS, maxBytes = limits.bytes ?? MAX_WALK_BYTES, maxReport = limits.report ?? MAX_REPORT_BYTES;
 	const folder = join(storePath, 'reports');
 	let names = [];
 	try {
@@ -97,12 +97,13 @@ export async function walkReports(storePath, { last, limits = {} }) {
 		if (found.length >= last) break;
 		if (read >= maxBytes) { reportsOmitted = window.length - index; break; }
 		try {
-			const { report, bytes } = await readReportFile(join(folder, name, 'report.json'), { roots: [storePath], maxBytes: maxBytes - read });
+			const { report, bytes } = await readReportFile(join(folder, name, 'report.json'), { roots: [storePath], maxBytes: Math.min(maxReport, maxBytes - read) });
 			read += bytes;
 			found.push({ reportId: name, report });
 		} catch (error) {
-			// A file above the rest of the budget stops the walk: the budget bounds the bytes.
-			if (error.message === 'The report exceeds the size limit.') { reportsOmitted = window.length - index; break; }
+			// A file above the rest of the budget stops the walk: the budget bounds the bytes. A file above the limit of one
+			// report is skipped and counted, as any file that fails a check (R11.31).
+			if (error.message === 'The report exceeds the size limit.' && maxBytes - read < maxReport) { reportsOmitted = window.length - index; break; }
 			read += error.bytes ?? 0;
 			reportsSkipped++;
 		}
