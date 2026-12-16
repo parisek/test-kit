@@ -159,9 +159,18 @@ test('R6.53: the tokenizer stays linear with many unclosed or nested elements', 
 	}
 });
 
+test('R6.53: a head noscript without its end tag ends at the body start tag or the head end tag', () => {
+	assert.deepEqual(run('landmarks', '<head><noscript><img src="/x.gif"></head><body><main>x</main></body>'), []);
+	assert.deepEqual(run('landmarks', '<head><noscript><img src="/x.gif"></head><main>x</main>'), []);
+	assert.equal(parseServerHtml('<head><noscript><link rel="x"><body><p>Text</p>').text, 'Text');
+	// A very long tag name is cut in the evidence and the message (R6.53).
+	const [long] = run('landmarks', `<body><main></main><div hidden><${'x'.repeat(1000)} role="main"></body>`);
+	assert.ok(long.message.length < 500 && long.evidence.element.length <= 300);
+});
+
 test('R6.55: hidden content names no control', () => {
-	assert.deepEqual(messages(run('control-label', '<body><button><span hidden>Go</span></button><button><span hidden><img alt="Go"></span></button></body>')),
-		['A button has no text or name in the server HTML.', 'A button has no text or name in the server HTML.']);
+	assert.deepEqual(messages(run('control-label', '<body><button><span hidden>Go</span></button><button><span hidden><img alt="Go"></span></button><button><img hidden alt="Go"></button></body>')),
+		['A button has no text or name in the server HTML.', 'A button has no text or name in the server HTML.', 'A button has no text or name in the server HTML.']);
 	assert.deepEqual(messages(run('control-label', '<body><div hidden><label for="q">Search</label></div><input id="q"></body>')), ['A input has no name in the server HTML.']);
 	// A button start tag closes an open button, as the HTML parser does.
 	assert.deepEqual(run('control-label', '<body><button>One<button>Two</button></body>'), []);

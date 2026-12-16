@@ -170,6 +170,8 @@ export function parseServerHtml(text) {
 				if (name === 'template') { if (templates > 0) templates--; continue; }
 				if (templates) continue;
 				if (name === 'noscript' && headNoscript) { headNoscript--; continue; }
+				// R6.53: the end of the head also ends a head noscript whose end tag is missing.
+				if (name === 'head' && headNoscript) { headNoscript = 0; continue; }
 				if (inBody) close(name);
 				continue;
 			}
@@ -184,6 +186,8 @@ export function parseServerHtml(text) {
 		if (name === 'template') { templates++; continue; }
 		if (templates) { if (SKIPPED.has(name)) index = skipText(text, name, index); continue; }
 		if (name === 'plaintext') break;
+		// R6.53: the first `body` start tag starts the body, also inside a head noscript whose end tag is missing.
+		if (name === 'body') headNoscript = 0;
 		if (!inBody && !headNoscript && (name === 'body' || !HEAD.has(name))) inBody = true;
 		if (!inBody && name === 'noscript') headNoscript++;
 		if (name === 'meta') { metas.push(attrs); if (!inBody) head.metas.push(attrs); }
@@ -203,7 +207,7 @@ export function parseServerHtml(text) {
 			if (!element.hidden || guard) elements.push(element);
 			// R6.55: a hidden label names no control.
 			if (name === 'label' && filled(attrs.for) && !element.hidden) labelFor.add(attrs.for);
-			if (name === 'img' && filled(attrs.alt)) for (const item of buttons) if (item.hiddenDepth === hiddenDepth) item.element.imageAlt = true;
+			if (name === 'img' && filled(attrs.alt) && !hiddenHere) for (const item of buttons) if (item.hiddenDepth === hiddenDepth) item.element.imageAlt = true;
 			if (!VOID.has(name) && name !== 'body' && name !== 'html') {
 				const item = { name, hidden: hiddenHere, label: name === 'label', guard: null, button: name === 'button' };
 				if (hiddenHere || item.label) { item.guard = { hidden: hiddenHere, label: item.label, unclosed: false, parent: guard }; guards.push(item.guard); guard = item.guard; }
@@ -259,7 +263,7 @@ export function capFindings(ctx, checkId, findings) {
 }
 
 // R6.53: a finding for an element whose end tag that the check needs is missing. The check stays complete.
-export const undecided = (ctx, checkId, element) => finding(ctx, checkId, `The check cannot decide the ${element.name} element: an end tag that it needs is missing.`,
-	{ needsReview: true, element: element.name, ...(filled(element.attrs.id) ? { id: cutValue(element.attrs.id) } : {}) });
+export const undecided = (ctx, checkId, element) => finding(ctx, checkId, `The check cannot decide the ${cutValue(element.name)} element: an end tag that it needs is missing.`,
+	{ needsReview: true, element: cutValue(element.name), ...(filled(element.attrs.id) ? { id: cutValue(element.attrs.id) } : {}) });
 
-export const describe = (element) => ({ element: element.name, ...Object.fromEntries(['id', 'name', 'class', 'href', 'type'].filter((key) => filled(element.attrs[key])).map((key) => [key, cutValue(element.attrs[key])])) });
+export const describe = (element) => ({ element: cutValue(element.name), ...Object.fromEntries(['id', 'name', 'class', 'href', 'type'].filter((key) => filled(element.attrs[key])).map((key) => [key, cutValue(element.attrs[key])])) });
