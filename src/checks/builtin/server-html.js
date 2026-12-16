@@ -9,6 +9,8 @@ const SKIPPED = new Set(['script', 'style', 'textarea', 'title', 'xmp', 'iframe'
 const VOID = new Set(['area', 'base', 'br', 'col', 'embed', 'hr', 'img', 'input', 'link', 'meta', 'source', 'track', 'wbr']);
 // R6.53: the elements that may be in the head. Any other start tag starts the body.
 const HEAD = new Set(['html', 'head', 'title', 'base', 'link', 'meta', 'style', 'script', 'noscript', 'template']);
+// R6.56: inline elements that do not break a word, as `innerText` joins them. Any other tag adds a space.
+const PHRASING = new Set(['a', 'abbr', 'b', 'bdi', 'bdo', 'cite', 'code', 'data', 'del', 'dfn', 'em', 'font', 'i', 'ins', 'kbd', 'label', 'mark', 'q', 's', 'samp', 'small', 'span', 'strong', 'sub', 'sup', 'time', 'u', 'var']);
 export const MAX_FINDINGS = 50;
 export const MAX_VALUE = 300;
 const LEGACY_SET = new Set(LEGACY);
@@ -120,7 +122,7 @@ export function parseServerHtml(text) {
 	const addText = (raw) => {
 		if (!inBody || templates || headNoscript) return;
 		const value = decodeText(raw);
-		if (!value.trim()) return;
+		if (!value.trim()) { if (!hiddenDepth) words.push(' '); return; }
 		// R6.55: text inside a hidden descendant does not name a button.
 		for (const item of buttons) if (item.hiddenDepth === hiddenDepth) item.element.text += value;
 		if (!hiddenDepth) words.push(value);
@@ -175,7 +177,7 @@ export function parseServerHtml(text) {
 				if (name === 'noscript' && headNoscript) { headNoscript--; continue; }
 				// R6.53: the end of the head also ends a head noscript whose end tag is missing.
 				if (name === 'head' && headNoscript) { headNoscript = 0; continue; }
-				if (inBody) close(name);
+				if (inBody) { if (!PHRASING.has(name)) words.push(' '); close(name); }
 				continue;
 			}
 			const end = text.indexOf('>', index);
@@ -202,6 +204,7 @@ export function parseServerHtml(text) {
 			continue;
 		}
 		if (inBody) {
+			if (!PHRASING.has(name)) words.push(' ');
 			// The HTML parser closes an open button at the start tag of a button, so at most one button is open.
 			if (name === 'button') close('button');
 			const hiddenHere = has(attrs, 'hidden');
@@ -241,7 +244,7 @@ export function parseServerHtml(text) {
 	const openText = textGuards.find((item) => item.hiddenOpen);
 	let textUndecided = null;
 	if (openText) { let item = openText; while (!(item.hidden && item.unclosed)) item = item.parent; textUndecided = item.name; }
-	return { head, metas, jsonLd, elements: elements.filter((element) => element.hiddenOpen || !element.hidden), labelFor, text: words.join(' '), textUndecided };
+	return { head, metas, jsonLd, elements: elements.filter((element) => element.hiddenOpen || !element.hidden), labelFor, text: words.join(''), textUndecided };
 }
 
 function skipText(text, name, from) {

@@ -62,12 +62,14 @@ test('R6.53: the tokenizer splits head and body as the HTML standard implies the
 	const body = parseServerHtml('<body><noscript><main>No JS</main></noscript><script>var a = "<main>";</script><style>main{}</style>'
 		+ '<template><main></main></template><!-- <main> --><textarea><main></textarea><plaintext><main>');
 	assert.deepEqual(body.elements.map((element) => element.name), ['body', 'noscript', 'main', 'script', 'style', 'textarea']);
-	assert.equal(body.text, 'No JS');
+	assert.equal(body.text.trim().replace(/\s+/g, ' '), 'No JS');
 });
 
 test('R6.56: the tokenizer decodes character references as the HTML standard does', () => {
 	assert.equal(decodeText('a&amp;b &lt;c&gt; &nbsp;x &#x41;&#66; &#0; &#x80; &copy &notin; &noti; &unknown;'), 'a&b <c>  x AB � € © ∉ ¬i; &unknown;');
-	assert.equal(parseServerHtml('<body><p>Fish &amp; chips</p></body>').text, 'Fish & chips');
+	assert.equal(parseServerHtml('<body><p>Fish &amp; chips</p></body>').text.trim(), 'Fish & chips');
+	// Inline elements join a word as innerText does; other tags break it.
+	assert.deepEqual(parseServerHtml('<body><p>Read <a href="/x">more</a>, Hel<b>lo</b><br>x<div>y</div></p>').text.split(/\s+/).filter(Boolean), ['Read', 'more,', 'Hello', 'x', 'y']);
 });
 
 test('R6.54: meta-description needs exactly one description with text in the head', () => {
@@ -167,7 +169,7 @@ test('R6.53: the tokenizer stays linear with many unclosed or nested elements', 
 test('R6.53: a head noscript without its end tag ends at the body start tag or the head end tag', () => {
 	assert.deepEqual(run('landmarks', '<head><noscript><img src="/x.gif"></head><body><main>x</main></body>'), []);
 	assert.deepEqual(run('landmarks', '<head><noscript><img src="/x.gif"></head><main>x</main>'), []);
-	assert.equal(parseServerHtml('<head><noscript><link rel="x"><body><p>Text</p>').text, 'Text');
+	assert.equal(parseServerHtml('<head><noscript><link rel="x"><body><p>Text</p>').text.trim(), 'Text');
 	// A very long tag name is cut in the evidence and the message (R6.53).
 	const [long] = run('landmarks', `<body><main></main><div hidden><${'x'.repeat(1000)} role="main"></body>`);
 	assert.ok(long.message.length < 500 && long.evidence.element.length <= 300);
