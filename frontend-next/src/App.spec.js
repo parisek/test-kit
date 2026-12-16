@@ -139,4 +139,16 @@ describe('Runs (R10.25)', () => {
 		wrapper.unmount();
 		vi.useRealTimers();
 	});
+	it('reads a store again whose first read failed', async () => {
+		vi.useFakeTimers();
+		vi.stubGlobal('fetch', vi.fn(async (path) => (path === 'index.json' ? { status: 503, text: async () => '' } : { status: 404, text: async () => '' })));
+		const wrapper = await open();
+		expect(wrapper.find('[data-state=error]').exists()).toBe(true);
+		serve({ 'index.json': INDEX });
+		await vi.advanceTimersByTimeAsync(30000);
+		await flushPromises();
+		expect(wrapper.findAll('[data-row]')).toHaveLength(2);
+		wrapper.unmount();
+		vi.useRealTimers();
+	});
 });

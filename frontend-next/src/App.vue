@@ -29,10 +29,13 @@ let timer = null;
 // Reads may finish out of order: only the newest read that was started is applied.
 let reads = 0;
 const refresh = async () => {
-	if (document.visibilityState !== 'visible' || !state.index) return;
+	if (document.visibilityState !== 'visible') return;
+	// A store whose first read failed is read again too, so it recovers (R10.25).
+	const retry = !state.index && state.source === 'error';
+	if (!state.index && !retry) return;
 	const read = ++reads;
 	const result = await loadSource(get);
-	if (read === reads) dispatch('refresh', result);
+	if (read === reads) dispatch(retry ? 'source' : 'refresh', result);
 };
 onMounted(() => {
 	window.addEventListener('hashchange', onHash);

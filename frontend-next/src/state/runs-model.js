@@ -1,6 +1,8 @@
 // Pure model of the Runs screen (R10.25, R4.4). Input is the parsed index.json (index-list.js).
 import { SUMMARY_KEYS } from './index-list.js';
 
+// The pair kinds of the specification (section 3), as in 1.x, in the order the filters show them.
+export const PAIR_KINDS = ['convergence', 'self-baseline', 'update', 'migration', 'deploy', 'adhoc', 'drift'];
 export const TREND_ROWS = 8;
 
 // Two rows compare when both name the same kind, targets and viewports, none null (R10.13, R10.25).
@@ -9,14 +11,14 @@ export function sameScope(row, previous) {
 	return ['kind', 'targets', 'viewports'].every((key) => row[key] != null && row[key] === previous[key]);
 }
 
-// The change of a row against the previous comparable row, as short text; null when it does not compare.
+// The change of a row against the next older row, as short text; null when the two do not compare.
 // Equal counts do not prove equal pages, so the text says counts.
 export function changeText(row, previous) {
 	if (!sameScope(row, previous) || !row.summary || !previous.summary) return null;
 	const parts = [];
 	for (const name of SUMMARY_KEYS) {
 		const delta = row.summary[name] - previous.summary[name];
-		if (delta) parts.push(`${delta > 0 ? '+' : '−'}${Math.abs(delta)} ${name}`);
+		if (delta) parts.push(`${delta > 0 ? '+' : '−'}${Math.abs(delta)} ${name === 'unclassified' ? 'not measured' : name}`);
 	}
 	return parts.length ? parts.join(', ') : 'same counts as the previous run';
 }
@@ -29,8 +31,8 @@ export function runsRows(reports) {
 
 // The filters of R10.25: All, With differences, Incomplete, and one for each kind in the file.
 export function filtersOf(rows) {
-	// A kind with a control or format character (for example a bidi override) gets no filter.
-	const kinds = [...new Set(rows.map((row) => row.kind).filter((kind) => typeof kind === 'string' && kind !== '' && !/[\p{Cc}\p{Cf}]/u.test(kind)))];
+	// One filter for each pair kind of the file (docs/viewer-workflow.md); another kind gets none and shows under All.
+	const kinds = PAIR_KINDS.filter((kind) => rows.some((row) => row.kind === kind));
 	return [
 		{ id: 'all', label: 'All' },
 		{ id: 'differences', label: 'With differences' },

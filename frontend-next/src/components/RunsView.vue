@@ -1,6 +1,6 @@
 <script setup>
-// Runs (R10.25): the reports of index.json, newest first, with counts, the change against the previous
-// comparable row, filters and the unexplained trend. Report data is untrusted text: only text nodes.
+// Runs (R10.25): the reports of index.json, newest first, with counts, the change against the next older
+// row when the two compare, filters and the unexplained trend. Report data is untrusted text: only text nodes.
 import { computed, ref } from 'vue';
 import { countsOf, filterRows, filtersOf, rowVerdict, runsRows, unexplainedTrend } from '../state/runs-model.js';
 
