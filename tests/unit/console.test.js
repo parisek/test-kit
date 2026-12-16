@@ -38,6 +38,8 @@ test('untrusted text: control characters become spaces, URLs keep the origin onl
     ['x_https://example-site.net/p?token=secret', 'x_https://example-site.net'],
     ['https://example-site.net;jsessionid=secret/x', 'https://example-site.net'],
     ['chrome-extension://abcdef/private.js', 'chrome-extension://abcdef'],
+    ['x //)https://host.example-site.net/private?token=secret', 'x //)https://host.example-site.net'],
+    ['err ////https://host.example-site.net/p?token=secret', 'err ////https:'],
   ]) {
     assert.equal(messageText(input, 500), output, input);
     assert.doesNotMatch(messageText(input, 500), /secret|private/);

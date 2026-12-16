@@ -28,10 +28,9 @@ export function originOf(value, max = 300) {
 // origin is read from the authority by hand, so an invalid URL, an IPv6 host and user info are handled too: the user info
 // goes, the host and the port stay, and the path, the query string, the fragment and any `;` parameter go. A `file:` URL
 // keeps `file://` only. A part of a URL after a white space is text, not URL.
-const URL_IN_TEXT = /(?<![A-Za-z0-9+.-])([A-Za-z][A-Za-z0-9+.-]*:)?\/\/[^\s"'<>`]*/g;
+// A protocol-relative reference needs a host start after the slashes (`a // b` and `///` are text), so the scan goes on.
+const URL_IN_TEXT = /(?<![A-Za-z0-9+.-])(?:([A-Za-z][A-Za-z0-9+.-]*:)\/\/|\/\/(?=[A-Za-z0-9[]))[^\s"'<>`]*/g;
 function reduceUrl(match, scheme = '') {
-  // A protocol-relative reference needs a host after the slashes; `a // b` or `///` is text.
-  if (!scheme && !/^\/\/[A-Za-z0-9[]/.test(match)) return match;
   const rest = match.slice(scheme.length + 2);
   const authority = rest.split(/[/?#\\;]/, 1)[0];
   const host = authority.slice(authority.lastIndexOf('@') + 1);

@@ -17,7 +17,7 @@ export async function storeLayer({ kind, provenance, runDir, targetId, viewportI
   try {
     const bytes = Buffer.from(JSON.stringify(await read()));
     if (bytes.length > MAX_LAYER_BYTES) return failedLayer(kind, provenance, `The ${kind} record exceeds its limit of 2 MiB.`);
-    if (!valid()) return failedLayer(kind, provenance, `The ${kind} record is unavailable: the page left its side.`);
+    if (!valid()) return failedLayer(kind, provenance, `The ${kind} record is unavailable: the cell ended or the page left its side.`);
     await mkdir(dirname(file), { recursive: true });
     await writeFile(file, bytes, { mode: 0o600 });
     written = true;
