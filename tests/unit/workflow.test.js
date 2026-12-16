@@ -503,3 +503,12 @@ test('adding target.expectStatus keeps the baseline (#349)', async t => {
  await writeFile(options.config, JSON.stringify({ ...pairConfig, targets: pairConfig.targets.map(target => ({ ...target, path: '/changed' })) }));
  await assert.rejects(runWorkflow('after', { ...options, side: 'local' }, { ...dependencies, capture: () => assert.fail('no capture') }), /Run before/);
 });
+test('components.classPrefix stays out of the baseline scope and after passes it to compareRuns (R6.50)', async t => {
+ const { dir, options } = await fixture(t);
+ await runWorkflow('before', options, { capture: async () => { await mkdir(join(dir, 'test-kit/runs/before-1'), { recursive: true }); await writeFile(join(dir, 'test-kit/runs/before-1/run.json'), '{}'); return { run: { id: 'before-1', state: 'complete' }, manifestPath: 'evidence' }; } });
+ await writeFile(options.config, JSON.stringify({ ...config, components: { classPrefix: 'component-' } }));
+ let prefix;
+ const after = await runWorkflow('after', options, { capture: async () => ({ run: { id: 'after-1', state: 'complete' } }), compareRuns: async input => { prefix = input.componentClassPrefix; return { reportPath: join(input.outputDir, 'report.json') }; } });
+ assert.equal(after.exitCode, 0);
+ assert.equal(prefix, 'component-');
+});
