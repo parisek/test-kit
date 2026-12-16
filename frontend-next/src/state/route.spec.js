@@ -48,6 +48,18 @@ describe('parseRoute: store viewer (R10.26)', () => {
 		expect(parseRoute('#component/')).toMatchObject({ screen: 'tests', notice: NOTICES.item });
 		expect(parseRoute('#page/a/b')).toMatchObject({ screen: 'tests', notice: NOTICES.item });
 	});
+	it('decodes each part before use (R10.14)', () => {
+		expect(pick(parseRoute('#%72uns'))).toEqual({ screen: 'runs' });
+		expect(pick(parseRoute('#%74ests'))).toEqual({ screen: 'tests' });
+		expect(parseRoute('#%E0%A4%A')).toMatchObject({ screen: 'runs', notice: NOTICES.unreadable });
+	});
+	it('checks the query of the new forms too (R10.26)', () => {
+		expect(parseRoute('#tests?u=https://evil.example')).toMatchObject({ screen: 'tests', notice: NOTICES.url });
+		expect(parseRoute('#runs?x=javascript:alert(1)')).toMatchObject({ screen: 'runs', notice: NOTICES.url });
+		expect(parseRoute('#run/run-1?x=a:b')).toMatchObject({ screen: 'run', runId: 'run-1', notice: NOTICES.url });
+		expect(parseRoute('#tests?%E0%A4%A')).toMatchObject({ screen: 'tests', notice: NOTICES.unreadable });
+		expect(parseRoute('#page/home?x=1')).toMatchObject({ screen: 'page', id: 'home', notice: null });
+	});
 	it('never takes a URL from the hash', () => {
 		expect(parseRoute('#javascript:alert(1)')).toMatchObject({ screen: 'runs', notice: NOTICES.unknown });
 		expect(parseRoute('#r-rep1/evidence/https%3A%2F%2Fexample.com')).toMatchObject({ screen: 'report', notice: NOTICES.url });
@@ -70,10 +82,16 @@ describe('parseRoute: adjacent report.json (R10.23)', () => {
 		expect(pick(parseRoute('#info', adjacent))).toEqual({ screen: 'report', view: 'info' });
 	});
 	it('gives a notice for a store form', () => {
-		for (const hash of ['#runs', '#run/x', '#tests', '#component/a', '#live', '#r-rep1']) {
+		for (const hash of ['#runs', '#run/x', '#tests', '#component/a', '#r-rep1']) {
 			expect(parseRoute(hash, adjacent)).toMatchObject({ screen: 'report', view: 'overview', notice: NOTICES.adjacent });
 		}
-		expect(parseRoute('#bogus', adjacent)).toMatchObject({ screen: 'report', notice: NOTICES.unknown });
+		expect(parseRoute('#bogus', adjacent)).toMatchObject({ screen: 'report', notice: NOTICES.unknownReport });
+		expect(parseRoute('#?x=1', adjacent)).toMatchObject({ screen: 'report', notice: NOTICES.unknownReport });
+	});
+	it('opens Live in every viewer (R10.14, R10.17)', () => {
+		expect(pick(parseRoute('#live', adjacent))).toEqual({ screen: 'live' });
+		expect(pick(parseRoute('#live/home/a/b/desktop', adjacent))).toEqual({ screen: 'live' });
+		expect(buildRoute({ screen: 'live' }, adjacent)).toBe('#live');
 	});
 });
 

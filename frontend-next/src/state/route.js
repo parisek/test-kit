@@ -6,9 +6,9 @@
 //                             the 1.x finding link of R10.14: overview, findings and info open the
 //                             Finished run, evidence opens the Evidence screen
 //   #tests, #component/<id>, #page/<id>, #layer/<id>
-//   #live and its forms       R10.17, parsed by the Live page
+//   #live and its forms       R10.17, parsed by the Live page, in every viewer
 // Next to an adjacent report.json (R10.23) the report part is absent: the empty hash and the
-// 1.x forms without `r-<report id>` open that report, and the store forms show a notice.
+// 1.x forms without `r-<report id>` open that report, and the store forms other than #live show a notice.
 // Ids other than a report id or a run id are checked against the loaded data later, not here.
 // A notice never repeats text from the hash.
 
@@ -32,6 +32,7 @@ const urlLike = (part) => /[:/\\]/.test(part.replace(/[\s\p{Cc}\p{Cf}]/gu, ''));
 
 export const NOTICES = {
 	unknown: 'The link names a page that this viewer does not have. Runs opens instead.',
+	unknownReport: 'The link names a page that this viewer does not have. The report opens instead.',
 	unreadable: 'A part of the link cannot be read.',
 	url: 'The link holds a URL. A link part must be an id.',
 	report: 'The link names no valid report. Runs opens instead.',
@@ -42,7 +43,7 @@ export const NOTICES = {
 	mode: 'The link names an unknown mode. Side by side opens instead.',
 	overlay: 'The overlay mode is not in this viewer. Side by side opens instead.',
 	item: 'The link names no valid item. Tests opens instead.',
-	adjacent: 'This viewer shows one report. It has no run list and no tests.',
+	adjacent: 'This viewer shows one report. It has no run list and no tests. The report opens instead.',
 };
 
 function decode(part) {
@@ -110,34 +111,48 @@ export function parseRoute(hash, options) {
 	const body = typeof hash === 'string' ? hash.replace(/^#/, '') : '';
 	const home = (notice = null) => (adjacent ? route('report', { view: 'overview', notice }) : route('runs', { notice }));
 	if (body === '') return home();
-	if (/^live(?:$|[/?])/.test(body)) return adjacent ? home(NOTICES.adjacent) : route('live');
+	// #live is the Live page in every viewer, also next to an adjacent report.json (R10.14, R10.17).
+	if (/^live(?:$|[/?])/.test(body)) return route('live');
 	const cut = body.indexOf('?');
 	const path = cut < 0 ? body : body.slice(0, cut);
 	const query = cut < 0 ? '' : body.slice(cut + 1);
 	const segments = path.split('/');
 	if (segments.length > 1 && segments[segments.length - 1] === '') segments.pop();
-	const head = segments[0];
-	if (head.startsWith('r-')) {
+	if (segments[0].startsWith('r-')) {
 		if (adjacent) return home(NOTICES.adjacent);
-		const id = decode(head.slice(2));
+		const id = decode(segments[0].slice(2));
 		if (!validId(id)) return home(NOTICES.report);
 		return parseReport(id, segments.slice(1), query);
 	}
+	// Each part is decoded before use (R10.14).
+	const head = decode(segments[0]);
+	if (head === undefined) return home(NOTICES.unreadable);
 	if (adjacent) {
-		if (VIEWS.includes(decode(head) ?? '')) return parseReport(null, segments, query);
-		return home(['runs', 'run', 'tests', ...ITEM_SCREENS].includes(head) ? NOTICES.adjacent : NOTICES.unknown);
+		if (VIEWS.includes(head)) return parseReport(null, segments, query);
+		return home(['runs', 'run', 'tests', ...ITEM_SCREENS].includes(head) ? NOTICES.adjacent : NOTICES.unknownReport);
 	}
-	if (head === 'runs' || head === 'tests') return segments.length === 1 ? route(head) : home(NOTICES.unknown);
-	if (head === 'run') {
+	let result;
+	if (head === 'runs' || head === 'tests') {
+		if (segments.length !== 1) return home(NOTICES.unknown);
+		result = route(head);
+	} else if (head === 'run') {
 		const id = segments.length === 2 ? decode(segments[1]) : undefined;
-		return validId(id) ? route('run', { runId: id }) : home(NOTICES.run);
-	}
-	if (ITEM_SCREENS.includes(head)) {
+		if (!validId(id)) return home(NOTICES.run);
+		result = route('run', { runId: id });
+	} else if (ITEM_SCREENS.includes(head)) {
 		const id = segments.length === 2 ? decode(segments[1]) : undefined;
 		if (typeof id !== 'string' || id === '' || id.length > 160 || urlLike(id)) return route('tests', { notice: NOTICES.item });
-		return route(head, { id });
+		result = route(head, { id });
+	} else {
+		return home(NOTICES.unknown);
 	}
-	return home(NOTICES.unknown);
+	// These forms take no query. Its keys and values are still checked, as in every form (R10.14, R10.26).
+	if (query !== '') {
+		const queryParts = query.split(/[&=]/).map(decode);
+		if (queryParts.includes(undefined)) result.notice = NOTICES.unreadable;
+		else if (queryParts.some(urlLike)) result.notice = NOTICES.url;
+	}
+	return result;
 }
 
 // Builds the hash of a route. Returns null when the route cannot form a valid link.
@@ -151,7 +166,7 @@ export function buildRoute(value, options) {
 	switch (r.screen) {
 		case 'runs': return adjacent ? null : '#runs';
 		case 'tests': return adjacent ? null : '#tests';
-		case 'live': return adjacent ? null : '#live';
+		case 'live': return '#live';
 		case 'run': return adjacent || !validId(r.runId) ? null : `#run/${r.runId}`;
 		case 'component': case 'page': case 'layer': return adjacent ? null : one(r.screen, r.id);
 		case 'report': case 'evidence': break;
