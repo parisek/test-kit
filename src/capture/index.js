@@ -484,6 +484,14 @@ async function captureOne(browser, config, side, target, viewport, runDir, prove
           read: () => consentWatch.act({ page, left: () => config.screenshot.timeoutMs - (performance.now() - cellStart), sweep: Boolean(recipe.lazyImages) }) });
       } finally { consentWatch.dispose(); }
     };
+    // R6.62: a write or a navigation to another origin of the click can reach the route after the record was stored,
+    // for example from the document that the click loaded. The route aborted it. At the end of the cell its reason
+    // still fails the consent artifact; the sidecar stays.
+    const settleConsent = () => {
+      const failure = consentWatch?.log.failure;
+      if (artifacts.consent?.state === 'captured' && failure)
+        artifacts.consent = { ...artifacts.consent, state: 'failed', error: { code: 'CONSENT_CAPTURE_FAILED', message: String(failure).slice(0, 300) } };
+    };
     const captureBehavior = async () => {
       if (!config.artifacts.includes('behavior')) return;
       phase = 'behavior';
@@ -513,6 +521,7 @@ async function captureOne(browser, config, side, target, viewport, runDir, prove
       if (consentWatch && (edge || blocked || unexpectedNavigation)) throw new Error('Nonlocal navigation');
       await captureBehavior();
       if (edge) throw new Error('Remote edge stop');
+      settleConsent();
       return { ...identity, state: 'captured', statusCode, finalPath, ...stored(), artifacts, ...droppedFields(droppedLog), timings: cellTimer.timings() };
     }
     phase = 'screenshot';
@@ -562,6 +571,7 @@ async function captureOne(browser, config, side, target, viewport, runDir, prove
     await captureBehavior();
     // R3.6: a behavior step can also meet the edge.
     if (edge) throw new Error('Remote edge stop');
+    settleConsent();
     return { ...identity, state: 'captured', path: relativePath, statusCode: response.status(), finalPath: final.pathname,
       width, height, deviceScaleFactor: viewport.deviceScaleFactor, ...stored(), artifacts, ...droppedFields(droppedLog), ...warningFields(warnings), timings: cellTimer.timings() };
     })()]);

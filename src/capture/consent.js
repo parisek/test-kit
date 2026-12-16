@@ -69,10 +69,10 @@ export function watchConsent({ config, side, startedAt, clock = () => performanc
                 action = 'clicked';
                 const afterEnd = clock() + AFTER_MS;
                 // A navigation of the click ends the after window, so the requests of the new document are not
-                // `after` groups. A write of that document still belongs to the click (R6.62), so the step waits for
-                // its load, at most to the end of the after window, before it stores the record.
-                const loaded = page.waitForEvent('load', { timeout: AFTER_MS }).catch(() => {});
-                if (await Promise.race([sleep(AFTER_MS).then(() => false), ended.then(() => true)])) await Promise.race([loaded, sleep(afterEnd - clock())]);
+                // `after` groups. A write of that document still belongs to the click (R6.62), so the step waits to
+                // the end of the 3000 ms before it stores the record. A later reason still fails the artifact at the
+                // end of the cell (`src/capture/index.js`).
+                if (await Promise.race([sleep(AFTER_MS).then(() => false), ended.then(() => true)])) await sleep(afterEnd - clock());
               } catch {
                 action = 'failed';
                 failConsent(log, 'The click on the cookieBar.accept button failed.');
