@@ -21,6 +21,7 @@ const pages = {
   '/redir': bar("location.href = '/hop'"),
   '/leave': bar("location.href = 'https://elsewhere.example-site.net/x?token=secret'"),
   '/none': '<p>No bar</p>',
+  '/timer': `<script>addEventListener('load', () => setTimeout(() => fetch('/beacon', { method: 'POST', body: 'x' }), 1200));</script>${bar('')}`,
 };
 const site = createServer((request, response) => {
   const path = new URL(request.url, 'http://x').pathname;
@@ -39,7 +40,7 @@ try {
   const origin = `http://127.0.0.1:${site.address().port}`;
   const configPath = join(directory, 'config.json');
   const base = { schemaVersion: 1, sides: { local: { origin, settle: { disableMotion: true } } },
-    targets: Object.keys(pages).map(path => ({ id: path === '/' ? 'home' : path.slice(1), kind: 'page', path })),
+    targets: Object.keys(pages).filter(path => path !== '/timer').map(path => ({ id: path === '/' ? 'home' : path.slice(1), kind: 'page', path })),
     viewports: [{ id: 'wide', width: 1024, height: 768 }], artifacts: ['screenshot', 'consent'], runsRoot: 'runs', cookieBar: { accept: '#accept', waitMs: 300 } };
   // R6.60: without thirdParty: "drop" the run fails before any run directory exists.
   await writeFile(configPath, JSON.stringify(base));
@@ -95,6 +96,12 @@ try {
   const plain = (await capture({ configPath: plainPath, side: 'local' })).run;
   assert.equal(plain.captures[0].artifacts.consent.state, 'captured', JSON.stringify(plain.captures[0].artifacts.consent));
   assert.equal(JSON.parse(await readFile(join(runsRoot, plain.id, plain.captures[0].artifacts.consent.path), 'utf8')).action, 'none');
+  // R3.3, R3.10: a write that the page sends before the click, during the wait for the window end, still fails the cell.
+  await writeFile(plainPath, JSON.stringify({ ...config, targets: [{ id: 'timer', kind: 'page', path: '/timer' }], artifacts: ['consent'], cookieBar: { accept: '#accept', waitMs: 3000 } }));
+  const timer = (await capture({ configPath: plainPath, side: 'local' })).run.captures[0];
+  assert.equal(timer.state, 'failed', JSON.stringify(timer));
+  assert.equal(timer.error.code, 'LOCAL_NAVIGATION_REQUIRED');
+  assert.deepEqual(writes, []);
   const report = (await compareRuns({ runsRoot, runA: first.run.id, runB: second.run.id, outputDir: join(directory, 'out') })).report;
   const index = report.entries.find(entry => entry.id === 'home').viewports[0].artifacts.consent;
   assert.equal(index.state, 'complete', index.diagnostic);
