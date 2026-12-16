@@ -126,9 +126,10 @@ export function mergeFrameResult(base, target, result) {
       if (!isPlain(rule) || !isText(rule.id, 100)) throw new Error(`${kind} has a bad rule.`);
       // R6.47: a `color-contrast` pass keeps its nodes, with the frame chain in front of each target. Nothing more of a pass stays.
       if (kind === 'passes' && rule.id === CONTRAST_RULE) {
-        const nodes = (Array.isArray(rule.nodes) ? list(rule.nodes, `Rule ${rule.id} nodes`) : []).map(node => {
-          if (!isPlain(node)) throw new Error(`Rule ${rule.id} has a node that is not an object.`);
-          return { ...node, target: [...chain, ...list(node.target, 'target')] };
+        // A node that cannot be read is left out here and never fails the frame: the key never fails the artifact.
+        const nodes = (Array.isArray(rule.nodes) ? rule.nodes.slice(0, LIMITS.nodes) : []).flatMap(node => {
+          if (!isPlain(node) || !Array.isArray(node.target)) return [];
+          return [{ ...node, target: [...chain, ...node.target] }];
         });
         const at = rules.findIndex(item => item?.id === rule.id);
         if (at >= 0) rules[at] = { ...rules[at], nodes: [...(Array.isArray(rules[at].nodes) ? list(rules[at].nodes, `Rule ${rule.id} nodes`) : []), ...nodes] };
@@ -162,7 +163,7 @@ function contrastOf(lists) {
 }
 
 // Reduces one axe-core result. It never throws: a malformed result gives a `failed` artifact (R8.7).
-// It reads each caller field once. It keeps at most LIMITS.nodes violation nodes and counts the rest.
+// It reads each caller field once, and the rules of `color-contrast` once more for the contrast facts. It keeps at most LIMITS.nodes violation nodes and counts the rest.
 // The optional second argument `frames` is { injected, unreachable, failed? }, the frame counts of the runner (R13.51).
 // `failed` counts frames that passed the origin gates but where axe or the merge broke.
 export function reduceAxeResults(raw, frames) {

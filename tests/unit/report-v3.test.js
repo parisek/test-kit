@@ -8,7 +8,7 @@ import { summarizeReport } from '../../src/query/summary.js';
 import { queryArtifact } from '../../src/query/artifact.js';
 import { recordKnown } from '../../src/rules/record.js';
 import { run, parseCommand } from '../../src/cli/run.js';
-import { mkdtemp, writeFile, rm } from 'node:fs/promises';
+import { mkdtemp, mkdir, writeFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -417,6 +417,27 @@ test('query reads an absolute artifact at target scope and at viewport scope, an
 		assert.equal(lint.pairKey, null);
 		const axe = await queryArtifact(join(dir, 'report.json'), { target: 'button', viewport: 'desktop', artifact: 'a11y' });
 		assert.deepEqual(axe.evidence, { run: 'runs/run-1/a11y/axe.json' });
+		// R6.48: the sidecar has no contrast key, so the answer says contrast is not recorded.
+		assert.equal(axe.contrast, null);
+		const nodes = [{ result: 'violation', selector: '.a', ratio: 2.5, expected: 4.5, foreground: '#777777', background: '#ffffff', fontSizePx: 16, fontWeight: 'normal' }];
+		await mkdir(join(dir, 'runs/run-1/a11y'), { recursive: true });
+		await writeFile(join(dir, 'runs/run-1/a11y/axe.json'), JSON.stringify({ status: 'complete', contrast: { version: 1, nodes, omitted: 0 } }));
+		const withContrast = await queryArtifact(join(dir, 'report.json'), { target: 'button', viewport: 'desktop', artifact: 'a11y' });
+		assert.deepEqual(withContrast.contrast.nodes, nodes);
+		assert.deepEqual(withContrast.counts, { violation: 1, incomplete: 0, pass: 0, unknownRatio: 0 });
+		// Without --viewport no sidecar is read, so the answer has no contrast key.
+		const scoped = subjectReport();
+		scoped.entries[0].artifacts.a11y = absolute();
+		await writeFile(join(dir, 'scoped.json'), JSON.stringify(scoped));
+		const targetScope = await queryArtifact(join(dir, 'scoped.json'), { target: 'button', artifact: 'a11y' });
+		assert.equal(Object.hasOwn(targetScope, 'contrast'), false);
+		// A cell without the a11y index gives contrast null and names the pack.
+		const without = subjectReport();
+		delete without.entries[0].viewports[0].artifacts.a11y; without.entries[0].viewports[0].artifacts.lint = absolute(['eslint-no-console']);
+		await writeFile(join(dir, 'without.json'), JSON.stringify(without));
+		const none = await queryArtifact(join(dir, 'without.json'), { target: 'button', viewport: 'desktop', artifact: 'a11y' });
+		assert.equal(none.contrast, null);
+		assert.match(none.next, /capture --packs/);
 		await assert.rejects(queryArtifact(join(dir, 'report.json'), { target: 'button', artifact: 'content' }), /viewport/);
 		await assert.rejects(queryArtifact(join(dir, 'report.json'), { target: 'button', artifact: 'speed' }), /Artifact must be/);
 		await assert.rejects(queryArtifact(join(dir, 'report.json'), { target: 'button', viewport: 'desktop', artifact: 'lint' }), /not requested/);

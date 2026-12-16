@@ -47,6 +47,9 @@ test('the frame merge keeps the contrast pass nodes with the frame chain and no 
 	const artifact = reduceAxeResults(merged);
 	assert.deepEqual(artifact.contrast.nodes.map((item) => item.selector), ['iframe#x .inner', '.top']);
 	assert.equal(artifact.counts.passes, 3);
+	// A contrast pass node that cannot be read is left out and never fails the frame.
+	const odd = axe({ passes: [rule('color-contrast', [{ target: 'not-a-list', html: '' }, null, node(['.ok'], data(5))])] });
+	assert.deepEqual(reduceAxeResults(mergeFrameResult(top, ['iframe#z'], odd)).contrast.nodes.map((item) => item.selector), ['iframe#z .ok', '.top']);
 	// A frame pass of the rule that the top did not have is kept too.
 	const second = mergeFrameResult(axe({ passes: [rule('html-has-lang', [])] }), ['iframe#y'], frame);
 	assert.deepEqual(reduceAxeResults(second).contrast.nodes.map((item) => item.selector), ['iframe#y .inner']);
@@ -63,6 +66,16 @@ test('the list keeps 500 nodes and the sidecar bound removes nodes from the end 
 	assert.equal(facts.contrast.nodes.length + facts.contrast.omitted, 10);
 	// A node whose target cannot be read is counted, not kept.
 	assert.equal(reduceAxeResults(axe({ passes: [rule('color-contrast', [{ target: [1], html: '' }])] })).contrast.omitted, 1);
+});
+
+test('the worst case at the reducer limits stays under the 2 MiB sidecar bound, so the fit is a guard (R6.47)', () => {
+	const long = 'x'.repeat(300);
+	const violations = Array.from({ length: 199 }, (_, index) => rule(`rule-${index}`, Array.from({ length: 3 }, () => ({ target: [long], html: long, failureSummary: long, any: [], all: [], none: [] }))));
+	const contrast = Array.from({ length: 600 }, () => node([long], data(2)));
+	const artifact = reduceAxeResults(axe({ violations: [...violations, rule('color-contrast', contrast)] }));
+	assert.equal(artifact.status, 'complete');
+	assert.ok(Buffer.byteLength(JSON.stringify(artifact)) < 2 * 1024 * 1024);
+	assert.equal(artifact.contrast.nodes.length, MAX_CONTRAST_NODES);
 });
 
 test('readContrast accepts only the shape of R6.47 and counts a bad node (R6.48)', () => {

@@ -28,7 +28,8 @@ try {
   // R6.47: the contrast facts of the rule color-contrast are kept, in the shape that a reader accepts.
   assert.ok(artifact.contrast && artifact.contrast.version === 1, 'the artifact keeps contrast');
   assert.deepEqual(readContrast(artifact.contrast), artifact.contrast);
-  assert.ok(artifact.contrast.nodes.every(node => !/[<>]/.test(node.selector) || node.selector.length <= 300), 'no HTML in contrast');
+  const KEYS = 'background,expected,fontSizePx,fontWeight,foreground,ratio,result,selector';
+  assert.ok(artifact.contrast.nodes.every(node => Object.keys(node).sort().join() === KEYS), 'a contrast node holds no HTML and no page text');
   const result = run(artifact);
   const ids = new Set(result.findings.map(finding => finding.evidence.ruleId));
   assert.ok(ids.has('image-alt'), 'image-alt fires on the fixture');

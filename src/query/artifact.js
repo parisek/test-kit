@@ -70,7 +70,8 @@ export async function queryArtifact(reportPath, { target, viewport, artifact, ma
   if (viewport != null && !row) throw new Error('Unknown target viewport.');
   const index = (row ? row.artifacts : entry.artifacts)?.[artifact];
   // R6.48: a cell without the a11y pack gives `contrast: null` and names the pack.
-  if (!index && artifact === 'a11y' && row) return { target: markCut(target), viewport: markCut(viewport), artifact, state: 'missing', contrast: null, next: CONTRAST_NEXT };
+  // The pack was not requested for the cell, so the answer has no artifact state.
+  if (!index && artifact === 'a11y' && row) return { target: markCut(target), ...(wasCut(target) ? { targetTruncated: true } : {}), viewport: markCut(viewport), ...(wasCut(viewport) ? { viewportTruncated: true } : {}), artifact, state: null, contrast: null, next: CONTRAST_NEXT };
   if (!index) throw new Error('Artifact is not requested.');
   const pairContext = { pairKey: report.pair?.key, kind: report.pair?.kind ?? 'single-run', targetId: target, artifact };
   const result = { target: markCut(target), ...(wasCut(target) ? { targetTruncated: true } : {}), viewport: viewport == null ? viewport : markCut(viewport), ...(wasCut(viewport) ? { viewportTruncated: true } : {}), artifact, state: clip(index.state, 64), diagnostic: typeof index.diagnostic === 'string' ? index.diagnostic.slice(0, 500) : null,
