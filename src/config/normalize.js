@@ -10,6 +10,7 @@ import { fileKeyProblem, nodeIdProblem } from '../design/figma-ids.js';
 import { artboardRefProblem } from '../design/claude-design-refs.js';
 import { DEFAULT_RUNS_ROOT, DEFAULT_INPUTS, namesDefaultInputs } from './store.js';
 import { normalizeLayoutParts, normalizeLayoutConfig } from '../layout/declaration.js';
+import { COMPONENT_PREFIX } from '../compare/components.js';
 const ID = /^[a-zA-Z0-9][a-zA-Z0-9_-]{0,63}$/;
 
 function fail(message) { throw new Error(`Invalid configuration: ${message}`); }
@@ -207,7 +208,7 @@ export const DEFAULT_ARTIFACTS = Object.freeze(['screenshot']);
 export const CAPTURE_ARTIFACTS = Object.freeze(['screenshot', 'html', 'status', 'content', 'behavior', 'layout']);
 
 export function normalizeConfig(input) {
-  object(input, 'config', ['schemaVersion', 'sides', 'targets', 'viewports', 'artifacts', 'checks', 'runsRoot', 'screenshot', 'rules', 'known_diffs', 'content', 'behavior', 'packs', 'targetSource', 'layout']);
+  object(input, 'config', ['schemaVersion', 'sides', 'targets', 'viewports', 'artifacts', 'checks', 'runsRoot', 'screenshot', 'rules', 'known_diffs', 'content', 'behavior', 'packs', 'targetSource', 'layout', 'components']);
   if (input.schemaVersion !== 1) fail('schemaVersion must be 1');
   object(input.sides, 'sides');
   const sideEntries = Object.entries(input.sides);
@@ -362,11 +363,18 @@ export function normalizeConfig(input) {
   // R6.15: the comparison policy of the layout artifact. The key is optional and enters no hash.
   let layout;
   if (input.layout !== undefined) { try { layout = normalizeLayoutConfig(input.layout); } catch (error) { fail(error.message); } }
+  // R6.50: the class prefix of the page to component map. The key changes no capture and enters no hash.
+  let components;
+  if (input.components !== undefined) {
+    const componentsInput = object(input.components, 'components', ['classPrefix']);
+    if (typeof componentsInput.classPrefix !== 'string' || !COMPONENT_PREFIX.test(componentsInput.classPrefix)) fail('components.classPrefix must be 1 to 64 characters: a letter, then letters, digits, _ and -');
+    components = { classPrefix: componentsInput.classPrefix };
+  }
   const runsRoot = text(input.runsRoot ?? DEFAULT_RUNS_ROOT, 'runsRoot', 500);
   if (!/^[a-zA-Z0-9_.-]+(?:\/[a-zA-Z0-9_.-]+)*$/.test(runsRoot) || runsRoot.split('/').some(segment => segment === '.' || segment === '..')) fail('runsRoot must be a plain relative path');
   // R12.6: the store keeps `inputs/` for project files. Runs never go there.
   if (namesDefaultInputs(runsRoot)) fail(`runsRoot must not be inside ${DEFAULT_INPUTS}`);
   const shot = object(input.screenshot ?? {}, 'screenshot', ['timeoutMs', 'fullPage']);
   const screenshot = { timeoutMs: number(shot.timeoutMs ?? 30000, 'timeoutMs', 1, 120000), fullPage: bool(shot.fullPage ?? true, 'fullPage') };
-  return freeze({ schemaVersion: 1, sides, targets, ...(targetSource ? { targetSource } : {}), viewports, artifacts: [...artifacts], checks, packs, content, behavior, runsRoot, screenshot, ...(layout ? { layout } : {}), rules: normalizeRules(input.rules), known_diffs: normalizeKnown(input.known_diffs) });
+  return freeze({ schemaVersion: 1, sides, targets, ...(targetSource ? { targetSource } : {}), viewports, artifacts: [...artifacts], checks, packs, content, behavior, runsRoot, screenshot, ...(layout ? { layout } : {}), ...(components ? { components } : {}), rules: normalizeRules(input.rules), known_diffs: normalizeKnown(input.known_diffs) });
 }

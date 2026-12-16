@@ -543,6 +543,16 @@ test-kit query report-title/report.json --target home --viewport desktop --artif
 The original run manifests and snapshots stay unchanged (R7.1, R9.6, R12.3).
 Nothing removes snapshots automatically (specification section 17, item 4).
 
+### Page to component map
+
+Set `components.classPrefix` (for example `"component-"`) and add `html` to `artifacts`. `diff` and `after` then list, for each page, the components that its server HTML uses. A component is a class token that starts with the prefix; a BEM element or modifier (`__`, `--`) counts for its component. A component that only script adds after the load is not listed. Nothing is built without the key.
+
+```bash
+test-kit query report/report.json --components                    # each component and how many pages use it
+test-kit query report/report.json --components --component card   # where the component is used
+test-kit query report/report.json --components --target home      # the components of one page
+```
+
 ### Layout records
 
 Add `layout` to `artifacts`, for example `--artifacts screenshot,layout`. It is off by default (R5.1). Declare the parts on a target:
