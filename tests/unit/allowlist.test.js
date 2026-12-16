@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtemp, writeFile, readFile, readdir, rm } from 'node:fs/promises';
+import { mkdtemp, writeFile, readFile, readdir, rm, symlink } from 'node:fs/promises';
+import { execFileSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { settingsHash } from '../../src/config/settings.js';
@@ -285,7 +286,28 @@ test('R9.12: the allowlist file sits beside the config, a missing file is empty,
 		await assert.rejects(readAllowlist(file), /fingerprint/, 'An invalid file never falls back to an empty list.');
 		await writeFile(file, 'x'.repeat(1024 * 1024 + 1));
 		await assert.rejects(readAllowlist(file), /larger than 1 MB/);
-		await assert.rejects(readAllowlist(dir), /not a file/);
+		await assert.rejects(readAllowlist(dir), /not a regular file/);
+	} finally { await rm(dir, { recursive: true, force: true }); }
+});
+
+// #552: the allowlist file is a regular file, as the decisions and standing files are (R9.14, R9.15). A symbolic link and a FIFO
+// are refused before any read, so a FIFO cannot hang `diff`, `after` or `record-allowed`. The timeout turns a hang into a failure.
+test('#552: the allowlist file must be a regular file; a symbolic link and a FIFO are refused', { timeout: 10_000, skip: process.platform === 'win32' }, async () => {
+	const dir = await mkdtemp(join(tmpdir(), 'allowlist-regular-'));
+	try {
+		const real = join(dir, 'real.json');
+		const content = `${JSON.stringify({ schemaVersion: 1, entries: [entryRow()] }, null, 2)}\n`;
+		await writeFile(real, content);
+		assert.equal((await readAllowlist(real)).entries.length, 1, 'A regular file reads.');
+		const link = join(dir, 'link.json');
+		await symlink(real, link);
+		await assert.rejects(readAllowlist(link), /not a regular file/);
+		await assert.rejects(appendEntry(link, entryRow({ fingerprint: HASH('b') })), /not a regular file/);
+		assert.equal(await readFile(real, 'utf8'), content, 'A refused write leaves the target of the link unchanged.');
+		const fifo = join(dir, 'fifo.json');
+		execFileSync('mkfifo', [fifo]);
+		await assert.rejects(readAllowlist(fifo), /not a regular file/);
+		await assert.rejects(appendEntry(fifo, entryRow({ fingerprint: HASH('b') })), /not a regular file/);
 	} finally { await rm(dir, { recursive: true, force: true }); }
 });
 

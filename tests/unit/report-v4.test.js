@@ -113,7 +113,12 @@ test('R9.28: the validator fails a new key of the wrong shape', () => {
 			(r) => { r.delta.items = Array(501).fill(r.delta.items[0]); },
 			// An incompatible delta has a diagnostic, no counts and no items: it never reads as "nothing changed".
 			(r) => { r.delta.state = 'incompatible'; r.delta.diagnostic = 'The groups differ.'; },
-			(r) => { Object.assign(r.delta, { state: 'incompatible', counts: null, items: [] }); }],
+			(r) => { Object.assign(r.delta, { state: 'incompatible', counts: null, items: [] }); },
+			// R9.21: a screenshot item carries the ratio, an item of another artifact has none.
+			(r) => { delete r.delta.items[0].ratio; }, (r) => { r.delta.items[0].artifact = 'status'; },
+			// R9.22: `since.generated` and `runs.a` are null together, only for an incompatible delta with no report A.
+			(r) => { r.delta.since.generated = null; }, (r) => { r.delta.runs.a = null; },
+			(r) => { Object.assign(r.delta, { state: 'incompatible', diagnostic: 'none', counts: null, items: [] }); r.delta.since.generated = null; r.delta.runs.a = null; }],
 	};
 	for (const [message, breaks] of Object.entries(cases)) {
 		for (const [index, breakIt] of breaks.entries()) {
@@ -127,8 +132,9 @@ test('R9.28: the validator fails a new key of the wrong shape', () => {
 	assert.deepEqual(validateReport(incompatible), [], 'an incompatible delta of the right shape is valid');
 	incompatible.delta.diagnostic = `The target lists differ: A ${'page-a,'.repeat(300)} B ${'page-b,'.repeat(300)}`;
 	assert.deepEqual(validateReport(incompatible), [], 'a long diagnostic that names both values is valid');
-	incompatible.delta.since.generated = null;
-	assert.deepEqual(validateReport(incompatible), [], 'report A without a valid time still gives a valid incompatible delta');
+	incompatible.delta.since = { reportId: null, generated: null };
+	incompatible.delta.runs.a = null;
+	assert.deepEqual(validateReport(incompatible), [], 'no earlier comparable report: since and runs.a are null');
 	// A subject report names side B only (R6.41, R6.51).
 	const subject = fixture('v4');
 	delete subject.pair; subject.subject = { kind: 'single-run', runId: subject.runs[1].id };
