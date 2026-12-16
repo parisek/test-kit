@@ -11,7 +11,8 @@ The `interaction` artifact (spec R6.74 to R6.77, #535). Opt-in (R5.1).
 - The browser part is `src/capture/interaction.js`. It runs after the read-only steps and after the consent action.
   - Keyboard (R6.75): the probe moves the focus start to the top of the document (a short `tabindex` on the body, focus,
     blur; this runs the blur handlers of the page once). Then it reads the outline and box-shadow of every element
-    without focus, once, before the first press. Each stop compares the element and two ancestors with that style.
+    without focus, once, before the first press. Each stop compares the element and two ancestors with that style, after it finishes
+    their CSS transitions. A date or time input keeps the focus while Tab moves through its fields: one stop, never a trap.
     The probe follows the focus into open shadow roots and same-origin frames. A frame of another origin, and a host
     with a closed shadow root (read through the DevTools protocol, which does not change the page), is one stop, is
     never a trap, and reads `visible: null` (not measured). Each stop with `visible: false` gives one finding. Role and name
@@ -22,6 +23,6 @@ The `interaction` artifact (spec R6.74 to R6.77, #535). Opt-in (R5.1).
 - A probe that is not complete gives no finding and makes the artifact `missing` in the report; the complete probes of
   run B keep their findings.
 - Time: all probes have 10000 ms. The clean-up waits at most 500 ms, so a blocked page cannot hold the step. A step that reaches the limit fails the artifact, and the probes that finished stay in
-  the file. Measured 2026-12-16 in Chromium 159: 200 presses with all four probes take about 0.8 s.
+  the file. Measured 2026-12-16 in Chromium 159: 200 presses with all four probes take about 0.8 to 1.3 s.
 - After a navigation of the consent action (R6.62) every probe is `skipped` with the reason. The entry stays
   `captured`, and the report reads the artifact as `missing` (R8.7 has no `skipped` state), with the reason.

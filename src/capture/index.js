@@ -536,8 +536,8 @@ async function captureOne(browser, config, side, target, viewport, runDir, prove
       // R3.3, R3.10: with consent, a refused request outside the click (the wait for the window end) still fails the cell.
       if (consentWatch && (edge || blocked || unexpectedNavigation)) throw new Error('Nonlocal navigation');
       await captureInteraction();
-      // R3.3, R3.10: a request that a probe makes the route refuse fails the cell, as after any other step.
-      if (edge || blocked || unexpectedNavigation) throw new Error('Nonlocal navigation');
+      // R3.3, R3.10: with interaction, a request that a probe makes the route refuse fails the cell.
+      if (config.artifacts.includes('interaction') && (edge || blocked || unexpectedNavigation)) throw new Error('Nonlocal navigation');
       await captureBehavior();
       if (edge) throw new Error('Remote edge stop');
       settleConsent();
@@ -588,8 +588,8 @@ async function captureOne(browser, config, side, target, viewport, runDir, prove
     // R3.3, R3.10: with consent, a refused request outside the click (the wait for the window end) still fails the cell.
     if (consentWatch && (edge || blocked || unexpectedNavigation)) throw new Error('Nonlocal navigation');
     await captureInteraction();
-    // R3.3, R3.10: a request that a probe makes the route refuse fails the cell, as after any other step.
-    if (edge || blocked || unexpectedNavigation) throw new Error('Nonlocal navigation');
+    // R3.3, R3.10: with interaction, a request that a probe makes the route refuse fails the cell.
+    if (config.artifacts.includes('interaction') && (edge || blocked || unexpectedNavigation)) throw new Error('Nonlocal navigation');
     await captureBehavior();
     // R3.6: a behavior step can also meet the edge.
     if (edge) throw new Error('Remote edge stop');

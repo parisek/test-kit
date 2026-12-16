@@ -74,8 +74,8 @@ export function compareInteraction(a, b) {
     add(`No visible focus style on ${label(stop)}. The probe reads outline and box-shadow only; a background, border or underline style reads as not visible.`, { probe: 'keyboard', role: stop.role, name: stop.name });
   // The message holds no count, so its fingerprint stays equal when the count changes.
   if (hidden.length > MAX_FOCUS_FINDINGS) add(`More than ${MAX_FOCUS_FINDINGS} focus stops have no visible focus style. The list is cut.`, { probe: 'keyboard', truncated: true });
-  if (done('zoom') && b.zoom.overflowX) add('The page scrolls sideways at 200 % zoom (half the viewport, WCAG 1.4.4, approximation).', { probe: 'zoom' });
-  if (done('reflow') && b.reflow.overflowX) add('The page scrolls sideways at 320 CSS px (WCAG 1.4.10, approximation).', { probe: 'reflow' });
+  if (done('zoom') && b.zoom.overflowX) add('The page is wider than the viewport at 200 % zoom (half the viewport, WCAG 1.4.4, approximation).', { probe: 'zoom' });
+  if (done('reflow') && b.reflow.overflowX) add('The page is wider than the viewport at 320 CSS px (WCAG 1.4.10, approximation).', { probe: 'reflow' });
   const infinite = done('motion') ? b.motion.animations.filter(item => item.iterations === null) : [];
   for (const animation of infinite)
     add(`An infinite animation runs with reduced motion: ${animation.name || 'no name'}.`, { probe: 'motion', name: animation.name });

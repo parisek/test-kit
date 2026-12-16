@@ -73,11 +73,17 @@ const INSTALL = ({ key, roles }) => {
       if (element.tagName === 'IFRAME' || element.tagName === 'FRAME') return { same, opaque: true, stop: { role: role(element), name: name(element), visible: null } };
       let visible = false;
       for (let node = element, level = 0; node && level <= 2; node = up(node), level++) {
+        // A focus style with a CSS transition starts at its unfocused value. The probe finishes the transitions of the
+        // element first, so it reads the end value of the focus style.
+        for (const animation of node.getAnimations?.() ?? []) if (animation instanceof CSSTransition) { try { animation.finish(); } catch { /* An endless one stays. */ } }
         const now = ring(node);
         const before = state.baseline.get(node);
         if (now.shows && (!before || before.outline !== now.outline || before.shadow !== now.shadow)) { visible = true; break; }
       }
-      return { same, host: !element.shadowRoot, stop: { role: role(element), name: name(element), visible } };
+      // R6.75: Tab moves through the fields of a date or time input inside its user-agent shadow root. The input keeps the
+      // focus, so it is one stop and never a trap.
+      const fields = element.tagName === 'INPUT' && ['date', 'time', 'datetime-local', 'month', 'week'].includes(element.type);
+      return { same, fields, host: !element.shadowRoot, stop: { role: role(element), name: name(element), visible } };
     },
     unreachable(max) {
       const list = [];
@@ -165,7 +171,7 @@ export async function runInteraction({ page, viewport, left, clock = () => perfo
         if (result.host && await closedHost()) { result.opaque = true; result.stop.visible = null; }
         repeats = result.same ? repeats + 1 : 1;
         if (!result.same) focus.push(result.stop);
-        if (repeats >= TRAP_PRESSES && !result.opaque) { trap = true; break; }
+        if (repeats >= TRAP_PRESSES && !result.opaque && !result.fields) { trap = true; break; }
       }
       if (stopped) return;
       raw.keyboard = { focus, trap, capped: !ended && !trap, ...(ended ? await call('unreachable', MAX_UNREACHABLE).then(({ list, total }) => ({ unreachable: list, unreachableCount: total })) : { unreachable: null }) };

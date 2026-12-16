@@ -19,6 +19,8 @@ const pages = {
 <x-closed></x-closed><x-closed tabindex="0"></x-closed><script>customElements.define('x-closed', class extends HTMLElement { constructor() { super(); const root = this.attachShadow({ mode: 'closed' });
 root.innerHTML = '<button>a</button><button>b</button><button>c</button><button>d</button>'; } });</script>
 <div id="plain-host"></div><script>document.getElementById('plain-host').attachShadow({ mode: 'closed' }).innerHTML = '<button>e</button><button>f</button><button>g</button>';</script><a href="/z">Last</a>`,
+  '/fields': `<style>a { outline: 2px solid transparent; transition: outline-color 0.3s; } a:focus-visible { outline-color: blue; }</style>
+<a href="/x">Ring</a><input type="date" aria-label="Day"><input type="time" aria-label="Hour"><a href="/y">After</a>`,
   '/box': `<a href="/x">Before</a><my-box tabindex="0" aria-label="Box" onkeydown="if (event.key === 'Tab') event.preventDefault()">Box</my-box><a href="/y">After</a>`,
   '/away': `<button id="go" onclick="location.href = '/next'">Accept</button>`,
   '/leave': `<button id="go" onclick="location.href = 'https://elsewhere.example-site.net/'">Accept</button>`,
@@ -33,7 +35,7 @@ await new Promise(resolve => site.listen(0, '127.0.0.1', resolve));
 try {
   const origin = `http://127.0.0.1:${site.address().port}`;
   const configPath = join(directory, 'config.json');
-  const config = { schemaVersion: 1, sides: { local: { origin } }, targets: [{ id: 'home', kind: 'page', path: '/' }, { id: 'trap', kind: 'page', path: '/trap' }, { id: 'opaque', kind: 'page', path: '/opaque' }, { id: 'box', kind: 'page', path: '/box' }],
+  const config = { schemaVersion: 1, sides: { local: { origin } }, targets: [{ id: 'home', kind: 'page', path: '/' }, { id: 'trap', kind: 'page', path: '/trap' }, { id: 'opaque', kind: 'page', path: '/opaque' }, { id: 'box', kind: 'page', path: '/box' }, { id: 'fields', kind: 'page', path: '/fields' }],
     viewports: [{ id: 'wide', width: 1024, height: 768 }], artifacts: ['screenshot', 'interaction'], runsRoot: 'runs' };
   await writeFile(configPath, JSON.stringify(config));
   const runsRoot = join(directory, 'runs');
@@ -67,6 +69,11 @@ try {
   assert.equal(opaque.keyboard.focus.at(-1).name, 'Last');
   assert.equal(opaque.keyboard.focus.length, 6);
   assert.ok(opaque.keyboard.focus.slice(1, 5).every(stop => stop.visible === null), 'An opaque stop is not measured.');
+  // Tab moves through the fields of a date or time input: no trap. A focus style with a transition reads visible.
+  const fields = JSON.parse(await readFile(join(first.runDir, cell('fields').artifacts.interaction.path), 'utf8'));
+  assert.equal(fields.keyboard.trap, false, JSON.stringify(fields.keyboard));
+  assert.deepEqual(fields.keyboard.focus.map(stop => stop.name), ['Ring', 'Day', 'Hour', 'After']);
+  assert.equal(fields.keyboard.focus[0].visible, true);
   // A custom element without a shadow root that cancels Tab is a trap.
   const box = JSON.parse(await readFile(join(first.runDir, cell('box').artifacts.interaction.path), 'utf8'));
   assert.equal(box.keyboard.trap, true);
@@ -75,7 +82,7 @@ try {
   const index = report.entries.find(entry => entry.id === 'home').viewports[0].artifacts.interaction;
   assert.equal(index.state, 'complete', index.diagnostic);
   const messages = id => report.findings.filter(item => item.targetId === id && item.checkId === 'interaction').map(item => item.message);
-  assert.deepEqual(messages('home').map(message => message.split(':')[0].split('.')[0]), ['No visible focus style on button "Plain https', 'The page scrolls sideways at 320 CSS px (WCAG 1', 'An infinite animation runs with reduced motion']);
+  assert.deepEqual(messages('home').map(message => message.split(':')[0].split('.')[0]), ['No visible focus style on button "Plain https', 'The page is wider than the viewport at 320 CSS px (WCAG 1', 'An infinite animation runs with reduced motion']);
   assert.ok(messages('trap').some(message => message.startsWith('A keyboard trap')));
   const reportPath = join(directory, 'out', 'report.json');
   await writeFile(reportPath, JSON.stringify(report));
@@ -97,7 +104,7 @@ try {
   assert.equal(left.state, 'captured');
   assert.equal(left.artifacts.interaction.state, 'captured', JSON.stringify(left.artifacts.interaction));
   assert.equal(JSON.parse(await readFile(join(third.runDir, left.artifacts.interaction.path), 'utf8')).motion.state, 'skipped');
-  console.log(`interaction artifact check passed (one run of two cells: ${Math.round(perRun)} ms)`);
+  console.log(`interaction artifact check passed (first run: ${Math.round(perRun)} ms)`);
 } finally {
   site.close();
   await rm(directory, { recursive: true, force: true });
