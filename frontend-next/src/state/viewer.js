@@ -4,9 +4,12 @@ import { nextTheme, readTheme, writeTheme } from './theme.js';
 
 export const SCREENS = ['tests', 'runs', 'live'];
 
+// An empty hash opens Runs. Any other hash that this build does not know yet names no screen (null):
+// the navigation marks no item, and the page shows the state "not built yet" (R10.26).
 export function screenOf(hash) {
 	const id = typeof hash === 'string' ? hash.replace(/^#/, '') : '';
-	return SCREENS.includes(id) ? id : 'runs';
+	if (id === '') return 'runs';
+	return SCREENS.includes(id) ? id : null;
 }
 
 export function createViewer({ storage, hash = '' } = {}) {

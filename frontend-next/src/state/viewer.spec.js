@@ -2,11 +2,12 @@ import { describe, expect, it } from 'vitest';
 import { createViewer, screenOf } from './viewer.js';
 
 describe('action list (R10.7)', () => {
-	it('opens Runs for an empty or unknown hash', () => {
+	it('opens Runs for an empty hash and names no screen for an unknown one', () => {
 		expect(screenOf('')).toBe('runs');
 		expect(screenOf('#tests')).toBe('tests');
 		expect(screenOf('#live')).toBe('live');
-		expect(screenOf('#javascript:alert(1)')).toBe('runs');
+		expect(screenOf('#javascript:alert(1)')).toBe(null);
+		expect(screenOf('#r-report/evidence')).toBe(null);
 		expect(screenOf(undefined)).toBe('runs');
 	});
 	it('changes state only through dispatch', () => {

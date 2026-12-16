@@ -33,8 +33,10 @@
 .tk-state p { font-size: 0.9375rem; color: var(--ui-muted); max-width: 75ch; }
 
 /* R10.28, PRODUCT.md: every control has a 2.75rem touch area on a coarse pointer. */
+/* As in 1.x: the visible size stays, a transparent ::after gives the hit area. */
+.tk-nav a, .tk-icon-button { position: relative; }
 @media (pointer: coarse) {
-	.tk-nav a, .tk-icon-button { min-height: 2.75rem; min-width: 2.75rem; }
+	.tk-nav a::after, .tk-icon-button::after { content: ""; position: absolute; left: 50%; top: 50%; width: max(100%, 2.75rem); height: max(100%, 2.75rem); transform: translate(-50%, -50%); }
 }
 /* R10.22: at a phone width the navigation moves to a bottom bar. */
 @media (max-width: 480px) {

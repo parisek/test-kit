@@ -13,4 +13,4 @@ npm run build:viewer-next    # build to frontend-next/dist
 node tests/integration/check-viewer-next.mjs   # browser check, after the build
 ```
 
-Build size, measured on 2026-12-16 (Claude cloud container, Linux x64, Node 22.23.5, Vite 8.3.8, reka-ui 2.12.0, gzip -9): header frame with one reka-ui Tooltip, 51 KB of JavaScript in all (app 37 KB, tooltip chunks 14 KB). The 1.x viewer is 78 KB.
+Build size, measured on 2026-12-16 (Claude cloud container, Linux x64, Node 22.23.5, Vite 8.3.8, reka-ui 2.12.0, gzip -9): header frame with one reka-ui Tooltip, 51 KB of JavaScript in all (app 37 KB, tooltip chunks 14 KB). The 1.x `viewer/app.js` is 82 KB gzip, measured the same way.

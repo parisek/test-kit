@@ -33,7 +33,7 @@ const themeLabel = computed(() => (state.theme === 'dark' ? 'Light theme' : 'Dar
 
 <template>
 	<header class="tk-header">
-		<span class="tk-mark" aria-label="test kit">tk</span>
+		<span class="tk-mark"><span aria-hidden="true">tk</span><span class="sr-only">test kit</span></span>
 		<nav class="tk-nav" aria-label="Main">
 			<a v-for="item in nav" :key="item.id" :href="`#${item.id}`" :aria-current="state.screen === item.id ? 'page' : undefined">{{ item.label }}</a>
 		</nav>

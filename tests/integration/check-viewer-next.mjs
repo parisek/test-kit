@@ -63,10 +63,14 @@ try {
 	const tablet = await touch.newPage();
 	await tablet.goto(url);
 	await tablet.waitForSelector('[data-state=not-built]');
-	const small = await tablet.evaluate(() => [...document.querySelectorAll('nav a, button')]
-		.map((el) => el.getBoundingClientRect())
-		.filter((r) => r.width < 44 || r.height < 44).length);
-	assert.equal(small, 0, 'every control is at least 44 px on a coarse pointer (R10.28)');
+	// The visible size stays (DESIGN.md, touch size of 1.x); the hit area reaches 22 px from the centre in each direction.
+	const missed = await tablet.evaluate(() => [...document.querySelectorAll('nav a, button')].filter((el) => {
+		const r = el.getBoundingClientRect();
+		const cx = r.left + r.width / 2, cy = r.top + r.height / 2;
+		return [[cx, cy - 21], [cx, cy + 21], [cx - 21, cy], [cx + 21, cy]]
+			.some(([x, y]) => !el.contains(document.elementFromPoint(x, y)));
+	}).length);
+	assert.equal(missed, 0, 'every control has a 44 px hit area on a coarse pointer (R10.28)');
 	await touch.close();
 	console.log('viewer-next: CSP clean, tooltip and theme work, bottom bar at 390 px, 44 px touch targets, no horizontal scroll');
 } finally {
