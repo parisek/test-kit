@@ -67,10 +67,15 @@ jobs:
       - run: npm ci --prefix frontend
       - run: npm run test:viewer
       - run: npm run check:viewer
+      # The 2.0 viewer (R10.20): built and tested, not committed and not shipped until 2.0-R.
+      - run: npm ci --prefix frontend-next
+      - run: npm run test:viewer-next
+      - run: npm run build:viewer-next
       - run: node tests/integration/check-consumer-install.mjs
         env:
           TEST_KIT_CONSUMER_ALLOW_NETWORK: 1
       - run: npx playwright install --with-deps chromium
+      - run: node tests/integration/check-viewer-next.mjs
       - run: node tests/integration/check-example-site.mjs
       - run: node tests/integration/check-capture-guards.mjs
       - run: node tests/integration/check-capture-remote.mjs
