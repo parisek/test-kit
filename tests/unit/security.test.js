@@ -82,6 +82,7 @@ test('the security reader refuses the top level and counts a malformed cookie or
     mixed: [{ element: 'img', origin: 'http://a.example', count: 1 }, { element: 'img', origin: 'http://a.example/p', count: 1 }, { element: 'img', origin: 'https://a.example', count: 1 }, { element: 'img', origin: 'http://a.example', count: 2 }] }));
   assert.equal(read.cookies.length, 1); assert.equal(read.cookiesOmitted, 1);
   assert.equal(read.mixed.length, 1); assert.equal(read.mixedOmitted, 3);
+  assert.equal(read.malformed, 4);
   assert.equal(readSecurity(base({ cookies: null })).cookies, null);
 });
 
@@ -90,4 +91,37 @@ test('the security artifact is opt-in and registered with its check', () => {
   assert.deepEqual(normalizeConfig(config).artifacts, ['screenshot']);
   assert.deepEqual(normalizeConfig({ ...config, artifacts: ['security'] }).artifacts, ['security']);
   assert.deepEqual(LAYERS.security.checks, ['security-headers']);
+});
+
+test('two cookies of one name on two domains stay apart in the relative list (R6.70)', () => {
+  const cookie = (domain, secure) => ({ name: 'sid', domain, secure, httpOnly: false, sameSite: null });
+  const a = base({ cookies: [cookie('a.example-site.net', true), cookie('b.example-site.net', false)] });
+  const b = base({ cookies: [cookie('b.example-site.net', false), cookie('a.example-site.net', true)] });
+  assert.deepEqual(compareSecurity(a, b, { a: 'https://e', b: 'https://e' }).detail.cookies, []);
+  assert.deepEqual(compareSecurity(a, base({ cookies: [cookie('a.example-site.net', false), cookie('b.example-site.net', false)] }), { a: 'https://e', b: 'https://e' }).detail.cookies, ['sid']);
+});
+
+test('an incomplete layer comparison makes the artifact missing and keeps its findings (R8.7)', async () => {
+  const { mkdtemp, mkdir, writeFile, rm } = await import('node:fs/promises');
+  const { tmpdir } = await import('node:os');
+  const { join } = await import('node:path');
+  const { createHash } = await import('node:crypto');
+  const { compareLayerArtifact } = await import('../../src/layers/compare.js');
+  const root = await mkdtemp(join(tmpdir(), 'test-kit-layer-missing-'));
+  try {
+    const run = (id, record) => ({ id, side: 'live', settings: { sides: { live: { origin: 'https://example-site.net' } }, viewports: [{ id: 'wide', width: 800, height: 600 }] }, captureSettings: { browser: {} }, record });
+    const entry = async (item) => {
+      const bytes = Buffer.from(JSON.stringify(item.record));
+      await mkdir(join(root, item.id, 'security', 'home'), { recursive: true });
+      await writeFile(join(root, item.id, 'security', 'home', 'wide.json'), bytes);
+      return { artifacts: { security: { kind: 'security', tool: 'test-kit-security', version: '1', browserVersion: '1', settingsHash: 'h', state: 'captured', path: 'security/home/wide.json',
+        bytes: bytes.length, sha256: 'sha256:' + createHash('sha256').update(bytes).digest('hex') } } };
+    };
+    const a = run('a', base()), b = run('b', base({ cookies: null }));
+    const result = await compareLayerArtifact({ kind: 'security', a, b, ac: await entry(a), bc: await entry(b), runsRoot: root, output: join(root, 'out'), targetId: 'home', viewportId: 'wide' });
+    assert.equal(result.artifact.state, 'missing');
+    assert.match(result.artifact.diagnostic, /cookies of run B could not be read/);
+    assert.ok(result.findings.length > 0, 'The findings of the headers stay.');
+    assert.ok(result.findings.every(item => item.runId === 'b' && item.evidenceFingerprint));
+  } finally { await rm(root, { recursive: true, force: true }); }
 });

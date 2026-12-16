@@ -16,11 +16,14 @@ export function readSecurity(value) {
     throw new LayerShapeError('The top level is outside the bounds of R6.68.');
   let cookiesOmitted = value.cookiesOmitted;
   let mixedOmitted = value.mixedOmitted;
+  // Section 6 counts a malformed item in the omitted count of its list; R6.70 also names `malformed`. Both hold it.
+  let malformed = 0;
   const cookies = value.cookies === null ? null : value.cookies.flatMap(cookie => {
     if (isPlain(cookie) && boundedText(cookie.name, MAX_NAME) && boundedText(cookie.domain, MAX_DOMAIN) && typeof cookie.secure === 'boolean'
       && typeof cookie.httpOnly === 'boolean' && (cookie.sameSite === null || SAME_SITE.includes(cookie.sameSite)))
       return [{ name: cookie.name, domain: cookie.domain, secure: cookie.secure, httpOnly: cookie.httpOnly, sameSite: cookie.sameSite }];
     cookiesOmitted += 1;
+    malformed += 1;
     return [];
   });
   const seen = new Set();
@@ -31,9 +34,10 @@ export function readSecurity(value) {
       return [{ element: group.element, origin: group.origin, count: group.count }];
     }
     mixedOmitted += 1;
+    malformed += 1;
     return [];
   });
-  return { https: value.https, headers: Object.fromEntries(HEADERS.map(name => [name, value.headers[name]])), metaCsp: value.metaCsp, cookies, cookiesOmitted, mixed, mixedOmitted };
+  return { https: value.https, headers: Object.fromEntries(HEADERS.map(name => [name, value.headers[name]])), metaCsp: value.metaCsp, cookies, cookiesOmitted, mixed, mixedOmitted, malformed };
 }
 
 const HTTPS_RULE = 'rule for a page served over https';
@@ -57,9 +61,10 @@ export function securityFindings(record, origin) {
 // R6.70: the headers whose value differs, and the cookie names whose flags differ. Evidence only, never a finding.
 export function securityDiff(a, b) {
   const headers = HEADERS.filter(name => a.headers[name] !== b.headers[name]);
-  const flags = list => new Map((list ?? []).map(cookie => [cookie.name, JSON.stringify([cookie.secure, cookie.httpOnly, cookie.sameSite])]));
+  // A cookie is its name and domain, so two cookies of one name on two domains stay apart. A changed one is named once.
+  const flags = list => new Map((list ?? []).map(cookie => [`${cookie.name}\u0000${cookie.domain}`, JSON.stringify([cookie.secure, cookie.httpOnly, cookie.sameSite])]));
   const fa = flags(a.cookies), fb = flags(b.cookies);
-  const cookies = a.cookies === null || b.cookies === null ? [] : [...new Set([...fa.keys(), ...fb.keys()])].filter(name => fa.has(name) && fb.has(name) && fa.get(name) !== fb.get(name)).sort();
+  const cookies = a.cookies === null || b.cookies === null ? [] : [...new Set([...fa.keys()].filter(key => fb.has(key) && fa.get(key) !== fb.get(key)).map(key => key.split('\u0000')[0]))].sort();
   return { headers, cookies: cookies.slice(0, MAX_COOKIES) };
 }
 
