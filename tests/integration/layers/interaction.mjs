@@ -17,7 +17,9 @@ const pages = {
   '/trap': `<a href="/x">Before</a><input id="trap" aria-label="Trap" onkeydown="if (event.key === 'Tab') event.preventDefault()"><a href="/y">After</a>`,
   '/opaque': `<a href="/a">First</a><iframe sandbox="allow-scripts" srcdoc="<a href='#1'>1</a><a href='#2'>2</a><a href='#3'>3</a><a href='#4'>4</a>"></iframe>
 <x-closed></x-closed><x-closed tabindex="0"></x-closed><script>customElements.define('x-closed', class extends HTMLElement { constructor() { super(); const root = this.attachShadow({ mode: 'closed' });
-root.innerHTML = '<button>a</button><button>b</button><button>c</button><button>d</button>'; } });</script><a href="/z">Last</a>`,
+root.innerHTML = '<button>a</button><button>b</button><button>c</button><button>d</button>'; } });</script>
+<div id="plain-host"></div><script>document.getElementById('plain-host').attachShadow({ mode: 'closed' }).innerHTML = '<button>e</button><button>f</button><button>g</button>';</script><a href="/z">Last</a>`,
+  '/box': `<a href="/x">Before</a><my-box tabindex="0" aria-label="Box" onkeydown="if (event.key === 'Tab') event.preventDefault()">Box</my-box><a href="/y">After</a>`,
   '/away': `<button id="go" onclick="location.href = '/next'">Accept</button>`,
   '/leave': `<button id="go" onclick="location.href = 'https://elsewhere.example-site.net/'">Accept</button>`,
   '/next': '<p>Next</p>',
@@ -31,7 +33,7 @@ await new Promise(resolve => site.listen(0, '127.0.0.1', resolve));
 try {
   const origin = `http://127.0.0.1:${site.address().port}`;
   const configPath = join(directory, 'config.json');
-  const config = { schemaVersion: 1, sides: { local: { origin } }, targets: [{ id: 'home', kind: 'page', path: '/' }, { id: 'trap', kind: 'page', path: '/trap' }, { id: 'opaque', kind: 'page', path: '/opaque' }],
+  const config = { schemaVersion: 1, sides: { local: { origin } }, targets: [{ id: 'home', kind: 'page', path: '/' }, { id: 'trap', kind: 'page', path: '/trap' }, { id: 'opaque', kind: 'page', path: '/opaque' }, { id: 'box', kind: 'page', path: '/box' }],
     viewports: [{ id: 'wide', width: 1024, height: 768 }], artifacts: ['screenshot', 'interaction'], runsRoot: 'runs' };
   await writeFile(configPath, JSON.stringify(config));
   const runsRoot = join(directory, 'runs');
@@ -63,8 +65,12 @@ try {
   const opaque = JSON.parse(await readFile(join(first.runDir, cell('opaque').artifacts.interaction.path), 'utf8'));
   assert.equal(opaque.keyboard.trap, false, JSON.stringify(opaque.keyboard));
   assert.equal(opaque.keyboard.focus.at(-1).name, 'Last');
-  assert.equal(opaque.keyboard.focus.length, 5);
-  assert.ok(opaque.keyboard.focus.slice(1, 4).every(stop => stop.visible === null), 'An opaque stop is not measured.');
+  assert.equal(opaque.keyboard.focus.length, 6);
+  assert.ok(opaque.keyboard.focus.slice(1, 5).every(stop => stop.visible === null), 'An opaque stop is not measured.');
+  // A custom element without a shadow root that cancels Tab is a trap.
+  const box = JSON.parse(await readFile(join(first.runDir, cell('box').artifacts.interaction.path), 'utf8'));
+  assert.equal(box.keyboard.trap, true);
+  assert.equal(typeof box.keyboard.focus[1].visible, 'boolean');
   const report = (await compareRuns({ runsRoot, runA: first.run.id, runB: second.run.id, outputDir: join(directory, 'out') })).report;
   const index = report.entries.find(entry => entry.id === 'home').viewports[0].artifacts.interaction;
   assert.equal(index.state, 'complete', index.diagnostic);

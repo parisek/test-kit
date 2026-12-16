@@ -70,11 +70,10 @@ export function compareInteraction(a, b) {
   if (keys.trap) add('A keyboard trap: focus stays on one element for 3 presses of Tab.', { probe: 'keyboard', trap: true });
   // R6.77: one finding for each focus stop with `visible: false`; `null` (not measured) gives none.
   const hidden = keys.focus.filter(stop => stop.visible === false);
-  const unique = hidden;
-  for (const stop of unique.slice(0, MAX_FOCUS_FINDINGS))
+  for (const stop of hidden.slice(0, MAX_FOCUS_FINDINGS))
     add(`No visible focus style on ${label(stop)}. The probe reads outline and box-shadow only; a background, border or underline style reads as not visible.`, { probe: 'keyboard', role: stop.role, name: stop.name });
   // The message holds no count, so its fingerprint stays equal when the count changes.
-  if (unique.length > MAX_FOCUS_FINDINGS) add(`More than ${MAX_FOCUS_FINDINGS} focus stops have no visible focus style. The list is cut.`, { probe: 'keyboard', truncated: true });
+  if (hidden.length > MAX_FOCUS_FINDINGS) add(`More than ${MAX_FOCUS_FINDINGS} focus stops have no visible focus style. The list is cut.`, { probe: 'keyboard', truncated: true });
   if (done('zoom') && b.zoom.overflowX) add('The page scrolls sideways at 200 % zoom (half the viewport, WCAG 1.4.4, approximation).', { probe: 'zoom' });
   if (done('reflow') && b.reflow.overflowX) add('The page scrolls sideways at 320 CSS px (WCAG 1.4.10, approximation).', { probe: 'reflow' });
   const infinite = done('motion') ? b.motion.animations.filter(item => item.iterations === null) : [];

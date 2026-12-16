@@ -67,20 +67,17 @@ const INSTALL = ({ key, roles }) => {
       const same = element === state.last;
       state.last = element;
       state.visited.add(element);
-      // R6.75: a frame of another origin, or a host whose focus moves inside a closed shadow root, is one stop and never
-      // a trap. The probe cannot read the focus style inside it, so the stop reads `visible: null` (not measured).
-      // A move between two elements of one closed shadow root reaches the document as no event at all, so the probe
-      // cannot see it. A custom element without an open shadow root, the usual host of a closed one, counts as such a
-      // host when it keeps the focus (an approximation; a trap inside a closed root is not visible to the probe).
-      const opaque = element.tagName === 'IFRAME' || element.tagName === 'FRAME' || (same && element.tagName.includes('-') && !element.shadowRoot);
-      if (opaque) return { same, opaque, stop: { role: role(element), name: name(element), visible: null } };
+      state.current = element;
+      // R6.75: a frame of another origin is one stop and never a trap. The probe cannot read the focus style inside it,
+      // so the stop reads `visible: null` (section 6: an unmeasured value is null). A closed shadow root is found in Node.
+      if (element.tagName === 'IFRAME' || element.tagName === 'FRAME') return { same, opaque: true, stop: { role: role(element), name: name(element), visible: null } };
       let visible = false;
       for (let node = element, level = 0; node && level <= 2; node = up(node), level++) {
         const now = ring(node);
         const before = state.baseline.get(node);
         if (now.shows && (!before || before.outline !== now.outline || before.shadow !== now.shadow)) { visible = true; break; }
       }
-      return { same, stop: { role: role(element), name: name(element), visible } };
+      return { same, host: !element.shadowRoot, stop: { role: role(element), name: name(element), visible } };
     },
     unreachable(max) {
       const list = [];
@@ -110,7 +107,7 @@ const INSTALL = ({ key, roles }) => {
       let count = 0;
       for (const element of walk(document)) {
         const value = style(element);
-        if (value.overflowX !== 'hidden' && value.overflowX !== 'clip') continue;
+        if (value.overflowX !== 'hidden') continue;
         if (element.scrollWidth <= element.clientWidth + 1 || !element.textContent.trim()) continue;
         count += 1;
         if (clipped.length < maxClipped) clipped.push(path(element));
@@ -125,6 +122,7 @@ const INSTALL = ({ key, roles }) => {
           iterations: timing.iterations === Infinity ? null : Number.isFinite(timing.iterations) ? timing.iterations : 0, durationMs: Number(timing.duration) || 0 };
       }) };
     },
+    current() { return state.current; },
     remove() { delete globalThis[key]; },
   };
 };
@@ -139,6 +137,18 @@ export async function runInteraction({ page, viewport, left, clock = () => perfo
   const key = `__testKitProbe${Math.random().toString(36).slice(2)}`;
   const call = (method, ...args) => page.evaluate(({ key, method, args }) => globalThis[key][method](...args), { key, method, args });
   const raw = {};
+  // R6.75: a closed shadow root hides its focus from the page, so the deep element is its host. The DevTools protocol
+  // reads, without a change to the page, whether the focused element holds a closed shadow root.
+  let cdp = null;
+  const closedHost = async () => {
+    cdp ??= await page.context().newCDPSession(page);
+    const { result } = await cdp.send('Runtime.evaluate', { expression: `globalThis[${JSON.stringify(key)}].current()` });
+    if (!result?.objectId) return false;
+    try {
+      const { node } = await cdp.send('DOM.describeNode', { objectId: result.objectId, depth: 0 });
+      return (node.shadowRoots ?? []).some(root => root.shadowRootType === 'closed');
+    } finally { await cdp.send('Runtime.releaseObject', { objectId: result.objectId }).catch(() => {}); }
+  };
   const run = async () => {
     await page.evaluate(INSTALL, { key, roles: CONTROL_ROLES });
     // R6.75: keyboard.
@@ -152,10 +162,9 @@ export async function runInteraction({ page, viewport, left, clock = () => perfo
         await page.keyboard.press('Tab');
         const result = await call('step');
         if (result.left) { ended = true; break; }
+        if (result.host && await closedHost()) { result.opaque = true; result.stop.visible = null; }
         repeats = result.same ? repeats + 1 : 1;
         if (!result.same) focus.push(result.stop);
-        // A host that turns out to hold a closed shadow root: its first reading was not of the focused element.
-        else if (result.opaque && focus.length) focus.at(-1).visible = null;
         if (repeats >= TRAP_PRESSES && !result.opaque) { trap = true; break; }
       }
       if (stopped) return;
@@ -196,7 +205,7 @@ export async function runInteraction({ page, viewport, left, clock = () => perfo
     clearTimeout(timer);
     // A page whose main thread is blocked never answers. The clean-up waits at most 500 ms, so the step keeps its limit.
     let wait;
-    await Promise.race([call('remove').catch(() => {}), new Promise(resolve => { wait = setTimeout(resolve, 500); })]);
+    await Promise.race([Promise.all([call('remove').catch(() => {}), cdp?.detach().catch(() => {})]), new Promise(resolve => { wait = setTimeout(resolve, 500); })]);
     clearTimeout(wait);
   }
 }
