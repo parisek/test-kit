@@ -1,8 +1,9 @@
 // Pure model of the Runs screen (R10.25, R4.4). Input is the parsed index.json (index-list.js).
 import { SUMMARY_KEYS } from './index-list.js';
 
-// The pair kinds of the specification (section 3), as in 1.x, in the order the filters show them.
-export const PAIR_KINDS = ['convergence', 'self-baseline', 'update', 'migration', 'deploy', 'adhoc', 'drift'];
+// The kinds a report can hold (R10.13): the pair kinds of the specification (section 3), as in 1.x, and
+// `single-run` of a subject report (src/report/model.js). The filters show them in this order.
+export const KINDS = ['convergence', 'self-baseline', 'update', 'migration', 'deploy', 'adhoc', 'drift', 'single-run'];
 export const TREND_ROWS = 8;
 
 // Two rows compare when both name the same kind, targets and viewports, none null (R10.13, R10.25).
@@ -31,8 +32,8 @@ export function runsRows(reports) {
 
 // The filters of R10.25: All, With differences, Incomplete, and one for each kind in the file.
 export function filtersOf(rows) {
-	// One filter for each pair kind of the file (docs/viewer-workflow.md); another kind gets none and shows under All.
-	const kinds = PAIR_KINDS.filter((kind) => rows.some((row) => row.kind === kind));
+	// One filter for each kind of the file (R10.25) that a report can hold; another value gets none and shows under All.
+	const kinds = KINDS.filter((kind) => rows.some((row) => row.kind === kind));
 	return [
 		{ id: 'all', label: 'All' },
 		{ id: 'differences', label: 'With differences' },

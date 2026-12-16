@@ -29,10 +29,10 @@ const localTime = (iso) => {
 		</div>
 		<p v-if="trend.length > 1" class="tk-trend" data-trend>
 			Unexplained over the last {{ trend.length }} comparable runs, oldest first:
-			<span v-for="(point, i) in trend" :key="point.id">{{ i ? ' · ' : '' }}{{ point.value === null ? 'unknown' : point.value }}</span>
+			<span v-for="(point, i) in trend" :key="`${i}-${point.id}`">{{ i ? ' · ' : '' }}{{ point.value === null ? 'unknown' : point.value }}</span>
 		</p>
 		<ol class="tk-rows">
-			<li v-for="row in shown" :key="row.id" class="tk-row" :data-row="row.id" :data-available="row.available ? 'true' : 'false'">
+			<li v-for="(row, i) in shown" :key="`${i}-${row.id}`" class="tk-row" :data-row="row.id" :data-available="row.available ? 'true' : 'false'">
 				<a v-if="row.available" :href="`#r-${row.id}`" class="tk-row-title" :class="{ 'tk-record': !row.title }">{{ row.title ?? row.id }}</a>
 				<span v-else class="tk-row-title"><span :class="{ 'tk-record': !row.title }">{{ row.title ?? row.id }}</span> <span class="tk-muted">(unavailable)</span></span>
 				<span class="tk-record tk-muted" :title="row.createdAt ?? undefined">{{ localTime(row.createdAt) }}</span>
@@ -46,7 +46,7 @@ const localTime = (iso) => {
 				<span v-if="row.change" class="tk-muted" data-change>{{ row.change }}</span>
 			</li>
 		</ol>
-		<p v-if="!rows.length" class="tk-muted" data-no-rows>No report yet. A run shows here when its comparison has a report.</p>
+		<p v-if="!rows.length" class="tk-muted" data-no-rows>No report yet. A comparison shows here when its report exists.</p>
 		<p v-else-if="!shown.length" class="tk-muted" data-no-rows>No run matches this filter.</p>
 	</section>
 </template>
