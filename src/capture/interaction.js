@@ -118,7 +118,11 @@ const INSTALL = ({ key, roles }) => {
         count += 1;
         if (clipped.length < maxClipped) clipped.push(path(element));
       }
-      return { width: innerWidth, height: innerHeight, overflowX: root.scrollWidth > innerWidth + 1, clipped, clippedCount: count };
+      // R6.76: the page is wider than the viewport. A viewport whose overflow-x is hidden or clip cannot scroll sideways
+      // (the value of html, else the value of body that the browser moves to the viewport), so its overflow is no finding.
+      const own = style(root).overflowX;
+      const viewport = own !== 'visible' ? own : document.body ? style(document.body).overflowX : 'visible';
+      return { width: innerWidth, height: innerHeight, overflowX: root.scrollWidth > innerWidth + 1 && !['hidden', 'clip'].includes(viewport), clipped, clippedCount: count };
     },
     motion(max) {
       const running = document.getAnimations().filter(animation => animation.playState === 'running');

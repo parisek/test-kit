@@ -21,6 +21,9 @@ root.innerHTML = '<button>a</button><button>b</button><button>c</button><button>
 <div id="plain-host"></div><script>document.getElementById('plain-host').attachShadow({ mode: 'closed' }).innerHTML = '<button>e</button><button>f</button><button>g</button>';</script><a href="/z">Last</a>`,
   '/fields': `<style>a { outline: 2px solid transparent; transition: outline-color 0.3s; } a:focus-visible { outline-color: blue; }</style>
 <a href="/x">Ring</a><input type="date" aria-label="Day"><input type="time" aria-label="Hour"><a href="/y">After</a>`,
+  '/offcanvas': `<style>body { overflow-x: hidden; margin: 0; } .menu { position: absolute; left: 100%; width: 300px; }</style>
+<a href="/x" style="outline: 2px solid red">Always</a><nav class="menu">Menu</nav>`,
+  '/focuspost': `<input aria-label="Post" onfocus="fetch('/save', { method: 'POST', body: 'x' })">`,
   '/box': `<a href="/x">Before</a><my-box tabindex="0" aria-label="Box" onkeydown="if (event.key === 'Tab') event.preventDefault()">Box</my-box><a href="/y">After</a>`,
   '/away': `<button id="go" onclick="location.href = '/next'">Accept</button>`,
   '/leave': `<button id="go" onclick="location.href = 'https://elsewhere.example-site.net/'">Accept</button>`,
@@ -35,7 +38,7 @@ await new Promise(resolve => site.listen(0, '127.0.0.1', resolve));
 try {
   const origin = `http://127.0.0.1:${site.address().port}`;
   const configPath = join(directory, 'config.json');
-  const config = { schemaVersion: 1, sides: { local: { origin } }, targets: [{ id: 'home', kind: 'page', path: '/' }, { id: 'trap', kind: 'page', path: '/trap' }, { id: 'opaque', kind: 'page', path: '/opaque' }, { id: 'box', kind: 'page', path: '/box' }, { id: 'fields', kind: 'page', path: '/fields' }],
+  const config = { schemaVersion: 1, sides: { local: { origin } }, targets: [{ id: 'home', kind: 'page', path: '/' }, { id: 'trap', kind: 'page', path: '/trap' }, { id: 'opaque', kind: 'page', path: '/opaque' }, { id: 'box', kind: 'page', path: '/box' }, { id: 'fields', kind: 'page', path: '/fields' }, { id: 'offcanvas', kind: 'page', path: '/offcanvas' }, { id: 'focuspost', kind: 'page', path: '/focuspost' }],
     viewports: [{ id: 'wide', width: 1024, height: 768 }], artifacts: ['screenshot', 'interaction'], runsRoot: 'runs' };
   await writeFile(configPath, JSON.stringify(config));
   const runsRoot = join(directory, 'runs');
@@ -74,6 +77,15 @@ try {
   assert.equal(fields.keyboard.trap, false, JSON.stringify(fields.keyboard));
   assert.deepEqual(fields.keyboard.focus.map(stop => stop.name), ['Ring', 'Day', 'Hour', 'After']);
   assert.equal(fields.keyboard.focus[0].visible, true);
+  // R6.76: a viewport with overflow-x hidden cannot scroll sideways. R6.75: a style that does not change on focus is not
+  // a focus style.
+  const offcanvas = JSON.parse(await readFile(join(first.runDir, cell('offcanvas').artifacts.interaction.path), 'utf8'));
+  assert.equal(offcanvas.zoom.overflowX, false);
+  assert.equal(offcanvas.reflow.overflowX, false);
+  assert.deepEqual(offcanvas.keyboard.focus, [{ role: 'link', name: 'Always', visible: false }]);
+  // R3.3, R3.10: a write that a probe causes fails the cell; the route aborts it.
+  assert.equal(cell('focuspost').state, 'failed');
+  assert.equal(cell('focuspost').error.code, 'LOCAL_NAVIGATION_REQUIRED');
   // A custom element without a shadow root that cancels Tab is a trap.
   const box = JSON.parse(await readFile(join(first.runDir, cell('box').artifacts.interaction.path), 'utf8'));
   assert.equal(box.keyboard.trap, true);

@@ -18,7 +18,8 @@ The `interaction` artifact (spec R6.74 to R6.77, #535). Opt-in (R5.1).
     never a trap, and reads `visible: null` (not measured). Each stop with `visible: false` gives one finding. Role and name
     are an approximation from the DOM (`role`, the implicit role of common elements, `aria-label`, `aria-labelledby`,
     labels, text). `unreachable` is only read when the focus left the page; after a trap or 200 presses it is `null`.
-  - Zoom and reflow (R6.76): the viewport is set to half its size, then to 320 CSS px wide, then restored.
+  - Zoom and reflow (R6.76): the viewport is set to half its size, then to 320 CSS px wide, then restored. A viewport
+    whose overflow-x is hidden or clip (on html, or on body when html keeps visible) cannot scroll sideways: no overflow.
   - Motion (R6.77): `prefers-reduced-motion: reduce`, then the running animations.
 - A probe that is not complete gives no finding and makes the artifact `missing` in the report; the complete probes of
   run B keep their findings.
