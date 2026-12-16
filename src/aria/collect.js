@@ -11,7 +11,7 @@ export const CONTROL_ROLES = Object.freeze(['button', 'link', 'textbox', 'checkb
 // A line of the snapshot: `- role "name" [attributes]: text` or `- role [attributes]:`.
 const NODE = /^\s*- ([a-z]+)(?: "((?:[^"\\]|\\.)*)")?(?=[\s:[]|$)/;
 // Playwright writes the link target as a child line `- /url: ...` (R6.71 removes it).
-const URL_LINE = /^\s*- \/url:/;
+export const URL_LINE = /^\s*- \/url:/;
 
 export class AriaTooLarge extends Error {
   constructor() { super('The aria snapshot exceeds 1 MiB.'); this.layerMessage = 'The aria snapshot exceeds its limit of 1 MiB.'; }

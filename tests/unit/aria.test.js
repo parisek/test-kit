@@ -62,11 +62,14 @@ test('control-names warns for each unnamed control of run B, then cuts at 50; ar
 
 test('the aria reader refuses the top level and counts a malformed control (R6.73)', () => {
   for (const value of [null, { snapshot: 1, controls: [], controlsOmitted: 0 }, { snapshot: 'a\u0001', controls: [], controlsOmitted: 0 },
-    { snapshot: '- paragraph: https://example-site.net/p?x=1', controls: [], controlsOmitted: 0 }, { snapshot: '', controls: new Array(1001).fill(null), controlsOmitted: 0 }])
+    { snapshot: '- paragraph: https://example-site.net/p?x=1', controls: [], controlsOmitted: 0 }, { snapshot: '', controls: new Array(1001).fill(null), controlsOmitted: 0 },
+    { snapshot: '- /url: /private?token=x', controls: [], controlsOmitted: 0 }, { snapshot: 'x'.repeat(1024 * 1024 + 1), controls: [], controlsOmitted: 0 },
+    { snapshot: '', controls: [], controlsOmitted: '1' }, { snapshot: '', controls: [], controlsOmitted: -1 }])
     assert.throws(() => readAria(value), error => error.code === 'LAYER_SHAPE');
-  const read = readAria({ snapshot: '- button', controls: [{ role: 'button', name: null }, { role: 'heading', name: 'x' }, { role: 'link', name: '' }], controlsOmitted: 1 });
+  const read = readAria({ snapshot: '- button', controls: [{ role: 'button', name: null }, { role: 'heading', name: 'x' }, { role: 'link', name: '' }, { role: 'link', name: 'x'.repeat(201) }], controlsOmitted: 0 });
   assert.deepEqual(read.controls, [{ role: 'button', name: null }]);
   assert.equal(read.controlsOmitted, 3);
+  assert.equal(readAria({ snapshot: '', controls: [{ role: 'link', name: 'x'.repeat(200) }], controlsOmitted: 0 }).controls.length, 1);
 });
 
 test('the aria settings hash binds the Playwright version, so another version is incompatible (R6.71, R6.72)', () => {

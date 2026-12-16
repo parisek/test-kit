@@ -1,6 +1,6 @@
 // The `aria` artifact in a report (R6.71 to R6.73): the reader, `control-names`, `aria-change` and the query answer.
 // Pure (R4.4).
-import { ARIA_VERSION, MAX_SNAPSHOT_BYTES, MAX_CONTROLS, MAX_NAME, CONTROL_ROLES } from './collect.js';
+import { ARIA_VERSION, MAX_SNAPSHOT_BYTES, MAX_CONTROLS, MAX_NAME, CONTROL_ROLES, URL_LINE } from './collect.js';
 import { boundedText, isCount, isPlain, LayerShapeError } from '../layers/shape.js';
 import { originsOnly } from '../layers/text.js';
 
@@ -13,7 +13,7 @@ export const MAX_LINE = 200;
 // R6.73: the snapshot is text of at most 1 MiB with no control character and no URL path; `controls` within R6.71.
 export function readAria(value) {
   if (!isPlain(value) || typeof value.snapshot !== 'string' || Buffer.byteLength(value.snapshot) > MAX_SNAPSHOT_BYTES
-    || value.snapshot.split('\n').some(line => /[\u0000-\u001f\u007f-\u009f]/.test(line) || originsOnly(line) !== line)
+    || value.snapshot.split('\n').some(line => /[\u0000-\u001f\u007f-\u009f]/.test(line) || originsOnly(line) !== line || URL_LINE.test(line))
     || !Array.isArray(value.controls) || value.controls.length > MAX_CONTROLS || !isCount(value.controlsOmitted))
     throw new LayerShapeError('The top level is outside the bounds of R6.71.');
   let controlsOmitted = value.controlsOmitted;

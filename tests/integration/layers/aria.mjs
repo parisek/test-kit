@@ -8,13 +8,16 @@ import { join } from 'node:path';
 import { capture } from '../../../src/capture/index.js';
 import { compareRuns } from '../../../src/compare/runs.js';
 import { queryArtifact } from '../../../src/query/artifact.js';
+import { createRequire } from 'node:module';
+import { settingsHash } from '../../../src/config/settings.js';
+import { LAYERS } from '../../../src/layers/index.js';
 
 const directory = await mkdtemp(join(tmpdir(), 'test-kit-aria-'));
 let variant = 'first';
 const page = () => `<!doctype html><html lang="en"><head><title>Example site</title></head><body>
 <h1>Example site</h1><a href="/private/path?token=secret">Home</a><button></button><button>Save</button>
 <p>See https://example-site.net/private?token=secret</p>
-<div class="card"><input type="checkbox"><label>Mail <input type="email"></label></div>
+<div class="card"><input type="checkbox"><label>Mail <input type="email"></label></div><div class="card"><button>Second card</button></div>
 ${variant === 'second' ? '<nav><a href="/x">Contact</a></nav>' : ''}</body></html>`;
 const site = createServer((request, response) => { response.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' }); response.end(page()); });
 await new Promise(resolve => site.listen(0, '127.0.0.1', resolve));
@@ -33,10 +36,13 @@ try {
   const stored = JSON.parse(await readFile(join(first.runDir, home.path), 'utf8'));
   assert.doesNotMatch(stored.snapshot, /\/url:|secret|private/, 'No link target and no URL path is stored.');
   assert.match(stored.snapshot, /- link "Home"/);
-  assert.deepEqual(stored.controls, [{ role: 'link', name: 'Home' }, { role: 'button', name: null }, { role: 'button', name: 'Save' }, { role: 'checkbox', name: null }, { role: 'textbox', name: 'Mail' }]);
+  assert.deepEqual(stored.controls, [{ role: 'link', name: 'Home' }, { role: 'button', name: null }, { role: 'button', name: 'Save' }, { role: 'checkbox', name: null }, { role: 'textbox', name: 'Mail' }, { role: 'button', name: 'Second card' }]);
   const card = JSON.parse(await readFile(join(first.runDir, first.run.captures.find(item => item.targetId === 'card').artifacts.aria.path), 'utf8'));
   assert.deepEqual(card.controls.map(control => control.role), ['checkbox', 'textbox'], 'A selector target reads the first match only.');
   assert.ok(first.run.tools.some(tool => tool.artifact === 'aria' && tool.name === 'test-kit-aria'));
+  // R6.71, R6.72: the settings hash of the entry binds the Playwright version of the capture.
+  const playwrightVersion = createRequire(import.meta.url)('playwright/package.json').version;
+  assert.equal(home.settingsHash, settingsHash({ artifact: 'aria', version: LAYERS.aria.version, settings: { playwright: playwrightVersion }, browser: first.run.captureSettings.browser }));
 
   const report = (await compareRuns({ runsRoot, runA: first.run.id, runB: second.run.id, outputDir: join(directory, 'out') })).report;
   const index = report.entries.find(entry => entry.id === 'home').viewports[0].artifacts.aria;
