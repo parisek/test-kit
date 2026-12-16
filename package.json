@@ -39,6 +39,8 @@
     "test:viewer": "npm --prefix frontend test",
     "build:viewer": "npm --prefix frontend run build",
     "check:viewer": "node scripts/check-viewer-build.mjs",
+    "test:viewer-next": "npm --prefix frontend-next test",
+    "build:viewer-next": "npm --prefix frontend-next run build",
     "demo": "node scripts/demo.mjs",
     "demo:perf": "node scripts/demo-perf.mjs"
   },
