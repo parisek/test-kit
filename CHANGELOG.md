@@ -11,6 +11,8 @@ Versions follow semver. Each release uses an immutable git tag.
 
 - Page to component map (R6.50 to R6.52, #523): with the optional `components.classPrefix`, `diff` and `after` read the stored `html` artifact of each cell and write the components of the server HTML to each row (`components: { a, b }`). `query REPORT --components` lists them, shows where a component is used and names each cell that is not measured. Off by default (R5.1): without the key no map is built, and the key changes no capture and no hash.
 
+- Contrast facts (R6.47, R6.48, #525): with the `a11y` pack, the stored artifact keeps the ratio, the expected ratio, the colours and the text size of each `color-contrast` node of axe (violations, incomplete and passes, also inside frames). `query REPORT --target ID --viewport ID --artifact a11y` shows them with counts. The key is data, not a check: the findings, states and classes stay the same.
+
 ### Changed
 
 - Report schema 4 (R9.28, R9.29, #530): `diff` and `after` write `schemaVersion` 4. It adds `runs[].settingsHash` and a `binding` hash on each artifact index, for the delta of milestone 1.8. Every reader adapts versions 1 to 3. A viewer or reader of 1.6.0 or earlier rejects a version 4 report with a message about `schemaVersion`; the store viewer and `history --publish` copy the viewer of the installed package, so they match.
