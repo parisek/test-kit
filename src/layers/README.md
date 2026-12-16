@@ -23,4 +23,4 @@ artifacts. `--keep-existing` never copies a cell that selects a layer (R5.13). `
 Older readers: a report validator of 1.8 or earlier refuses a report that holds a layer kind ("Unknown artifact kind").
 So `query`, `summary` and the viewer of an older installed version name such a report invalid and read nothing from it.
 
-Built: `console` (#532). Specified, not built: `consent` (#531), `security` (#533), `aria` (#534), `interaction` (#535).
+Built: `console` (#532), `security` (#533). Specified, not built: `consent` (#531), `aria` (#534), `interaction` (#535).
