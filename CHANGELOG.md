@@ -6,6 +6,7 @@ Versions follow semver. Each release uses an immutable git tag.
 
 ### Added
 
+- The build of the 2.0 viewer in `frontend-next/` (R10.20, #574): Vue 3, Tailwind 4 and the new dependency `reka-ui` 2.12.0, with the header frame, unit tests and a browser check under the viewer CSP. It is not in the package files; the 1.x viewer still ships until 2.0-R.
 - Durations of a capture (R6.40 to R6.42, #520): `capture`, `run`, `before` and `after` record in `run.json` how long the run, each cell and each step of a cell take, and each behavior step gets `ms`. The report copies the run and cell totals (`runs[].durationMs`, row `durations`), and `query REPORT --target ID --durations` shows the steps. Recorded by default (R5.1 exception): no capture step, artifact or check is added, and no hash changes. A duration is measured on one machine and is never a finding.
 
 - Page to component map (R6.50 to R6.52, #523): with the optional `components.classPrefix`, `diff` and `after` read the stored `html` artifact of each cell and write the components of the server HTML to each row (`components: { a, b }`). `query REPORT --components` lists them, shows where a component is used and names each cell that is not measured. Off by default (R5.1): without the key no map is built, and the key changes no capture and no hash.
