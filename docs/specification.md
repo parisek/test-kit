@@ -785,7 +785,8 @@ The v0.1 milestone delivers local screenshot capture, comparison, viewer, bounde
 | Progress of a run (R6.44 to R6.46, R11.20) | built (#521): `progress.json` in each run directory of `capture`, `run`, `before` and `after`; the estimate with the walk of 20 runs measured in `src/capture/README.md`; `status` and `status --watch`; unit tests (`tests/unit/progress.test.js`) and the browser check `check-capture-retries` |
 | Component map (R6.50 to R6.52) | specified 2026-12-09; not built (milestone 1.8, #557) |
 | Exceptions of one check (R9.23 to R9.25) | built (#526): `query --exceptions --check`; unit tests (`tests/unit/exceptions.test.js`) |
-| Contrast, machine readability, speed facts, near misses, test inventory (R6.47, R6.48, R6.53 to R6.58, R9.26, R9.27, R11.30, R11.31) | specified 2026-12-15; not built (milestone 1.8, #557, waves 2 and 3) |
+| Near misses (R9.26, R9.27) | built (#527): `query --near`; `budgets` in the lighthouse comparison sidecar; unit tests (`tests/unit/near.test.js`) |
+| Contrast, machine readability, speed facts, test inventory (R6.47, R6.48, R6.53 to R6.58, R11.30, R11.31) | specified 2026-12-15; not built (milestone 1.8, #557, waves 2 and 3) |
 | Console artifact (R6.65 to R6.67) | built (#532): capture, `console-errors`, `console-change`, `query --artifact console`, `summary`; unit tests (`tests/unit/console.test.js`) and the browser check `tests/integration/check-layers.mjs` (`layers/console.mjs`) on a synthetic page |
 | Security artifact (R6.68 to R6.70) | built (#533): capture, `security-headers`, the relative lists, `query --artifact security`; unit tests (`tests/unit/security.test.js`) and the browser check `layers/security.mjs` on a synthetic HTTPS and HTTP page |
 | Aria artifact (R6.71 to R6.73) | built (#534): capture, `control-names`, `aria-change`, `query --artifact aria`; unit tests (`tests/unit/aria.test.js`) and the browser check `layers/aria.mjs` on a synthetic page and a selector target |

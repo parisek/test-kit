@@ -4,8 +4,8 @@ import { MAX_REPEAT } from './declaration.js';
 export const LENGTH_TOLERANCE = 1;
 export const RATIO_TOLERANCE = 0.01;
 const EPSILON = 1e-9;
-const RATIO = new Set(['type.lineHeight']);
-const LENGTH = new Set(['box.width', 'box.height', 'layout.gap', 'layout.padding[0]', 'layout.padding[1]', 'layout.padding[2]', 'layout.padding[3]',
+export const RATIO = new Set(['type.lineHeight']);
+export const LENGTH = new Set(['box.width', 'box.height', 'layout.gap', 'layout.padding[0]', 'layout.padding[1]', 'layout.padding[2]', 'layout.padding[3]',
   'type.size', 'type.letterSpacing', 'paint.borderWidth', 'paint.radius']);
 
 // A record as a flat list of [property, value], in a fixed order. Tokens stay out.
