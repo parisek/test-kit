@@ -25,6 +25,18 @@ test('untrusted text: control characters become spaces, URLs keep the origin onl
   assert.equal(originOf('data:text/plain,x'), null);
   assert.equal(originOf('/relative'), null);
   assert.equal(messageText('Failed http://127.0.0.1:8080/private?token=secret#x and https://example-site.net/y.', 500), 'Failed http://127.0.0.1:8080 and https://example-site.net');
+  // Brackets, parentheses, an IPv6 host, user info and an invalid port: no path, query or user info stays (R6.65, R12.4).
+  for (const [input, output] of [
+    ['x http://[::1]:8080/private/api?token=secret y', 'x http://[::1]:8080 y'],
+    ['https://host.example-site.net/a?q=(x)&token=secret', 'https://host.example-site.net'],
+    ['http://host.example-site.net/a(b)?token=secret', 'http://host.example-site.net'],
+    ['(see https://host.example-site.net/a[1]?token=secret)', '(see https://host.example-site.net'],
+    ['http://user:secret@host.example-site.net:99999/x', 'http://host.example-site.net:99999'],
+    ['WSS://Host.Example-Site.net/socket?token=secret', 'wss://host.example-site.net'],
+  ]) {
+    assert.equal(messageText(input, 500), output, input);
+    assert.doesNotMatch(messageText(input, 500), /secret|private/);
+  }
 });
 
 test('the console log keeps error and warning messages, page errors and failed requests, bounded (R6.65)', () => {
@@ -42,6 +54,13 @@ test('the console log keeps error and warning messages, page errors and failed r
     { kind: 'pageerror', text: 'x is not defined', source: 'http://127.0.0.1:1', count: 1 },
     { kind: 'requestfailed', text: 'net::ERR_CONNECTION_RESET http://127.0.0.1:1', source: 'http://127.0.0.1:1', count: 1 },
   ], itemsOmitted: 0, policyOmitted: 0 });
+  // A URL in the message of a page error is not its source: the source comes from the first stack frame.
+  const thrown = createConsoleLog();
+  recordPageError(thrown, { message: 'Load failed for https://third.example-site.net/x?token=secret', stack: 'Error: Load failed for https://third.example-site.net/x?token=secret\n    at http://127.0.0.1:9/:1:31' });
+  recordPageError(thrown, { message: 'no frame', stack: 'Error: no frame https://third.example-site.net/y' });
+  recordRequestFailed(thrown, { url: 'http://[::1]:8080/private?token=secret', errorText: 'net::ERR_CONNECTION_REFUSED' });
+  assert.deepEqual(consoleRecord(thrown).items.map(item => [item.text, item.source]), [
+    ['Load failed for https://third.example-site.net', 'http://127.0.0.1:9'], ['no frame', null], ['net::ERR_CONNECTION_REFUSED http://[::1]:8080', 'http://[::1]:8080']]);
   const long = createConsoleLog();
   recordConsoleMessage(long, { type: 'error', text: 'x'.repeat(900), url: null });
   assert.equal(consoleRecord(long).items[0].text.length, 500);
@@ -71,6 +90,8 @@ test('the console reader refuses the top level and counts a malformed item as om
   const good = { kind: 'error', text: 'ok', source: null, count: 1 };
   const read = readConsole({ items: [good, { ...good, kind: 'log' }, { ...good, text: 'a\nb' }, { ...good, text: 'x'.repeat(501) }, { ...good, source: 'https://e.example/p' }, { ...good, count: 0 }], itemsOmitted: 2, policyOmitted: 3 });
   assert.deepEqual(read, { items: [good], itemsOmitted: 7, policyOmitted: 3 });
+  // Equal kind and text are one item, so a second one is malformed.
+  assert.deepEqual(readConsole({ items: [good, { ...good, count: 4 }], itemsOmitted: 0, policyOmitted: 0 }), { items: [good], itemsOmitted: 1, policyOmitted: 0 });
 });
 
 const record = items => ({ items, itemsOmitted: 0, policyOmitted: 0 });

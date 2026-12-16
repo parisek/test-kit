@@ -22,11 +22,20 @@ export function originOf(value, max = 300) {
   } catch { return null; }
 }
 
-// Every absolute URL with a scheme of the web in a text, reduced to its origin. The path, the query string and the
-// fragment go. The match stops at white space and at quotes and brackets, as a URL in a message usually does.
-const URL_IN_TEXT = /\b(?:https?|wss?):\/\/[^\s"'<>()[\]{}`]+/gi;
+// Every absolute URL with a scheme of the web in a text, reduced to its origin. A URL runs from its scheme to the next
+// white space, quote, backtick or angle bracket: brackets and parentheses stay inside it, so a query string such as
+// `?q=(x)&token=y` goes with the path. The origin is read from the authority by hand, so an invalid URL, an IPv6 host
+// and user info are handled too: the user info goes, the host and the port stay. The path, the query string and the
+// fragment go. A part of a URL after a white space is text, not URL.
+const URL_IN_TEXT = /\b(https?|wss?):\/\/[^\s"'<>`]*/gi;
+function reduceUrl(match, scheme) {
+  const rest = match.slice(scheme.length + 3);
+  const authority = rest.split(/[/?#\\]/, 1)[0];
+  const host = authority.slice(authority.lastIndexOf('@') + 1);
+  return `${scheme.toLowerCase()}://${host.toLowerCase()}`;
+}
 export function originsOnly(text) {
-  return text.replace(URL_IN_TEXT, match => originOf(match) ?? match.replace(/^([a-z]+:\/\/[^/?#]*).*$/i, '$1'));
+  return text.replace(URL_IN_TEXT, reduceUrl);
 }
 
 // The bounded text of a message: URLs reduced to their origin first, then control characters and the cut.

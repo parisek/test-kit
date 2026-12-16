@@ -11,10 +11,13 @@ export function readConsole(value) {
   if (!isPlain(value) || !Array.isArray(value.items) || value.items.length > MAX_ITEMS || !isCount(value.itemsOmitted) || !isCount(value.policyOmitted))
     throw new LayerShapeError('The top level is outside the bounds of R6.65.');
   const items = [];
+  const seen = new Set();
   let malformed = 0;
   for (const item of value.items) {
+    // Equal kind and text are one item (R6.65), so a second item with them is malformed.
+    const key = isPlain(item) ? `${item.kind}\u0000${item.text}` : null;
     if (isPlain(item) && ITEM_KINDS.includes(item.kind) && boundedText(item.text, MAX_TEXT) && (item.source === null || isOrigin(item.source))
-      && isCount(item.count) && item.count >= 1) items.push({ kind: item.kind, text: item.text, source: item.source, count: item.count });
+      && isCount(item.count) && item.count >= 1 && !seen.has(key)) { seen.add(key); items.push({ kind: item.kind, text: item.text, source: item.source, count: item.count }); }
     else malformed += 1;
   }
   return { items, itemsOmitted: value.itemsOmitted + malformed, policyOmitted: value.policyOmitted };
