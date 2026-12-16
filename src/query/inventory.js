@@ -53,7 +53,8 @@ export function reportTarget(report, entry, match) {
 	const artifacts = [];
 	for (const row of entry.viewports) for (const [kind, index] of Object.entries(row.artifacts ?? {})) artifacts.push({ artifact: kind, viewportId: markCut(row.id), state: index?.state ?? 'missing' });
 	for (const [kind, index] of Object.entries(entry.artifacts ?? {})) artifacts.push({ artifact: kind, viewportId: null, state: index?.state ?? 'missing' });
-	const checks = {};
+	// Check IDs come from the untrusted report: a map without a prototype keeps `constructor` and others as plain keys.
+	const checks = Object.create(null);
 	for (const finding of findingsFor(report, entry.id)) {
 		const id = typeof finding.checkId === 'string' ? finding.checkId : finding.artifact;
 		checks[id] ??= { unexplained: 0, explained: 0, oracle: 0 };
@@ -96,14 +97,18 @@ export async function walkReports(storePath, { last, limits = {} }) {
 	for (const [index, name] of window.entries()) {
 		if (found.length >= last) break;
 		if (read >= maxBytes) { reportsOmitted = window.length - index; break; }
+		const path = join(folder, name, 'report.json');
+		// R11.31: a file above the limit of one report is skipped and counted. Its size decides before the budget does,
+		// because the reader gives the same error for both limits. The reader checks the size again when it opens the file.
+		const info = await lstat(path).catch(() => null);
+		if (info?.isFile() && info.size > maxReport) { reportsSkipped++; continue; }
 		try {
-			const { report, bytes } = await readReportFile(join(folder, name, 'report.json'), { roots: [storePath], maxBytes: Math.min(maxReport, maxBytes - read) });
+			const { report, bytes } = await readReportFile(path, { roots: [storePath], maxBytes: Math.min(maxReport, maxBytes - read) });
 			read += bytes;
 			found.push({ reportId: name, report });
 		} catch (error) {
-			// A file above the rest of the budget stops the walk: the budget bounds the bytes. A file above the limit of one
-			// report is skipped and counted, as any file that fails a check (R11.31).
-			if (error.message === 'The report exceeds the size limit.' && maxBytes - read < maxReport) { reportsOmitted = window.length - index; break; }
+			// A file above the rest of the budget stops the walk: the budget bounds the bytes.
+			if (error.message === 'The report exceeds the size limit.') { reportsOmitted = window.length - index; break; }
 			read += error.bytes ?? 0;
 			reportsSkipped++;
 		}

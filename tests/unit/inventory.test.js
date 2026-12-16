@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtemp, mkdir, writeFile, rm, symlink } from 'node:fs/promises';
+import { readFile, mkdtemp, mkdir, writeFile, rm, symlink } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { configuredInventory, componentMatch, testInventory } from '../../src/query/inventory.js';
@@ -88,6 +88,14 @@ test('tests --component reads the newest reports and skips a bad one (R11.30, R1
 	// A file above the limit of one report is skipped and counted, and the walk goes on (R11.31).
 	const large = await testInventory({ component: 'card', cwd: dir, last: 5, limits: { report: 10 } });
 	assert.deepEqual([large.results.length, large.reportsSkipped, large.reportsOmitted], [0, 5, 0]);
+	// The same with equal limits, as in production (64 MiB each): a large newest report does not stop the walk.
+	const size = (await readFile(join(dir, 'test-kit', 'reports', RUN_ID(3), 'report.json'))).length;
+	await mkdir(join(dir, 'test-kit', 'reports', RUN_ID(7)));
+	await writeFile(join(dir, 'test-kit', 'reports', RUN_ID(7), 'report.json'), ' '.repeat(size * 3));
+	const equal = await testInventory({ component: 'card', cwd: dir, last: 5, limits: { report: size * 2 + 1000, bytes: size * 2 + 1000 } });
+	assert.equal(equal.reportsSkipped, 3);
+	assert.deepEqual(equal.results.map((item) => item.reportId), [RUN_ID(3), RUN_ID(2)]);
+	assert.equal(equal.reportsOmitted, 1);
 	// A component that no source holds exits 1 with a message.
 	await assert.rejects(testInventory({ component: 'hero', cwd: dir }), /No target of component hero/);
 	await assert.rejects(testInventory({ component: '-bad', cwd: dir }), /safe ID/);
