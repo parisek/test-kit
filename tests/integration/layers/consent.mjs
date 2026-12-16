@@ -21,6 +21,7 @@ const pages = {
   '/push': bar("history.pushState({}, '', '/pushed'); setTimeout(() => fetch('/late.json'), 300)"),
   '/later': bar("setTimeout(() => { location.href = '/hop'; }, 50)"),
   '/onward': bar("location.href = '/posting'"),
+  '/again': bar("location.href = '/rich'"),
   '/redir': bar("location.href = '/hop'"),
   '/leave': bar("location.href = 'https://elsewhere.example-site.net/x?token=secret'"),
   '/none': '<p>No bar</p>',
@@ -30,6 +31,7 @@ const site = createServer((request, response) => {
   const path = new URL(request.url, 'http://x').pathname;
   if (request.method !== 'GET') { writes.push(path); response.writeHead(204); response.end(); return; }
   if (path === '/posting') { response.writeHead(200, { 'Content-Type': 'text/html' }); response.end("<script>fetch('/save', { method: 'POST', body: 'x' })</script>"); return; }
+  if (path === '/rich') { response.writeHead(200, { 'Content-Type': 'text/html' }); response.end("<img src=\"/logo.png\"><img src=\"https://ads.example-site.net/a.png\"><script>fetch('/data.json')</script>"); return; }
   if (path === '/hop') { response.writeHead(302, { Location: 'https://elsewhere.example-site.net/x' }); response.end(); return; }
   if (pages[path] !== undefined) {
     response.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Set-Cookie': 'visit=secret-value; Path=/private; HttpOnly' });
@@ -82,6 +84,11 @@ try {
   assert.equal((await record('popup')).popup, true);
   assert.equal(cell('away').state, 'captured');
   assert.equal((await record('away')).navigated, true);
+  // R6.62: the navigation ends the after window, so the requests of the new document are no after groups.
+  assert.equal(cell('again').artifacts.consent.state, 'captured', JSON.stringify(cell('again').artifacts.consent));
+  const again = await record('again');
+  assert.equal(again.navigated, true);
+  assert.deepEqual(again.after, []);
   // R6.62: a navigation to another origin fails consent only, with the reason, and the record stays.
   assert.equal(cell('leave').state, 'captured');
   assert.equal(cell('leave').artifacts.consent.state, 'failed');

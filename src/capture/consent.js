@@ -12,7 +12,8 @@ export function watchConsent({ config, side, startedAt, clock = () => performanc
   let cookieTimer = null;
   let cookies = null;
   // R6.62: a new document of the page that the click causes ends the after window. A same-document URL change
-  // (pushState, a hash) sends no navigation request, so it does not end it.
+  // (pushState, a hash) sends no navigation request, so it does not end it. From the navigation on, no request goes
+  // into `after`, but a write or a navigation to another origin still fails consent (`log.navigated`).
   let onNavigation = null;
   return {
     log,
@@ -20,7 +21,7 @@ export function watchConsent({ config, side, startedAt, clock = () => performanc
     fail: reason => failConsent(log, reason),
     popup: () => { log.popup = true; },
     // The route calls it for a top-level navigation request of the page while the click acts.
-    navigation: () => { if (!log.clicked) return; log.navigated = true; onNavigation?.(); },
+    navigation: () => { if (!log.clicked) return; log.navigated = true; if (log.stage === 'after') log.stage = 'closed'; onNavigation?.(); },
     // The load event of the navigation. The cookies of the context are read at the end of the window, also when a
     // read-only step still runs then (R6.61).
     loaded(context) {
@@ -67,9 +68,9 @@ export function watchConsent({ config, side, startedAt, clock = () => performanc
                 await button.click({ timeout: FIND_MS });
                 action = 'clicked';
                 const afterEnd = clock() + AFTER_MS;
-                // A navigation of the click ends the after window. Its own requests and the requests of the document
-                // it loads still belong to the click (R6.62), so the step waits for that load, at most to the end of
-                // the after window, before it stores the record.
+                // A navigation of the click ends the after window, so the requests of the new document are not
+                // `after` groups. A write of that document still belongs to the click (R6.62), so the step waits for
+                // its load, at most to the end of the after window, before it stores the record.
                 const loaded = page.waitForEvent('load', { timeout: AFTER_MS }).catch(() => {});
                 if (await Promise.race([sleep(AFTER_MS).then(() => false), ended.then(() => true)])) await Promise.race([loaded, sleep(afterEnd - clock())]);
               } catch {
