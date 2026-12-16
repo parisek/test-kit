@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtemp, mkdir, writeFile, rm, symlink } from 'node:fs/promises';
+import { mkdtemp, mkdir, writeFile, rm, symlink, stat } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createProgressWriter, acceptProgress, derivedState, estimateRemaining, finalEstimate, MIN_WRITE_GAP_MS, HEARTBEAT_MS } from '../../src/capture/progress.js';
@@ -80,6 +80,21 @@ test('R6.44: the writer writes at the start, defers writes inside 250 ms with th
 	assert.equal(files.length, count, 'nothing is written after the end');
 });
 
+test('R6.44: while a run is active, two writes are never more than 5 seconds apart', async () => {
+	const { time, files, progress } = writer();
+	progress.start();
+	// A write just after a heartbeat tick must not make the next beat skip.
+	time.advance(1001);
+	progress.step('home', 'desktop', 'navigate');
+	time.advance(1);
+	await settle();
+	for (let index = 0; index < 30; index += 1) { time.advance(1000); await settle(); }
+	const gaps = files.slice(1).map((file, index) => file.at - files[index].at);
+	assert.ok(gaps.length >= 6, JSON.stringify(gaps));
+	assert.ok(gaps.every((gap) => gap <= HEARTBEAT_MS && gap >= MIN_WRITE_GAP_MS), JSON.stringify(gaps));
+	await progress.finish('complete');
+});
+
 test('R6.44: a failed write warns once and changes nothing else', async () => {
 	const warnings = [];
 	const { time, progress } = writer({ write: async () => { throw new Error('disk full'); }, warn: (line) => warnings.push(line) });
@@ -111,6 +126,9 @@ const valid = () => ({ schemaVersion: 1, runId: RUN, command: 'capture', side: '
 
 test('R6.46: a reader accepts only the exact shape and derives stalled after 30 seconds', () => {
 	assert.ok(acceptProgress(valid(), RUN));
+	// R4.5 IDs may hold capital letters.
+	const capitals = { ...valid(), side: 'Prod', current: { ...valid().current, targetId: 'Home', viewportId: 'Desktop' } };
+	assert.equal(acceptProgress(capitals, RUN), capitals);
 	const broken = [
 		(p) => { p.extra = 1; }, (p) => { p.schemaVersion = 2; }, (p) => { p.runId = 'other'; }, (p) => { p.command = 'diff'; }, (p) => { p.side = 'Bad Side'; },
 		(p) => { p.state = 'stalled'; }, (p) => { p.startedAt = '2026-12-15'; }, (p) => { p.cells.done = 5; }, (p) => { p.cells.failed = -1; }, (p) => { p.cells.total = 100_001; },
@@ -152,6 +170,11 @@ test('R6.45: the previous-run basis is the newest matching complete run with tim
 		assert.equal(await previousMeanMs(root, { ...query, settingsHash: `sha256:${'f'.repeat(64)}` }), null);
 		assert.equal(await previousMeanMs(root, { ...query, limits: { runs: 3 } }), null, 'only the 3 newest are read');
 		assert.equal(await previousMeanMs(root, { ...query, limits: { bytes: 300 } }), null, 'the byte bound stops the walk');
+		// The bound is checked before a file is read; reaching it gives no basis, also after a match (R6.45).
+		const size = async (id) => (await stat(join(root, id, 'run.json'))).size;
+		const upToMatch = (await size(ids[4])) + (await size(ids[3])) + (await size(ids[2])) + (await size(ids[1]));
+		assert.equal(await previousMeanMs(root, { ...query, limits: { bytes: upToMatch + (await size(ids[0])) } }), 2000);
+		assert.equal(await previousMeanMs(root, { ...query, limits: { bytes: upToMatch + (await size(ids[0])) - 1 } }), null, 'the walk stops with no basis');
 		await rm(join(root, ids[1]), { recursive: true });
 		await symlink(join(root, ids[0]), join(root, ids[1]));
 		assert.equal(await previousMeanMs(root, query), 500, 'a run directory that is a symbolic link is skipped');

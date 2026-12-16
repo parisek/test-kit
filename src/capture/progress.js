@@ -13,10 +13,14 @@ const MAX_CELLS = 100_000;
 // R6.44: at most one write each 250 ms between the first and the last; at least one each 5 seconds while active.
 export const MIN_WRITE_GAP_MS = 250;
 export const HEARTBEAT_MS = 5000;
+// The heartbeat ticks each second and writes when the last write is 3750 ms old; with the 250 ms window the largest
+// gap between two writes is 5 s.
+const TICK_MS = 1000;
+const HEARTBEAT_AGE_MS = HEARTBEAT_MS - TICK_MS - MIN_WRITE_GAP_MS;
 // R6.46: a running file older than this reads as stalled.
 export const STALLED_AFTER_MS = 30_000;
 // The ID rule of R4.5.
-const ID = /^[a-z0-9][a-z0-9_-]{0,63}$/;
+const ID = /^[a-zA-Z0-9][a-zA-Z0-9_-]{0,63}$/;
 const ISO_TIME = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/;
 
 const isPlain = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
@@ -95,7 +99,7 @@ export function createProgressWriter({ runId, command, side, total, previousMean
 	return {
 		start() {
 			flush();
-			ticker = setTicker(() => { if (!closed && monoNow() - lastWrite >= HEARTBEAT_MS - MIN_WRITE_GAP_MS) request(); }, HEARTBEAT_MS);
+			ticker = setTicker(() => { if (!closed && monoNow() - lastWrite >= HEARTBEAT_AGE_MS) request(); }, TICK_MS);
 		},
 		step(targetId, viewportId, step) {
 			current = { targetId, viewportId, step, stepStartedAt: wallNow().toISOString() };

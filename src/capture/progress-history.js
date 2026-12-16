@@ -11,7 +11,7 @@ const isPlain = (value) => value !== null && typeof value === 'object' && !Array
 
 /**
  * The mean cell `ms` of the newest earlier run (by `at`) with state `complete`, the same side and the same
- * `settingsHash`, with timings in every cell. Null when no such run is found inside the bounds.
+ * `settingsHash`, with timings in every cell. Null when no such run is found, and null when the walk reaches its byte bound (R6.45: it then stops with basis `none`).
  */
 export async function previousMeanMs(root, { side, settingsHash, excludeId, limits = {} }) {
 	const maxRuns = limits.runs ?? MAX_HISTORY_RUNS, maxBytes = limits.bytes ?? MAX_HISTORY_BYTES;
@@ -22,13 +22,12 @@ export async function previousMeanMs(root, { side, settingsHash, excludeId, limi
 		names = (await readdir(root)).filter((name) => CAPTURE_RUN_ID.test(name) && name !== excludeId);
 	} catch { return null; }
 	names.sort().reverse();
-	let read = 0, best = null;
+	let read = 0, best = null, over = false;
 	for (const name of names.slice(0, maxRuns)) {
-		if (read >= maxBytes) break;
 		let run;
-		try { run = await readRun(root, name, { onBytes: (bytes) => { read += bytes; } }); } catch { continue; }
-		// A file that pushed the walk over its bound is not used.
-		if (read > maxBytes) break;
+		// The size check runs before the read: a file that would pass the bound is not read, and the walk stops.
+		const onBytes = (bytes) => { if (read + bytes > maxBytes) { over = true; throw new Error('read bound'); } read += bytes; };
+		try { run = await readRun(root, name, { onBytes }); } catch { if (over) return null; continue; }
 		if (run.state !== 'complete' || run.side !== side || run.settingsHash !== settingsHash || typeof run.at !== 'string' || Number.isNaN(Date.parse(run.at))) continue;
 		const captures = Array.isArray(run.captures) ? run.captures : [];
 		const ms = captures.map((entry) => isPlain(entry) ? readTimings(entry.timings, { cell: true })?.ms : undefined);
