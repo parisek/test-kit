@@ -50,6 +50,12 @@ test('the frame merge keeps the contrast pass nodes with the frame chain and no 
 	// A contrast pass node that cannot be read is left out and never fails the frame.
 	const odd = axe({ passes: [rule('color-contrast', [{ target: 'not-a-list', html: '' }, null, node(['.ok'], data(5))])] });
 	assert.deepEqual(reduceAxeResults(mergeFrameResult(top, ['iframe#z'], odd)).contrast.nodes.map((item) => item.selector), ['iframe#z .ok', '.top']);
+	// A frame keeps every pass node; the reducer caps them and counts the rest, as for the top document.
+	const big = axe({ passes: [rule('color-contrast', Array.from({ length: 600 }, (_, index) => node([`.f${index}`], data(5))))] });
+	assert.deepEqual(reduceAxeResults(mergeFrameResult(top, ['iframe#w'], big)).contrast.omitted, 101);
+	// An unreadable node counts as omitted in a frame too, and a hole in a list never fails the artifact.
+	assert.equal(reduceAxeResults(mergeFrameResult(top, ['iframe#v'], odd)).contrast.omitted, 2);
+	assert.equal(reduceAxeResults(axe({ passes: [rule('color-contrast', [, node(['.h'], data(5))])] })).contrast.omitted, 1); // eslint-disable-line no-sparse-arrays
 	// A frame pass of the rule that the top did not have is kept too.
 	const second = mergeFrameResult(axe({ passes: [rule('html-has-lang', [])] }), ['iframe#y'], frame);
 	assert.deepEqual(reduceAxeResults(second).contrast.nodes.map((item) => item.selector), ['iframe#y .inner']);
@@ -68,7 +74,7 @@ test('the list keeps 500 nodes and the sidecar bound removes nodes from the end 
 	assert.equal(reduceAxeResults(axe({ passes: [rule('color-contrast', [{ target: [1], html: '' }])] })).contrast.omitted, 1);
 });
 
-test('the worst case at the reducer limits stays under the 2 MiB sidecar bound, so the fit is a guard (R6.47)', () => {
+test('plain selectors at the reducer limits stay under the 2 MiB sidecar bound (R6.47)', () => {
 	const long = 'x'.repeat(300);
 	const violations = Array.from({ length: 199 }, (_, index) => rule(`rule-${index}`, Array.from({ length: 3 }, () => ({ target: [long], html: long, failureSummary: long, any: [], all: [], none: [] }))));
 	const contrast = Array.from({ length: 600 }, () => node([long], data(2)));
@@ -76,6 +82,16 @@ test('the worst case at the reducer limits stays under the 2 MiB sidecar bound, 
 	assert.equal(artifact.status, 'complete');
 	assert.ok(Buffer.byteLength(JSON.stringify(artifact)) < 2 * 1024 * 1024);
 	assert.equal(artifact.contrast.nodes.length, MAX_CONTRAST_NODES);
+});
+
+test('the reducer fits the sidecar when escaped selectors pass 2 MiB (R6.47)', () => {
+	// Control characters are escaped six times their length, so 500 violation nodes with such text pass the bound.
+	const odd = '\u0001'.repeat(300);
+	const artifact = reduceAxeResults(axe({ violations: [rule('color-contrast', Array.from({ length: 500 }, () => ({ ...node([odd], data(2)), html: odd, failureSummary: odd })))] }));
+	assert.equal(artifact.status, 'complete');
+	assert.ok(Buffer.byteLength(JSON.stringify(artifact)) <= 2 * 1024 * 1024);
+	assert.ok(artifact.contrast.omitted > 0);
+	assert.equal(artifact.contrast.nodes.length + artifact.contrast.omitted, 500);
 });
 
 test('readContrast accepts only the shape of R6.47 and counts a bad node (R6.48)', () => {

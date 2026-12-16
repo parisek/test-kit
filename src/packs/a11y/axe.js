@@ -126,13 +126,11 @@ export function mergeFrameResult(base, target, result) {
       if (!isPlain(rule) || !isText(rule.id, 100)) throw new Error(`${kind} has a bad rule.`);
       // R6.47: a `color-contrast` pass keeps its nodes, with the frame chain in front of each target. Nothing more of a pass stays.
       if (kind === 'passes' && rule.id === CONTRAST_RULE) {
-        // A node that cannot be read is left out here and never fails the frame: the key never fails the artifact.
-        const nodes = (Array.isArray(rule.nodes) ? rule.nodes.slice(0, LIMITS.nodes) : []).flatMap(node => {
-          if (!isPlain(node) || !Array.isArray(node.target)) return [];
-          return [{ ...node, target: [...chain, ...node.target] }];
-        });
+        // A node that cannot be read stays as it is and never fails the frame: the reducer counts it in `omitted`.
+        // No cut here: the reducer keeps 500 nodes and counts the rest.
+        const nodes = contrastNodes(rule.nodes).map(node => (isPlain(node) && Array.isArray(node.target) ? { ...node, target: [...chain, ...node.target] } : node));
         const at = rules.findIndex(item => item?.id === rule.id);
-        if (at >= 0) rules[at] = { ...rules[at], nodes: [...(Array.isArray(rules[at].nodes) ? list(rules[at].nodes, `Rule ${rule.id} nodes`) : []), ...nodes] };
+        if (at >= 0) rules[at] = { ...rules[at], nodes: [...contrastNodes(rules[at].nodes), ...nodes] };
         else { seen.add(rule.id); rules.push({ id: rule.id, nodes }); }
         continue;
       }
@@ -143,6 +141,9 @@ export function mergeFrameResult(base, target, result) {
   return out;
 }
 
+// R6.47: the node list of a `color-contrast` rule. A hole reads as an unreadable node, so the key never fails the artifact.
+const contrastNodes = value => (Array.isArray(value) ? Array.from(value) : []);
+
 // R6.47: the nodes of the rule `color-contrast` in each result list. The selector has the form of a violation node.
 function contrastOf(lists) {
   const groups = {};
@@ -151,7 +152,7 @@ function contrastOf(lists) {
     groups[result] = [];
     for (const rule of list(rules, result)) {
       if (!isPlain(rule) || rule.id !== CONTRAST_RULE) continue;
-      for (const node of Array.isArray(rule.nodes) ? list(rule.nodes, `Rule ${CONTRAST_RULE} nodes`) : []) {
+      for (const node of contrastNodes(rule.nodes)) {
         try {
           if (!isPlain(node)) throw new Error('not a node');
           groups[result].push(contrastNode(result, cutEscaped(selectorOf(node.target), LIMITS.selector, LIMITS.html * 6), node));

@@ -425,6 +425,12 @@ test('query reads an absolute artifact at target scope and at viewport scope, an
 		const withContrast = await queryArtifact(join(dir, 'report.json'), { target: 'button', viewport: 'desktop', artifact: 'a11y' });
 		assert.deepEqual(withContrast.contrast.nodes, nodes);
 		assert.deepEqual(withContrast.counts, { violation: 1, incomplete: 0, pass: 0, unknownRatio: 0 });
+		// The answer stays under the byte limit of R11.2: nodes leave from the end and count in nodesOmitted.
+		const wide = Array.from({ length: 100 }, () => ({ ...nodes[0], selector: '\u0001'.repeat(300) }));
+		await writeFile(join(dir, 'runs/run-1/a11y/axe.json'), JSON.stringify({ status: 'complete', contrast: { version: 1, nodes: wide, omitted: 0 } }));
+		const fitted = await queryArtifact(join(dir, 'report.json'), { target: 'button', viewport: 'desktop', artifact: 'a11y', maxLines: 100 });
+		assert.ok(Buffer.byteLength(JSON.stringify(fitted)) <= 60000);
+		assert.ok(fitted.nodesOmitted > 0 && fitted.contrast.nodes.length + fitted.nodesOmitted === 100);
 		// Without --viewport no sidecar is read, so the answer has no contrast key.
 		const scoped = subjectReport();
 		scoped.entries[0].artifacts.a11y = absolute();
