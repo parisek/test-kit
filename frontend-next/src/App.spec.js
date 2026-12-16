@@ -89,7 +89,7 @@ describe('sources and states (R10.23, R10.27)', () => {
 	it('opens the report of an adjacent report.json without the navigation', async () => {
 		serve({ 'report.json': { schemaVersion: 4 }, 'index.json': INDEX });
 		const wrapper = await open();
-		expect(wrapper.find('nav').exists()).toBe(false);
+		expect(wrapper.findAll('nav a').map((a) => a.text())).toEqual(['Live']);
 		expect(wrapper.find('[data-state=not-built]').exists()).toBe(true);
 		wrapper.unmount();
 	});
@@ -108,8 +108,35 @@ describe('Runs (R10.25)', () => {
 		expect(rows[1].find('a').exists()).toBe(false);
 		expect(rows[1].text()).toMatch(/unavailable/);
 		expect(wrapper.find('[data-trend]').text()).toMatch(/0 · 1/);
+		expect(rows[0].find('[data-counts]').text()).toBe('1 unexplained · 0 explained · 1 match');
+		expect(rows[0].find('.tk-verdict').text()).toBe('unexplained');
 		await wrapper.find('[data-filter=differences]').trigger('click');
 		expect(wrapper.findAll('[data-row]').map((r) => r.attributes('data-row'))).toEqual(['rep2']);
 		wrapper.unmount();
+	});
+	it('names skipped entries and never calls a store with skipped entries empty (R10.13)', async () => {
+		serve({ 'index.json': { schemaVersion: 1, reports: [{ id: '../x', path: 'x' }], runs: [] } });
+		const wrapper = await open();
+		expect(wrapper.find('[data-state=empty]').exists()).toBe(false);
+		expect(wrapper.find('[data-skipped]').text()).toMatch(/invalid id: 1/);
+		expect(wrapper.find('[data-no-rows]').text()).toMatch(/No report yet/);
+		wrapper.unmount();
+	});
+	it('reads index.json again every 30 seconds and keeps the list when a read fails (R10.25)', async () => {
+		vi.useFakeTimers();
+		serve({ 'index.json': INDEX });
+		const wrapper = await open();
+		vi.stubGlobal('fetch', vi.fn(async (path) => (path === 'index.json' ? { status: 503, text: async () => '' } : { status: 404, text: async () => '' })));
+		await vi.advanceTimersByTimeAsync(30000);
+		await flushPromises();
+		expect(wrapper.findAll('[data-row]')).toHaveLength(2);
+		expect(wrapper.find('[data-refresh-error]').text()).toMatch(/HTTP 503/);
+		serve({ 'index.json': { ...INDEX, reports: INDEX.reports.slice(0, 1) } });
+		await vi.advanceTimersByTimeAsync(30000);
+		await flushPromises();
+		expect(wrapper.findAll('[data-row]')).toHaveLength(1);
+		expect(wrapper.find('[data-refresh-error]').exists()).toBe(false);
+		wrapper.unmount();
+		vi.useRealTimers();
 	});
 });

@@ -33,8 +33,20 @@
 .tk-skeleton { height: 2rem; margin: 0 0 8px; border-radius: 0.25rem; background: var(--ui-border); }
 .tk-runs h1 { font-size: 1.875rem; font-weight: 600; line-height: 1.2; margin: 0 0 16px; }
 .tk-filters { display: flex; flex-wrap: wrap; gap: 16px 8px; margin: 0 0 16px; }
-.tk-filter { min-height: 2rem; padding: 0 16px; border: 1px solid var(--ui-control-border); border-radius: 9999px; background: var(--ui-surface); color: var(--ui-text); font-size: 0.8125rem; }
+.tk-filter { max-width: 100%; overflow-wrap: anywhere; min-height: 2rem; padding: 0 16px; border: 1px solid var(--ui-control-border); border-radius: 9999px; background: var(--ui-surface); color: var(--ui-text); font-size: 0.8125rem; }
 .tk-filter[aria-pressed=true] { background: var(--ui-active-surface); color: var(--ui-active-text); }
+:root { --verdict-match: #15803d; --verdict-unexplained: #b91c1c; --verdict-explained: #1d4ed8; --verdict-incomplete: #b45309; }
+.dark { --verdict-match: #4ade80; --verdict-unexplained: #f87171; --verdict-explained: #60a5fa; --verdict-incomplete: #fbbf24; }
+.tk-verdict { display: inline-flex; align-items: center; gap: 8px; font-size: 0.8125rem; font-weight: 500; }
+.tk-dot { width: 8px; height: 8px; border-radius: 9999px; background: var(--ui-muted); }
+.tk-verdict[data-status=unexplained] .tk-dot { background: var(--verdict-unexplained); }
+.tk-verdict[data-status=explained] .tk-dot { background: var(--verdict-explained); }
+.tk-verdict[data-status=match] .tk-dot { background: var(--verdict-match); }
+.tk-count[data-status=unexplained] { color: var(--verdict-unexplained); }
+.tk-count[data-status=explained] { color: var(--verdict-explained); }
+.tk-count[data-status=match] { color: var(--verdict-match); }
+.tk-count[data-status=incomplete] { color: var(--verdict-incomplete); }
+.tk-count[data-status=oracle], .tk-count[data-status=unclassified], .tk-count[data-zero] { color: var(--ui-muted); }
 .tk-trend, .tk-muted { color: var(--ui-muted); font-size: 0.8125rem; }
 .tk-rows { list-style: none; margin: 0; padding: 0; }
 .tk-row { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: baseline; padding: 16px 0; border-bottom: 1px solid var(--ui-border); font-size: 0.9375rem; min-width: 0; }

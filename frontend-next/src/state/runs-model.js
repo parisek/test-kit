@@ -1,7 +1,6 @@
 // Pure model of the Runs screen (R10.25, R4.4). Input is the parsed index.json (index-list.js).
 import { SUMMARY_KEYS } from './index-list.js';
 
-export const PAIR_KINDS = ['convergence', 'self-baseline', 'update', 'migration', 'deploy', 'adhoc', 'drift'];
 export const TREND_ROWS = 8;
 
 // Two rows compare when both name the same kind, targets and viewports, none null (R10.13, R10.25).
@@ -57,4 +56,23 @@ export function unexplainedTrend(rows) {
 	if (!newest) return [];
 	const points = rows.filter((row, i) => i === 0 || sameScope(newest, row)).slice(0, TREND_ROWS);
 	return points.reverse().map((row) => ({ id: row.id, value: row.summary ? row.summary.unexplained : null }));
+}
+
+// The row verdict of 1.x (DESIGN.md "Kept from 1.x"): the worst class above zero, a word with a dot.
+// Not measured ranks above every class except unexplained, the only problem signal. Null when unknown.
+const ROW_ORDER = ['unexplained', 'unclassified', 'explained', 'oracle', 'match'];
+const WORDS = { unexplained: 'unexplained', unclassified: 'not measured', explained: 'explained', oracle: 'oracle', match: 'match' };
+export function rowVerdict(summary) {
+	const name = summary ? ROW_ORDER.find((key) => summary[key] > 0) : undefined;
+	return name ? { name, word: WORDS[name] } : null;
+}
+
+// Every count of the summary (R10.25, principle 1): the classes, then incomplete as a state beside them.
+// Oracle and not measured show only above zero, as in 1.x. Empty when the summary is unknown.
+export function countsOf(summary) {
+	if (!summary) return [];
+	const list = ['unexplained', 'explained', 'match'].map((name) => ({ name, word: WORDS[name], value: summary[name] }));
+	for (const name of ['oracle', 'unclassified']) if (summary[name] > 0) list.push({ name, word: WORDS[name], value: summary[name] });
+	if (summary.incomplete > 0) list.push({ name: 'incomplete', word: 'incomplete', value: summary.incomplete });
+	return list;
 }

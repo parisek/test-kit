@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { changeText, filterRows, filtersOf, runsRows, sameScope, unexplainedTrend } from './runs-model.js';
+import { changeText, countsOf, filterRows, filtersOf, rowVerdict, runsRows, sameScope, unexplainedTrend } from './runs-model.js';
 
 const summary = (unexplained, incomplete = 0) => ({ unexplained, explained: 0, match: 2 - unexplained < 0 ? 0 : 2, oracle: 0, unclassified: 0, incomplete });
 const row = (id, fields = {}) => ({ id, kind: 'update', targets: 2, viewports: 1, summary: summary(0), available: true, ...fields });
@@ -44,4 +44,13 @@ describe('Runs model (R10.25)', () => {
 		expect(trend.some((p) => p.id === 'x')).toBe(false);
 		expect(unexplainedTrend([])).toEqual([]);
 	});
+	it('shows every count of the summary, oracle and not measured above zero (principle 1)', () => {
+		const full = { unexplained: 0, explained: 0, match: 0, oracle: 1, unclassified: 1, incomplete: 2 };
+		expect(countsOf(full).map((c) => `${c.value} ${c.word}`)).toEqual(['0 unexplained', '0 explained', '0 match', '1 oracle', '1 not measured', '2 incomplete']);
+		expect(countsOf(null)).toEqual([]);
+		expect(rowVerdict(full)).toEqual({ name: 'unclassified', word: 'not measured' });
+		expect(rowVerdict({ ...full, unexplained: 1 })).toEqual({ name: 'unexplained', word: 'unexplained' });
+		expect(rowVerdict(null)).toBe(null);
+	});
 });
+

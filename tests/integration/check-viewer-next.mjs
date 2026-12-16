@@ -21,7 +21,7 @@ const INDEX = JSON.stringify({
 	schemaVersion: 1,
 	reports: Array.from({ length: 12 }, (_, i) => ({
 		id: `rep${12 - i}`, path: `reports/rep${12 - i}/report.json`, createdAt: `2026-12-${String(16 - i).padStart(2, '0')}T10:00:00.000Z`,
-		kind: 'update', targets: 2, viewports: 1, summary, title: `example-site: <img src=x onerror=alert(1)> a very long title without spaces ${'x'.repeat(80)}`,
+		kind: i === 11 ? `kind-${'k'.repeat(400)}` : 'update', targets: 2, viewports: 1, summary, title: `example-site: <img src=x onerror=alert(1)> a very long title without spaces ${'x'.repeat(80)}`,
 	})),
 	runs: [],
 });

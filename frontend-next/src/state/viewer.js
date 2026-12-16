@@ -15,7 +15,7 @@ export function createViewer({ storage, hash = '', adjacent = false } = {}) {
 	const state = reactive({
 		theme: readTheme(storage), adjacent, hash, route, screen: NAV_OF[route.screen] ?? null,
 		// R10.23: 'loading', then 'report' (adjacent report.json), 'index', 'none' (No data) or 'error'.
-		source: 'loading', sourceError: null, index: null, report: null,
+		source: 'loading', sourceError: null, refreshError: null, index: null, report: null,
 	});
 	const setRoute = (value) => {
 		state.hash = value;
@@ -28,6 +28,11 @@ export function createViewer({ storage, hash = '', adjacent = false } = {}) {
 			writeTheme(storage, state.theme);
 		} else if (action === 'hash') {
 			setRoute(value);
+		} else if (action === 'refresh') {
+			// R10.25: a read again of index.json. A failure keeps the last list and is a notice.
+			const parsed = value?.source === 'index' ? parseIndex(value.data) : null;
+			if (parsed?.ok) Object.assign(state, { source: 'index', sourceError: null, refreshError: null, index: parsed });
+			else state.refreshError = parsed ? parsed.error : (value?.path ? `${value.path}: ${value.message}` : 'the source changed');
 		} else if (action === 'source') {
 			if (value?.source === 'index') {
 				const parsed = parseIndex(value.data);

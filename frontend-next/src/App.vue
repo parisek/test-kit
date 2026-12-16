@@ -25,9 +25,10 @@ const get = async (path) => {
 const load = async () => dispatch('source', await loadSource(get));
 // R10.25: while the page is visible, Runs reads index.json again every 30 seconds.
 let timer = null;
+// A failed read keeps the last list and says so; the next read that works clears it.
 const refresh = async () => {
-	if (document.visibilityState !== 'visible' || state.source !== 'index') return;
-	dispatch('source', await loadSource(get));
+	if (document.visibilityState !== 'visible' || !state.index) return;
+	dispatch('refresh', await loadSource(get));
 };
 onMounted(() => {
 	window.addEventListener('hashchange', onHash);
@@ -44,11 +45,12 @@ watchEffect(() => {
 	document.documentElement.dataset.theme = state.theme;
 });
 
-const nav = [
+// R10.23: next to an adjacent report.json the viewer has no Runs list and no Tests; Live stays.
+const nav = computed(() => [
 	{ id: 'tests', label: 'Tests' },
 	{ id: 'runs', label: 'Runs' },
 	{ id: 'live', label: 'Live' },
-];
+].filter((item) => !state.adjacent || item.id === 'live'));
 const themeLabel = computed(() => (state.theme === 'dark' ? 'Light theme' : 'Dark theme'));
 // The page part: a state of R10.27, Runs, or "not built yet" for a screen of a later pull request.
 const view = computed(() => {
@@ -56,7 +58,7 @@ const view = computed(() => {
 	if (state.source === 'error') return 'error';
 	if (state.source === 'none') return 'no-data';
 	if (state.route.screen === 'runs' && state.index) {
-		return state.index.reports.length || state.index.runs.length ? 'runs' : 'empty';
+		return state.index.reports.length || state.index.runs.length || state.index.skipped ? 'runs' : 'empty';
 	}
 	return 'not-built';
 });
@@ -65,7 +67,7 @@ const view = computed(() => {
 <template>
 	<header class="tk-header">
 		<span class="tk-mark"><span aria-hidden="true">tk</span><span class="sr-only">test kit</span></span>
-		<nav v-if="!state.adjacent" class="tk-nav" aria-label="Main">
+		<nav class="tk-nav" aria-label="Main">
 			<a v-for="item in nav" :key="item.id" :href="`#${item.id}`" :aria-current="state.screen === item.id ? 'page' : undefined">{{ item.label }}</a>
 		</nav>
 		<div class="tk-end">
@@ -78,6 +80,7 @@ const view = computed(() => {
 	</header>
 	<main class="tk-main">
 		<p v-if="state.route.notice" class="tk-notice" role="status" data-notice>{{ state.route.notice }}</p>
+		<p v-if="state.refreshError && view === 'runs'" class="tk-notice" role="status" data-refresh-error>The list could not be read again ({{ state.refreshError }}). It shows the last list read.</p>
 		<section v-if="view === 'loading'" class="tk-state" data-state="loading" aria-busy="true">
 			<span class="sr-only">Loading</span>
 			<div v-for="n in 4" :key="n" class="tk-skeleton" aria-hidden="true"></div>
