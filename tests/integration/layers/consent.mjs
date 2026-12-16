@@ -18,12 +18,14 @@ const pages = {
   '/write': bar("fetch('/consent', { method: 'POST', body: 'x' })"),
   '/popup': bar("window.open('/next')"),
   '/away': bar("location.href = '/next'"),
+  '/redir': bar("location.href = '/hop'"),
   '/leave': bar("location.href = 'https://elsewhere.example-site.net/x?token=secret'"),
   '/none': '<p>No bar</p>',
 };
 const site = createServer((request, response) => {
   const path = new URL(request.url, 'http://x').pathname;
   if (request.method !== 'GET') { writes.push(path); response.writeHead(204); response.end(); return; }
+  if (path === '/hop') { response.writeHead(302, { Location: 'https://elsewhere.example-site.net/x' }); response.end(); return; }
   if (pages[path] !== undefined) {
     response.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Set-Cookie': 'visit=secret-value; Path=/private; HttpOnly' });
     response.end(`<!doctype html><html lang="en"><head><title>Example site</title></head><body><h1>Example site</h1>${pages[path]}</body></html>`);
@@ -80,6 +82,10 @@ try {
   assert.equal(cell('leave').artifacts.consent.state, 'failed');
   assert.match(cell('leave').artifacts.consent.error.message, /navigates to another origin/);
   assert.equal((await record('leave')).action, 'clicked');
+  // The same holds for a redirect of the click navigation that leaves the side.
+  assert.equal(cell('redir').state, 'captured');
+  assert.equal(cell('redir').artifacts.consent.state, 'failed', JSON.stringify(cell('redir').artifacts.consent));
+  assert.match(cell('redir').artifacts.consent.error.message, /navigates to another origin/);
   assert.equal(cell('none').artifacts.consent.state, 'captured');
   assert.equal((await record('none')).action, 'not-found');
 
