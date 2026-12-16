@@ -787,7 +787,8 @@ The v0.1 milestone delivers local screenshot capture, comparison, viewer, bounde
 | Console artifact (R6.65 to R6.67) | built (#532): capture, `console-errors`, `console-change`, `query --artifact console`, `summary`; unit tests (`tests/unit/console.test.js`) and the browser check `tests/integration/check-layers.mjs` (`layers/console.mjs`) on a synthetic page |
 | Security artifact (R6.68 to R6.70) | built (#533): capture, `security-headers`, the relative lists, `query --artifact security`; unit tests (`tests/unit/security.test.js`) and the browser check `layers/security.mjs` on a synthetic HTTPS and HTTP page |
 | Aria artifact (R6.71 to R6.73) | built (#534): capture, `control-names`, `aria-change`, `query --artifact aria`; unit tests (`tests/unit/aria.test.js`) and the browser check `layers/aria.mjs` on a synthetic page and a selector target |
-| Other new layers of 1.9 (R6.60 to R6.64, R6.74 to R6.79, R11.50 to R11.52) | specified 2026-12-15; not built (milestone 1.9, #507) |
+| Consent artifact (R6.60 to R6.64) | built (#531): capture, `cookieBar`, `consent-requests`, the list of new origins, `query --artifact consent`, `summary`; unit tests (`tests/unit/consent.test.js`) and the browser check `layers/consent.mjs` on a synthetic page (third-party script, cookie, click with a fetch, a write, a popup, a navigation, no bar) |
+| Other new layers of 1.9 (R6.74 to R6.79, R11.50 to R11.52) | specified 2026-12-15; not built (milestone 1.9, #507) |
 | Agent `summary` size | measured 1310 bytes for the six-target synthetic browser report, 2026-10-09 |
 
 ## 17. Open questions

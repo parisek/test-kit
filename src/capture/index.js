@@ -32,6 +32,8 @@ import { runPagePacks } from './packs.js';
 import { gitSha } from './git.js';
 import { LAYERS, LAYER_KINDS, layerTool } from '../layers/index.js';
 import { storeLayer } from '../layers/store.js';
+import { watchConsent } from './consent.js';
+import { consentPlanProblem } from '../consent/plan.js';
 import { watchConsole } from './console.js';
 import { watchSecurity } from './security.js';
 import { readAria } from './aria.js';
@@ -135,6 +137,8 @@ async function captureOne(browser, config, side, target, viewport, runDir, prove
   // R6.40: the durations of the cell. The timer starts with the navigation step; each return and each failure stores them.
   const cellTimer = createCellTimer(() => performance.now());
   const cellStart = performance.now();
+  // R6.60: the consent log of the cell. It starts with the navigation.
+  let consentWatch = null;
   cellTimer.step('navigate');
   const deadline = new Promise((_, reject) => {
     timer = setTimeout(() => { expired = true; reject(deadlineError()); }, config.screenshot.timeoutMs);
@@ -159,6 +163,12 @@ async function captureOne(browser, config, side, target, viewport, runDir, prove
     await context.addInitScript(CAPTURE_GLOBALS_SCRIPT);
     const page = await context.newPage();
     context.on('page', extra => {
+      // R6.62: a popup of the consent action is closed and recorded. The cell keeps its other artifacts.
+      if (phase === 'consent') {
+        consentWatch?.popup();
+        extra.close().catch(() => {});
+        return;
+      }
       if ((recipe.reveal?.length || recipe.lazyImages) && phase !== 'behavior') {
         unexpectedNavigation = true;
         extra.close().catch(() => {});
@@ -184,7 +194,7 @@ async function captureOne(browser, config, side, target, viewport, runDir, prove
       const request = route.request();
       // R3.6: after an edge stop the capture sends no further request.
       if (edge) { await route.abort('blockedbyclient'); return; }
-      if ((recipe.reveal?.length || recipe.lazyImages) && phase !== 'navigation' && phase !== 'behavior'
+      if ((recipe.reveal?.length || recipe.lazyImages) && phase !== 'navigation' && phase !== 'behavior' && phase !== 'consent'
         && request.isNavigationRequest()) {
         // A popup can request its first URL before Playwright creates its frame.
         let topLevel = true;
@@ -198,6 +208,24 @@ async function captureOne(browser, config, side, target, viewport, runDir, prove
       let topLevel = true;
       try { topLevel = !request.isNavigationRequest() ? false : request.frame().parentFrame() === null; } catch { /* A popup requests its first URL before its frame exists. Fail closed. */ }
       const decision = decideRequest(droppedLog, { url: request.url(), method: request.method(), topLevel, navigation: request.isNavigationRequest(), origin: config.sides[side].origin, remote, challenge: config.sides[side].challenge, resourceType: request.resourceType(), allowOrigins: config.sides[side].allowOrigins, thirdParty: config.sides[side].thirdParty });
+      if (consentWatch) {
+        let ownPage = true;
+        try { ownPage = request.frame().page() === page; } catch { ownPage = false; }
+        // R6.62: the route still aborts a write and a navigation to another origin of the consent action, so nothing
+        // leaves the machine. They fail the consent artifact only, and the cell keeps its other artifacts. A popup of the
+        // consent action is closed and recorded.
+        if (phase === 'consent' && !ownPage) { consentWatch.popup(); await route.abort('blockedbyclient'); return; }
+        const leaves = originBound && topLevel && request.isNavigationRequest() && !isOwnOrigin(request.url(), config.sides[side].origin);
+        if (phase === 'consent' && (decision === 'block' || (decision === 'allow' && leaves))) {
+          consentWatch.fail(!['GET', 'HEAD'].includes(request.method()) ? 'The consent action sends a request that writes data.' : 'The consent action navigates to another origin.');
+          await route.abort('blockedbyclient');
+          return;
+        }
+        // R6.61: the navigation of the page is not a request of the window.
+        if (!(topLevel && request.isNavigationRequest()) && decision !== 'block')
+          consentWatch.request({ url: request.url(), resourceType: request.resourceType(),
+            outcome: decision === 'drop' ? 'dropped' : isAllowedOriginRequest({ url: request.url(), resourceType: request.resourceType(), allowOrigins: config.sides[side].allowOrigins }) ? 'allowed' : 'loaded' });
+      }
       // R13.13, #436: on a --ddev side a top-level navigation must stay on the side origin, also when it is not an HTTP
       // redirect (a meta refresh, `location.replace`, a `target=_top` link). Only a navigation that the policy allows gets
       // this code; a refused one keeps the R3.7 code.
@@ -326,6 +354,10 @@ async function captureOne(browser, config, side, target, viewport, runDir, prove
     });
     const url = new URL(targetPath(target, side), config.sides[side].origin);
     if (!allowedUrl(url.href)) throw new Error('Nonlocal navigation');
+    if (config.artifacts.includes('consent')) {
+      consentWatch = watchConsent({ config, side, startedAt: performance.now() });
+      page.once('load', () => consentWatch.loaded(context));
+    }
     const response = await page.goto(url.href, { waitUntil: 'load' });
     if (!response) throw new Error('No HTTP navigation response');
     statusCode = response.status();
@@ -427,6 +459,16 @@ async function captureOne(browser, config, side, target, viewport, runDir, prove
         artifacts.console = await storeLayer({ kind: 'console', provenance: provenance.console, runDir, targetId: target.id, viewportId: viewport.id, valid, read: () => consoleWatch.stop() });
       }
     };
+    // R6.62: the consent action changes the page, so it runs after every read-only step. Its time does not count as an
+    // R6.40 step of its own.
+    const captureConsent = async () => {
+      if (!consentWatch) return;
+      phase = 'consent';
+      try {
+        artifacts.consent = await storeLayer({ kind: 'consent', provenance: provenance.consent, runDir, targetId: target.id, viewportId: viewport.id, valid, failing: true,
+          read: () => consentWatch.act({ page, left: () => config.screenshot.timeoutMs - (performance.now() - cellStart), sweep: Boolean(recipe.lazyImages) }) });
+      } finally { consentWatch.dispose(); }
+    };
     const captureBehavior = async () => {
       if (!config.artifacts.includes('behavior')) return;
       phase = 'behavior';
@@ -451,6 +493,7 @@ async function captureOne(browser, config, side, target, viewport, runDir, prove
       await captureLayout();
       await runPackStep();
       await captureLayers();
+      await captureConsent();
       await captureBehavior();
       if (edge) throw new Error('Remote edge stop');
       return { ...identity, state: 'captured', statusCode, finalPath, ...stored(), artifacts, ...droppedFields(droppedLog), timings: cellTimer.timings() };
@@ -496,6 +539,7 @@ async function captureOne(browser, config, side, target, viewport, runDir, prove
     await captureLayout();
     await runPackStep();
     await captureLayers();
+    await captureConsent();
     await captureBehavior();
     // R3.6: a behavior step can also meet the edge.
     if (edge) throw new Error('Remote edge stop');
@@ -554,6 +598,9 @@ export async function capture({ configPath, side, label = '', runsRoot, artifact
   // R4.5: the selection is checked against the full lists before any run directory or browser exists.
   // With targetSource the target list is unknown until the catalogue is read, so the check runs after that read.
   const fromCatalogue = Boolean(config.targetSource);
+  // R6.60: the thirdParty rule of the consent artifact does not depend on the targets, so it fails before the browser starts.
+  const consentSideProblem = consentPlanProblem(config, side, []);
+  if (consentSideProblem) throw new Error(consentSideProblem);
   let selection = fromCatalogue ? null : withoutSkippedTargets(config, side, recordSelection(config, { targets: selectedTargets, viewports: selectedViewports }));
   if (typeof label !== 'string' || label.length > 200 || /[\x00-\x1f\x7f]/.test(label)) throw new Error('Run label must be bounded text');
   const behaviorSource = config.artifacts.includes('behavior') ? await loadBehaviorSource({ projectRoot: loaded.configDir, directory: config.behavior.source, lockfile: config.behavior.lockfile, enabled: config.behavior.enabled }) : null;
@@ -577,6 +624,9 @@ export async function capture({ configPath, side, label = '', runsRoot, artifact
   let found;
   if (config.targetSource) ({ config, found } = await readStyleguideTargets(tool, config, side));
   if (fromCatalogue) selection = withoutSkippedTargets(config, side, recordSelection(config, { targets: selectedTargets, viewports: selectedViewports }));
+  // R6.60, R6.61: a consent run needs dropped third-party requests and no reveal step. It fails before any run directory exists.
+  const consentProblem = consentPlanProblem(config, side, config.targets.filter(target => !selection?.targets || selection.targets.includes(target.id)));
+  if (consentProblem) throw new Error(consentProblem);
   const at = new Date();
   const id = createRunId(at, process.pid, await gitSha(loaded.configDir));
   const root = runsRoot ? resolve(loaded.configDir, runsRoot) : loaded.runsRoot;

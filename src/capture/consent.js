@@ -1,0 +1,73 @@
+// The browser side of the `consent` artifact (R6.60 to R6.62). The route of the capture passes each decided request to
+// `request`. After the read-only steps, `act` waits for the end of the window, reads the cookies of that moment, and runs
+// the consent action. The groups and the record are pure (`src/consent/collect.js`).
+import { createConsentLog, markLoaded, recordConsentRequest, failConsent, consentRecord, cookieBarSettings, AFTER_MS, FIND_MS, STEP_EXTRA_MS, STEP_MARGIN_MS } from '../consent/collect.js';
+
+const layerError = message => Object.assign(new Error(message), { layerMessage: message });
+const sleep = ms => new Promise(resolve => setTimeout(resolve, Math.max(0, ms)));
+
+export function watchConsent({ config, side, startedAt, clock = () => performance.now() }) {
+  const { accept, waitMs } = cookieBarSettings(config);
+  const log = createConsentLog({ origin: config.sides[side].origin, remote: config.sides[side].remote === true, startedAt });
+  let cookieTimer = null;
+  let cookies = null;
+  return {
+    log,
+    request: ({ url, resourceType, outcome }) => recordConsentRequest(log, { url, resourceType, outcome, at: clock() }),
+    fail: reason => failConsent(log, reason),
+    popup: () => { log.popup = true; },
+    // The load event of the navigation. The cookies of the context are read at the end of the window, also when a
+    // read-only step still runs then (R6.61).
+    loaded(context) {
+      markLoaded(log, clock(), waitMs);
+      cookies = new Promise(resolve => {
+        cookieTimer = setTimeout(() => { context.cookies().then(resolve, () => resolve(null)); }, Math.max(0, log.windowEnd - clock()));
+      });
+    },
+    dispose() { if (cookieTimer) clearTimeout(cookieTimer); },
+    // `left()` gives the milliseconds left before the cell deadline. Returns { record, failure }.
+    async act({ page, left, sweep }) {
+      if (log.windowEnd === null) throw layerError('The consent window has no load event.');
+      const limit = Math.max(0, log.windowEnd - clock()) + (accept ? STEP_EXTRA_MS : 0);
+      if (left() < limit + STEP_MARGIN_MS) throw layerError('The consent step did not start: no time left in the cell.');
+      let timer;
+      const limited = new Promise((_, reject) => { timer = setTimeout(() => reject(layerError('The consent step reached its time limit.')), limit); });
+      try {
+        return await Promise.race([limited, (async () => {
+          // When the read-only steps end early, the step waits for the rest of the window (R6.61).
+          await sleep(log.windowEnd - clock());
+          const list = await cookies;
+          if (!Array.isArray(list)) throw layerError('The cookies of the window could not be read.');
+          log.stage = 'late';
+          let action = 'none';
+          if (accept) {
+            const button = page.locator(accept).filter({ visible: true }).first();
+            let found = true;
+            try { await button.waitFor({ state: 'visible', timeout: FIND_MS }); }
+            catch (error) {
+              if (error?.name !== 'TimeoutError') { failConsent(log, 'The cookieBar.accept selector is invalid.'); return { record: consentRecord(log, { waitMs, sweep, cookies: list, action: 'failed' }), failure: log.failure }; }
+              found = false;
+            }
+            if (!found) action = 'not-found';
+            else {
+              // R6.62: the requests of the next 3000 ms are `after`. A navigation that the click causes ends this window.
+              let navigated;
+              const ended = new Promise(resolve => { navigated = frame => { if (frame === page.mainFrame()) { log.navigated = true; resolve(); } }; });
+              page.on('framenavigated', navigated);
+              log.stage = 'after';
+              try {
+                await button.click({ timeout: FIND_MS });
+                action = 'clicked';
+                await Promise.race([sleep(AFTER_MS), ended]);
+              } catch {
+                action = 'failed';
+                failConsent(log, 'The click on the cookieBar.accept button failed.');
+              } finally { page.off('framenavigated', navigated); log.stage = 'closed'; }
+            }
+          }
+          return { record: consentRecord(log, { waitMs, sweep, cookies: list, action }), failure: log.failure };
+        })()]);
+      } finally { clearTimeout(timer); log.stage = 'closed'; }
+    },
+  };
+}

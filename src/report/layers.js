@@ -22,5 +22,13 @@ export function layerTotals(report, target = null) {
 		if (errors) { console.cells += 1; console.errors += errors; }
 	}
 	if (console.cells) result.console = console;
+	// R6.64: `consent: { cells, thirdPartyOrigins }`: the cells with a third-party request before consent, and the distinct
+	// third-party origins of those cells. An origin outside the bound of R6.64 does not count.
+	const consent = { cells: 0, origins: new Set() };
+	for (const counts of complete(report, 'consent', target)) {
+		const origins = Array.isArray(counts.thirdPartyOrigins) ? counts.thirdPartyOrigins.filter(origin => typeof origin === 'string' && origin.length <= 300 && /^[a-z][a-z0-9+.-]*:\/\/[^/?#\s]+$/.test(origin)) : [];
+		if (count(counts.thirdParty) || origins.length) { consent.cells += 1; origins.forEach(origin => consent.origins.add(origin)); }
+	}
+	if (consent.cells) result.consent = { cells: consent.cells, thirdPartyOrigins: consent.origins.size };
 	return result;
 }

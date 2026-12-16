@@ -1,0 +1,96 @@
+// Explicit browser check of the `consent` artifact (R6.60 to R6.64, #531). A synthetic page with a third-party script,
+// a cookie and a cookie bar. Nothing leaves the machine: the route drops the third-party request.
+import assert from 'node:assert/strict';
+import { createServer } from 'node:http';
+import { mkdtemp, writeFile, readFile, rm, readdir } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { capture } from '../../../src/capture/index.js';
+import { compareRuns } from '../../../src/compare/runs.js';
+import { queryArtifact } from '../../../src/query/artifact.js';
+import { summarizeReport } from '../../../src/query/summary.js';
+
+const directory = await mkdtemp(join(tmpdir(), 'test-kit-consent-'));
+const writes = [];
+const bar = action => `<div id="bar"><button id="accept" onclick="${action}">Accept</button></div>`;
+const pages = {
+  '/': `<script src="https://tracker.example-site.net/t.js?id=secret"></script><img src="/logo.png">${bar("fetch('/consented.json?token=secret')")}`,
+  '/write': bar("fetch('/consent', { method: 'POST', body: 'x' })"),
+  '/popup': bar("window.open('/next')"),
+  '/away': bar("location.href = '/next'"),
+  '/none': '<p>No bar</p>',
+};
+const site = createServer((request, response) => {
+  const path = new URL(request.url, 'http://x').pathname;
+  if (request.method !== 'GET') { writes.push(path); response.writeHead(204); response.end(); return; }
+  if (pages[path] !== undefined) {
+    response.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Set-Cookie': 'visit=secret-value; Path=/private; HttpOnly' });
+    response.end(`<!doctype html><html lang="en"><head><title>Example site</title></head><body><h1>Example site</h1>${pages[path]}</body></html>`);
+    return;
+  }
+  response.writeHead(200, { 'Content-Type': path.endsWith('.png') ? 'image/png' : 'application/json' });
+  response.end(path.endsWith('.png') ? Buffer.from('89504e470d0a1a0a', 'hex') : '{}');
+});
+await new Promise(resolve => site.listen(0, '127.0.0.1', resolve));
+try {
+  const origin = `http://127.0.0.1:${site.address().port}`;
+  const configPath = join(directory, 'config.json');
+  const base = { schemaVersion: 1, sides: { local: { origin, settle: { disableMotion: true } } },
+    targets: Object.keys(pages).map(path => ({ id: path === '/' ? 'home' : path.slice(1), kind: 'page', path })),
+    viewports: [{ id: 'wide', width: 1024, height: 768 }], artifacts: ['screenshot', 'consent'], runsRoot: 'runs', cookieBar: { accept: '#accept', waitMs: 300 } };
+  // R6.60: without thirdParty: "drop" the run fails before any run directory exists.
+  await writeFile(configPath, JSON.stringify(base));
+  await assert.rejects(capture({ configPath, side: 'local' }), /thirdParty: "drop"/);
+  await assert.rejects(readdir(join(directory, 'runs')), { code: 'ENOENT' });
+  const config = { ...base, sides: { local: { ...base.sides.local, thirdParty: 'drop' } } };
+  await writeFile(configPath, JSON.stringify(config));
+  const runsRoot = join(directory, 'runs');
+  const first = await capture({ configPath, side: 'local' });
+  const second = await capture({ configPath, side: 'local' });
+  const cell = id => first.run.captures.find(item => item.targetId === id);
+  const record = async id => JSON.parse(await readFile(join(first.runDir, cell(id).artifacts.consent.path), 'utf8'));
+
+  const home = cell('home');
+  assert.equal(home.state, 'captured');
+  assert.equal(home.artifacts.consent.state, 'captured', JSON.stringify(home.artifacts.consent));
+  const stored = await record('home');
+  assert.doesNotMatch(JSON.stringify(stored), /secret|private|\/t\.js|logo/, 'No path, query or cookie value is stored.');
+  const groups = stored.requests.map(({ resourceType, origin: o, party, outcome }) => [resourceType, o, party, outcome].join(' ')).sort();
+  assert.deepEqual(groups, [`image ${origin} first loaded`, 'script https://tracker.example-site.net third dropped']);
+  assert.ok(stored.requests.every((group, at) => at === 0 || stored.requests[at - 1].atMs <= group.atMs), 'Groups are sorted by atMs.');
+  assert.deepEqual(stored.cookies, [{ name: 'visit', domain: '127.0.0.1', firstParty: true, session: true, sameSite: 'Lax', secure: false, httpOnly: true }]);
+  assert.equal(stored.action, 'clicked');
+  assert.deepEqual(stored.after.map(group => [group.resourceType, group.origin]), [['fetch', origin]]);
+  assert.equal(stored.navigated, false);
+  assert.equal(stored.popup, false);
+
+  // R6.62: a write of the click fails consent only; the route aborts it, so the server sees no write.
+  assert.equal(cell('write').state, 'captured');
+  assert.equal(cell('write').artifacts.consent.state, 'failed');
+  assert.match(cell('write').artifacts.consent.error.message, /writes data/);
+  assert.deepEqual(writes, []);
+  // A popup of the click is closed and recorded; a same-origin navigation ends the window.
+  assert.equal(cell('popup').state, 'captured');
+  assert.equal((await record('popup')).popup, true);
+  assert.equal(cell('away').state, 'captured');
+  assert.equal((await record('away')).navigated, true);
+  assert.equal(cell('none').artifacts.consent.state, 'captured');
+  assert.equal((await record('none')).action, 'not-found');
+
+  const report = (await compareRuns({ runsRoot, runA: first.run.id, runB: second.run.id, outputDir: join(directory, 'out') })).report;
+  const index = report.entries.find(entry => entry.id === 'home').viewports[0].artifacts.consent;
+  assert.equal(index.state, 'complete', index.diagnostic);
+  const findings = report.findings.filter(item => item.checkId === 'consent-requests');
+  assert.deepEqual(findings.map(item => [item.targetId, item.message]), [['home', 'Before consent: a script request to https://tracker.example-site.net.']]);
+  assert.ok(findings[0].evidenceFingerprint, 'An absolute finding has a fingerprint.');
+  const reportPath = join(directory, 'out', 'report.json');
+  await writeFile(reportPath, JSON.stringify(report));
+  const answer = await queryArtifact(reportPath, { target: 'home', viewport: 'wide', artifact: 'consent', maxLines: 5 });
+  assert.equal(answer.facts.b.action, 'clicked');
+  assert.ok(answer.facts.b.notes.some(note => note.includes('first request of each chain')));
+  assert.deepEqual(summarizeReport(report).consent, { cells: 1, thirdPartyOrigins: 1 });
+  console.log('consent artifact check passed');
+} finally {
+  site.close();
+  await rm(directory, { recursive: true, force: true });
+}
