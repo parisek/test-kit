@@ -52,6 +52,13 @@ try {
   assert.equal(answer.facts.changed, true);
   assert.ok(answer.facts.lines.onlyInB.some(line => line.includes('navigation')));
   assert.equal(answer.facts.unnamed.b.controls.length, 2);
+  // A selector that matches nothing fails aria at once, and the cell keeps its other artifacts (section 6).
+  await writeFile(configPath, JSON.stringify({ ...config, targets: [{ id: 'gone', kind: 'component', path: '/', selector: '.missing' }], artifacts: ['aria', 'console'], screenshot: { timeoutMs: 6000 } }));
+  const gone = (await capture({ configPath, side: 'local' })).run.captures[0];
+  assert.equal(gone.state, 'captured', JSON.stringify(gone.error));
+  assert.equal(gone.artifacts.aria.state, 'failed');
+  assert.match(gone.artifacts.aria.error.message, /matches no element/);
+  assert.equal(gone.artifacts.console.state, 'captured');
   console.log('aria artifact check passed');
 } finally {
   site.close();

@@ -31,7 +31,9 @@ const unquote = value => { try { return JSON.parse(`"${value}"`); } catch { retu
 export function controlsOf(snapshot) {
   const all = [];
   for (const line of snapshot.split('\n')) {
-    const match = line.match(NODE);
+    // Playwright wraps a line in single quotes when the name needs YAML quoting: `- 'button "Save: now"'` ('' is one ').
+    const quoted = line.match(/^(\s*)- '((?:[^']|'')*)'(:.*)?$/);
+    const match = (quoted ? `${quoted[1]}- ${quoted[2].replaceAll("''", "'")}` : line).match(NODE);
     if (!match || !CONTROL_ROLES.includes(match[1])) continue;
     const name = match[2] === undefined ? null : cleanText(unquote(match[2]), MAX_NAME);
     all.push({ role: match[1], name: name === '' ? null : name });

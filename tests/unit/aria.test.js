@@ -26,6 +26,8 @@ test('the aria record drops /url lines, reduces URLs, cleans control characters 
     { role: 'textbox', name: 'Mail' }, { role: 'switch', name: 'S' }, { role: 'combobox', name: null }, { role: 'tab', name: null }]);
   assert.equal(record.controlsOmitted, 0);
   assert.equal(cleanSnapshot('- text: a\u0007b\r\n- text: c'), '- text: a b\n- text: c');
+  // Playwright wraps a line in single quotes when the name needs YAML quoting.
+  assert.deepEqual(controlsOf(`- 'button "Save: now"'\n- 'button "a ''b''"': x\n- 'link "#tag"':`).controls, [{ role: 'button', name: 'Save: now' }, { role: 'button', name: "a 'b'" }, { role: 'link', name: '#tag' }]);
   assert.equal(controlsOf(`- button "${'x'.repeat(300)}"`).controls[0].name.length, 200);
   const many = controlsOf(Array.from({ length: MAX_CONTROLS + 2 }, () => '- button "a"').join('\n'));
   assert.equal(many.controls.length, MAX_CONTROLS); assert.equal(many.controlsOmitted, 2);
