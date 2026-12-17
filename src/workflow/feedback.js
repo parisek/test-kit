@@ -4,7 +4,8 @@ import { gunzipSync } from 'node:zlib';
 import { readSidecar } from '../artifacts/compare.js';
 import { validateContentSnapshot } from '../content/snapshot.js';
 import { storedResponses } from '../content/responses.js';
-import { runContentChecks } from '../checks/index.js';
+import { runContentChecks, needsServerHtml } from '../checks/index.js';
+import { serverHtml, pageLocation } from '../content/server-html.js';
 import { validateBehaviorSnapshot } from '../behavior/snapshot.js';
 import { behaviorCheckId } from '../report/catalog.js';
 import { cellSelected } from '../capture/selection.js';
@@ -44,7 +45,9 @@ export async function summarizeRunFeedback(run, runsRoot, { maxFindings = 20, pe
         if (run.settings.checks.includes('expect-text') && typeof index.bodyPath === 'string' && index.bodyPath.endsWith('.body.html.gz')) {
           try { html = gunzipSync(await readSidecar(runDir, index.bodyPath), { maxOutputLength: 2 * 1024 * 1024 }).toString('utf8'); } catch { html = undefined; }
         }
-        const findings = runContentChecks(snapshot, run.settings.checks, { ...scope, expectedLanguage: run.settings.content?.expectedLanguage, expectText: target.expectText, fragment: Boolean(target.selector), html, responses: storedResponses(run, viewport.id) });
+        // R6.53: the machine readability checks read the stored html artifact of the same cell, as the compare path does.
+        const server = needsServerHtml(run.settings.checks) ? { serverHtml: await serverHtml({ run, capture, expectStatus: target.expectStatus, runsRoot: root }), ...pageLocation(run, target.id) } : {};
+        const findings = runContentChecks(snapshot, run.settings.checks, { ...scope, expectedLanguage: run.settings.content?.expectedLanguage, expectText: target.expectText, fragment: Boolean(target.selector), html, responses: storedResponses(run, viewport.id), ...server });
         result.content.checksExecuted += run.settings.checks.length;
         for (const finding of findings) {
           result.content.findings++;
