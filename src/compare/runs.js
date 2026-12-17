@@ -25,6 +25,7 @@ import { missingCellDiagnostic } from './missing.js';
 import { comparePackArtifact, PACK_ARTIFACT_KINDS } from './packs.js';
 import { compareLayerArtifact, layerCatalog } from '../layers/compare.js';
 import { LAYER_KINDS } from '../layers/index.js';
+import { compareSiteFiles } from '../site-files/compare.js';
 import { validateSelection, cellSelected, recordSelection } from '../capture/selection.js';
 import { isDesignRun, designPairProblem } from '../design/compare.js';
 import { sha256 } from '../design/png.js';

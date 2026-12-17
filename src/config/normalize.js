@@ -207,7 +207,7 @@ function normalizeTargetSource(value, sides) {
 export const DEFAULT_ARTIFACTS = Object.freeze(['screenshot']);
 // The artifacts a capture accepts. `layout` is an addition (R6.14): it runs only when a run selects it (R5.1).
 // The 1.9 capture artifacts (section 6, "New layers") are additions too: each runs only when a run selects it.
-export const CAPTURE_ARTIFACTS = Object.freeze(['screenshot', 'html', 'status', 'content', 'behavior', 'layout', ...LAYER_ARTIFACTS]);
+export const CAPTURE_ARTIFACTS = Object.freeze(['screenshot', 'html', 'status', 'content', 'behavior', 'layout', 'site-files', ...LAYER_ARTIFACTS]);
 
 export function normalizeConfig(input) {
   object(input, 'config', ['schemaVersion', 'sides', 'targets', 'viewports', 'artifacts', 'checks', 'runsRoot', 'screenshot', 'rules', 'known_diffs', 'content', 'behavior', 'packs', 'targetSource', 'layout', 'components']);
