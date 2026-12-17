@@ -112,6 +112,7 @@ jobs:
       - run: node tests/integration/check-design-decisions.mjs
       - run: node tests/integration/check-compare-absolute.mjs
       - run: node tests/integration/check-behavior-engine.mjs
+      - run: node tests/integration/check-behavior-facts.mjs
       - run: node tests/integration/check-behavior-artifact.mjs
       - run: node tests/integration/check-behavior-pipeline.mjs
       - run: node tests/integration/check-perf-engine.mjs
