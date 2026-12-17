@@ -12,7 +12,7 @@ import { extractLayoutSnapshot } from '../layout/extract.js';
 import { partsForSide } from '../layout/declaration.js';
 import { LAYOUT_VERSION } from '../layout/record.js';
 import { MAX_LAYOUT_BYTES } from '../layout/snapshot.js';
-import { createHash } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { responseSettings } from '../config/settings.js';
 import { storeResponse } from '../artifacts/response.js';
 import { mkdir, writeFile, rename, readFile, access, unlink } from 'node:fs/promises';
@@ -28,6 +28,8 @@ import { isLocalUrl, isOwnOrigin, isAllowedOriginRequest, allowedOriginFailure, 
 import { startDeadProxy } from '../design/claude-design.js';
 import { planPackRun } from '../packs/select.js';
 import { createCellTimer, elapsedMs } from './timings.js';
+import { createProgressWriter, PROGRESS_FILE } from './progress.js';
+import { previousMeanMs } from './progress-history.js';
 import { runPagePacks } from './packs.js';
 import { gitSha } from './git.js';
 import { createKeepFinder } from './keep-store.js';
@@ -81,7 +83,7 @@ function targetProvenance(config, side, target, provenance) {
 // R6.14: a target without layout parts stores no layout entry, so the artifact does not apply to it.
 const applies = (kind, target) => kind !== 'layout' || Boolean(target?.layout);
 
-async function captureOne(browser, config, side, target, viewport, runDir, provenance, behaviorSource, packRun = null, { originBound = false } = {}) {
+async function captureOne(browser, config, side, target, viewport, runDir, provenance, behaviorSource, packRun = null, { originBound = false, onStep = null } = {}) {
   const recipe = settleRecipe(config, side, target);
   const identity = { targetId: target.id, viewportId: viewport.id, settleHash: settingsHash(recipe) };
   // R5.6: a captured entry stores its effective recipe, also when it is the default. Its parts hash to `scopeHash` and `settleHash`.
@@ -125,7 +127,7 @@ async function captureOne(browser, config, side, target, viewport, runDir, prove
   let expired = false;
   const settleProgress = {};
   // R6.40: the durations of the cell. The timer starts with the navigation step; each return and each failure stores them.
-  const cellTimer = createCellTimer(() => performance.now());
+  const cellTimer = createCellTimer(() => performance.now(), onStep);
   cellTimer.step('navigate');
   const deadline = new Promise((_, reject) => {
     timer = setTimeout(() => { expired = true; reject(deadlineError()); }, config.screenshot.timeoutMs);
@@ -502,7 +504,7 @@ async function readStyleguideTargets(tool, config, side) {
   } finally { await context.dispose().catch(() => {}); }
 }
 
-export async function capture({ configPath, side, label = '', runsRoot, artifacts: requested, targets: selectedTargets, viewports: selectedViewports, packs: runPacks = false, retries: retryInput, keepExisting = false, baseDir, originBound = false }, dependencies = {}) {
+export async function capture({ configPath, side, label = '', runsRoot, artifacts: requested, targets: selectedTargets, viewports: selectedViewports, packs: runPacks = false, retries: retryInput, keepExisting = false, baseDir, originBound = false, command = 'capture' }, dependencies = {}) {
   // R5.14: the retry bound is checked before anything starts.
   const retries = parseRetries(retryInput);
   // R6.40: the run duration counts from the start of the capture to the last write of run.json.
@@ -557,6 +559,12 @@ export async function capture({ configPath, side, label = '', runsRoot, artifact
   const run = { schemaVersion: 2, id, side, label, at: at.toISOString(), state: 'partial', settings: config, ...(found ? { targetSource: found } : {}),
     captureSettings: effectiveSettings, settingsHash: hash, ...(selection ? { selection } : {}), tools: [{ name: 'playwright', version: tool.version, settingsHash: hash }], captures: [] };
   await writeManifest(manifestPath, run);
+  // R6.44: the progress file of the run. It is written by default and never changes the capture or its result.
+  const progress = createProgressWriter({ runId: id, command, side, total: config.targets.reduce((sum, target) => sum + config.viewports.filter(viewport => cellSelected(selection, target.id, viewport.id)).length, 0),
+    previousMeanMs: await previousMeanMs(root, { side, settingsHash: hash, excludeId: id }).catch(() => null),
+    write: async (text) => { const temp = join(runDir, `.progress-${randomUUID()}.tmp`); try { await writeFile(temp, text); await rename(temp, join(runDir, PROGRESS_FILE)); } catch (error) { await unlink(temp).catch(() => {}); throw error; } },
+    warn: dependencies.warn ?? (line => process.stderr.write(`${line}\n`)), ...(dependencies.progressClock ?? {}) });
+  progress.start();
   let browser;
   let proxy;
   try {
@@ -594,14 +602,15 @@ export async function capture({ configPath, side, label = '', runsRoot, artifact
       if (stopped) {
         run.captures.push({ targetId: target.id, viewportId: viewport.id, settleHash: settingsHash(settleRecipe(config, side, target)), state: 'failed', artifacts: {},
           error: { code: 'RUN_STOPPED', message: 'An earlier capture met a remote edge stop. This capture did not run.' } });
+        progress.cellEnd(run.captures.at(-1));
         continue;
       }
       const kept = keepFinder ? await keepFinder({ target, viewport, runDir }) : null;
-      if (kept) { run.captures.push(kept); await writeManifest(manifestPath, run); continue; }
+      if (kept) { run.captures.push(kept); await writeManifest(manifestPath, run); progress.cellEnd(kept); continue; }
       // R5.14: with --retries 0 (the default) this is one plain attempt.
       // R6.40: with retries, `ms` covers every attempt, the waits included; `steps` stays that of the last attempt.
       const cellStarted = clock();
-      run.captures.push(await captureWithRetries(() => captureOne(browser, config, side, target, viewport, runDir, provenance, behaviorSource, packRun, { originBound: originBound === true }),
+      run.captures.push(await captureWithRetries(() => captureOne(browser, config, side, target, viewport, runDir, provenance, behaviorSource, packRun, { originBound: originBound === true, onStep: step => progress.step(target.id, viewport.id, step) }),
         { retries, sleep: dependencies.sleep ?? (ms => new Promise(resolve => setTimeout(resolve, ms))), addWarning: withWarning }));
       if (run.captures.at(-1).timings) run.captures.at(-1).timings.ms = elapsedMs(clock, cellStarted);
       stopped = run.captures.at(-1).error?.code === 'REMOTE_EDGE_STOP';
@@ -611,6 +620,7 @@ export async function capture({ configPath, side, label = '', runsRoot, artifact
         if (packRun?.ids.includes(kind) && index.path && index.version !== 'unknown' && !run.tools.some(item => item.artifact === kind)) run.tools.push({ name: index.tool, version: index.version, settingsHash: index.settingsHash, artifact: kind });
       }
       await writeManifest(manifestPath, run);
+      progress.cellEnd(run.captures.at(-1));
     }
     // With a selection, `complete` means every selected cell is captured. `run.selection` tells the reader (R4.5).
     const targetOf = result => config.targets.find(target => target.id === result.targetId);
@@ -618,10 +628,14 @@ export async function capture({ configPath, side, label = '', runsRoot, artifact
       && (packRun?.ids ?? []).every(kind => result.artifacts?.[kind]?.state === 'captured'))) run.state = 'complete';
     run.timings = { ms: elapsedMs(clock, started) };
     await writeManifest(manifestPath, run);
+    // R6.44: the last write carries the state of the run.
+    await progress.finish(run.state);
   } catch (error) {
     // R6.40: a capture that stops still records the time up to its last write of run.json. A failed write changes nothing.
     run.timings = { ms: elapsedMs(clock, started) };
     await writeManifest(manifestPath, run).catch(() => {});
+    // R6.44: a command that stops with an error writes the state `failed` once more if it can.
+    await progress.finish('failed');
     if (error.code === 'PLAYWRIGHT_VERSION_UNSUPPORTED') throw error;
     throw new Error(`Capture stops before completion. Evidence remains in ${manifestPath}. Check Chromium installation and local browser resources.`);
   } finally {

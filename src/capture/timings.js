@@ -12,7 +12,8 @@ const isPlain = (value) => value !== null && typeof value === 'object' && !Array
 // A timer for one cell. `step(name)` ends the step that runs and starts `name`. `timings()` ends the step that runs
 // and returns `{ ms, steps }`: the time since the timer started and one key for each step that ran. A step that runs
 // twice adds up. A step that did not run has no key; it is never 0 for "did not run" (R6.40).
-export function createCellTimer(now) {
+// `onStep(name)` is told when a step starts (the progress file of R6.44); it does not change the durations.
+export function createCellTimer(now, onStep = null) {
 	if (typeof now !== 'function') throw new Error('A cell timer needs a clock.');
 	const start = now();
 	const totals = new Map();
@@ -31,6 +32,7 @@ export function createCellTimer(now) {
 			close();
 			current = name;
 			since = now();
+			onStep?.(name);
 		},
 		timings() {
 			close();
