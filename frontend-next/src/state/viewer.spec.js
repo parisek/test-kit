@@ -33,4 +33,24 @@ describe('action list (R10.7)', () => {
 		dispatch('unknown');
 		expect(state).toMatchObject({ theme: 'dark', screen: 'live' });
 	});
+	it('keeps the source of R10.23 in state', () => {
+		const { state, dispatch } = createViewer({ hash: '' });
+		expect(state.source).toBe('loading');
+		dispatch('source', { source: 'index', data: { schemaVersion: 1, reports: [], runs: [] } });
+		expect(state).toMatchObject({ source: 'index', adjacent: false });
+		dispatch('source', { source: 'index', data: { schemaVersion: 9 } });
+		expect(state.source).toBe('error');
+		expect(state.sourceError).toMatch(/schemaVersion/);
+		dispatch('source', { source: 'error', path: 'index.json', message: 'The server answered HTTP 500.' });
+		expect(state.sourceError).toBe('index.json: The server answered HTTP 500.');
+		const one = createViewer({ hash: '#runs' });
+		one.dispatch('source', { source: 'report', data: {} });
+		expect(one.state).toMatchObject({ source: 'report', adjacent: true });
+		expect(one.state.route).toMatchObject({ screen: 'report' });
+		expect(one.state.route.notice).toMatch(/one report/);
+		const none = createViewer();
+		none.dispatch('source', { source: 'none' });
+		expect(none.state.source).toBe('none');
+	});
 });
+

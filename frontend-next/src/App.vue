@@ -1,10 +1,11 @@
 <script setup>
-// Wave 2.0-1, step 1 (#574): the build of the 2.0 viewer with reka-ui (R10.20) and the frame of the header (R10.22).
-// The hash router of R10.26 is in state/route.js. The screens follow in the next pull requests; until then every
-// route opens the state "not built yet". A link that names an unknown or invalid part shows a notice.
-// Every state change goes through the action list of state/viewer.js (R10.7).
+// Wave 2.0-1 Shell (#574): the header (R10.22), the hash router (R10.26), the sources (R10.23), the states
+// (R10.27) and Runs (R10.25). The other screens follow in the next pull requests; until then they show
+// the state "not built yet". Every state change goes through the action list of state/viewer.js (R10.7).
 import { computed, onBeforeUnmount, onMounted, watchEffect } from 'vue';
 import IconTooltip from './components/ui/IconTooltip.vue';
+import RunsView from './components/RunsView.vue';
+import { classifySource, loadSource } from './state/source.js';
 import { createViewer } from './state/viewer.js';
 
 const storage = (() => {
@@ -16,20 +17,64 @@ const storage = (() => {
 })();
 const { state, dispatch } = createViewer({ storage, hash: window.location.hash });
 const onHash = () => dispatch('hash', window.location.hash);
-onMounted(() => window.addEventListener('hashchange', onHash));
-onBeforeUnmount(() => window.removeEventListener('hashchange', onHash));
+
+const get = async (path) => {
+	const response = await fetch(path, { cache: 'no-store' });
+	return { status: response.status, text: await response.text() };
+};
+// The report.json of a Runs row, built from the validated id (R10.13), never from `path`.
+const readReport = async (id) => {
+	const response = await get(`reports/${id}/report.json`);
+	const result = classifySource(response.status, response.text);
+	return result.kind === 'data' ? result.data : null;
+};
+const load = async () => dispatch('source', await loadSource(get));
+// R10.25: while the page is visible, Runs reads index.json again every 30 seconds.
+let timer = null;
+// A failed read keeps the last list and says so; the next read that works clears it.
+// Reads may finish out of order: only the newest read that was started is applied.
+let reads = 0;
+const refresh = async () => {
+	if (document.visibilityState !== 'visible') return;
+	// A store whose first read failed is read again too, so it recovers (R10.25).
+	const retry = !state.index && state.source === 'error';
+	if (!state.index && !retry) return;
+	const read = ++reads;
+	const result = await loadSource(get);
+	if (read === reads) dispatch(retry ? 'source' : 'refresh', result);
+};
+onMounted(() => {
+	window.addEventListener('hashchange', onHash);
+	load();
+	timer = window.setInterval(refresh, 30000);
+});
+onBeforeUnmount(() => {
+	window.removeEventListener('hashchange', onHash);
+	window.clearInterval(timer);
+});
 
 watchEffect(() => {
 	document.documentElement.classList.toggle('dark', state.theme === 'dark');
 	document.documentElement.dataset.theme = state.theme;
 });
 
-const nav = [
+// R10.23: next to an adjacent report.json the viewer has no Runs list and no Tests; Live stays.
+const nav = computed(() => [
 	{ id: 'tests', label: 'Tests' },
 	{ id: 'runs', label: 'Runs' },
 	{ id: 'live', label: 'Live' },
-];
+].filter((item) => !state.adjacent || item.id === 'live'));
 const themeLabel = computed(() => (state.theme === 'dark' ? 'Light theme' : 'Dark theme'));
+// The page part: a state of R10.27, Runs, or "not built yet" for a screen of a later pull request.
+const view = computed(() => {
+	if (state.source === 'loading') return 'loading';
+	if (state.source === 'error') return 'error';
+	if (state.source === 'none') return 'no-data';
+	if (state.route.screen === 'runs' && state.index) {
+		return state.index.reports.length || state.index.runs.length || state.index.skipped ? 'runs' : 'empty';
+	}
+	return 'not-built';
+});
 </script>
 
 <template>
@@ -48,7 +93,26 @@ const themeLabel = computed(() => (state.theme === 'dark' ? 'Light theme' : 'Dar
 	</header>
 	<main class="tk-main">
 		<p v-if="state.route.notice" class="tk-notice" role="status" data-notice>{{ state.route.notice }}</p>
-		<section class="tk-state" data-state="not-built">
+		<p v-if="state.refreshError && view === 'runs'" class="tk-notice" role="status" data-refresh-error>The list could not be read again ({{ state.refreshError }}). It shows the last list read.</p>
+		<section v-if="view === 'loading'" class="tk-state" data-state="loading" aria-busy="true">
+			<span class="sr-only">Loading</span>
+			<div v-for="n in 4" :key="n" class="tk-skeleton" aria-hidden="true"></div>
+		</section>
+		<section v-else-if="view === 'error'" class="tk-state" data-state="error">
+			<h1>The data cannot be read</h1>
+			<p>{{ state.sourceError }}</p>
+		</section>
+		<section v-else-if="view === 'no-data'" class="tk-state" data-state="no-data">
+			<h1>Open a report</h1>
+			<p>This page found no <code>report.json</code> and no <code>index.json</code> next to it. Open the viewer from a report folder or from the store of a project.</p>
+		</section>
+		<section v-else-if="view === 'empty'" class="tk-state" data-state="empty">
+			<h1>No run yet</h1>
+			<p>The store holds no run and no report. Start the first run in the project:</p>
+			<p><code>npx test-kit run</code></p>
+		</section>
+		<RunsView v-else-if="view === 'runs'" :index="state.index" :read-report="readReport" />
+		<section v-else class="tk-state" data-state="not-built">
 			<h1>Not built yet</h1>
 			<p>This is the viewer of test-kit 2.0 under construction. Its screens arrive wave by wave. The viewer of this release is the 1.x viewer.</p>
 		</section>

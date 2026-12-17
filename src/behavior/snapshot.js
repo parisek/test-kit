@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import { relativePath } from '../report/safe.js';
 import { BEHAVIOR_ORIGINS } from '../report/catalog.js';
 import { MAX_DURATION_MS } from '../capture/timings.js';
+import { keepFailure } from './failure.js';
 const CONTRACT_NAME = /^[a-z0-9][a-z0-9-]{0,79}$/;
 export const stepDuration = value => Number.isSafeInteger(value) && value >= 0 && value <= MAX_DURATION_MS;
 export function validateBehaviorSnapshot(value) {
@@ -24,6 +25,8 @@ export function validateBehaviorSnapshot(value) {
     ids.add(step.id);
     // R6.42: a step `ms` is accepted only as whole milliseconds from 0 to 24 hours. Any other value is ignored as a whole.
     if (step.ms !== undefined && !stepDuration(step.ms)) delete step.ms;
+    // R6.79: `failure` outside the bounds of R6.78, or on a step that did not fail, is ignored as a whole.
+    keepFailure(step);
     if (step.evidence?.screenshot != null && (!relativePath(step.evidence.screenshot) || !step.evidence.screenshot.endsWith('.png'))) throw new Error('Unsafe behavior screenshot.');
   }
   const expectedState = value.steps.some(step => ['failed', 'incompatible'].includes(step.state)) ? 'failed' : value.steps.some(step => step.state === 'complete' && !step.id.endsWith('-detect')) ? 'complete' : 'missing';
