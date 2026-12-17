@@ -25,6 +25,8 @@ export const MAX_SIDECARS_BYTES = 64 * 1024 * 1024;
 const MAX_VALUES = 20;
 const MAX_KEYS = 50;
 const MAX_PATH_PREFIX = 64;
+// An ID that a command line can carry as it is: no space, quote or shell character, and not cut (R11.5).
+const PLAIN_ID = /^[A-Za-z0-9@][A-Za-z0-9@._-]{0,199}$/;
 // The artifacts that `query --artifact` reads (R11.5: `next` names only a command that works).
 const QUERY_ARTIFACTS = ['html', 'status', 'content', 'behavior', 'layout', 'lighthouse', 'lint', 'a11y'];
 export const EXCEPTIONS_NOTE = 'The facts describe a correlation between the cells where the check fails and where it matches, not a cause.';
@@ -208,8 +210,9 @@ export async function queryExceptions(reportPath, { check, maxTargets = 50 } = {
 	const failing = list('failing'), explained = list('explained');
 	const first = cells.find((cell) => cell.group === 'failing');
 	const next = [];
-	if (first && QUERY_ARTIFACTS.includes(first.artifact)) {
-		next.push(`query REPORT --target ${markCut(first.entry.id)}${first.viewportId === null ? '' : ` --viewport ${markCut(first.viewportId)}`} --artifact ${first.artifact}`);
+	// The report is untrusted: an ID goes into a command line only when it holds no character a shell reads.
+	if (first && QUERY_ARTIFACTS.includes(first.artifact) && PLAIN_ID.test(first.entry.id) && (first.viewportId === null || PLAIN_ID.test(first.viewportId))) {
+		next.push(`query REPORT --target ${first.entry.id}${first.viewportId === null ? '' : ` --viewport ${first.viewportId}`} --artifact ${first.artifact}`);
 	} else if (first) next.push('Open the failing target in the viewer with test-kit serve.');
 	next.push('Use summary --filter unexplained for every unexplained target.');
 	const result = {

@@ -145,6 +145,18 @@ test('R9.24: the sidecars of all cells together are read up to 64 MiB; each cell
 	} finally { await rm(dir, { recursive: true, force: true }); }
 });
 
+test('R9.25: next carries a report ID into a command line only when the ID is plain', async () => {
+	const entries = [target('x$(touch pwn);echo', { path: '/a' }), target('plain', { path: '/b' })];
+	const value = report(entries, [outline('x$(touch pwn);echo')]);
+	assert.deepEqual(validateReport(value), []);
+	const { dir, path } = await written(value);
+	try {
+		const answer = await queryExceptions(path, { check: 'heading-outline' });
+		assert.equal(answer.next[0], 'Open the failing target in the viewer with test-kit serve.');
+		assert.ok(!answer.next.join(' ').includes('$('), 'no shell text from the report reaches a command line');
+	} finally { await rm(dir, { recursive: true, force: true }); }
+});
+
 test('R9.23: explained cells, a check with no comparison, an index without scope and the checkless comparisons', async () => {
 	const entries = [target('one'), target('two'), target('three', { scope: false }), target('four', { scope: false })];
 	const value = report(entries, [pixels('one', { causeId: 'known-shift' }), pixels('two', { checkId: null }), outline('three')], { causes: [{ id: 'known-shift', known: true, label: 'Known shift' }] });
