@@ -10,7 +10,7 @@ export const PROJECT_TARGET = '@project';
 // selects its own checks (layer `package`). A reader of 1.8 does not know these kinds: its report validator refuses a
 // report that holds one ("Unknown artifact kind"), so an older viewer or `query` names the report invalid and reads nothing.
 export const LAYER_ARTIFACTS = Object.freeze(['console', 'security']);
-export const RELATIVE_ARTIFACTS = Object.freeze(['screenshot', 'html', 'status', 'content', 'behavior', 'lighthouse', 'layout', ...LAYER_ARTIFACTS]);
+export const RELATIVE_ARTIFACTS = Object.freeze(['screenshot', 'html', 'status', 'content', 'behavior', 'lighthouse', 'layout', 'site-files', ...LAYER_ARTIFACTS]);
 // Artifacts that exist only as an absolute result of one run (R9.9).
 export const ABSOLUTE_ARTIFACTS = Object.freeze(['lint', 'a11y']);
 export const ARTIFACT_KINDS = Object.freeze([...RELATIVE_ARTIFACTS, ...ABSOLUTE_ARTIFACTS]);
