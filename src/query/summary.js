@@ -2,6 +2,7 @@ import { adaptReport } from '../report/model.js';
 import { droppedWarnings, droppedNotListed } from '../report/dropped.js';
 import { warningTotals } from '../report/warnings.js';
 import { summarize, targetClass, targetState } from '../report/classify.js';
+import { PROJECT_TARGET } from '../report/catalog.js';
 import { isHash } from '../rules/model.js';
 import { noFixtureIds } from '../report/scope.js';
 import { allowlistCounts } from '../allowlist/model.js';
@@ -54,6 +55,8 @@ export function summarizeReport(input, { maxTargets = 20, filter = 'all', target
 	const decided = decisionCounts(report, target);
 	// R9.15: the standing entries of the report, counted by status. The key appears only when the report holds an entry.
 	const standing = standingCounts(report, target);
+	// R11.52: the site files of the project entry. The key appears only when a file changed or is absent on a side.
+	const siteFiles = target == null ? siteFileCounts(report) : null;
 	// One answer for a number of listed targets. The count limit comes first. The byte limit cuts further.
 	const build = (max) => ({
 		pair: safePair(report.pair),
@@ -82,6 +85,7 @@ export function summarizeReport(input, { maxTargets = 20, filter = 'all', target
 		...(Object.values(decided).some((count) => count > 0) ? { decisions: decided } : {}),
 		...(Object.values(standing).some((count) => count > 0) ? { standing } : {}),
 		...(Object.keys(layout).length ? { layout } : {}),
+		...(siteFiles ? { siteFiles } : {}),
 		...(sized.length ? { sizeMismatches: sized.slice(0, max).map((item) => ({ id: cut(item.id), ...flag(item.id), viewport: cut(item.viewport), axis: item.axis, percent: item.percent })), sizeMismatchesOmitted: Math.max(0, sized.length - max) } : {}),
 		// R4.5: cells outside a recorded selection or filter. The key appears only when the report skipped one, so the pinned output stays the same.
 		...(Number.isSafeInteger(report.meta?.skipped) && report.meta.skipped > 0 ? { skipped: report.meta.skipped } : {}),
@@ -91,4 +95,12 @@ export function summarizeReport(input, { maxTargets = 20, filter = 'all', target
 	// R11.2: halve the listed targets until the answer fits. The omitted counts say what the cut left out.
 	for (let max = maxTargets; outputBytes(answer) > OUTPUT_BYTE_LIMIT && max > 0;) answer = build(max = Math.floor(max / 2));
 	return answer;
+}
+
+// R11.52: `{ changed, absent }` from the site-files index of the project entry, or null when both are 0 or the index is absent.
+function siteFileCounts(report) {
+	const files = report.entries.find((entry) => entry.id === PROJECT_TARGET)?.artifacts?.['site-files']?.files;
+	const count = (value) => (Number.isSafeInteger(value) && value >= 0 && value <= 2 ? value : 0);
+	const result = { changed: count(files?.changed), absent: count(files?.absent) };
+	return result.changed || result.absent ? result : null;
 }
