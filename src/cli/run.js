@@ -21,6 +21,7 @@ Usage: test-kit <command> [options]
   query REPORT --artifact site-files [--max-lines N]   robots.txt and llms.txt of both sides and the changed lines
   query REPORT --target ID --durations [--viewport ID] [--store PATH] [--config FILE]   Durations of each viewport from run.json (R6.41), measured on the machine of each run.
   query REPORT --components [--target ID] [--component ID] [--max-targets N]   The components in the server HTML of each page (R6.52), with components.classPrefix.
+  query REPORT --exceptions --check ID [--max-targets N]   Where one check fails against where it matches, and the facts of the report that differ (R9.23 to R9.25). A correlation, not a cause.
   record-known REPORT --config FILE --target ID --viewport ID --artifact screenshot|html|status|content --cause ID --reason TEXT
   record-known REPORT --standing --target ID --viewport ID --max-ratio N [--max-size-delta PX] --cause ID --reason TEXT --ref TEXT --owner TEXT [--review-by YYYY-MM-DD] [--id ID] [--config FILE] [--standing-file FILE]   Add a standing known difference (R9.15): it explains this cell while the ratio and the size stay inside the bound.
   record-allowed REPORT --target ID --check ID [--viewport ID] [--fingerprint HASH] --reason TEXT --owner TEXT [--expires YYYY-MM-DD] [--config FILE] [--allowlist FILE]
@@ -37,7 +38,7 @@ Usage: test-kit <command> [options]
   -h, --help     Show this help.
   -v, --version  Show the version.
 `;
-const FLAGS = { perf: ['ddev', 'store', 'path', 'config', 'side', 'targets', 'label', 'runs', 'form-factor', 'throttling', 'budget', 'consent', 'allow-high-load', 'fail-on-budget'], capture: ['config', 'side', 'label', 'artifacts', 'packs'], diff: ['config', 'output', 'kind', 'checks', 'fail-on-budget'], summary: ['max-targets', 'filter', 'target'], serve: ['port', 'live', 'live-remote', 'config'], query: ['target', 'viewport', 'artifact', 'max-lines', 'durations', 'store', 'config', 'components', 'component', 'max-targets'], 'record-known': ['config', 'target', 'viewport', 'artifact', 'cause', 'reason'],
+const FLAGS = { perf: ['ddev', 'store', 'path', 'config', 'side', 'targets', 'label', 'runs', 'form-factor', 'throttling', 'budget', 'consent', 'allow-high-load', 'fail-on-budget'], capture: ['config', 'side', 'label', 'artifacts', 'packs'], diff: ['config', 'output', 'kind', 'checks', 'fail-on-budget'], summary: ['max-targets', 'filter', 'target'], serve: ['port', 'live', 'live-remote', 'config'], query: ['target', 'viewport', 'artifact', 'max-lines', 'durations', 'store', 'config', 'components', 'component', 'max-targets', 'exceptions', 'check'], 'record-known': ['config', 'target', 'viewport', 'artifact', 'cause', 'reason'],
   'record-allowed': ['config', 'target', 'check', 'viewport', 'fingerprint', 'reason', 'owner', 'expires', 'allowlist'] };
 const workflowFlags = ['config', 'side', 'target', 'path', 'selector', 'viewport', 'suite', 'checks', 'contracts', 'label', 'store', 'ddev'];
 for (const name of ['run', 'before', 'after']) FLAGS[name] = workflowFlags;
@@ -87,7 +88,7 @@ export function parseCommand(argv) {
     const name = argument.slice(2);
     if (!argument.startsWith('--') || !FLAGS[command].includes(name)) throw new Error(`Unknown option: ${argument}`);
     if (Object.hasOwn(options, name)) throw new Error(`Duplicate option: ${argument}`);
-    if (['consent', 'allow-high-load', 'fail-on-budget', 'ddev', 'packs', 'keep-existing', 'prune', 'yes', 'reports', 'live', 'live-remote'].includes(name) || (command === 'record-known' && name === 'standing') || (command === 'query' && ['durations', 'components'].includes(name)) || (command === 'after' && name === 'delta') || (command === 'status' && name === 'watch')) { options[name] = true; continue; }
+    if (['consent', 'allow-high-load', 'fail-on-budget', 'ddev', 'packs', 'keep-existing', 'prune', 'yes', 'reports', 'live', 'live-remote'].includes(name) || (command === 'record-known' && name === 'standing') || (command === 'query' && ['durations', 'components', 'exceptions'].includes(name)) || (command === 'after' && name === 'delta') || (command === 'status' && name === 'watch')) { options[name] = true; continue; }
     const value = args[++index];
     if (value == null || value.startsWith('--') || value === '') throw new Error(`Missing value: ${argument}`);
     options[name] = value;
@@ -119,13 +120,16 @@ export function parseCommand(argv) {
   // R6.41: `query --durations` reads the durations of each viewport from run.json. It takes no artifact.
   // R6.52: `query --components` reads the page to component map of the report. It is the one query that needs no target.
   if (command === 'query' && options.components && (options.durations || options.viewport !== undefined || options.artifact !== undefined || options['max-lines'] !== undefined || options.store !== undefined || options.config !== undefined)) throw new Error('query --components takes only --target, --component and --max-targets');
-  if (command === 'query' && !options.components && (options.component !== undefined || options['max-targets'] !== undefined)) throw new Error('--component and --max-targets need --components');
+  if (command === 'query' && options.exceptions && (options.components || options.durations || options.target !== undefined || options.viewport !== undefined || options.artifact !== undefined || options['max-lines'] !== undefined || options.store !== undefined || options.config !== undefined || options.component !== undefined)) throw new Error('query --exceptions takes only --check and --max-targets');
+  if (command === 'query' && options.exceptions && options.check === undefined) throw new Error('query --exceptions needs --check ID');
+  if (command === 'query' && !options.exceptions && options.check !== undefined) throw new Error('--check needs --exceptions');
+  if (command === 'query' && !options.components && !options.exceptions && (options.component !== undefined || options['max-targets'] !== undefined)) throw new Error('--component and --max-targets need --components or --exceptions');
   if (command === 'query' && options.component !== undefined && !/^[A-Za-z0-9_-]{1,64}$/.test(options.component)) throw new Error('--component must be a component ID: 1 to 64 letters, digits, _ and -');
   if (command === 'query' && options.durations && (!options.target || options.artifact !== undefined || options['max-lines'] !== undefined)) throw new Error('query --durations requires --target and takes no --artifact or --max-lines');
-  if (command === 'query' && !options.durations && !options.components && (options.store !== undefined || options.config !== undefined)) throw new Error('--store and --config need --durations');
+  if (command === 'query' && !options.durations && !options.components && !options.exceptions && (options.store !== undefined || options.config !== undefined)) throw new Error('--store and --config need --durations');
   // R11.52: `query --artifact site-files` reads the project entry. It takes no target and no viewport.
   if (command === 'query' && options.artifact === 'site-files' && (options.target !== undefined || options.viewport !== undefined || options.durations || options.components)) throw new Error('query --artifact site-files takes only --max-lines');
-  if (command === 'query' && !options.durations && !options.components && options.artifact !== 'site-files' && (!options.target || (!options.viewport && !['lint', 'a11y'].includes(options.artifact)) || !['html', 'status', 'content', 'behavior', 'layout', 'lighthouse', ...LAYER_ARTIFACTS, 'lint', 'a11y'].includes(options.artifact))) throw new Error(`query requires --target, --artifact html|status|content|behavior|layout|lighthouse|${LAYER_ARTIFACTS.join('|')}|lint|a11y, and --viewport (optional for lint and a11y)`);
+  if (command === 'query' && !options.durations && !options.components && !options.exceptions && options.artifact !== 'site-files' && (!options.target || (!options.viewport && !['lint', 'a11y'].includes(options.artifact)) || !['html', 'status', 'content', 'behavior', 'layout', 'lighthouse', ...LAYER_ARTIFACTS, 'lint', 'a11y'].includes(options.artifact))) throw new Error(`query requires --target, --artifact html|status|content|behavior|layout|lighthouse|${LAYER_ARTIFACTS.join('|')}|lint|a11y, and --viewport (optional for lint and a11y)`);
   // R9.15: `record-known --standing` takes its own flags. Without the switch, they are refused.
   const STANDING_ONLY = ['standing-file', 'max-ratio', 'max-size-delta', 'ref', 'owner', 'review-by', 'id'];
   if (command === 'record-known' && !options.standing && STANDING_ONLY.some(name => options[name] !== undefined)) throw new Error('--standing-file, --max-ratio, --max-size-delta, --ref, --owner, --review-by and --id need --standing.');
@@ -376,6 +380,10 @@ export async function dispatch({ command, positions, options }, dependencies = {
     return { output: await writeBundle({ reportPath: positions[0], findingId: options.finding, output: options.output }), exitCode: 0 };
   }
   if (command === 'query') {
+    if (options.exceptions) {
+      const { queryExceptions } = await import('../query/exceptions.js');
+      return { output: await queryExceptions(positions[0], { check: options.check, maxTargets: options.maxTargets ?? 50 }), exitCode: 0 };
+    }
     if (options.components) {
       const { queryComponents } = await import('../query/components.js');
       return { output: await queryComponents(positions[0], { target: options.target, component: options.component, maxTargets: options.maxTargets ?? 20 }), exitCode: 0 };
