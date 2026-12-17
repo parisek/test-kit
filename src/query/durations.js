@@ -22,7 +22,7 @@ export async function durationsRunsRoot(options = {}) {
 
 // The runs root and the directory that its path starts from: the working directory for --store and for the
 // default store, the directory of the configuration for its runsRoot.
-async function runsLocation({ store, config, cwd = process.cwd() } = {}) {
+export async function runsLocation({ store, config, cwd = process.cwd() } = {}) {
 	if (store !== undefined) {
 		// A store outside the working directory is checked from the folder that holds it: the store and its runs folder.
 		const storePath = resolve(cwd, store);
@@ -66,7 +66,7 @@ export async function runsRootProblem(root, base) {
 
 // Reads `runs/<id>/run.json`: a regular file with no symbolic link in the path under the runs root, at most 16 MiB.
 // Returns the parsed object, or throws a short reason that names no path.
-async function readRun(root, id) {
+export async function readRun(root, id, { onBytes = () => {} } = {}) {
 	const directory = join(root, id), file = join(directory, 'run.json');
 	for (const path of [directory, file]) {
 		let entry;
@@ -80,6 +80,8 @@ async function readRun(root, id) {
 		const info = await handle.stat();
 		if (!info.isFile()) throw new Error('run.json is not a regular file');
 		if (info.size > MAX_RUN_BYTES) throw new Error('run.json exceeds 16 MiB');
+		// The walk of R6.45 counts the bytes it reads, also of a file that then fails.
+		onBytes(info.size);
 		const bytes = Buffer.alloc(info.size + 1);
 		let count = 0;
 		while (count < bytes.length) {
