@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import { mkdtemp, mkdir, writeFile, rm, symlink } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { queryExceptions, MAX_SIDECAR_BYTES } from '../../src/query/exceptions.js';
+import { queryExceptions, MAX_SIDECAR_BYTES, MAX_SIDECARS_BYTES } from '../../src/query/exceptions.js';
 import { parseCommand, dispatch } from '../../src/cli/run.js';
 import { validateReport } from '../../src/report/model.js';
 
@@ -100,6 +100,48 @@ test('R9.23, R8.12, R6.1: an oracle target and a status cell with no finding are
 		assert.deepEqual(outlined.counts, { failing: 1, explained: 0, matching: 1, unmeasured: 2 }, 'an oracle target has the class oracle, with or without a finding');
 		const statuses = await queryExceptions(path, { check: 'status' });
 		assert.deepEqual(statuses.counts, { failing: 1, explained: 0, matching: 0, unmeasured: 3 }, 'equal status evidence is not a match');
+	} finally { await rm(dir, { recursive: true, force: true }); }
+});
+
+test('R9.23, R9.9: a cell at target scope has viewportId null and counts only the findings with no viewport', async () => {
+	const lint = (id) => ({ state: 'complete', scope: { checks: ['heading-outline'] }, evidence: { ...structuredClone(FIXTURE.entries[0].viewports[0].artifacts.screenshot.b), kind: 'lint', tool: 'eslint', src: `runs/${B_RUN}/lint/${id}.json` }, result: { violations: true, checks: 1 } });
+	const entries = [target('lint-fail', { kind: 'component' }), target('lint-pass', { kind: 'component' })];
+	entries[0].artifacts = { lint: lint('lint-fail') }; entries[1].artifacts = { lint: lint('lint-pass') };
+	const lintFinding = (targetId) => ({ id: `lint-${targetId}`, targetId, artifact: 'lint', checkId: 'heading-outline', runId: B_RUN, layer: 'project', severity: 'warning', message: 'Lint.', location: { file: 'src/example-site/card.js', line: 1 } });
+	const value = report(entries, [lintFinding('lint-fail'), outline('lint-pass', { viewportId: null })]);
+	assert.deepEqual(validateReport(value), []);
+	const { dir, path } = await written(value);
+	try {
+		const answer = await queryExceptions(path, { check: 'heading-outline', maxTargets: 50 });
+		const groups = (list) => list.map((cell) => `${cell.targetId}:${cell.viewportId}`).sort();
+		assert.deepEqual(groups(answer.failing), ['lint-fail:null', 'lint-pass:desktop'], 'a content finding with no viewport fails its viewport cells, not the lint cell at target scope');
+		assert.deepEqual(answer.counts, { failing: 2, explained: 0, matching: 2, unmeasured: 0 });
+	} finally { await rm(dir, { recursive: true, force: true }); }
+});
+
+test('R9.24: the sidecars of all cells together are read up to 64 MiB; each cell after the bound is unread', async () => {
+	const count = Math.floor(MAX_SIDECARS_BYTES / MAX_SIDECAR_BYTES) + 2;
+	const entries = [];
+	const files = {};
+	const body = JSON.stringify({ state: 'complete', changed: false, steps: [{ id: 'open', title: 'open', state: 'same', contract: 'menu', resultA: { state: 'complete' }, resultB: { state: 'complete' } }] });
+	const padded = body + ' '.repeat(MAX_SIDECAR_BYTES - body.length);
+	for (let index = 0; index < count; index += 1) {
+		const id = `b${index}`;
+		const entry = target(id);
+		entry.viewports[0].artifacts.behavior = { state: 'complete', scope: { checks: ['behavior.menu'] },
+			a: { src: `runs/a/behavior/${id}.json`, kind: 'behavior', tool: 'test-kit-behavior', version: '1', settingsHash: 'sha256:' + 'f'.repeat(64) },
+			b: { src: `runs/b/behavior/${id}.json`, kind: 'behavior', tool: 'test-kit-behavior', version: '1', settingsHash: 'sha256:' + 'f'.repeat(64) },
+			diff: { kind: 'behavior', src: `diff/behavior/${id}.json`, tool: 'test-kit-behavior-compare', version: '1', settingsHash: 'sha256:' + 'f'.repeat(64), changed: false, steps: 1 } };
+		entries.push(entry);
+		files[`diff/behavior/${id}.json`] = padded;
+	}
+	const value = report(entries, [], { checks: { ...FIXTURE.checks, 'behavior.menu': { basis: 'relative', layer: 'project', title: 'menu' } } });
+	assert.deepEqual(validateReport(value), []);
+	const { dir, path } = await written(value, files);
+	try {
+		const answer = await queryExceptions(path, { check: 'behavior.menu' });
+		assert.equal(answer.counts.matching, count);
+		assert.equal(answer.stepsUnread, count - Math.floor(MAX_SIDECARS_BYTES / MAX_SIDECAR_BYTES), 'every cell after the bound counts as unread');
 	} finally { await rm(dir, { recursive: true, force: true }); }
 });
 
