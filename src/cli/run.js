@@ -1,9 +1,9 @@
-import { builtinChecks } from '../checks/index.js';
+import { builtinChecks, expandCheckGroups } from '../checks/index.js';
 import { parseIdList } from '../capture/selection.js';
 import { CAPTURE_ARTIFACTS } from '../config/normalize.js';
 import { PAIR_KINDS } from '../report/model.js';
 import { LAYER_ARTIFACTS } from '../report/catalog.js';
-export const COMMANDS = Object.fromEntries(['capture', 'diff', 'summary', 'serve', 'query', 'record-known', 'record-allowed', 'record-decision', 'perf', 'run', 'before', 'after', 'report', 'history', 'import', 'note', 'bundle', 'delta'].map(name => [name, {}]));
+export const COMMANDS = Object.fromEntries(['capture', 'diff', 'summary', 'serve', 'query', 'record-known', 'record-allowed', 'record-decision', 'perf', 'run', 'before', 'after', 'report', 'history', 'import', 'note', 'bundle', 'delta', 'status'].map(name => [name, {}]));
 const HELP = `test-kit: testing and comparison tool for sites
 Usage: test-kit <command> [options]
   run|before|after [--config FILE] [--side ID] [--target ID,ID|--path PATH] [--selector CSS] [--viewport ID] [--suite all|visual|content|behavior] [--checks ID,ID] [--contracts NAME,NAME] [--store PATH] [--ddev]
@@ -30,6 +30,7 @@ Usage: test-kit <command> [options]
   delta REPORT [--since REPORT|previous] [--store PATH] [--config FILE]   The delta of REPORT against an earlier report (R9.20 to R9.22): fixed, new, changed, open, explained, unmeasured. Without --since, the stored delta, else --since previous. An incompatible delta exits 0.
   after --delta   Also store in the report its delta against the newest comparable report of the store (R9.22).
   diff --since REPORT   Also store in the report its delta against REPORT (R9.22).
+  status [--config FILE] [--store PATH] [--run ID] [--watch]   The progress of a run from its progress.json (R11.20): one JSON line, or NDJSON with --watch until the run ends. It writes nothing.
   note RUN [--file FILE] [--config FILE] [--store PATH]   Attach the JSON object in FILE to a stored run as server facts. Without --file, list the notes of the run.
   -h, --help     Show this help.
   -v, --version  Show the version.
@@ -65,6 +66,8 @@ FLAGS.bundle = ['finding', 'output', 'config'];
 FLAGS.after = [...FLAGS.after, 'delta'];
 FLAGS.diff = [...FLAGS.diff, 'since'];
 FLAGS.delta = ['since', 'store', 'config'];
+// R11.20 (#521): `status` reads the progress file of a run. It writes nothing and takes no lock.
+FLAGS.status = ['config', 'store', 'run', 'watch'];
 function integer(value, name, min, max) {
   if (!/^\d+$/.test(value) || !Number.isSafeInteger(Number(value)) || Number(value) < min || Number(value) > max) throw new Error(`${name} must be ${min}..${max}`);
   return Number(value);
@@ -80,12 +83,12 @@ export function parseCommand(argv) {
     const name = argument.slice(2);
     if (!argument.startsWith('--') || !FLAGS[command].includes(name)) throw new Error(`Unknown option: ${argument}`);
     if (Object.hasOwn(options, name)) throw new Error(`Duplicate option: ${argument}`);
-    if (['consent', 'allow-high-load', 'fail-on-budget', 'ddev', 'packs', 'keep-existing', 'prune', 'yes', 'reports', 'live', 'live-remote'].includes(name) || (command === 'record-known' && name === 'standing') || (command === 'query' && ['durations', 'components'].includes(name)) || (command === 'after' && name === 'delta')) { options[name] = true; continue; }
+    if (['consent', 'allow-high-load', 'fail-on-budget', 'ddev', 'packs', 'keep-existing', 'prune', 'yes', 'reports', 'live', 'live-remote'].includes(name) || (command === 'record-known' && name === 'standing') || (command === 'query' && ['durations', 'components'].includes(name)) || (command === 'after' && name === 'delta') || (command === 'status' && name === 'watch')) { options[name] = true; continue; }
     const value = args[++index];
     if (value == null || value.startsWith('--') || value === '') throw new Error(`Missing value: ${argument}`);
     options[name] = value;
   }
-  const expected = { capture: 0, diff: 2, summary: 1, serve: 1, query: 1, 'record-known': 1, 'record-allowed': 1, 'record-decision': 1, perf: 0, run: 0, before: 0, after: 0, report: 0, history: 0, import: 0, note: 1, bundle: 1, delta: 1 }[command];
+  const expected = { capture: 0, diff: 2, summary: 1, serve: 1, query: 1, 'record-known': 1, 'record-allowed': 1, 'record-decision': 1, perf: 0, run: 0, before: 0, after: 0, report: 0, history: 0, import: 0, note: 1, bundle: 1, delta: 1, status: 0 }[command];
   if (options.publish !== undefined && (options.export !== undefined || options.port !== undefined)) throw new Error('Use --publish alone. Do not combine it with --export or --port.');
   // R12.5: --prune deletes on request only. --keep, --yes and --reports mean nothing without it.
   if ((options.keep !== undefined || options.yes || options.reports) && !options.prune) throw new Error('--keep, --yes and --reports need --prune.');
@@ -126,8 +129,10 @@ export function parseCommand(argv) {
   if (['capture', 'diff', 'import'].includes(command)) for (const name of ['target', 'viewport']) if (options[name]) parseIdList(options[name], name);
   if (options.artifacts && options.artifacts.split(',').some(kind => !CAPTURE_ARTIFACTS.includes(kind))) throw new Error('Unknown capture artifact');
   if (options.checks && !(options.checks === 'none' && ['run', 'before', 'after'].includes(command))) {
-    const ids = options.checks.split(',');
+    // R6.53: a group name expands here, so every later step reads check IDs only.
+    const ids = expandCheckGroups(options.checks.split(','));
     if (ids.length > Object.keys(builtinChecks).length || new Set(ids).size !== ids.length || ids.some(id => !Object.hasOwn(builtinChecks, id))) throw new Error('Unknown or duplicate content check');
+    options.checks = ids.join(',');
   }
   if (options['max-lines']) options.maxLines = integer(options['max-lines'], '--max-lines', 1, 100);
   if (options.kind && !PAIR_KINDS.includes(options.kind)) throw new Error('Unknown pair kind');
@@ -136,7 +141,8 @@ export function parseCommand(argv) {
   if (options.port) options.port = integer(options.port, '--port', 0, 65535);
   return { command, positions, options };
 }
-// capture, import and plain perf refresh the viewer when they wrote the default store (#312). diff writes only --output.
+// capture, import and plain perf refresh the viewer when they wrote the default store (#312). diff refreshes it only when
+// its --output is in reports/ of the default store (#566).
 async function refreshLowLevel(result, options) {
   const { refreshDefaultStoreViewer } = await import('../workflow/index.js');
   return refreshDefaultStoreViewer(result, options.config ?? 'test-kit.config.json');
@@ -282,11 +288,27 @@ export async function dispatch({ command, positions, options }, dependencies = {
       since = (report) => computeDelta(reportA, report, { reportId });
     }
     const result = await compareRuns({ allowlistEntries, decisionEntries, standingEntries, runsRoot: loaded.runsRoot, runA: positions[0], runB: positions[1], outputDir: resolve(loaded.configDir, options.output), kind: options.kind, rules: loaded.config.rules, known_diffs: loaded.config.known_diffs, contentChecks: options.checks?.split(','), contentExpectedLanguage: loaded.config.content?.expectedLanguage, componentClassPrefix: loaded.config.components?.classPrefix, failOnBudget: options['fail-on-budget'] ?? false, filter: options.target || options.viewport ? { targets: options.target?.split(','), viewports: options.viewport?.split(',') } : undefined, ...(since ? { delta: since } : {}) });
-    return { output: { reportPath: result.reportPath }, exitCode: result.exitCode ?? 0 };
+    const output = { output: { reportPath: result.reportPath }, exitCode: result.exitCode ?? 0 };
+    // #566: a report that diff writes into `reports/<id>/` of the default store refreshes the store viewer, so the Home
+    // lists it. Any other --output folder is outside the store, and diff refreshes nothing (R10.16).
+    const { DEFAULT_RUNS_ROOT } = await import('../config/store.js');
+    const { dirname, join } = await import('node:path');
+    const store = dirname(resolve(loaded.configDir, DEFAULT_RUNS_ROOT));
+    if (loaded.runsRoot === join(store, 'runs') && dirname(resolve(loaded.configDir, options.output)) === join(store, 'reports')) return refreshLowLevel(output, options);
+    return output;
   }
   if (command === 'delta') {
     const { queryDelta } = await import('../delta/query.js');
     return { output: await queryDelta(positions[0], { since: options.since, store: options.store, config: options.config }), exitCode: 0 };
+  }
+  if (command === 'status') {
+    const { status } = await import('../status/index.js');
+    // R11.20: a person stops --watch with an interrupt; it then exits 130.
+    let stop = false;
+    const onInterrupt = () => { stop = true; };
+    if (options.watch) process.once('SIGINT', onInterrupt);
+    try { return await status({ config: options.config, store: options.store, run: options.run, watch: options.watch === true }, { ...(dependencies.out ? { write: text => dependencies.out.write(text) } : {}), interrupted: () => stop }); }
+    finally { process.off('SIGINT', onInterrupt); }
   }
   if (command === 'summary') {
     const { open } = await import('node:fs/promises');
@@ -392,8 +414,9 @@ export async function run(argv, { out, err }, version = '0.0.0', execute = dispa
     const parsed = parseCommand(argv);
     const notice = await legacyNotice(parsed);
     if (notice) err.write(`${notice}\n`);
-    const result = await execute(parsed);
-    out.write(`${JSON.stringify(result.output)}\n`);
+    const result = await execute(parsed, { out });
+    // R11.20: `status --watch` prints its NDJSON lines itself.
+    if (!result.streamed) out.write(`${JSON.stringify(result.output)}\n`);
     for (const line of result.stderr ?? []) err.write(`${line}\n`);
     return result.exitCode;
   } catch (error) { err.write(`${error.message}\n`); return 1; }

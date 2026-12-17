@@ -58,21 +58,33 @@ try {
 		else assert.notEqual(nav.position, 'fixed', 'the navigation stays in the header at 1440 px (R10.22)');
 		await page.close();
 	}
-	// R10.28: on a coarse pointer every control has a 2.75rem (44 px) touch area, also on a tablet width.
-	const touch = await browser.newContext({ viewport: { width: 768, height: 1024 }, hasTouch: true, isMobile: true });
-	const tablet = await touch.newPage();
-	await tablet.goto(url);
-	await tablet.waitForSelector('[data-state=not-built]');
-	// The visible size stays (DESIGN.md, touch size of 1.x); the hit area reaches 22 px from the centre in each direction.
-	const missed = await tablet.evaluate(() => [...document.querySelectorAll('nav a, button')].filter((el) => {
-		const r = el.getBoundingClientRect();
-		const cx = r.left + r.width / 2, cy = r.top + r.height / 2;
-		return [[cx, cy - 21], [cx, cy + 21], [cx - 21, cy], [cx + 21, cy]]
-			.some(([x, y]) => !el.contains(document.elementFromPoint(x, y)));
-	}).length);
-	assert.equal(missed, 0, 'every control has a 44 px hit area on a coarse pointer (R10.28)');
-	await touch.close();
-	console.log('viewer-next: CSP clean, tooltip and theme work, bottom bar at 390 px, 44 px touch targets, no horizontal scroll');
+	// R10.28: on a coarse pointer every control has a 2.75rem (44 px) touch area: on a tablet width, and at the
+	// mobile width of 390 px, where the bottom bar sits on the screen edge.
+	for (const [width, height] of [[768, 1024], [390, 800]]) {
+		const touch = await browser.newContext({ viewport: { width, height }, hasTouch: true, isMobile: true });
+		const tablet = await touch.newPage();
+		await tablet.goto(url);
+		await tablet.waitForSelector('[data-state=not-built]');
+		// The visible size stays (DESIGN.md, touch size of 1.x); the hit area reaches 22 px from the centre in each direction.
+		const missed = await tablet.evaluate(() => [...document.querySelectorAll('nav a, button')].filter((el) => {
+			const r = el.getBoundingClientRect();
+			const cx = r.left + r.width / 2, cy = r.top + r.height / 2;
+			return [[cx, cy - 21], [cx, cy + 21], [cx - 21, cy], [cx + 21, cy]]
+				.some(([x, y]) => !el.contains(document.elementFromPoint(x, y)));
+		}).length);
+		assert.equal(missed, 0, `every control has a 44 px hit area on a coarse pointer at ${width} px (R10.28)`);
+		await touch.close();
+	}
+	// R10.26: an unknown hash opens the nearest valid level with a notice and marks its navigation item.
+	const linked = await browser.newPage({ viewport: { width: 1440, height: 800 } });
+	await linked.goto(`${url}#bogus`);
+	await linked.waitForSelector('[data-notice]');
+	assert.equal(await linked.locator('nav a[aria-current=page]').textContent(), 'Runs', 'an unknown hash marks Runs (R10.26)');
+	await linked.evaluate(() => { window.location.hash = '#page/home'; });
+	await linked.waitForSelector('[data-notice]', { state: 'detached' });
+	assert.equal(await linked.locator('nav a[aria-current=page]').textContent(), 'Tests', 'a page link marks Tests (R10.22)');
+	await linked.close();
+	console.log('viewer-next: CSP clean, tooltip and theme work, bottom bar at 390 px, 44 px touch targets at 768 and 390 px, hash router notice, no horizontal scroll');
 } finally {
 	await browser.close();
 	server.close();
