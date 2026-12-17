@@ -278,7 +278,9 @@ export function validateReport(report) {
 		if (finding.layer !== undefined && !LAYERS.includes(finding.layer)) problems.push('Unknown finding layer.');
 		if (finding.location !== undefined && !validLocation(finding.location)) problems.push('Invalid finding location.');
 		// R9.11: a lint finding has a location and no viewport. Its target is a component or the project entry.
-		if (TARGET_SCOPE_ARTIFACTS.includes(finding.artifact)) {
+		// R11.51: a site-files finding names the project entry and no viewport. It needs no location.
+		if (finding.artifact === 'site-files' && (finding.viewportId != null || entryKind(finding.targetId) !== 'project')) problems.push('A site-files finding names the project entry and no viewport.');
+		if (TARGET_SCOPE_ARTIFACTS.includes(finding.artifact) && finding.artifact !== 'site-files') {
 			if (finding.viewportId != null) problems.push('A lint finding has no viewportId.');
 			if (finding.location === undefined) problems.push('A lint finding needs a location.');
 			if (!['component', 'project'].includes(entryKind(finding.targetId))) problems.push('A lint finding names a component or the project entry.');
