@@ -18,6 +18,7 @@ Usage: test-kit <command> [options]
   diff RUN_A RUN_B --output DIRECTORY [--config FILE] [--kind KIND] [--checks ID,ID] [--target ID,ID] [--viewport ID,ID] [--allowlist FILE] [--decisions FILE] [--standing FILE]
   summary REPORT [--max-targets N] [--filter FILTER] [--target ID]
   query REPORT --target ID [--viewport ID] --artifact html|status|content|behavior|layout|lighthouse|console|lint|a11y [--max-lines N]
+  query REPORT --artifact site-files [--max-lines N]   robots.txt and llms.txt of both sides and the changed lines
   query REPORT --target ID --durations [--viewport ID] [--store PATH] [--config FILE]   Durations of each viewport from run.json (R6.41), measured on the machine of each run.
   query REPORT --components [--target ID] [--component ID] [--max-targets N]   The components in the server HTML of each page (R6.52), with components.classPrefix.
   record-known REPORT --config FILE --target ID --viewport ID --artifact screenshot|html|status|content --cause ID --reason TEXT
@@ -122,7 +123,9 @@ export function parseCommand(argv) {
   if (command === 'query' && options.component !== undefined && !/^[A-Za-z0-9_-]{1,64}$/.test(options.component)) throw new Error('--component must be a component ID: 1 to 64 letters, digits, _ and -');
   if (command === 'query' && options.durations && (!options.target || options.artifact !== undefined || options['max-lines'] !== undefined)) throw new Error('query --durations requires --target and takes no --artifact or --max-lines');
   if (command === 'query' && !options.durations && !options.components && (options.store !== undefined || options.config !== undefined)) throw new Error('--store and --config need --durations');
-  if (command === 'query' && !options.durations && !options.components && (!options.target || (!options.viewport && !['lint', 'a11y'].includes(options.artifact)) || !['html', 'status', 'content', 'behavior', 'layout', 'lighthouse', ...LAYER_ARTIFACTS, 'lint', 'a11y'].includes(options.artifact))) throw new Error(`query requires --target, --artifact html|status|content|behavior|layout|lighthouse|${LAYER_ARTIFACTS.join('|')}|lint|a11y, and --viewport (optional for lint and a11y)`);
+  // R11.52: `query --artifact site-files` reads the project entry. It takes no target and no viewport.
+  if (command === 'query' && options.artifact === 'site-files' && (options.target !== undefined || options.viewport !== undefined || options.durations || options.components)) throw new Error('query --artifact site-files takes only --max-lines');
+  if (command === 'query' && !options.durations && !options.components && options.artifact !== 'site-files' && (!options.target || (!options.viewport && !['lint', 'a11y'].includes(options.artifact)) || !['html', 'status', 'content', 'behavior', 'layout', 'lighthouse', ...LAYER_ARTIFACTS, 'lint', 'a11y'].includes(options.artifact))) throw new Error(`query requires --target, --artifact html|status|content|behavior|layout|lighthouse|${LAYER_ARTIFACTS.join('|')}|lint|a11y, and --viewport (optional for lint and a11y)`);
   // R9.15: `record-known --standing` takes its own flags. Without the switch, they are refused.
   const STANDING_ONLY = ['standing-file', 'max-ratio', 'max-size-delta', 'ref', 'owner', 'review-by', 'id'];
   if (command === 'record-known' && !options.standing && STANDING_ONLY.some(name => options[name] !== undefined)) throw new Error('--standing-file, --max-ratio, --max-size-delta, --ref, --owner, --review-by and --id need --standing.');
