@@ -3,7 +3,7 @@
 This opt-in engine implements R6.2, R6.3 and the contract seam of R13.41–R13.43.
 It does not import component contracts from another package.
 
-A contract exports `name`, `detect(page)` and `run(page, instance)`.
+A contract exports `name`, `detect(page)` and `run(page, instance, facts)` (`facts` is optional, R6.78).
 It can export `runScoping`, `projects`, `emulate`, `eagerImages` and `library`.
 A module can export several contract objects.
 `loadProjectContracts(directory)` reads sorted `*.contract.js` project files.
@@ -23,6 +23,18 @@ Failures retain results and bounded console, response and dataLayer evidence.
 Screenshots and optional traces stay in the supplied local artifact directory.
 A timeout closes the context to stop an unfinished contract.
 The caller must not reuse that context after the timeout.
+
+## Failure facts (R6.78, R6.79)
+
+A failed step stores `failure: { cause, covering?, target? }` (`failure.js`).
+`cause` comes from the Playwright error and its call log. The last call log line that names a cause wins.
+With `intercepted`, `covering` is the preview of the element that receives the pointer events (at most 200 characters, ANSI removed).
+When the step timer ends the step, the cause is `timeout` without `covering`.
+A contract that needs the covering element passes an action timeout shorter than the step timer.
+`run(page, instance, facts)` gets the helper. `facts.at(locator)` reads the box of the first match and the element at its centre.
+It records `target: { box, top, inside, inFrame? }` and changes nothing on the page. The last call of a step wins.
+A call that finds no match, fails or reads an invalid value clears the target of an earlier call.
+`failure` enters no settings hash and no comparison. The readers drop a `failure` outside these bounds, or on a step that did not fail.
 
 `compareBehavior(a, b)` is pure. It aligns steps by id.
 It rejects different tool versions or settings hashes.
