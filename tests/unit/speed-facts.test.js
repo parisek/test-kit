@@ -28,7 +28,10 @@ test('R6.57: values outside their range or a missing audit give no value for tha
 	assert.equal(weightOf(lhr(undefined, 0)), 0);
 	const long = lcpElementOf(lhr('x'.repeat(400), 1, 'y'.repeat(200)));
 	assert.equal(long.selector.length, MAX_SELECTOR); assert.equal(long.label.length, MAX_LABEL);
-	assert.deepEqual(speedFacts([{}, {}]), { weight: null, lcpElement: null });
+	// R6.57: a side whose audits give neither value is null (Codex review of 6a900b6).
+	assert.equal(speedFacts([{}, {}]), null);
+	assert.equal(speedFacts([]), null);
+	assert.deepEqual(speedFacts([lhr(undefined, 5)]), { weight: { median: 5, min: 5, max: 5, samples: 1 }, lcpElement: null });
 });
 
 test('R6.57: the side facts take the median weight and the selector that most audits name', () => {

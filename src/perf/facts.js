@@ -51,7 +51,8 @@ export function speedFacts(reports) {
 		const chosen = elements.find((element) => counts.get(element.selector) === top);
 		lcpElement = { selector: chosen.selector, label: chosen.label, samples: elements.length, agree: counts.size === 1 };
 	}
-	return { weight, lcpElement };
+	// R6.57: a side whose audits give neither value is null, not an object of two nulls.
+	return weight || lcpElement ? { weight, lcpElement } : null;
 }
 
 // R6.58: the reader. A side that fails reads as null; the rest stays valid. A value that is not a plain object with
