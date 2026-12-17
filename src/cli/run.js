@@ -3,7 +3,7 @@ import { parseIdList } from '../capture/selection.js';
 import { CAPTURE_ARTIFACTS } from '../config/normalize.js';
 import { PAIR_KINDS } from '../report/model.js';
 import { LAYER_ARTIFACTS } from '../report/catalog.js';
-export const COMMANDS = Object.fromEntries(['capture', 'diff', 'summary', 'serve', 'query', 'record-known', 'record-allowed', 'record-decision', 'perf', 'run', 'before', 'after', 'report', 'history', 'import', 'note', 'bundle', 'delta', 'status'].map(name => [name, {}]));
+export const COMMANDS = Object.fromEntries(['capture', 'diff', 'summary', 'serve', 'query', 'record-known', 'record-allowed', 'record-decision', 'perf', 'run', 'before', 'after', 'report', 'history', 'import', 'note', 'bundle', 'delta', 'tests', 'status'].map(name => [name, {}]));
 const HELP = `test-kit: testing and comparison tool for sites
 Usage: test-kit <command> [options]
   run|before|after [--config FILE] [--side ID] [--target ID,ID|--path PATH] [--selector CSS] [--viewport ID] [--suite all|visual|content|behavior] [--checks ID,ID] [--contracts NAME,NAME] [--store PATH] [--ddev]
@@ -27,6 +27,7 @@ Usage: test-kit <command> [options]
   perf --side ID [--targets ID,ID|--path PATH] [--ddev] [--store PATH] [--config FILE] [--runs 3..5] [--form-factor desktop|mobile] [--throttling simulated|devtools|provided] [--budget METRIC=VALUE] [--consent] [--allow-high-load] [--fail-on-budget]
   serve REPORT [--port N] [--live [--live-remote] [--config FILE]]   With --live, start one loopback proxy for each side with an origin and without remote: true, for the Live page. --live-remote also proxies the remote sides. A proxied page and its third-party scripts run on a 127.0.0.1 origin: local dev servers and other services on 127.0.0.1 trust it, Local Network Access treats it as local, and it shares the cookies of host 127.0.0.1 (#465). Use it only with pages you trust.
   bundle REPORT [--finding ID --output DIR] [--config FILE]   Without --finding, list the findings of the report. With it, write the evidence of one finding to DIR/ID/ for a task: finding.json, finding.md and, for a screenshot, the cropped A, B and difference images. It uploads nothing.
+  tests --component ID [--config FILE] [--store PATH] [--last N]   The test inventory of one component (R11.30): its configured targets and its results in the newest N reports (default 5, at most 20). It writes nothing.
   delta REPORT [--since REPORT|previous] [--store PATH] [--config FILE]   The delta of REPORT against an earlier report (R9.20 to R9.22): fixed, new, changed, open, explained, unmeasured. Without --since, the stored delta, else --since previous. An incompatible delta exits 0.
   after --delta   Also store in the report its delta against the newest comparable report of the store (R9.22).
   diff --since REPORT   Also store in the report its delta against REPORT (R9.22).
@@ -66,6 +67,8 @@ FLAGS.bundle = ['finding', 'output', 'config'];
 FLAGS.after = [...FLAGS.after, 'delta'];
 FLAGS.diff = [...FLAGS.diff, 'since'];
 FLAGS.delta = ['since', 'store', 'config'];
+// R11.30 (#524): the test inventory of one component. It reads the configuration and the store and writes nothing.
+FLAGS.tests = ['component', 'config', 'store', 'last'];
 // R11.20 (#521): `status` reads the progress file of a run. It writes nothing and takes no lock.
 FLAGS.status = ['config', 'store', 'run', 'watch'];
 function integer(value, name, min, max) {
@@ -88,7 +91,7 @@ export function parseCommand(argv) {
     if (value == null || value.startsWith('--') || value === '') throw new Error(`Missing value: ${argument}`);
     options[name] = value;
   }
-  const expected = { capture: 0, diff: 2, summary: 1, serve: 1, query: 1, 'record-known': 1, 'record-allowed': 1, 'record-decision': 1, perf: 0, run: 0, before: 0, after: 0, report: 0, history: 0, import: 0, note: 1, bundle: 1, delta: 1, status: 0 }[command];
+  const expected = { capture: 0, diff: 2, summary: 1, serve: 1, query: 1, 'record-known': 1, 'record-allowed': 1, 'record-decision': 1, perf: 0, run: 0, before: 0, after: 0, report: 0, history: 0, import: 0, note: 1, bundle: 1, delta: 1, tests: 0, status: 0 }[command];
   if (options.publish !== undefined && (options.export !== undefined || options.port !== undefined)) throw new Error('Use --publish alone. Do not combine it with --export or --port.');
   // R12.5: --prune deletes on request only. --keep, --yes and --reports mean nothing without it.
   if ((options.keep !== undefined || options.yes || options.reports) && !options.prune) throw new Error('--keep, --yes and --reports need --prune.');
@@ -107,6 +110,8 @@ export function parseCommand(argv) {
   if (command === 'capture' && !options.side) throw new Error('capture requires --side');
   if (command === 'import' && !options.side) throw new Error('import requires --side');
   if (command === 'diff' && !options.output) throw new Error('diff requires --output');
+  if (command === 'tests' && !options.component) throw new Error('tests requires --component');
+  if (options.last !== undefined) options.last = integer(options.last, '--last', 1, 20);
   if (command === 'diff' && options.since === 'previous') throw new Error('diff --since takes a report file. after --delta finds the previous report of the store.');
   if (command === 'bundle' && Boolean(options.finding) !== Boolean(options.output)) throw new Error('bundle takes --finding and --output together. Without both, it lists the findings of the report.');
   // An absolute result (lint, a11y) may sit at target scope, so --viewport is optional for it (R9.9).
@@ -296,6 +301,10 @@ export async function dispatch({ command, positions, options }, dependencies = {
     const store = dirname(resolve(loaded.configDir, DEFAULT_RUNS_ROOT));
     if (loaded.runsRoot === join(store, 'runs') && dirname(resolve(loaded.configDir, options.output)) === join(store, 'reports')) return refreshLowLevel(output, options);
     return output;
+  }
+  if (command === 'tests') {
+    const { testInventory } = await import('../query/inventory.js');
+    return { output: await testInventory({ component: options.component, config: options.config, store: options.store, last: options.last ?? 5 }), exitCode: 0 };
   }
   if (command === 'delta') {
     const { queryDelta } = await import('../delta/query.js');
