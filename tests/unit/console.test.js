@@ -48,11 +48,14 @@ test('untrusted text: control characters become spaces, URLs keep the origin onl
     ['{"u":"https:\\/\\/host.example-site.net\\/private?token=secret"}', '{"u":"https://host.example-site.net"}'],
     ['https:\\\\host.example-site.net\\private?token=secret', 'https://host.example-site.net'],
     ['http://[::1]:secret/private', 'http://[::1]'],
-    ["Loading the image 'data:image/png;base64,c2VjcmV0?token=secret' violates the directive \"img-src 'self'\"", "Loading the image 'data: violates the directive \"img-src 'self'\""],
+    ["Loading the image 'data:image/png;base64,c2VjcmV0?token=secret' violates the directive \"img-src 'self'\"", "Loading the image 'data:' violates the directive \"img-src 'self'\""],
     ['Not allowed to load blob:https://host.example-site.net/private-uuid', 'Not allowed to load blob:'],
     ['JAVASCRIPT:alert(secret)', 'javascript:'],
     ['open about:blank#secret and mailto:x@example-site.net?subject=secret', 'open about: and mailto:'],
     ['the field data: 5 rows', 'the field data: 5 rows'],
+    ["Loading the image 'data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg'><text>secret</text></svg>' violates the directive \"img-src 'self'\"", "Loading the image 'data:' violates the directive \"img-src 'self'\""],
+    ["Loading the image 'data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3e%3cpath d='secret'/%3e%3c/svg%3e' violates the directive", "Loading the image 'data:' violates the directive"],
+    ["src=\"data:image/svg+xml,<svg viewBox='0 0 1 1'><text>secret</text></svg>\" is broken", 'src="data:'],
   ]) {
     assert.equal(messageText(input, 500), output, input);
     assert.doesNotMatch(messageText(input, 500), /secret|private/);
