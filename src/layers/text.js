@@ -40,8 +40,12 @@ function reduceUrl(match, scheme = '', separator = '//') {
   const [, name, port = ''] = /^(\[[^\]]*\]?|[^:]*)(.*)$/.exec(host);
   return `${scheme.toLowerCase()}//${(/^(:\d*)?$/.test(port) ? name + port : name).toLowerCase()}`;
 }
+// A URL with an opaque origin (`data:`, `blob:`, `javascript:`, `about:`, `mailto:`, `tel:`, `filesystem:`) has no
+// host to keep: it is reduced to its scheme, also its payload and any `?` or `#` part. It runs to the next white space,
+// double quote or angle bracket, like any other URL. A `blob:` URL goes whole, its inner origin included.
+const OPAQUE_URL = /(?<![A-Za-z0-9+.-])(data|blob|javascript|about|mailto|tel|filesystem):[^\s"<>]*/gi;
 export function originsOnly(text) {
-  return text.replace(URL_IN_TEXT, reduceUrl);
+  return text.replace(OPAQUE_URL, (match, scheme) => `${scheme.toLowerCase()}:`).replace(URL_IN_TEXT, reduceUrl);
 }
 
 // The bounded text of a message: URLs reduced to their origin first, then control characters and the cut.
