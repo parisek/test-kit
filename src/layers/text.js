@@ -49,15 +49,21 @@ const OPAQUE_URL = /(?<![A-Za-z0-9+.-])(data|blob|javascript|about|mailto|tel|fi
 // in single quotes and goes on with ` violates` in its CSP message. So a quoted opaque URL runs to its quote before
 // ` violates`, or else to the end of the text; the text after it is lost, but no payload stays.
 const QUOTED_OPAQUE = /(['"`])(data|blob|javascript|about|mailto|tel|filesystem):[\s\S]*?(?:(\1)(?=\s+violates\b)|$)/gi;
+// An unquoted `data:` or `javascript:` URL with a payload runs to the end of the text, because its payload can hold
+// white space (Chromium: "Not allowed to navigate top frame to data URL: data:<p>a b</p>"). `data: 5 rows` is text.
+const OPEN_PAYLOAD = /(?<![A-Za-z0-9+.-])(data|javascript):[^\s"'`][\s\S]*$/i;
 export function originsOnly(text) {
   return text.replace(QUOTED_OPAQUE, (match, quote, scheme, close = '') => `${quote}${scheme.toLowerCase()}:${close}`)
+    .replace(OPEN_PAYLOAD, (match, scheme) => `${scheme.toLowerCase()}:`)
     .replace(OPAQUE_URL, (match, scheme) => `${scheme.toLowerCase()}:`).replace(URL_IN_TEXT, reduceUrl);
 }
 
 // The bounded text of a message: URLs reduced to their origin first, then control characters and the cut.
+// The cut can end a text inside ` violates` after a quoted opaque URL, so the rules run once more on the cut text: a
+// reader then reads the same text again.
 export function messageText(value, max) {
   if (typeof value !== 'string') return null;
-  return cleanText(originsOnly(value), max);
+  return originsOnly(cleanText(originsOnly(value), max));
 }
 
 // True for text that a reader accepts: a string of at most `max` characters without a control character.
