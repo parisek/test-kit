@@ -48,6 +48,11 @@ test('untrusted text: control characters become spaces, URLs keep the origin onl
     ['{"u":"https:\\/\\/host.example-site.net\\/private?token=secret"}', '{"u":"https://host.example-site.net"}'],
     ['https:\\\\host.example-site.net\\private?token=secret', 'https://host.example-site.net'],
     ['http://[::1]:secret/private', 'http://[::1]'],
+    ["Loading the image 'data:image/png;base64,c2VjcmV0?token=secret' violates the directive \"img-src 'self'\"", "Loading the image 'data: violates the directive \"img-src 'self'\""],
+    ['Not allowed to load blob:https://host.example-site.net/private-uuid', 'Not allowed to load blob:'],
+    ['JAVASCRIPT:alert(secret)', 'javascript:'],
+    ['open about:blank#secret and mailto:x@example-site.net?subject=secret', 'open about: and mailto:'],
+    ['the field data: 5 rows', 'the field data: 5 rows'],
   ]) {
     assert.equal(messageText(input, 500), output, input);
     assert.doesNotMatch(messageText(input, 500), /secret|private/);
@@ -238,4 +243,34 @@ test('query --artifact console names the run of a refused file and quotes no sto
   await writeFile(join(root, artifact.b.src), JSON.stringify(record([item('error', 'old'), item('error', 'new')])));
   const answer = await queryArtifact(join(root, 'report.json'), { target: 'home', viewport: 'phone', artifact: 'console' });
   assert.deepEqual(answer.facts.added, [{ kind: 'error', text: 'new', source: null }]);
+});
+
+// compareRuns loads pngjs and pixelmatch. The plain unit job installs no dependency, so it skips this test.
+const runTools = await Promise.all([import('pngjs'), import('../../src/compare/runs.js'), import('../../src/config/index.js'), import('../../src/config/settings.js')]).catch(() => null);
+test('compareRuns: a selected console artifact that is not complete makes the cell incomplete (R8.7)', { skip: !runTools && 'pngjs is not installed' }, async t => {
+  const [{ PNG }, { compareRuns }, { normalizeConfig, settingsHash }, { screenshotScope, settleRecipe }] = runTools;
+  const dir = await mkdtemp(join(tmpdir(), 'test-kit-console-runs-'));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const image = new PNG({ width: 20, height: 10 }); image.data.fill(255);
+  const fake = async (id, artifacts) => {
+    const config = normalizeConfig({ schemaVersion: 1, sides: { local: { origin: 'http://localhost:8080' } }, targets: [{ id: 'home', kind: 'page', path: '/' }],
+      viewports: [{ id: 'desktop', width: 20, height: 10 }], runsRoot: 'runs', artifacts });
+    const runDir = join(dir, 'runs', id);
+    await mkdir(join(runDir, 'screenshots', 'home'), { recursive: true });
+    await writeFile(join(runDir, 'screenshots/home/desktop.png'), PNG.sync.write(image));
+    const row = config.targets[0];
+    await writeFile(join(runDir, 'run.json'), JSON.stringify({ schemaVersion: 2, id, side: 'local', label: id, at: '2026-11-17T10:00:00.000Z', state: 'complete', settings: config, settingsHash: 'sha256:abc',
+      captureSettings: {}, tools: [{ name: 'playwright', version: '1.0.0', settingsHash: 'sha256:abc' }],
+      captures: [{ targetId: 'home', viewportId: 'desktop', settleHash: settingsHash(settleRecipe(config, 'local', row)), scopeHash: settingsHash(screenshotScope(row, 'local')), state: 'captured',
+        path: 'screenshots/home/desktop.png', statusCode: 200, finalPath: '/', width: 20, height: 10, deviceScaleFactor: 1, artifacts: {} }] }));
+  };
+  const runA = '2026-11-17T10-00-00-000Z-1-aaaaaa1';
+  const runB = '2026-11-17T10-00-00-000Z-1-bbbbbb1';
+  await fake(runA, ['screenshot', 'console']);
+  await fake(runB, ['screenshot', 'console']);
+  const { report } = await compareRuns({ runsRoot: join(dir, 'runs'), runA, runB, outputDir: join(dir, 'report') });
+  const cell = report.entries[0].viewports[0];
+  assert.notEqual(cell.artifacts.console.state, 'complete');
+  assert.equal(cell.artifacts.screenshot.state, 'complete');
+  assert.equal(cell.state, cell.artifacts.console.state);
 });
