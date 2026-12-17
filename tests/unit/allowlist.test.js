@@ -86,14 +86,19 @@ test('R9.8: findings with one descriptor get the occurrence 1, 2, 3 in output or
 });
 
 // A snapshot that makes each absolute built-in check report a finding.
-const snapshot = (extra = {}) => ({ schemaVersion: 1, extractorVersion: '1.1.0', source: 'settled-dom', title: '', lang: '', text: 'Example site',
+const snapshot = (extra = {}) => ({ schemaVersion: 1, extractorVersion: '1.1.0', source: 'settled-dom', title: '', lang: '', text: `Example site ${Array.from({ length: 60 }, (_, index) => `word${index}`).join(' ')}`,
 	headings: [{ level: 2, text: 'Intro' }, { level: 4, text: 'Skipped' }], images: [{ src: '/example-site/logo.png', alt: null, role: '' }],
 	links: [{ path: '/missing', text: 'Missing' }], omitted: { headings: 0, images: 0, links: 0, text: false }, ...extra });
 
 test('R9.8: the same stored snapshot gives the same fingerprints in any run, for every absolute built-in check', () => {
-	const context = (extra) => ({ targetId: 'home', viewportId: 'desktop', expectedLanguage: 'en', responses: { '/missing': 404 }, expectText: ['component-page-header-home'], html: '<main></main>', ...extra });
+	// The server HTML makes each machine readability check (R6.53) report a finding too.
+	const serverHtml = { text: '<head><link rel="canonical" href="/a"><link rel="canonical" href="/b"><meta name="robots" content="noindex">'
+		+ '<script type="application/ld+json">{bad</script></head><body><a href="#">Open</a><input type="text"></body>' };
+	const context = (extra) => ({ targetId: 'home', viewportId: 'desktop', expectedLanguage: 'en', responses: { '/missing': 404 }, expectText: ['component-page-header-home'], html: '<main></main>',
+		serverHtml, origin: 'http://127.0.0.1:8000', pagePath: '/', ...extra });
 	const ids = Object.keys(builtinChecks).filter((id) => builtinChecks[id].basis === 'absolute');
-	assert.deepEqual(ids.sort(), ['empty-alt', 'empty-title', 'expect-text', 'heading-outline', 'internal-links', 'lang']);
+	assert.deepEqual(ids.sort(), ['button-link', 'canonical', 'control-label', 'empty-alt', 'empty-title', 'expect-text', 'heading-outline', 'internal-links', 'json-ld', 'landmarks', 'lang',
+		'meta-description', 'robots-noindex', 'text-without-js']);
 	for (const id of ids) {
 		const prints = (ctx) => {
 			const findings = builtinChecks[id].check(snapshot(), ctx);

@@ -85,3 +85,17 @@ test('project perf works when the config path goes through a symbolic link (#359
   assert.equal(result.exitCode, 0);
   assert.equal(runsRoot, 'test-kit/runs');
 });
+
+test('diff refreshes the store viewer only when it writes into reports/ of the default store (#566)', async t => {
+  const { dispatch } = await import('../../src/cli/run.js');
+  const { stat } = await import('node:fs/promises');
+  const exists = path => stat(path).then(() => true, () => false);
+  for (const [output, refreshed] of [['test-kit/reports/r-1', true], ['elsewhere/r-1', false], ['test-kit/r-1', false]]) {
+    const f = await project(t);
+    await mkdir(join(f.store, 'runs'), { recursive: true });
+    const stub = { compareRuns: async ({ outputDir }) => ({ reportPath: join(outputDir, 'report.json'), exitCode: 0 }) };
+    const result = await dispatch({ command: 'diff', positions: ['run-a', 'run-b'], options: { config: f.config, output } }, stub);
+    assert.equal(result.exitCode, 0, output);
+    assert.equal(await exists(join(f.store, 'index.json')), refreshed, output);
+  }
+});

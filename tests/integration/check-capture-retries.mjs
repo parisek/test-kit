@@ -6,6 +6,8 @@ import { mkdtemp, writeFile, rm, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { capture } from '../../src/capture/index.js';
+import { acceptProgress } from '../../src/capture/progress.js';
+import { readdir } from 'node:fs/promises';
 
 const hits = new Map();
 const failures = { '/flaky': 1, '/flaky-twice': 2, '/always-reset': Infinity };
@@ -63,6 +65,13 @@ try {
   assert.ok(Object.values(timings.steps).reduce((sum, value) => sum + value, 0) < timings.ms, 'the steps are of the last attempt only');
   assert.ok(Number.isSafeInteger(stored.timings.ms) && stored.timings.ms >= timings.ms, 'the run duration covers its cells');
   assert.deepEqual(stored.captures[0].timings, timings, 'run.json stores the durations');
+  // R6.44: the progress file ends with the state of the run, all cells done, no current step and a final estimate.
+  const progress = acceptProgress(JSON.parse(await readFile(join(result.runDir, 'progress.json'), 'utf8')), result.run.id);
+  assert.ok(progress, 'the progress file passes the reader rules of R6.46');
+  assert.deepEqual([progress.command, progress.side, progress.state, progress.current], ['capture', 'production', 'complete', null]);
+  assert.deepEqual(progress.cells, { total: 1, done: 1, failed: 0 });
+  assert.deepEqual(progress.estimate, { remainingMs: 0, basis: 'this-run' });
+  assert.equal((await readdir(result.runDir)).some(name => name.startsWith('.progress-')), false, 'no temp file stays');
 
   // The retry changes no hash and no recipe: the same page without a reset stores the same hashes.
   reset();
@@ -116,6 +125,8 @@ try {
   // R6.40: a cell that fails records the steps up to the failure; a RUN_STOPPED cell had no attempt and has no timings.
   assert.ok(Object.hasOwn(row(result, 'challenged').timings.steps, 'navigate'));
   assert.equal(Object.hasOwn(row(result, 'later'), 'timings'), false);
+  const stopped = JSON.parse(await readFile(join(result.runDir, 'progress.json'), 'utf8'));
+  assert.deepEqual([stopped.state, stopped.cells], ['partial', { total: 2, done: 2, failed: 2 }], 'a RUN_STOPPED cell counts as done and failed');
   assert.equal(hits.get('/challenged'), 1);
   assert.equal(hits.get('/later') ?? 0, 0);
   assert.deepEqual(waits, []);
