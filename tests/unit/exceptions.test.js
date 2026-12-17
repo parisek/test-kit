@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import { mkdtemp, mkdir, writeFile, rm, symlink } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { queryExceptions, MAX_SIDECAR_BYTES, MAX_SIDECARS_BYTES } from '../../src/query/exceptions.js';
+import { queryExceptions, nextCommand, MAX_SIDECAR_BYTES, MAX_SIDECARS_BYTES } from '../../src/query/exceptions.js';
 import { parseCommand, dispatch } from '../../src/cli/run.js';
 import { validateReport } from '../../src/report/model.js';
 
@@ -155,6 +155,14 @@ test('R9.25: next carries a report ID into a command line only when the ID is pl
 		assert.equal(answer.next[0], 'Open the failing target in the viewer with test-kit serve.');
 		assert.ok(!answer.next.join(' ').includes('$('), 'no shell text from the report reaches a command line');
 	} finally { await rm(dir, { recursive: true, force: true }); }
+});
+
+test('R9.25, R11.5: next names the query of each artifact that query reads, and the viewer for the rest', () => {
+	assert.equal(nextCommand('home', 'desktop', 'console'), 'query REPORT --target home --viewport desktop --artifact console');
+	assert.equal(nextCommand('@project', null, 'lint'), 'query REPORT --target @project --artifact lint');
+	assert.equal(nextCommand('@project', null, 'site-files'), 'query REPORT --artifact site-files');
+	assert.equal(nextCommand('home', 'desktop', 'screenshot'), 'Open the failing target in the viewer with test-kit serve.');
+	assert.equal(nextCommand('-x', 'desktop', 'html'), 'Open the failing target in the viewer with test-kit serve.', 'an ID that reads as a flag is not plain');
 });
 
 test('R9.23: explained cells, a check with no comparison, an index without scope and the checkless comparisons', async () => {

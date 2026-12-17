@@ -9,7 +9,7 @@ import { readSidecar } from '../artifacts/compare.js';
 import { comparisonDetail } from '../artifacts/schema.js';
 import { relativePath } from '../report/safe.js';
 import { artifactState, artifactIndex, findingIsExplained, findingsFor } from '../report/classify.js';
-import { behaviorCheckId } from '../report/catalog.js';
+import { behaviorCheckId, LAYER_ARTIFACTS } from '../report/catalog.js';
 import { markCut, wasCut, fitLists } from './bound.js';
 
 // The comparisons whose findings have no `checkId` (R8.11).
@@ -28,7 +28,7 @@ const MAX_PATH_PREFIX = 64;
 // An ID that a command line can carry as it is: no space, quote or shell character, and not cut (R11.5).
 const PLAIN_ID = /^[A-Za-z0-9@][A-Za-z0-9@._-]{0,199}$/;
 // The artifacts that `query --artifact` reads (R11.5: `next` names only a command that works).
-const QUERY_ARTIFACTS = ['html', 'status', 'content', 'behavior', 'layout', 'lighthouse', 'lint', 'a11y'];
+const QUERY_ARTIFACTS = ['html', 'status', 'content', 'behavior', 'layout', 'lighthouse', ...LAYER_ARTIFACTS, 'lint', 'a11y'];
 export const EXCEPTIONS_NOTE = 'The facts describe a correlation between the cells where the check fails and where it matches, not a cause.';
 const READ_FLAGS = constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0) | (constants.O_NONBLOCK ?? 0);
 
@@ -51,6 +51,16 @@ function selects(kind, index, check, kinds) {
 
 // The rule of `artifactClass`: a content artifact or an absolute result with no executed check has no class.
 const ranNoCheck = (kind, index) => (kind === 'content' || index?.result) && !((index?.diff?.checks ?? index?.result?.checks) > 0);
+
+// R9.25, R11.5: the first next line names a command that works for the first failing cell, else the viewer. The report is
+// untrusted: an ID goes into a command line only when it holds no character a shell reads.
+export function nextCommand(targetId, viewportId, artifact) {
+	if (artifact === 'site-files') return 'query REPORT --artifact site-files';
+	if (QUERY_ARTIFACTS.includes(artifact) && PLAIN_ID.test(targetId) && (viewportId === null || PLAIN_ID.test(viewportId))) {
+		return `query REPORT --target ${targetId}${viewportId === null ? '' : ` --viewport ${viewportId}`} --artifact ${artifact}`;
+	}
+	return 'Open the failing target in the viewer with test-kit serve.';
+}
 
 const findingOf = (check) => (finding) => CHECKLESS.includes(check) ? finding.artifact === check && finding.checkId == null : finding.checkId === check;
 
@@ -209,11 +219,7 @@ export async function queryExceptions(reportPath, { check, maxTargets = 50 } = {
 	const list = (group) => cells.filter((cell) => cell.group === group).map((cell) => ({ ...named(cell.entry.id, cell.viewportId), findings: cell.findings }));
 	const failing = list('failing'), explained = list('explained');
 	const first = cells.find((cell) => cell.group === 'failing');
-	const next = [];
-	// The report is untrusted: an ID goes into a command line only when it holds no character a shell reads.
-	if (first && QUERY_ARTIFACTS.includes(first.artifact) && PLAIN_ID.test(first.entry.id) && (first.viewportId === null || PLAIN_ID.test(first.viewportId))) {
-		next.push(`query REPORT --target ${first.entry.id}${first.viewportId === null ? '' : ` --viewport ${first.viewportId}`} --artifact ${first.artifact}`);
-	} else if (first) next.push('Open the failing target in the viewer with test-kit serve.');
+	const next = first ? [nextCommand(first.entry.id, first.viewportId, first.artifact)] : [];
 	next.push('Use summary --filter unexplained for every unexplained target.');
 	const result = {
 		check: markCut(check),
