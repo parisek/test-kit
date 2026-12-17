@@ -42,10 +42,16 @@ function reduceUrl(match, scheme = '', separator = '//') {
 }
 // A URL with an opaque origin (`data:`, `blob:`, `javascript:`, `about:`, `mailto:`, `tel:`, `filesystem:`) has no
 // host to keep: it is reduced to its scheme, also its payload and any `?` or `#` part. It runs to the next white space,
-// double quote or angle bracket, like any other URL. A `blob:` URL goes whole, its inner origin included.
-const OPAQUE_URL = /(?<![A-Za-z0-9+.-])(data|blob|javascript|about|mailto|tel|filesystem):[^\s"<>]*/gi;
+// double quote or angle bracket, like any other URL; a quote right after the colon ends it, so the closing quote of a
+// quoted URL stays. A `blob:` URL goes whole, its inner origin included.
+const OPAQUE_URL = /(?<![A-Za-z0-9+.-])(data|blob|javascript|about|mailto|tel|filesystem):(?:[^\s"<>'`][^\s"<>]*)?/gi;
+// The payload of a quoted opaque URL can hold white space and quotes (an SVG `data:` image). Chromium writes such a URL
+// in single quotes and goes on with ` violates` in its CSP message. So a quoted opaque URL runs to its quote before
+// ` violates`, or else to the end of the text; the text after it is lost, but no payload stays.
+const QUOTED_OPAQUE = /(['"`])(data|blob|javascript|about|mailto|tel|filesystem):[\s\S]*?(?:(\1)(?=\s+violates\b)|$)/gi;
 export function originsOnly(text) {
-  return text.replace(OPAQUE_URL, (match, scheme) => `${scheme.toLowerCase()}:`).replace(URL_IN_TEXT, reduceUrl);
+  return text.replace(QUOTED_OPAQUE, (match, quote, scheme, close = '') => `${quote}${scheme.toLowerCase()}:${close}`)
+    .replace(OPAQUE_URL, (match, scheme) => `${scheme.toLowerCase()}:`).replace(URL_IN_TEXT, reduceUrl);
 }
 
 // The bounded text of a message: URLs reduced to their origin first, then control characters and the cut.
