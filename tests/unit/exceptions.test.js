@@ -82,6 +82,27 @@ test('R9.23, R11.6: the groups follow the shared classifier: a finding with no v
 	} finally { await rm(dir, { recursive: true, force: true }); }
 });
 
+test('R9.23, R8.12, R6.1: an oracle target and a status cell with no finding are unmeasured, never matching', async () => {
+	const entries = [target('judged'), target('judged-fail'), target('plain'), target('fails')];
+	entries[0].judge = 'oracle'; entries[1].judge = 'oracle';
+	for (const entry of entries) {
+		const shot = structuredClone(entry.viewports[0].artifacts.screenshot);
+		for (const side of ['a', 'b', 'diff']) { shot[side].kind = 'status'; shot[side].src = shot[side].src.replace(/screenshots|png$/g, (part) => part === 'png' ? 'json' : 'status'); }
+		delete shot.diff.ratio; shot.diff.changed = false;
+		entry.viewports[0].artifacts.status = shot;
+	}
+	const status = (targetId) => ({ id: `${targetId}-desktop-status`, targetId, viewportId: 'desktop', artifact: 'status', layer: 'package', severity: 'error', message: 'Status differs.' });
+	const value = report(entries, [outline('judged-fail'), outline('fails'), status('fails')]);
+	assert.deepEqual(validateReport(value), []);
+	const { dir, path } = await written(value);
+	try {
+		const outlined = await queryExceptions(path, { check: 'heading-outline' });
+		assert.deepEqual(outlined.counts, { failing: 1, explained: 0, matching: 1, unmeasured: 2 }, 'an oracle target has the class oracle, with or without a finding');
+		const statuses = await queryExceptions(path, { check: 'status' });
+		assert.deepEqual(statuses.counts, { failing: 1, explained: 0, matching: 0, unmeasured: 3 }, 'equal status evidence is not a match');
+	} finally { await rm(dir, { recursive: true, force: true }); }
+});
+
 test('R9.23: explained cells, a check with no comparison, an index without scope and the checkless comparisons', async () => {
 	const entries = [target('one'), target('two'), target('three', { scope: false }), target('four', { scope: false })];
 	const value = report(entries, [pixels('one', { causeId: 'known-shift' }), pixels('two', { checkId: null }), outline('three')], { causes: [{ id: 'known-shift', known: true, label: 'Known shift' }] });

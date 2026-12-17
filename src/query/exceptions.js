@@ -107,10 +107,13 @@ function cellsOf(report, check) {
 			let group;
 			// R8.7, R11.6: an artifact that is not complete, or that ran no check (an empty check set), measured nothing.
 			if (selected.some(([kind]) => artifactState(entry, viewportId, kind) !== 'complete' || ranNoCheck(kind, artifactIndex(entry, viewportId, kind)))) group = 'unmeasured';
+			// R11.6: a target that judges by oracle has the class oracle, never match or unexplained.
+			else if (entry.judge === 'oracle') group = 'unmeasured';
 			else if (own.some((finding) => !findingIsExplained(report, finding))) group = 'failing';
 			else if (own.length) group = 'explained';
 			// An index without scope makes no claim of selection: no finding there is not a match (R9.23).
-			else group = scoped ? 'matching' : 'unmeasured';
+			// Equal status evidence is not proof of a match (R6.1): a status cell with no finding has no class.
+			else group = scoped && check !== 'status' ? 'matching' : 'unmeasured';
 			cells.push({ entry, row, viewportId, group, findings: own.length, artifact: selected[0][0] });
 		}
 	}
