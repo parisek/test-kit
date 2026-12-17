@@ -116,6 +116,8 @@ const TOKEN = /^--[A-Za-z0-9_-]{1,126}$/;
 const scalar = value => value === null || (typeof value === 'number' && Number.isFinite(value)) || (typeof value === 'string' && value.length <= 200 && !/[\x00-\x1f\x7f]/.test(value));
 const count = (value, max = 1_000_000) => Number.isSafeInteger(value) && value >= 0 && value <= max;
 export const MAX_DIFFERENCES = 2500 * 25 + 50;
+// The bound of `layout.aliases` (src/layout/declaration.js).
+const MAX_ALIASES = 500;
 export function validateLayoutComparison(value) {
   const bad = () => { throw new Error('Invalid layout comparison.'); };
   if (!value || typeof value.changed !== 'boolean' || !Array.isArray(value.parts) || value.parts.length > 50
@@ -137,5 +139,13 @@ export function validateLayoutComparison(value) {
   // The sidecar may cut the list (boundComparison). The counts stay complete, so they cover the cut.
   const omitted = value.differencesOmitted;
   if (counts.differences !== differences.length + omitted || counts.differences > MAX_DIFFERENCES || value.changed !== counts.differences > 0) bad();
-  return { changed: value.changed, counts, parts, differences, differencesOmitted: omitted };
+  // R9.26: the optional aliases of run B. A sidecar written before 1.8 has none.
+  let aliases;
+  if (value.aliases !== undefined) {
+    if (!value.aliases || typeof value.aliases !== 'object' || Array.isArray(value.aliases)) bad();
+    const entries = Object.entries(value.aliases);
+    if (entries.length > MAX_ALIASES || entries.some(([from, to]) => !TOKEN.test(from) || typeof to !== 'string' || !TOKEN.test(to))) bad();
+    aliases = Object.fromEntries(entries);
+  }
+  return { changed: value.changed, counts, parts, differences, differencesOmitted: omitted, ...(aliases ? { aliases } : {}) };
 }

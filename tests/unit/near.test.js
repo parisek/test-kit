@@ -10,6 +10,7 @@ import { parseCommand, dispatch } from '../../src/cli/run.js';
 import { validateReport } from '../../src/report/model.js';
 import { performanceSettings, summarizeSamples, comparePerformance, METRICS } from '../../src/perf/model.js';
 import { validatePerformanceComparison } from '../../src/perf/schema.js';
+import { validateLayoutComparison } from '../../src/layout/compare.js';
 import { normalizeStanding, standingForReport } from '../../src/standing/model.js';
 
 const FIXTURE = JSON.parse(readFileSync(new URL('../fixtures/reports/v4.json', import.meta.url), 'utf8'));
@@ -115,6 +116,18 @@ test('R9.26: layout near misses list a numeric difference inside the tolerance; 
 		const answer = await queryNear(path, { kind: 'layout', within: 50 });
 		assert.deepEqual(answer.items.map((item) => [item.subject, item.value, item.limit, item.margin, item.share]), [['card.box.height', 1, 1, 0, 0], ['card.box.width', 0.9, 1, 0.1, 0.1], ['card.type.lineHeight', 0.005, 0.01, 0.005, 0.5]], 'a difference at the tolerance has margin 0; type.size shares a token');
 		assert.equal((await queryNear(path, { kind: 'layout' })).items.length, 2, 'the default band is 10 percent');
+		assert.equal(answer.kinds.layout.aliasesUnread, 1, 'a cell with no comparison sidecar, or one without aliases, says so');
+		// R6.15: a token pair that the aliases of run B join is a match, also for a near miss.
+		const sidecar = { changed: false, parts: [{ id: 'card', state: 'match' }], counts: { parts: 1, match: 1, differs: 0, missing: 0, count: 0, differences: 0 }, differences: [], differencesOmitted: 0 };
+		await mkdir(join(dir, 'diff/layout'), { recursive: true });
+		await writeFile(join(dir, 'runs/b/layout/card.json'), JSON.stringify(layoutFile({ width: 300.9, height: 201 }, 1.505, 16.5, { 'type.size': '--font-base' })));
+		await writeFile(join(dir, 'diff/layout/card.json'), JSON.stringify({ ...sidecar, aliases: { '--text-base': '--font-base' } }));
+		const aliased = await queryNear(path, { kind: 'layout', within: 50 });
+		assert.equal(aliased.items.length, 3, 'type.size matches by alias');
+		assert.equal(Object.hasOwn(aliased.kinds.layout, 'aliasesUnread'), false);
+		await writeFile(join(dir, 'diff/layout/card.json'), JSON.stringify(sidecar));
+		assert.equal((await queryNear(path, { kind: 'layout', within: 50 })).items.length, 4, 'without recorded aliases the tokens differ');
+		assert.throws(() => validateLayoutComparison({ ...sidecar, aliases: { text: '--font-base' } }), /Invalid layout comparison/);
 	} finally { await rm(dir, { recursive: true, force: true }); }
 });
 
@@ -160,6 +173,7 @@ test('R9.26: a comparison sidecar keeps budgets only in their shape', () => {
 	assert.deepEqual(validatePerformanceComparison(detail).budgets, { lcp_ms: 200 });
 	for (const budgets of [{ nope: 1 }, { lcp_ms: -1 }, { lcp_ms: '200' }, []]) assert.throws(() => validatePerformanceComparison({ ...detail, budgets }), JSON.stringify(budgets));
 	assert.equal(Object.hasOwn(validatePerformanceComparison(speedSidecar([180, 190, 205])), 'budgets'), false, 'a sidecar before 1.8 has none');
+	assert.throws(() => validatePerformanceComparison({ ...speedSidecar([210, 220, 230], { lcp_ms: 200 }), budgets: { lcp_ms: 300 } }), 'a budget finding must name the recorded budget');
 });
 
 test('R9.27: the lists and walks are bounded, and the command line takes --near with its flags', async () => {

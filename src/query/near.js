@@ -6,7 +6,7 @@ import { adaptReport } from '../report/model.js';
 import { readSidecar } from '../artifacts/compare.js';
 import { comparisonDetail } from '../artifacts/schema.js';
 import { validateLayoutSnapshot, MAX_LAYOUT_BYTES } from '../layout/snapshot.js';
-import { LENGTH, RATIO, LENGTH_TOLERANCE, RATIO_TOLERANCE, sameToken, flattenRecord } from '../layout/compare.js';
+import { LENGTH, RATIO, LENGTH_TOLERANCE, RATIO_TOLERANCE, MAX_COMPARISON_BYTES, sameToken, flattenRecord, validateLayoutComparison } from '../layout/compare.js';
 import { MAX_REPEAT } from '../layout/declaration.js';
 import { readContrast, MAX_SIDECAR_BYTES as MAX_A11Y_BYTES } from '../packs/a11y/contrast.js';
 import { standingFor, cellMeasure } from '../standing/model.js';
@@ -69,6 +69,10 @@ const READERS = {
 	async layout(report, cell, folder, budget) {
 		const read = async (side) => validateLayoutSnapshot(await readPlainJson(folder, cell.index[side]?.src, { maxBytes: MAX_LAYOUT_BYTES, budget }));
 		const a = await read('a'), b = await read('b');
+		// R9.26, R6.15: a match by alias is a match. The comparison sidecar records the aliases of run B; an older one has none.
+		let aliases = null;
+		try { aliases = validateLayoutComparison(await readPlainJson(folder, cell.index.diff?.src, { maxBytes: MAX_COMPARISON_BYTES, budget })).aliases ?? null; }
+		catch (error) { if (budget.over) throw error; }
 		const partsB = new Map(b.parts.map((part) => [part.id, part]));
 		const items = [];
 		for (const partA of a.parts) {
@@ -85,7 +89,7 @@ const READERS = {
 					const tolerance = LENGTH.has(property) ? LENGTH_TOLERANCE : RATIO.has(property) ? RATIO_TOLERANCE : null;
 					if (tolerance === null || typeof x !== 'number' || typeof y !== 'number') continue;
 					// The same token on both sides is a match by token, not a near miss.
-					if (sameToken(recordA.tokens?.[property] ?? null, recordB.tokens?.[property] ?? null)) continue;
+					if (sameToken(recordA.tokens?.[property] ?? null, recordB.tokens?.[property] ?? null, aliases ?? {})) continue;
 					const difference = Math.abs(x - y);
 					if (difference <= EPSILON || difference > tolerance + EPSILON) continue;
 					const near = candidate(tolerance, tolerance - difference);
@@ -93,7 +97,7 @@ const READERS = {
 				}
 			}
 		}
-		return { items, recorded: true };
+		return { items, recorded: true, aliasesUnread: aliases === null };
 	},
 	async contrast(report, cell, folder, budget) {
 		const value = await readPlainJson(folder, cell.index.evidence?.src, { maxBytes: MAX_A11Y_BYTES, budget });
@@ -148,7 +152,7 @@ export async function queryNear(reportPath, { target, kind, within = 10, maxTarg
 		const cells = cellsOf(report, name, target);
 		const status = { state: 'none', items: 0 };
 		unmeasured[name] = 0;
-		let measured = 0, notRecorded = 0, nodesOmitted = 0, unread = 0;
+		let measured = 0, notRecorded = 0, nodesOmitted = 0, unread = 0, aliasesUnread = 0;
 		if (name === 'pixel' && typeof report.meta?.noiseFloor !== 'number') {
 			// R8.3: without a measured floor a ratio above 0 is a finding, so no screenshot passes near a limit.
 			kinds[name] = { state: 'none', items: 0, reason: 'no measured noise floor' };
@@ -168,6 +172,7 @@ export async function queryNear(reportPath, { target, kind, within = 10, maxTarg
 			if (!read.recorded) { notRecorded += 1; continue; }
 			measured += 1;
 			nodesOmitted += read.nodesOmitted ?? 0;
+			if (read.aliasesUnread) aliasesUnread += 1;
 			for (const item of read.items) {
 				if (item.share > within / 100 + EPSILON) continue;
 				status.items += 1;
@@ -178,6 +183,8 @@ export async function queryNear(reportPath, { target, kind, within = 10, maxTarg
 		else if (notRecorded) { status.state = 'not-recorded'; status.reason = name === 'speed' ? 'the comparison sidecars hold no budgets' : 'the artifacts hold no contrast key'; }
 		else status.reason = cells.length ? 'no complete artifact was read' : 'the report holds no such artifact';
 		if (unread) status.unread = unread;
+		// A layout cell whose comparison sidecar holds no aliases may list a match by alias as a near miss.
+		if (aliasesUnread) status.aliasesUnread = aliasesUnread;
 		if (nodesOmitted) { status.nodesOmitted = nodesOmitted; status.lowerBound = true; }
 		kinds[name] = status;
 	}

@@ -89,7 +89,8 @@ export async function compareLayoutArtifact({ a, b, ac, bc, runsRoot, output, ta
   const detail = compareLayout(...snapshots, { aliases });
   const src = `diff/layout/${targetId}/${viewportId}.json`;
   await mkdir(dirname(join(output, src)), { recursive: true }); // The sidecar fits the read limit of `query`: the list stops at the byte bound, and the cut is counted.
-  await writeFile(join(output, src), JSON.stringify(boundComparison(detail)));
+  // R9.26: the sidecar records the aliases of run B, so a near miss can tell a match by alias.
+  await writeFile(join(output, src), JSON.stringify(boundComparison({ ...detail, aliases: { ...aliases } })));
   const policy = { lengthTolerance: LENGTH_TOLERANCE, ratioTolerance: RATIO_TOLERANCE, aliases };
   artifact.diff = { kind: 'layout', src, tool: 'test-kit-layout-compare', version: LAYOUT_VERSION, settingsHash: settingsHash(policy), changed: detail.changed,
     checks: 1, counts: detail.counts, differences: detail.differences.slice(0, REPORT_DIFFERENCES), differencesOmitted: Math.max(0, detail.differences.length - REPORT_DIFFERENCES),
