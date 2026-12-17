@@ -448,6 +448,8 @@ export async function compareRuns({ runsRoot, runA: aId, runB: bId, outputDir, k
 		}
 		entries.push({ id: target.id, kind: target.kind, title: target.title, path: target.path ?? '/', viewports: rows, artifacts: {} });
 	}
+	// R11.51: the site files of the pair, at the project entry. Without a stored `siteFiles` nothing is added (R5.1).
+	const siteFiles = await compareSiteFiles({ runsRoot, a, b, output }); if (siteFiles) { entries.push(siteFiles.entry); findings.push(...siteFiles.findings); Object.assign(checks, siteFiles.catalog); }
 	const report = { schemaVersion: SCHEMA_VERSION, meta: { title: `${a.label} → ${b.label}`, generated: now.toISOString(), matchBelow: 3, primaryViewport: [...viewports.keys()][0], viewports: [...viewports.values()], noiseFloor: null, tools: [...a.tools, ...b.tools, { name: 'pixelmatch', version: '8.0.0', settingsHash: diffSettingsHash }] }, runs: [a, b].map((run) => ({ id: run.id, side: run.side, label: run.label, at: run.at, state: run.state, ...(isHash(run.settingsHash) ? { settingsHash: run.settingsHash } : {}), durationMs: durationOf(run.timings), ...noFixtureField(run), settings: { sides: { [run.side]: run.settings.sides[run.side] }, viewports: run.settings.viewports, screenshot: run.settings.screenshot,
     targets: run.settings.targets.filter(target => target.settle !== undefined || target.settleBySide?.[run.side] !== undefined).map(target => ({ id: target.id,
       ...(target.settle !== undefined ? { settle: target.settle } : {}),
