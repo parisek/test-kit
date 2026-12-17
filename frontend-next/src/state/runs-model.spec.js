@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { changeText, countsOf, filterRows, filtersOf, rowVerdict, runsRows, sameScope, unexplainedTrend } from './runs-model.js';
+import { changeText, countsOf, durationTrend, filterRows, formatDuration, reportDuration, filtersOf, rowVerdict, runsRows, sameScope, unexplainedTrend } from './runs-model.js';
 
 const summary = (unexplained, incomplete = 0) => ({ unexplained, explained: 0, match: 2 - unexplained < 0 ? 0 : 2, oracle: 0, unclassified: 0, incomplete });
 const row = (id, fields = {}) => ({ id, kind: 'update', targets: 2, viewports: 1, summary: summary(0), available: true, ...fields });
@@ -52,6 +52,23 @@ describe('Runs model (R10.25)', () => {
 		expect(rowVerdict(full)).toEqual({ name: 'unclassified', word: 'not measured' });
 		expect(rowVerdict({ ...full, unexplained: 1 })).toEqual({ name: 'unexplained', word: 'unexplained' });
 		expect(rowVerdict(null)).toBe(null);
+	});
+	it('reads the run time of the newest run of a report, else a gap (R10.25, R6.41)', () => {
+		const pair = { pair: { bRunId: 'b' }, runs: [{ id: 'a', durationMs: 1000 }, { id: 'b', durationMs: 2500 }] };
+		expect(reportDuration(pair)).toBe(2500);
+		expect(reportDuration({ subject: { runId: 'a' }, runs: [{ id: 'a', durationMs: 7 }] })).toBe(7);
+		for (const bad of [null, {}, { pair: { bRunId: 'b' }, runs: [{ id: 'b', durationMs: null }] }, { pair: { bRunId: 'b' }, runs: [{ id: 'b', durationMs: -1 }] }, { pair: { bRunId: 'b' }, runs: [{ id: 'b', durationMs: 1.5 }] }, { pair: { bRunId: 'x' }, runs: pair.runs }]) {
+			expect(reportDuration(bad)).toBe(null);
+		}
+	});
+	it('shows the run time over the trend rows, waits for every read, and says when none is recorded', () => {
+		const trend = [{ id: 'a' }, { id: 'b' }];
+		expect(durationTrend(trend, { a: 1000 })).toEqual({ state: 'loading', points: [] });
+		expect(durationTrend(trend, { a: null, b: null })).toEqual({ state: 'none', points: [] });
+		expect(durationTrend(trend, { a: null, b: 61500 })).toEqual({ state: 'ready', points: [{ id: 'a', value: null }, { id: 'b', value: 61500 }] });
+		expect(formatDuration(1234)).toBe('1.2 s');
+		expect(formatDuration(61500)).toBe('1 min 2 s');
+		expect(formatDuration(null)).toBe('unknown');
 	});
 });
 

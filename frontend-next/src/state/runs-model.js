@@ -80,3 +80,30 @@ export function countsOf(summary) {
 	if (summary.incomplete > 0) list.push({ name: 'incomplete', word: 'incomplete', value: summary.incomplete });
 	return list;
 }
+
+// The run time of a report (R10.25, R6.41): `durationMs` of its newest run, the run B of a pair or the run of a
+// subject report. Whole milliseconds or null; anything else is a gap, never 0 (principle 1).
+export function reportDuration(report) {
+	if (!report || typeof report !== 'object' || !Array.isArray(report.runs)) return null;
+	const runId = report.pair?.bRunId ?? report.subject?.runId;
+	if (typeof runId !== 'string') return null;
+	const run = report.runs.find((item) => item && typeof item === 'object' && item.id === runId);
+	return Number.isSafeInteger(run?.durationMs) && run.durationMs >= 0 ? run.durationMs : null;
+}
+
+// The run time over the same rows as the unexplained trend. `durations` maps a row id to its duration or null.
+// A row that is not read yet is undefined: the trend waits. With no duration at all, it says so.
+export function durationTrend(trend, durations) {
+	const points = trend.map((point) => ({ id: point.id, value: durations[point.id] }));
+	if (points.some((point) => point.value === undefined)) return { state: 'loading', points: [] };
+	if (points.every((point) => point.value === null)) return { state: 'none', points: [] };
+	return { state: 'ready', points };
+}
+
+// "1.2 s", "3 min 4 s": a duration measured on one machine, as text.
+export function formatDuration(ms) {
+	if (!Number.isFinite(ms)) return 'unknown';
+	if (ms < 60000) return `${(ms / 1000).toFixed(1)} s`;
+	const minutes = Math.floor(ms / 60000);
+	return `${minutes} min ${Math.round((ms % 60000) / 1000)} s`;
+}

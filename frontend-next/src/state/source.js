@@ -6,11 +6,15 @@ export function classifySource(status, text) {
 	if (!(status >= 200 && status < 300)) return { kind: 'error', message: `The server answered HTTP ${status}.` };
 	const body = typeof text === 'string' ? text.replace(/^﻿/, '') : '';
 	if (/^\s*</.test(body)) return { kind: 'missing' };
+	let data;
 	try {
-		return { kind: 'data', data: JSON.parse(body) };
+		data = JSON.parse(body);
 	} catch {
 		return { kind: 'error', message: 'The file is not valid JSON.' };
 	}
+	// A report and an index are JSON objects (R10.10, R10.13).
+	if (!data || typeof data !== 'object' || Array.isArray(data)) return { kind: 'error', message: 'The file is not a JSON object.' };
+	return { kind: 'data', data };
 }
 
 // Loads report.json, then index.json (R10.10, R10.23). `get(path)` resolves { status, text } or throws.

@@ -1,10 +1,11 @@
 <script setup>
 // Runs (R10.25): the reports of index.json, newest first, with counts, the change against the next older
 // row when the two compare, filters and the unexplained trend. Report data is untrusted text: only text nodes.
-import { computed, ref } from 'vue';
-import { countsOf, filterRows, filtersOf, rowVerdict, runsRows, unexplainedTrend } from '../state/runs-model.js';
+import { computed, ref, watch } from 'vue';
+import { countsOf, durationTrend, filterRows, filtersOf, formatDuration, reportDuration, rowVerdict, runsRows, unexplainedTrend } from '../state/runs-model.js';
 
-const props = defineProps({ index: { type: Object, required: true } });
+// `readReport(id)` resolves the parsed report.json of a row, or null when it cannot be read.
+const props = defineProps({ index: { type: Object, required: true }, readReport: { type: Function, default: null } });
 const filter = ref('all');
 const rows = computed(() => runsRows(props.index.reports));
 const filters = computed(() => filtersOf(rows.value));
@@ -12,6 +13,23 @@ const filters = computed(() => filtersOf(rows.value));
 const active = computed(() => (filters.value.some((item) => item.id === filter.value) ? filter.value : 'all'));
 const shown = computed(() => filterRows(rows.value, active.value));
 const trend = computed(() => unexplainedTrend(rows.value));
+// R10.25: the run time over the same rows needs runs[].durationMs, which index.json does not hold, so the viewer
+// reads the report.json of at most those 8 rows. An unavailable row, or a report without a duration, is a gap.
+const durations = ref({});
+watch(trend, async (points) => {
+	const next = {};
+	await Promise.all(points.map(async ({ id }) => {
+		if (Object.hasOwn(durations.value, id)) { next[id] = durations.value[id]; return; }
+		const row = rows.value.find((item) => item.id === id);
+		let report = null;
+		if (row?.available && props.readReport) {
+			try { report = await props.readReport(id); } catch { report = null; }
+		}
+		next[id] = reportDuration(report);
+	}));
+	durations.value = next;
+}, { immediate: true });
+const runTime = computed(() => durationTrend(trend.value, durations.value));
 
 const localTime = (iso) => {
 	if (!iso) return 'time unknown';
@@ -31,6 +49,11 @@ const localTime = (iso) => {
 			Unexplained over the last {{ trend.length }} comparable runs, oldest first:
 			<span v-for="(point, i) in trend" :key="`${i}-${point.id}`">{{ i ? ' · ' : '' }}{{ point.value === null ? 'unknown' : point.value }}</span>
 		</p>
+		<p v-if="trend.length > 1 && runTime.state === 'ready'" class="tk-trend" data-run-time>
+			Run time over the same runs, oldest first, measured on this machine:
+			<span v-for="(point, i) in runTime.points" :key="`${i}-${point.id}`">{{ i ? ' · ' : '' }}{{ point.value === null ? 'unknown' : formatDuration(point.value) }}</span>
+		</p>
+		<p v-else-if="trend.length > 1 && runTime.state === 'none'" class="tk-trend" data-run-time>Run time: no durations recorded.</p>
 		<ol class="tk-rows">
 			<li v-for="(row, i) in shown" :key="`${i}-${row.id}`" class="tk-row" :data-row="row.id" :data-available="row.available ? 'true' : 'false'">
 				<a v-if="row.available" :href="`#r-${row.id}`" class="tk-row-title" :class="{ 'tk-record': !row.title }">{{ row.title ?? row.id }}</a>
@@ -39,7 +62,7 @@ const localTime = (iso) => {
 				<span v-if="rowVerdict(row.summary)" class="tk-verdict" :data-status="rowVerdict(row.summary).name"><span class="tk-dot" aria-hidden="true"></span>{{ rowVerdict(row.summary).word }}</span>
 				<span data-counts>
 					<template v-if="row.summary">
-						<span v-for="(item, i) in countsOf(row.summary)" :key="item.name" class="tk-count" :data-status="item.name" :data-zero="item.value === 0 ? 'true' : undefined">{{ i ? ' · ' : '' }}{{ item.value }} {{ item.word }}</span>
+						<template v-for="(item, i) in countsOf(row.summary)" :key="item.name">{{ i ? ' · ' : '' }}<span class="tk-count" :data-status="item.name" :data-zero="item.value === 0 ? 'true' : undefined">{{ item.value }} {{ item.word }}</span></template>
 					</template>
 					<template v-else>counts unknown</template>
 				</span>

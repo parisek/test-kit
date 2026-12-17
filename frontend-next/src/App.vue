@@ -5,7 +5,7 @@
 import { computed, onBeforeUnmount, onMounted, watchEffect } from 'vue';
 import IconTooltip from './components/ui/IconTooltip.vue';
 import RunsView from './components/RunsView.vue';
-import { loadSource } from './state/source.js';
+import { classifySource, loadSource } from './state/source.js';
 import { createViewer } from './state/viewer.js';
 
 const storage = (() => {
@@ -21,6 +21,12 @@ const onHash = () => dispatch('hash', window.location.hash);
 const get = async (path) => {
 	const response = await fetch(path, { cache: 'no-store' });
 	return { status: response.status, text: await response.text() };
+};
+// The report.json of a Runs row, built from the validated id (R10.13), never from `path`.
+const readReport = async (id) => {
+	const response = await get(`reports/${id}/report.json`);
+	const result = classifySource(response.status, response.text);
+	return result.kind === 'data' ? result.data : null;
 };
 const load = async () => dispatch('source', await loadSource(get));
 // R10.25: while the page is visible, Runs reads index.json again every 30 seconds.
@@ -105,7 +111,7 @@ const view = computed(() => {
 			<p>The store holds no run and no report. Start the first run in the project:</p>
 			<p><code>npx test-kit run</code></p>
 		</section>
-		<RunsView v-else-if="view === 'runs'" :index="state.index" />
+		<RunsView v-else-if="view === 'runs'" :index="state.index" :read-report="readReport" />
 		<section v-else class="tk-state" data-state="not-built">
 			<h1>Not built yet</h1>
 			<p>This is the viewer of test-kit 2.0 under construction. Its screens arrive wave by wave. The viewer of this release is the 1.x viewer.</p>

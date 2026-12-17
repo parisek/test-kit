@@ -121,6 +121,8 @@ describe('Runs (R10.25)', () => {
 		expect(rows[1].find('a').exists()).toBe(false);
 		expect(rows[1].text()).toMatch(/unavailable/);
 		expect(wrapper.find('[data-trend]').text()).toMatch(/0 · 1/);
+		// rep1 is unavailable and rep2 has no report.json here: no duration at all.
+		expect(wrapper.find('[data-run-time]').text()).toBe('Run time: no durations recorded.');
 		expect(rows[0].find('[data-counts]').text()).toBe('1 unexplained · 0 explained · 1 match');
 		expect(rows[0].find('.tk-verdict').text()).toBe('unexplained');
 		await wrapper.find('[data-filter=differences]').trigger('click');
@@ -164,4 +166,17 @@ describe('Runs (R10.25)', () => {
 		wrapper.unmount();
 		vi.useRealTimers();
 	});
+	it('reads the run time of the trend rows from their report.json (R10.25)', async () => {
+		const ready = { ...INDEX, reports: INDEX.reports.map((r) => ({ ...r, path: `reports/${r.id}/report.json` })) };
+		serve({
+			'index.json': ready,
+			'reports/rep2/report.json': { pair: { bRunId: 'b' }, runs: [{ id: 'b', durationMs: 61500 }] },
+			'reports/rep1/report.json': { pair: { bRunId: 'b' }, runs: [{ id: 'b', durationMs: null }] },
+		});
+		const wrapper = await open();
+		await flushPromises();
+		expect(wrapper.find('[data-run-time]').text()).toMatch(/oldest first, measured on this machine: unknown · 1 min 2 s/);
+		wrapper.unmount();
+	});
 });
+

@@ -8,6 +8,7 @@ describe('sources (R10.10, R10.23)', () => {
 		expect(classifySource(500, '{}')).toMatchObject({ kind: 'error' });
 		expect(classifySource(200, '{"a":1}')).toEqual({ kind: 'data', data: { a: 1 } });
 		expect(classifySource(200, '{oops')).toMatchObject({ kind: 'error', message: 'The file is not valid JSON.' });
+		for (const body of ['null', '[1]', '3', '"x"']) expect(classifySource(200, body)).toMatchObject({ kind: 'error', message: 'The file is not a JSON object.' });
 	});
 	const server = (files) => async (path) => (path in files ? files[path] : { status: 404, text: '' });
 	it('prefers report.json and falls back to index.json only when it is missing', async () => {
