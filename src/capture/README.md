@@ -172,6 +172,9 @@ artifact only. The settings hash of a layer binds its version and its own settin
 - `security` (R6.68, #533): `security.js` records the `http:` requests from the navigation on and reads the navigation
   response, the cookies of the context and the settled DOM once, before the console window ends.
 - `aria` (R6.71, #534): `aria.js` reads the aria snapshot of the scope of the screenshot after it.
+- `consent` (R6.60 to R6.62, #531): `consent.js` takes each decision of the route from the navigation on. The consent
+  action runs after the read-only steps, with its own time limit (the rest of the window plus 8000 ms). A write or a
+  navigation to another origin of the click fails `consent` only. A popup of the click is closed and recorded.
 
 ## Progress (R6.44 to R6.46, #521)
 

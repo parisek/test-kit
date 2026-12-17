@@ -210,7 +210,7 @@ export const DEFAULT_ARTIFACTS = Object.freeze(['screenshot']);
 export const CAPTURE_ARTIFACTS = Object.freeze(['screenshot', 'html', 'status', 'content', 'behavior', 'layout', 'site-files', ...LAYER_ARTIFACTS]);
 
 export function normalizeConfig(input) {
-  object(input, 'config', ['schemaVersion', 'sides', 'targets', 'viewports', 'artifacts', 'checks', 'runsRoot', 'screenshot', 'rules', 'known_diffs', 'content', 'behavior', 'packs', 'targetSource', 'layout', 'components']);
+  object(input, 'config', ['schemaVersion', 'sides', 'targets', 'viewports', 'artifacts', 'checks', 'runsRoot', 'screenshot', 'rules', 'known_diffs', 'content', 'behavior', 'packs', 'targetSource', 'layout', 'components', 'cookieBar']);
   if (input.schemaVersion !== 1) fail('schemaVersion must be 1');
   object(input.sides, 'sides');
   const sideEntries = Object.entries(input.sides);
@@ -352,6 +352,17 @@ export function normalizeConfig(input) {
     behavior[key] = value;
   }
   if (artifacts.includes('behavior') && !behavior.source) fail('behavior requires a trusted source directory');
+  // Section 6, "New layers": the consent action and the interaction probes change the page, and so does a behavior
+  // contract. A run that selects one of the two must not select behavior.
+  for (const kind of ['consent', 'interaction']) if (artifacts.includes(kind) && artifacts.includes('behavior')) fail(`the artifacts ${kind} and behavior cannot run together: both change the page. Capture them in two runs`);
+  // R6.60: the optional cookie bar of the consent artifact. It enters the settings hash of that artifact only.
+  let cookieBar;
+  if (input.cookieBar !== undefined) {
+    const bar = object(input.cookieBar, 'cookieBar', ['accept', 'waitMs']);
+    cookieBar = {};
+    if (bar.accept !== undefined) cookieBar.accept = text(bar.accept, 'cookieBar.accept', 2048);
+    if (bar.waitMs !== undefined) cookieBar.waitMs = number(bar.waitMs, 'cookieBar.waitMs', 0, 10000);
+  }
   behavior.lockfile ??= 'package-lock.json';
   behavior.projects = {};
   for (const [key, value] of Object.entries(object(behaviorInput.projects ?? {}, 'behavior.projects'))) {
@@ -380,5 +391,5 @@ export function normalizeConfig(input) {
   if (namesDefaultInputs(runsRoot)) fail(`runsRoot must not be inside ${DEFAULT_INPUTS}`);
   const shot = object(input.screenshot ?? {}, 'screenshot', ['timeoutMs', 'fullPage']);
   const screenshot = { timeoutMs: number(shot.timeoutMs ?? 30000, 'timeoutMs', 1, 120000), fullPage: bool(shot.fullPage ?? true, 'fullPage') };
-  return freeze({ schemaVersion: 1, sides, targets, ...(targetSource ? { targetSource } : {}), viewports, artifacts: [...artifacts], checks, packs, content, behavior, runsRoot, screenshot, ...(layout ? { layout } : {}), ...(components ? { components } : {}), rules: normalizeRules(input.rules), known_diffs: normalizeKnown(input.known_diffs) });
+  return freeze({ schemaVersion: 1, sides, targets, ...(targetSource ? { targetSource } : {}), viewports, artifacts: [...artifacts], checks, packs, content, behavior, runsRoot, screenshot, ...(layout ? { layout } : {}), ...(components ? { components } : {}), ...(cookieBar ? { cookieBar } : {}), rules: normalizeRules(input.rules), known_diffs: normalizeKnown(input.known_diffs) });
 }
