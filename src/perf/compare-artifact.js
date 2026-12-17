@@ -6,6 +6,7 @@ import { relativePath } from '../report/safe.js';
 import { settingsHash } from '../config/settings.js';
 import { comparePerformance, validatePerformanceSnapshot, extractMetrics, METRICS } from './model.js';
 import { storedBlocked } from './isolation.js';
+import { speedFacts } from './facts.js';
 
 const MAX_RAW_BYTES = 20 * 1024 * 1024;
 const MAX_SUMMARY_BYTES = 2 * 1024 * 1024;
@@ -28,6 +29,7 @@ export async function comparePerformanceArtifact({ a, b, ac, bc, runsRoot, outpu
   const indexes = [ac?.artifacts?.lighthouse, bc?.artifacts?.lighthouse];
   const result = { kind: 'lighthouse', state: artifactState(...indexes), a: null, b: null, diff: null };
   const snapshots = [];
+  const raws = { a: [], b: [] };
   for (const [index, run, side] of [[indexes[0], a, 'a'], [indexes[1], b, 'b']]) {
     if (index?.state !== 'captured') { snapshots.push(null); continue; }
     try {
@@ -48,6 +50,7 @@ export async function comparePerformanceArtifact({ a, b, ac, bc, runsRoot, outpu
           || Object.keys(METRICS).some(metric => measured[metric] !== snapshot.metrics[metric].samples[number])) {
           throw new Error('Raw performance report does not match its samples.');
         }
+        raws[side].push(raw);
         const html = await readSidecar(join(runsRoot, run.id), report.html, MAX_RAW_BYTES);
         const jsonSrc = `runs/${run.id}/${report.json}`, htmlSrc = `runs/${run.id}/${report.html}`;
         await store(output, jsonSrc, json); await store(output, htmlSrc, html);
@@ -71,7 +74,8 @@ export async function comparePerformanceArtifact({ a, b, ac, bc, runsRoot, outpu
     return { artifact: result, findings: [], exitCode: 0 };
   }
   const comparison = comparePerformance(...snapshots, { environmentA, environmentB, budgets, failOnBudget });
-  const detail = { ...comparison, a: comparisonSide(snapshots[0]), b: comparisonSide(snapshots[1]) };
+  // R6.57: the LCP element and the page weight of each side, from the raw reports that this comparison read.
+  const detail = { ...comparison, a: comparisonSide(snapshots[0]), b: comparisonSide(snapshots[1]), facts: { a: speedFacts(raws.a), b: speedFacts(raws.b) } };
   const bytes = Buffer.from(JSON.stringify(detail));
   if (bytes.length > MAX_SUMMARY_BYTES) throw new Error('Performance comparison exceeds its limit.');
   const src = `diff/lighthouse/${targetId}/${viewportId}.json`;

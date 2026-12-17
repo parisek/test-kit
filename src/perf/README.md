@@ -43,6 +43,8 @@ More than three targets need explicit consent. A side with `production: true` ne
 Raw JSON and HTML stay in the immutable local run directory.
 The report integration must publish summary metrics and safe relative paths only.
 It must not put a raw Lighthouse report into `report.json`.
+
+Speed facts (R6.57, R6.58, #529): when the comparison reads the raw reports, `facts.js` takes two audits of each one and writes `facts: { a, b }` into the comparison sidecar. Each side is `{ weight, lcpElement }`. `weight` is the median, min and max of `total-byte-weight` over the measured audits. `lcpElement` is the node of `lcp-breakdown-insight`: in Lighthouse 13.6.0 it is the item of type `node` in `audits["lcp-breakdown-insight"].details.items` (`selector` cut to 300 characters, `nodeLabel` cut to 120; no snippet). The fixture `tests/fixtures/lighthouse/lcp-13.6.0.json` is a trimmed raw report of `example-site` (2026-12-15). The facts add no finding, budget, noise rule or class, and never compare A with B. The label is page text: a reader writes it as text. `readSpeedFacts` reads a malformed side as `null` and a malformed value as no facts.
 Two environment identifiers must match before comparison. Two tool and settings identities must also match.
 
 Sources checked on 2026-10-09:
