@@ -4,7 +4,8 @@ import { dirname, basename, resolve } from 'node:path';
 import { adaptReport } from '../report/model.js';
 import { readSidecar } from '../artifacts/compare.js';
 import { hasLineLists, safeLines, safeCount } from '../checks/builtin/text-difference.js';
-import { ABSOLUTE_ARTIFACTS } from '../report/catalog.js';
+import { ABSOLUTE_ARTIFACTS, LAYER_ARTIFACTS } from '../report/catalog.js';
+import { LAYERS, MAX_LAYER_BYTES } from '../layers/index.js';
 import { allowlistCounts } from '../allowlist/model.js';
 import { decisionCounts, decisionKey } from '../decisions/model.js';
 import { standingCounts, standingExplained } from '../standing/model.js';
@@ -58,7 +59,7 @@ function bounded(result) {
 
 export async function queryArtifact(reportPath, { target, viewport, artifact, maxLines = 40 }) {
   const absolute = ABSOLUTE_ARTIFACTS.includes(artifact);
-  if (!['html', 'status', 'content', 'behavior', 'layout', 'lighthouse', ...ABSOLUTE_ARTIFACTS].includes(artifact)) throw new Error('Artifact must be html, status, content, behavior, layout, lighthouse, lint, or a11y.');
+  if (!['html', 'status', 'content', 'behavior', 'layout', 'lighthouse', ...LAYER_ARTIFACTS, ...ABSOLUTE_ARTIFACTS].includes(artifact)) throw new Error(`Artifact must be html, status, content, behavior, layout, lighthouse, ${LAYER_ARTIFACTS.join(', ')}, lint, or a11y.`);
   if (viewport == null && !absolute) throw new Error('Artifact needs a viewport.');
   if (!Number.isInteger(maxLines) || maxLines < 1 || maxLines > 100) throw new Error('maxLines must be 1..100.');
   const path = resolve(reportPath), root = dirname(path);
@@ -102,6 +103,21 @@ export async function queryArtifact(reportPath, { target, viewport, artifact, ma
     if (artifact === 'a11y' && row) {
       Object.assign(result, await contrastAnswer(root, index, maxLines));
       fitContrastAnswer(result);
+    }
+    return bounded(result);
+  }
+  // Section 6, "New layers": a 1.9 capture artifact returns the stored facts of both sides, bounded by --max-lines.
+  if (LAYER_ARTIFACTS.includes(artifact)) {
+    if (index.state === 'complete' && index.a?.src && index.b?.src) {
+      const layer = LAYERS[artifact];
+      // The reader refuses a whole file and names the run (section 6, "New layers"). No stored text reaches the message.
+      const side = async (src, name, id) => {
+        try { return layer.read(JSON.parse(await readSidecar(root, src, MAX_LAYER_BYTES))); }
+        catch { throw new Error(`The ${artifact} file of run ${name} (${markCut(String(id), 100)}) is missing, invalid, or exceeds its limit.`); }
+      };
+      const origin = id => { const run = (report.runs ?? []).find(item => item?.id === id); try { return new URL(run.settings.sides[run.side].origin).origin; } catch { return null; } };
+      result.facts = layer.answer(await side(index.a.src, 'A', report.pair?.aRunId), await side(index.b.src, 'B', report.pair?.bRunId), { a: origin(report.pair?.aRunId), b: origin(report.pair?.bRunId) }, maxLines);
+      if (!fitLists(result, () => layer.lists(result.facts))) throw new Error('The answer exceeds the query byte limit. Open the report in the viewer.');
     }
     return bounded(result);
   }

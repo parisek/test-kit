@@ -11,6 +11,7 @@ import { artboardRefProblem } from '../design/claude-design-refs.js';
 import { DEFAULT_RUNS_ROOT, DEFAULT_INPUTS, namesDefaultInputs } from './store.js';
 import { normalizeLayoutParts, normalizeLayoutConfig } from '../layout/declaration.js';
 import { COMPONENT_PREFIX } from '../compare/components.js';
+import { LAYER_ARTIFACTS } from '../report/catalog.js';
 const ID = /^[a-zA-Z0-9][a-zA-Z0-9_-]{0,63}$/;
 
 function fail(message) { throw new Error(`Invalid configuration: ${message}`); }
@@ -205,7 +206,8 @@ function normalizeTargetSource(value, sides) {
 
 export const DEFAULT_ARTIFACTS = Object.freeze(['screenshot']);
 // The artifacts a capture accepts. `layout` is an addition (R6.14): it runs only when a run selects it (R5.1).
-export const CAPTURE_ARTIFACTS = Object.freeze(['screenshot', 'html', 'status', 'content', 'behavior', 'layout', 'site-files']);
+// The 1.9 capture artifacts (section 6, "New layers") are additions too: each runs only when a run selects it.
+export const CAPTURE_ARTIFACTS = Object.freeze(['screenshot', 'html', 'status', 'content', 'behavior', 'layout', 'site-files', ...LAYER_ARTIFACTS]);
 
 export function normalizeConfig(input) {
   object(input, 'config', ['schemaVersion', 'sides', 'targets', 'viewports', 'artifacts', 'checks', 'runsRoot', 'screenshot', 'rules', 'known_diffs', 'content', 'behavior', 'packs', 'targetSource', 'layout', 'components']);
