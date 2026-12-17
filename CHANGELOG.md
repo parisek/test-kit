@@ -14,6 +14,8 @@ Versions follow semver. Each release uses an immutable git tag.
 
 - Contrast facts (R6.47, R6.48, #525): with the `a11y` pack, the stored artifact keeps the ratio, the expected ratio, the colours and the text size of each `color-contrast` node of axe (violations, incomplete and passes, also inside frames). `query REPORT --target ID --viewport ID --artifact a11y` shows them with counts. The key is data, not a check: the findings, states and classes stay the same.
 
+- Machine readability checks (R6.53 to R6.56, #528): eight opt-in content checks read the stored server HTML (`meta-description`, `canonical`, `robots-noindex`, `json-ld`, `landmarks`, `button-link`, `control-label`, `text-without-js`). The name `machine-readability` selects all eight. They need the `html` artifact. The content check version rises to 1.2.0; sidecars of 1.0.0 and 1.1.0 still load.
+
 ### Changed
 
 - `diff` refreshes the store viewer when it writes its report into `reports/<id>/` of the default store (R10.16, #566), so the Home lists the report at once. Any other `--output` folder stays outside the store and refreshes nothing.
