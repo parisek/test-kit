@@ -37,6 +37,7 @@ import { LAYERS, LAYER_KINDS, layerTool } from '../layers/index.js';
 import { storeLayer } from '../layers/store.js';
 import { watchConsole } from './console.js';
 import { watchSecurity } from './security.js';
+import { readAria } from './aria.js';
 import { createKeepFinder } from './keep-store.js';
 import { DEADLINE_CODE, deadlineError, isTransientFailure, markTransient, navigationAbortCode, captureWithRetries, parseRetries } from './retry.js';
 
@@ -82,6 +83,9 @@ function targetProvenance(config, side, target, provenance) {
   if (provenance.content) result.content = { ...provenance.content, settingsHash: settingsHash({ ...contentSettings(config, side, target), browser: BROWSER_SETTINGS }) };
   // R6.14: the layout read binds the settle recipe of the target, like the content snapshot.
   if (provenance.layout) result.layout = { ...provenance.layout, settingsHash: settingsHash({ ...layoutSettings(config, side, target, LAYOUT_VERSION), browser: BROWSER_SETTINGS }) };
+  // R6.71, R8.9: the aria record depends on its scope (the body, or the first match of each selector), so a component
+  // snapshot never compares with a page snapshot (as for content, R7.9).
+  if (provenance.aria) result.aria = { ...provenance.aria, settingsHash: settingsHash({ layer: provenance.aria.settingsHash, scope: target.selector ?? null }) };
   return result;
 }
 
@@ -133,6 +137,7 @@ async function captureOne(browser, config, side, target, viewport, runDir, prove
   const settleProgress = {};
   // R6.40: the durations of the cell. The timer starts with the navigation step; each return and each failure stores them.
   const cellTimer = createCellTimer(() => performance.now(), onStep);
+  const cellStart = performance.now();
   cellTimer.step('navigate');
   const deadline = new Promise((_, reject) => {
     timer = setTimeout(() => { expired = true; reject(deadlineError()); }, config.screenshot.timeoutMs);
@@ -412,6 +417,10 @@ async function captureOne(browser, config, side, target, viewport, runDir, prove
     // change its pixels. The console window ends with the last read-only step (R6.65).
     const valid = () => !expired && !edge && !blocked && !unexpectedNavigation && onSide(page.url());
     const captureLayers = async () => {
+      if (config.artifacts.includes('aria')) {
+        phase = 'aria';
+        artifacts.aria = await storeLayer({ kind: 'aria', provenance: provenance.aria, runDir, targetId: target.id, viewportId: viewport.id, valid, read: () => readAria(page, target, () => config.screenshot.timeoutMs - (performance.now() - cellStart)) });
+      }
       if (securityWatch) {
         phase = 'security';
         artifacts.security = await storeLayer({ kind: 'security', provenance: provenance.security, runDir, targetId: target.id, viewportId: viewport.id, valid, read: () => securityWatch.read({ context, response }) });
@@ -609,7 +618,7 @@ export async function capture({ configPath, side, label = '', runsRoot, artifact
     run.tools.push({ name: 'chromium', version: browser.version(), settingsHash: hash });
     // Section 6, "New layers": the settings hash of a 1.9 capture artifact binds its version and its own settings only (R6.4).
     const layerProvenance = kind => ({ tool: layerTool(kind), version: LAYERS[kind].version, browserVersion: browser.version(),
-      settingsHash: settingsHash({ artifact: kind, version: LAYERS[kind].version, settings: LAYERS[kind].settings(config, side), browser: BROWSER_SETTINGS }) });
+      settingsHash: settingsHash({ artifact: kind, version: LAYERS[kind].version, settings: LAYERS[kind].settings(config, side, { playwrightVersion: tool.version }), browser: BROWSER_SETTINGS }) });
     const provenance = Object.fromEntries(config.artifacts.filter(kind => kind !== 'screenshot').map(kind => [kind, LAYER_KINDS.includes(kind) ? layerProvenance(kind) : {
       tool: kind === 'behavior' ? 'test-kit-behavior' : kind === 'layout' ? 'test-kit-layout' : 'playwright', version: kind === 'behavior' ? BEHAVIOR_VERSION : kind === 'layout' ? LAYOUT_VERSION : tool.version, browserVersion: browser.version(),
       settingsHash: settingsHash({ ...(kind === 'content' ? contentSettings(config, side) : kind === 'layout' ? layoutSettings(config, side, undefined, LAYOUT_VERSION) : responseSettings(config, kind)), browser: BROWSER_SETTINGS }),
