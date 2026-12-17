@@ -8,7 +8,8 @@ import { artifactState } from '../artifacts/state.js';
 import { settingsHash, settleRecipe, settlementMatches } from '../config/settings.js';
 import { validateContentSnapshot } from './snapshot.js';
 import { compareContentSnapshots } from './compare.js';
-import { CHECK_VERSION } from '../checks/index.js';
+import { CHECK_VERSION, needsServerHtml } from '../checks/index.js';
+import { serverHtml, pageLocation } from './server-html.js';
 import { safeCount } from '../checks/builtin/text-difference.js';
 
 export async function compareContentArtifact({ a, b, ac, bc, runsRoot, output, targetId, viewportId, contentChecks, contentExpectedLanguage }) {
@@ -52,8 +53,10 @@ export async function compareContentArtifact({ a, b, ac, bc, runsRoot, output, t
       if (!checks.includes('expect-text') || typeof index.bodyPath !== 'string' || !index.bodyPath.endsWith('.body.html.gz')) return undefined;
       try { return gunzipSync(await readSidecar(join(runsRoot, run.id), index.bodyPath), { maxOutputLength: 2 * 1024 * 1024 }).toString('utf8'); } catch { return undefined; }
     };
+    // R6.53: the machine readability checks read the stored html artifact of the same run and cell.
+    const server = async (run, capture) => needsServerHtml(checks) ? { serverHtml: await serverHtml({ run, capture, expectStatus: target?.expectStatus, runsRoot }), ...pageLocation(run, targetId) } : {};
     const detail = compareContentSnapshots(...snapshots, { checks, expectedLanguage: policy(b).expectedLanguage, expectText, fragment,
-      htmlA: await html(indexes[0], a), htmlB: await html(indexes[1], b),
+      htmlA: await html(indexes[0], a), htmlB: await html(indexes[1], b), serverA: await server(a, ac), serverB: await server(b, bc),
       targetId, viewportId, sideA: a.side, sideB: b.side, responsesA: responses(a, viewportId), responsesB: responses(b, viewportId) });
     const src = `diff/content/${targetId}/${viewportId}.json`;
     await mkdir(dirname(join(output, src)), { recursive: true }); await writeFile(join(output, src), JSON.stringify(detail));

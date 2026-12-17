@@ -1,4 +1,4 @@
-import { builtinChecks } from '../checks/index.js';
+import { builtinChecks, expandCheckGroups } from '../checks/index.js';
 import { parseIdList } from '../capture/selection.js';
 import { CAPTURE_ARTIFACTS } from '../config/normalize.js';
 import { PAIR_KINDS } from '../report/model.js';
@@ -130,8 +130,10 @@ export function parseCommand(argv) {
   if (['capture', 'diff', 'import'].includes(command)) for (const name of ['target', 'viewport']) if (options[name]) parseIdList(options[name], name);
   if (options.artifacts && options.artifacts.split(',').some(kind => !CAPTURE_ARTIFACTS.includes(kind))) throw new Error('Unknown capture artifact');
   if (options.checks && !(options.checks === 'none' && ['run', 'before', 'after'].includes(command))) {
-    const ids = options.checks.split(',');
+    // R6.53: a group name expands here, so every later step reads check IDs only.
+    const ids = expandCheckGroups(options.checks.split(','));
     if (ids.length > Object.keys(builtinChecks).length || new Set(ids).size !== ids.length || ids.some(id => !Object.hasOwn(builtinChecks, id))) throw new Error('Unknown or duplicate content check');
+    options.checks = ids.join(',');
   }
   if (options['max-lines']) options.maxLines = integer(options['max-lines'], '--max-lines', 1, 100);
   if (options.kind && !PAIR_KINDS.includes(options.kind)) throw new Error('Unknown pair kind');
@@ -140,7 +142,8 @@ export function parseCommand(argv) {
   if (options.port) options.port = integer(options.port, '--port', 0, 65535);
   return { command, positions, options };
 }
-// capture, import and plain perf refresh the viewer when they wrote the default store (#312). diff writes only --output.
+// capture, import and plain perf refresh the viewer when they wrote the default store (#312). diff refreshes it only when
+// its --output is in reports/ of the default store (#566).
 async function refreshLowLevel(result, options) {
   const { refreshDefaultStoreViewer } = await import('../workflow/index.js');
   return refreshDefaultStoreViewer(result, options.config ?? 'test-kit.config.json');
@@ -286,7 +289,14 @@ export async function dispatch({ command, positions, options }, dependencies = {
       since = (report) => computeDelta(reportA, report, { reportId });
     }
     const result = await compareRuns({ allowlistEntries, decisionEntries, standingEntries, runsRoot: loaded.runsRoot, runA: positions[0], runB: positions[1], outputDir: resolve(loaded.configDir, options.output), kind: options.kind, rules: loaded.config.rules, known_diffs: loaded.config.known_diffs, contentChecks: options.checks?.split(','), contentExpectedLanguage: loaded.config.content?.expectedLanguage, componentClassPrefix: loaded.config.components?.classPrefix, failOnBudget: options['fail-on-budget'] ?? false, filter: options.target || options.viewport ? { targets: options.target?.split(','), viewports: options.viewport?.split(',') } : undefined, ...(since ? { delta: since } : {}) });
-    return { output: { reportPath: result.reportPath }, exitCode: result.exitCode ?? 0 };
+    const output = { output: { reportPath: result.reportPath }, exitCode: result.exitCode ?? 0 };
+    // #566: a report that diff writes into `reports/<id>/` of the default store refreshes the store viewer, so the Home
+    // lists it. Any other --output folder is outside the store, and diff refreshes nothing (R10.16).
+    const { DEFAULT_RUNS_ROOT } = await import('../config/store.js');
+    const { dirname, join } = await import('node:path');
+    const store = dirname(resolve(loaded.configDir, DEFAULT_RUNS_ROOT));
+    if (loaded.runsRoot === join(store, 'runs') && dirname(resolve(loaded.configDir, options.output)) === join(store, 'reports')) return refreshLowLevel(output, options);
+    return output;
   }
   if (command === 'tests') {
     const { testInventory } = await import('../query/inventory.js');
