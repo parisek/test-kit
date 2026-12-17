@@ -69,6 +69,19 @@ test('R9.23, R9.24, R9.25: the failing cells against the matching cells, with th
 	} finally { await rm(dir, { recursive: true, force: true }); }
 });
 
+test('R9.23, R11.6: the groups follow the shared classifier: a finding with no viewport, and an empty check set', async () => {
+	const entries = [target('wide'), target('empty'), target('plain')];
+	entries[1].viewports[0].artifacts.content.diff.checks = 0;
+	const value = report(entries, [outline('wide', { viewportId: null })]);
+	assert.deepEqual(validateReport(value), []);
+	const { dir, path } = await written(value);
+	try {
+		const answer = await queryExceptions(path, { check: 'heading-outline' });
+		assert.deepEqual(answer.counts, { failing: 1, explained: 0, matching: 1, unmeasured: 1 }, 'a finding with no viewportId fails each viewport; a content artifact that ran no check is unmeasured, never matching');
+		assert.deepEqual(answer.failing, [{ targetId: 'wide', viewportId: 'desktop', findings: 1 }]);
+	} finally { await rm(dir, { recursive: true, force: true }); }
+});
+
 test('R9.23: explained cells, a check with no comparison, an index without scope and the checkless comparisons', async () => {
 	const entries = [target('one'), target('two'), target('three', { scope: false }), target('four', { scope: false })];
 	const value = report(entries, [pixels('one', { causeId: 'known-shift' }), pixels('two', { checkId: null }), outline('three')], { causes: [{ id: 'known-shift', known: true, label: 'Known shift' }] });
@@ -83,7 +96,7 @@ test('R9.23: explained cells, a check with no comparison, an index without scope
 		// A version 2 index makes no claim of selection: no finding there is unmeasured, a finding still fails.
 		const outlined = await queryExceptions(path, { check: 'heading-outline' });
 		assert.deepEqual(outlined.counts, { failing: 1, explained: 0, matching: 2, unmeasured: 1 });
-		// Only failing cells: no share compares, so no fact is hidden.
+		// Only matching cells: no share compares, so no fact is hidden.
 		const text = await queryExceptions(path, { check: 'text-difference' });
 		assert.deepEqual(text.counts, { failing: 0, explained: 0, matching: 2, unmeasured: 2 });
 		assert.equal(text.comparable, false);

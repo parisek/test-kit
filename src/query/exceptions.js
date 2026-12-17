@@ -8,7 +8,7 @@ import { adaptReport } from '../report/model.js';
 import { readSidecar } from '../artifacts/compare.js';
 import { comparisonDetail } from '../artifacts/schema.js';
 import { relativePath } from '../report/safe.js';
-import { artifactState, findingIsExplained } from '../report/classify.js';
+import { artifactState, artifactIndex, findingIsExplained, findingsFor } from '../report/classify.js';
 import { behaviorCheckId } from '../report/catalog.js';
 import { markCut, wasCut, fitLists } from './bound.js';
 
@@ -46,6 +46,9 @@ function selects(kind, index, check, kinds) {
 	if (Array.isArray(index?.scope?.checks)) return index.scope.checks.includes(check);
 	return kinds.has(kind);
 }
+
+// The rule of `artifactClass`: a content artifact or an absolute result with no executed check has no class.
+const ranNoCheck = (kind, index) => (kind === 'content' || index?.result) && !((index?.diff?.checks ?? index?.result?.checks) > 0);
 
 const findingOf = (check) => (finding) => CHECKLESS.includes(check) ? finding.artifact === check && finding.checkId == null : finding.checkId === check;
 
@@ -94,10 +97,16 @@ function cellsOf(report, check) {
 		for (const { viewportId, row, artifacts } of scopes) {
 			const selected = Object.entries(artifacts).filter(([kind, index]) => selects(kind, index, check, kinds));
 			if (!selected.length) continue;
-			const own = findings.filter((finding) => finding.targetId === entry.id && (viewportId === null ? finding.viewportId == null : finding.viewportId === viewportId));
+			// The findings of the cell, as the shared classifier reads them (R11.6): at viewport scope a finding of a
+			// viewport artifact with no `viewportId` counts for every viewport; at target scope only a finding with no
+			// `viewportId` of an artifact selected there.
+			const own = viewportId === null
+				? findings.filter((finding) => finding.targetId === entry.id && finding.viewportId == null && selected.some(([kind]) => kind === finding.artifact))
+				: findingsFor({ findings }, entry.id, { viewportId });
 			const scoped = selected.some(([, index]) => Array.isArray(index?.scope?.checks)) || CHECKLESS.includes(check);
 			let group;
-			if (selected.some(([kind]) => artifactState(entry, viewportId, kind) !== 'complete')) group = 'unmeasured';
+			// R8.7, R11.6: an artifact that is not complete, or that ran no check (an empty check set), measured nothing.
+			if (selected.some(([kind]) => artifactState(entry, viewportId, kind) !== 'complete' || ranNoCheck(kind, artifactIndex(entry, viewportId, kind)))) group = 'unmeasured';
 			else if (own.some((finding) => !findingIsExplained(report, finding))) group = 'failing';
 			else if (own.length) group = 'explained';
 			// An index without scope makes no claim of selection: no finding there is not a match (R9.23).
