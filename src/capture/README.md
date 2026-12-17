@@ -175,6 +175,8 @@ artifact only. The settings hash of a layer binds its version and its own settin
 - `consent` (R6.60 to R6.62, #531): `consent.js` takes each decision of the route from the navigation on. The consent
   action runs after the read-only steps, with its own time limit (the rest of the window plus 8000 ms). A write or a
   navigation to another origin of the click fails `consent` only. A popup of the click is closed and recorded.
+- `interaction` (R6.74 to R6.77, #535): `interaction.js` runs the keyboard, zoom, reflow and motion probes last, with a
+  time limit of 10000 ms. After a navigation of the consent action they are `skipped`.
 
 ## Progress (R6.44 to R6.46, #521)
 

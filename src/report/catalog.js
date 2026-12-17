@@ -9,7 +9,7 @@ export const PROJECT_TARGET = '@project';
 // The capture artifacts of 1.9 (section 6, "New layers"). Each is opt-in, has side A, side B and a difference, and
 // selects its own checks (layer `package`). A reader of 1.8 does not know these kinds: its report validator refuses a
 // report that holds one ("Unknown artifact kind"), so an older viewer or `query` names the report invalid and reads nothing.
-export const LAYER_ARTIFACTS = Object.freeze(['console', 'security', 'aria', 'consent']);
+export const LAYER_ARTIFACTS = Object.freeze(['console', 'security', 'aria', 'consent', 'interaction']);
 export const RELATIVE_ARTIFACTS = Object.freeze(['screenshot', 'html', 'status', 'content', 'behavior', 'lighthouse', 'layout', 'site-files', ...LAYER_ARTIFACTS]);
 // Artifacts that exist only as an absolute result of one run (R9.9).
 export const ABSOLUTE_ARTIFACTS = Object.freeze(['lint', 'a11y']);
@@ -62,6 +62,7 @@ export const LAYER_CHECKS = Object.freeze({
 	'control-names': Object.freeze({ basis: 'absolute', layer: 'package', title: 'Controls without an accessible name', artifact: 'aria' }),
 	'aria-change': Object.freeze({ basis: 'relative', layer: 'package', title: 'Accessibility tree difference', artifact: 'aria' }),
 	'consent-requests': Object.freeze({ basis: 'absolute', layer: 'package', title: 'Third-party requests before consent', artifact: 'consent' }),
+	'interaction': Object.freeze({ basis: 'absolute', layer: 'package', title: 'Keyboard, zoom, reflow and reduced motion', artifact: 'interaction' }),
 });
 
 export const LIGHTHOUSE_CAUSE_CHECK = Object.freeze({ 'performance-change': 'lighthouse-change', 'performance-budget': 'lighthouse-budget' });
