@@ -145,6 +145,8 @@ export async function queryArtifact(reportPath, { target, viewport, artifact, ma
       }
     } else if (artifact === 'lighthouse') {
       result.diff = { ...detail, findings: detail.findings.slice(0, maxLines), findingsOmitted: Math.max(0, detail.findings.length - maxLines) };
+      // R6.58: the speed facts beside the metrics. A sidecar written before R6.57 has none.
+      if (!detail.facts) { result.diff.facts = null; result.next = 'Run diff again: it reads the raw Lighthouse reports and adds the LCP element and page weight.'; }
     } else if (artifact === 'behavior') {
       const steps = [];
       let bytes = 0;
