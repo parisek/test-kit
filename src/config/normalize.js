@@ -1,4 +1,4 @@
-import { builtinChecks } from '../checks/index.js';
+import { builtinChecks, expandCheckGroups, needsServerHtml, CHECK_GROUPS } from '../checks/index.js';
 import { validateContractSelection } from '../behavior/contracts.js';
 import { normalizeRules, normalizeKnown } from '../rules/model.js';
 import { BUILTIN_PACK_IDS } from '../packs/ids.js';
@@ -331,10 +331,12 @@ export function normalizeConfig(input) {
   const artifacts = list(input.artifacts ?? DEFAULT_ARTIFACTS, 'artifacts', CAPTURE_ARTIFACTS.length, 1);
   if (artifacts.some(kind => !CAPTURE_ARTIFACTS.includes(kind))) fail('unsupported artifact');
   unique(artifacts, 'artifact');
-  const checks = list(input.checks ?? [], 'checks', Object.keys(builtinChecks).length).map(value => id(value, 'check ID'));
+  // R6.53: a group name expands where the selection is read, so the settings hold the check IDs only.
+  const checks = expandCheckGroups(list(input.checks ?? [], 'checks', Object.keys(builtinChecks).length + Object.keys(CHECK_GROUPS).length).map(value => id(value, 'check ID')));
   unique(checks, 'check');
   if (checks.some(check => !Object.hasOwn(builtinChecks, check))) fail('unknown content check');
   if (checks.length && !artifacts.includes('content')) fail('checks require the content artifact');
+  if (needsServerHtml(checks) && !artifacts.includes('html')) fail('the machine readability checks require the html artifact as well as content');
   const packs = (input.packs === undefined ? [] : dense(list(input.packs, 'packs', BUILTIN_PACK_IDS.length), 'packs')).map(value => id(value, 'pack ID'));
   unique(packs, 'pack');
   if (packs.some(pack => !BUILTIN_PACK_IDS.includes(pack))) fail(`unknown pack (known: ${BUILTIN_PACK_IDS.join(', ')})`);
