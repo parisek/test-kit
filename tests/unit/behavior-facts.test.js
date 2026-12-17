@@ -119,9 +119,18 @@ test('facts.at only reads and survives a locator without a match or a closed pag
   assert.equal(helper.target(), undefined);
   assert.deepEqual(await helper.facts.at(element), { box: { x: 1.23, y: 2, width: 3, height: 4 }, top: 'button#a', inside: true });
   assert.deepEqual(calls, [{ timeout: 500 }]);
-  assert.equal(await helper.facts.at({ first() { return this; }, count: async () => 0 }), null);
-  assert.equal(await helper.facts.at({ first() { throw new Error('Target page, context or browser has been closed'); } }), null);
-  assert.equal(await helper.facts.at({ first() { return this; }, count: async () => 1, evaluate: async () => ({ box: { x: NaN }, top: 'div', inside: true }) }), null);
-  assert.equal(helper.target().top, 'button#a', 'the last valid read stays the target');
+  assert.equal(helper.target().top, 'button#a');
+  // The last call of a step wins (R6.78): a later call without a valid read clears the earlier target.
+  const misses = [
+    { first() { return this; }, count: async () => 0 },
+    { first() { throw new Error('Target page, context or browser has been closed'); } },
+    { first() { return this; }, count: async () => 1, evaluate: async () => ({ box: { x: NaN }, top: 'div', inside: true }) }
+  ];
+  for (const miss of misses) {
+    await helper.facts.at(element);
+    assert.equal(helper.target().top, 'button#a');
+    assert.equal(await helper.facts.at(miss), null);
+    assert.equal(helper.target(), undefined, 'a call without a valid read clears the target');
+  }
   assert.equal(Object.isFrozen(helper.facts), true);
 });

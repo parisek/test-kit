@@ -33,6 +33,7 @@ When the step timer ends the step, the cause is `timeout` without `covering`.
 A contract that needs the covering element passes an action timeout shorter than the step timer.
 `run(page, instance, facts)` gets the helper. `facts.at(locator)` reads the box of the first match and the element at its centre.
 It records `target: { box, top, inside, inFrame? }` and changes nothing on the page. The last call of a step wins.
+A call that finds no match, fails or reads an invalid value clears the target of an earlier call.
 `failure` enters no settings hash and no comparison. The readers drop a `failure` outside these bounds, or on a step that did not fail.
 
 `compareBehavior(a, b)` is pure. It aligns steps by id.

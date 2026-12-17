@@ -67,11 +67,13 @@ export function keepFailure(step) {
 }
 
 // R6.78: the helper that a contract gets as `run(page, instance, facts)`. `facts.at(locator)` reads the box of the
-// first match and the element at its centre. It changes nothing on the page. The last call of a step wins.
+// first match and the element at its centre. It changes nothing on the page. The last call of a step wins: a call
+// that finds no match, fails or reads an invalid value clears the target of an earlier call.
 export function factsHelper({ timeoutMs = 1000 } = {}) {
   let target;
   const facts = Object.freeze({
     async at(locator) {
+      target = undefined;
       try {
         const first = locator.first();
         if (await first.count() === 0) return null;
