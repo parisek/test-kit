@@ -89,6 +89,7 @@ export function summarizeReport(input, { maxTargets = 20, filter = 'all', target
 		...(Object.values(standing).some((count) => count > 0) ? { standing } : {}),
 		...(Object.keys(layout).length ? { layout } : {}),
 		...layers,
+		...(siteFiles ? { siteFiles } : {}),
 		...(sized.length ? { sizeMismatches: sized.slice(0, max).map((item) => ({ id: cut(item.id), ...flag(item.id), viewport: cut(item.viewport), axis: item.axis, percent: item.percent })), sizeMismatchesOmitted: Math.max(0, sized.length - max) } : {}),
 		// R4.5: cells outside a recorded selection or filter. The key appears only when the report skipped one, so the pinned output stays the same.
 		...(Number.isSafeInteger(report.meta?.skipped) && report.meta.skipped > 0 ? { skipped: report.meta.skipped } : {}),
