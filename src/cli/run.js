@@ -381,6 +381,10 @@ export async function dispatch({ command, positions, options }, dependencies = {
       const { queryDurations } = await import('../query/durations.js');
       return { output: await queryDurations(positions[0], { target: options.target, viewport: options.viewport, store: options.store, config: options.config }), exitCode: 0 };
     }
+    if (options.artifact === 'site-files') {
+      const { querySiteFiles } = await import('../query/site-files.js');
+      return { output: await querySiteFiles(positions[0], { maxLines: options.maxLines }), exitCode: 0 };
+    }
     const { queryArtifact } = await import('../query/artifact.js');
     return { output: await queryArtifact(positions[0], { target: options.target, viewport: options.viewport, artifact: options.artifact, maxLines: options.maxLines }), exitCode: 0 };
   }

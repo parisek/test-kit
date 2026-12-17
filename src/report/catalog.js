@@ -17,7 +17,12 @@ export const ARTIFACT_KINDS = Object.freeze([...RELATIVE_ARTIFACTS, ...ABSOLUTE_
 // A finding of these artifacts has no checkId and the basis `relative` (R8.11).
 export const IMPLICIT_ARTIFACTS = Object.freeze(['screenshot', 'html', 'status']);
 // A finding of these artifacts sits at target scope. It has no viewport (R9.11).
-export const TARGET_SCOPE_ARTIFACTS = Object.freeze(['lint']);
+export const TARGET_SCOPE_ARTIFACTS = Object.freeze(['lint', 'site-files']);
+// R11.51: the two checks of the site files. Their findings sit at the project entry, with no viewport.
+export const SITE_FILES_CHECKS = Object.freeze({
+	'site-files': Object.freeze({ basis: 'relative', layer: 'package', title: 'Site file difference' }),
+	'robots-blocks-all': Object.freeze({ basis: 'absolute', layer: 'package', title: 'robots.txt blocks all crawlers' }),
+});
 export const CHECK_ID = /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/;
 
 // The built-in content checks. A test compares this table with `src/checks`.

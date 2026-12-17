@@ -23,6 +23,7 @@ import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { readComponents } from '../styleguide/index.js';
 import { loadConfig, normalizeConfig, captureSettings, settingsHash } from '../config/index.js';
+import { splitSiteFiles, runSiteFiles } from '../site-files/capture.js';
 import { recordSelection, cellSelected, withoutSkippedTargets } from './selection.js';
 import { isLocalUrl, isOwnOrigin, isAllowedOriginRequest, allowedOriginFailure, allowedOriginStatusFailure, cssImportOf, thirdPartyResponseHeaders, decideRequest, redirectPermitted, redirectLeavesOrigin, originBoundMessage, describeBlockedRequest, blockedRequestMessage, createDroppedLog, droppedFields, edgeStop, userAgentOption, createRunId, assertImageBounds, targetPath, ddevMatchesOrigin, ddevStatusProblem, captureChromiumArgs, CAPTURE_GLOBALS_SCRIPT } from './helpers.js';
 import { startDeadProxy } from '../design/claude-design.js';
@@ -536,6 +537,8 @@ export async function capture({ configPath, side, label = '', runsRoot, artifact
   const started = clock();
   const loaded = await loadConfig(configPath, { baseDir });
   let config = requested ? normalizeConfig({ ...loaded.config, artifacts: requested }) : loaded.config;
+  // R11.50: `site-files` is an artifact of the run. The cells see the other artifacts only.
+  const siteFiles = splitSiteFiles(config); config = siteFiles.config;
   if (!Object.hasOwn(config.sides, side)) throw new Error(`Unknown side: ${side}`);
   if (config.sides[side].kind === 'design') throw new Error(`Side ${side} is a design side. Use import, not capture.`);
   // R3.13: the switches are checked before any run directory or browser exists, so a refused origin names its cause.
@@ -623,6 +626,7 @@ export async function capture({ configPath, side, label = '', runsRoot, artifact
       describe: (target) => ({ requested: config.artifacts, provenance: targetProvenance(config, side, target, provenance),
         recipe: captureRecipe(config, side, target), settleHash: settingsHash(settleRecipe(config, side, target)) }) }) : null;
     let stopped = false;
+    stopped = await runSiteFiles({ selected: siteFiles.selected, run, runDir, side: config.sides[side], write: () => writeManifest(manifestPath, run) });
     for (const target of config.targets) for (const viewport of config.viewports) {
       if (!cellSelected(selection, target.id, viewport.id)) continue;
       // R3.6: after an edge stop, no further request goes to the remote side.
