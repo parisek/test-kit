@@ -40,6 +40,14 @@ test('untrusted text: control characters become spaces, URLs keep the origin onl
     ['chrome-extension://abcdef/private.js', 'chrome-extension://abcdef'],
     ['x //)https://host.example-site.net/private?token=secret', 'x //)https://host.example-site.net'],
     ['err ////https://host.example-site.net/p?token=secret', 'err ////https:'],
+    ["Loading the image 'https://host.example-site.net/it's/private.png?token=secret' violates", "Loading the image 'https://host.example-site.net violates"],
+    ['`https://host.example-site.net/private?token=secret`', '`https://host.example-site.net'],
+    ['https://admin:hunter;secret@host.example-site.net/x', 'https://host.example-site.net'],
+    ["https://admin:it's;secret@host.example-site.net/x", 'https://host.example-site.net'],
+    ['https://user:secret?x@host.example-site.net/private', 'https://user'],
+    ['{"u":"https:\\/\\/host.example-site.net\\/private?token=secret"}', '{"u":"https://host.example-site.net"}'],
+    ['https:\\\\host.example-site.net\\private?token=secret', 'https://host.example-site.net'],
+    ['http://[::1]:secret/private', 'http://[::1]'],
   ]) {
     assert.equal(messageText(input, 500), output, input);
     assert.doesNotMatch(messageText(input, 500), /secret|private/);
