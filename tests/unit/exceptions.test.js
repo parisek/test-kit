@@ -71,13 +71,13 @@ test('R9.23, R9.24, R9.25: the failing cells against the matching cells, with th
 
 test('R9.23: explained cells, a check with no comparison, an index without scope and the checkless comparisons', async () => {
 	const entries = [target('one'), target('two'), target('three', { scope: false }), target('four', { scope: false })];
-	const value = report(entries, [pixels('one', { causeId: 'known-shift' }), pixels('two'), outline('three')], { causes: [{ id: 'known-shift', known: true, label: 'Known shift' }] });
+	const value = report(entries, [pixels('one', { causeId: 'known-shift' }), pixels('two', { checkId: null }), outline('three')], { causes: [{ id: 'known-shift', known: true, label: 'Known shift' }] });
 	assert.deepEqual(validateReport(value), []);
 	const { dir, path } = await written(value);
 	try {
 		const shots = await queryExceptions(path, { check: 'screenshot', maxTargets: 1 });
 		assert.equal(shots.basis, 'relative');
-		assert.deepEqual(shots.counts, { failing: 1, explained: 1, matching: 2, unmeasured: 0 });
+		assert.deepEqual(shots.counts, { failing: 1, explained: 1, matching: 2, unmeasured: 0 }, 'a checkless finding with checkId null fails like one without the key');
 		assert.deepEqual(shots.explained, [{ targetId: 'one', viewportId: 'desktop', findings: 1 }]);
 		assert.equal(shots.next[0], 'Open the failing target in the viewer with test-kit serve.', 'query --artifact does not read a screenshot');
 		// A version 2 index makes no claim of selection: no finding there is unmeasured, a finding still fails.
@@ -104,7 +104,7 @@ test('R9.24: a behavior check reads the steps of each cell from its sidecar, wit
 	};
 	const step = (id, state, contract = 'menu') => ({ id, title: id, state, contract, resultA: { state: 'complete' }, resultB: { state: 'complete' } });
 	const sidecar = (steps) => ({ state: 'complete', changed: steps.some((item) => item.state !== 'same'), steps });
-	const entries = [behaviorTarget('t1', 'diff/behavior/t1.json'), behaviorTarget('t2', 'diff/behavior/t2.json'), behaviorTarget('t3', 'diff/behavior/t3.json'), behaviorTarget('t4', 'diff/behavior/t4.json')];
+	const entries = [behaviorTarget('t1', 'diff/behavior/t1.json'), behaviorTarget('t2', 'diff/behavior/t2.json'), behaviorTarget('t3', 'diff/behavior/t3.json'), behaviorTarget('t4', 'diff/behavior/t4.json'), behaviorTarget('t5', 'diff/linked/t5.json')];
 	const finding = (targetId, stepId) => ({ id: `behavior-${targetId}-desktop-${stepId}`, targetId, viewportId: 'desktop', artifact: 'behavior', checkId: 'behavior.menu', layer: 'project', causeId: null, message: `${stepId}: changed`, severity: 'warning' });
 	const value = report(entries, [finding('t1', 'open'), finding('t2', 'open')], { checks: { ...FIXTURE.checks, 'behavior.menu': { basis: 'relative', layer: 'project', title: 'menu' } } });
 	assert.deepEqual(validateReport(value), []);
@@ -113,17 +113,19 @@ test('R9.24: a behavior check reads the steps of each cell from its sidecar, wit
 		'diff/behavior/t2.json': sidecar([step('open', 'changed')]),
 		'diff/behavior/t3.json': sidecar([step('open', 'same')]),
 		'outside.json': sidecar([step('open', 'same')]),
+		'elsewhere/t5.json': sidecar([step('open', 'same')]),
 	});
 	try {
 		await symlink(join(dir, 'outside.json'), join(dir, 'diff/behavior/t4.json'));
+		await symlink(join(dir, 'elsewhere'), join(dir, 'diff/linked'));
 		const answer = await queryExceptions(path, { check: 'behavior.menu' });
-		assert.deepEqual(answer.counts, { failing: 2, explained: 0, matching: 2, unmeasured: 0 });
-		assert.equal(answer.stepsUnread, 1, 'a sidecar that is a symbolic link is not read');
+		assert.deepEqual(answer.counts, { failing: 2, explained: 0, matching: 3, unmeasured: 0 });
+		assert.equal(answer.stepsUnread, 2, 'a sidecar that is a symbolic link, or under a linked folder, is not read');
 		assert.equal(answer.facts[0].name, 'steps');
-		assert.deepEqual(answer.facts[0].values, [{ value: 'open', failing: 2, matching: 0 }, { value: null, failing: 0, matching: 1 }], 'only changed or failed steps of this contract; an unread sidecar is null');
+		assert.deepEqual(answer.facts[0].values, [{ value: 'open', failing: 2, matching: 0 }, { value: null, failing: 0, matching: 2 }], 'only changed or failed steps of this contract; an unread sidecar is null');
 		assert.equal(answer.next[0], 'query REPORT --target t1 --viewport desktop --artifact behavior');
 		await writeFile(join(dir, 'diff/behavior/t2.json'), 'x'.repeat(MAX_SIDECAR_BYTES + 1));
-		assert.equal((await queryExceptions(path, { check: 'behavior.menu' })).stepsUnread, 2, 'a sidecar over 2 MiB is not read');
+		assert.equal((await queryExceptions(path, { check: 'behavior.menu' })).stepsUnread, 3, 'a sidecar over 2 MiB is not read');
 	} finally { await rm(dir, { recursive: true, force: true }); }
 });
 

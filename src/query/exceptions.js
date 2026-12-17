@@ -47,7 +47,7 @@ function selects(kind, index, check, kinds) {
 	return kinds.has(kind);
 }
 
-const findingOf = (check) => (finding) => CHECKLESS.includes(check) ? finding.artifact === check && finding.checkId === undefined : finding.checkId === check;
+const findingOf = (check) => (finding) => CHECKLESS.includes(check) ? finding.artifact === check && finding.checkId == null : finding.checkId === check;
 
 // Reads one behavior comparison sidecar: a plain relative path inside the folder of the report, no symbolic link in the
 // path, a regular file of at most 2 MiB. `budget` counts the bytes of all sidecars. Throws on any failed check.
