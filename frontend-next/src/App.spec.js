@@ -123,7 +123,7 @@ describe('Runs (R10.25)', () => {
 		expect(wrapper.find('[data-trend]').text()).toMatch(/0 · 1/);
 		// rep1 is unavailable and rep2 has no report.json here: no duration at all.
 		expect(wrapper.find('[data-run-time]').text()).toBe('Run time: no durations recorded.');
-		expect(rows[0].find('[data-counts]').text()).toBe('1 unexplained · 0 explained · 1 match');
+		expect(rows[0].find('[data-counts]').text()).toBe('1 match · 0 explained · 1 unexplained');
 		expect(rows[0].find('.tk-verdict').text()).toBe('unexplained');
 		await wrapper.find('[data-filter=differences]').trigger('click');
 		expect(wrapper.findAll('[data-row]').map((r) => r.attributes('data-row'))).toEqual(['rep2']);
@@ -175,7 +175,7 @@ describe('Runs (R10.25)', () => {
 		});
 		const wrapper = await open();
 		await flushPromises();
-		expect(wrapper.find('[data-run-time]').text()).toMatch(/oldest first, measured on this machine: unknown · 1 min 2 s/);
+		expect(wrapper.find('[data-run-time]').text()).toMatch(/oldest first, measured on the machine of each run: unknown · 1 min 2 s/);
 		wrapper.unmount();
 	});
 });

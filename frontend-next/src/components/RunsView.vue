@@ -16,7 +16,10 @@ const trend = computed(() => unexplainedTrend(rows.value));
 // R10.25: the run time over the same rows needs runs[].durationMs, which index.json does not hold, so the viewer
 // reads the report.json of at most those 8 rows. An unavailable row, or a report without a duration, is a gap.
 const durations = ref({});
+// Reads may finish out of order: only the newest set of reads is applied.
+let reads = 0;
 watch(trend, async (points) => {
+	const read = ++reads;
 	const next = {};
 	await Promise.all(points.map(async ({ id }) => {
 		if (Object.hasOwn(durations.value, id)) { next[id] = durations.value[id]; return; }
@@ -27,7 +30,7 @@ watch(trend, async (points) => {
 		}
 		next[id] = reportDuration(report);
 	}));
-	durations.value = next;
+	if (read === reads) durations.value = next;
 }, { immediate: true });
 const runTime = computed(() => durationTrend(trend.value, durations.value));
 
@@ -50,7 +53,7 @@ const localTime = (iso) => {
 			<span v-for="(point, i) in trend" :key="`${i}-${point.id}`">{{ i ? ' · ' : '' }}{{ point.value === null ? 'unknown' : point.value }}</span>
 		</p>
 		<p v-if="trend.length > 1 && runTime.state === 'ready'" class="tk-trend" data-run-time>
-			Run time over the same runs, oldest first, measured on this machine:
+			Run time over the same runs, oldest first, measured on the machine of each run:
 			<span v-for="(point, i) in runTime.points" :key="`${i}-${point.id}`">{{ i ? ' · ' : '' }}{{ point.value === null ? 'unknown' : formatDuration(point.value) }}</span>
 		</p>
 		<p v-else-if="trend.length > 1 && runTime.state === 'none'" class="tk-trend" data-run-time>Run time: no durations recorded.</p>

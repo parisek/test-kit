@@ -47,7 +47,7 @@ describe('Runs model (R10.25)', () => {
 	});
 	it('shows every count of the summary, oracle and not measured above zero (principle 1)', () => {
 		const full = { unexplained: 0, explained: 0, match: 0, oracle: 1, unclassified: 1, incomplete: 2 };
-		expect(countsOf(full).map((c) => `${c.value} ${c.word}`)).toEqual(['0 unexplained', '0 explained', '0 match', '1 oracle', '1 not measured', '2 incomplete']);
+		expect(countsOf(full).map((c) => `${c.value} ${c.word}`)).toEqual(['0 match', '0 explained', '0 unexplained', '1 oracle', '1 not measured', '2 incomplete']);
 		expect(countsOf(null)).toEqual([]);
 		expect(rowVerdict(full)).toEqual({ name: 'unclassified', word: 'not measured' });
 		expect(rowVerdict({ ...full, unexplained: 1 })).toEqual({ name: 'unexplained', word: 'unexplained' });
@@ -69,6 +69,9 @@ describe('Runs model (R10.25)', () => {
 		expect(formatDuration(1234)).toBe('1.2 s');
 		expect(formatDuration(61500)).toBe('1 min 2 s');
 		expect(formatDuration(null)).toBe('unknown');
+		expect(formatDuration(59960)).toBe('1 min 0 s');
+		expect(formatDuration(119600)).toBe('2 min 0 s');
+		expect(formatDuration(59940)).toBe('59.9 s');
 	});
 });
 

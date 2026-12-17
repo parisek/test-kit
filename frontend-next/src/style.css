@@ -52,6 +52,7 @@
 .tk-record { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.75rem; line-height: 1.4; letter-spacing: 0.02em; font-weight: 400; overflow-wrap: anywhere; }
 .tk-rows { list-style: none; margin: 0; padding: 0; }
 .tk-row { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: baseline; padding: 16px 0; border-bottom: 1px solid var(--ui-border); font-size: 0.9375rem; min-width: 0; }
+.tk-row > * { min-width: 0; }
 .tk-row-title { flex: 1 1 100%; display: block; font-weight: 600; overflow-wrap: anywhere; }
 .tk-state h1 { font-size: 1.875rem; font-weight: 600; line-height: 1.2; }
 .tk-state p { font-size: 0.9375rem; color: var(--ui-muted); max-width: 75ch; }

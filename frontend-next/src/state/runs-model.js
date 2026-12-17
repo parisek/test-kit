@@ -71,11 +71,11 @@ export function rowVerdict(summary) {
 	return name ? { name, word: WORDS[name] } : null;
 }
 
-// Every count of the summary (R10.25, principle 1): the classes, then incomplete as a state beside them.
-// Oracle and not measured show only above zero, as in 1.x. Empty when the summary is unknown.
+// Every count of the summary (R10.25, principle 1) in the count order of 1.x (DESIGN.md "Kept from 1.x"):
+// match, explained, unexplained, then oracle and not measured above zero, then incomplete as a state beside them.
 export function countsOf(summary) {
 	if (!summary) return [];
-	const list = ['unexplained', 'explained', 'match'].map((name) => ({ name, word: WORDS[name], value: summary[name] }));
+	const list = ['match', 'explained', 'unexplained'].map((name) => ({ name, word: WORDS[name], value: summary[name] }));
 	for (const name of ['oracle', 'unclassified']) if (summary[name] > 0) list.push({ name, word: WORDS[name], value: summary[name] });
 	if (summary.incomplete > 0) list.push({ name: 'incomplete', word: 'incomplete', value: summary.incomplete });
 	return list;
@@ -103,7 +103,9 @@ export function durationTrend(trend, durations) {
 // "1.2 s", "3 min 4 s": a duration measured on one machine, as text.
 export function formatDuration(ms) {
 	if (!Number.isFinite(ms)) return 'unknown';
-	if (ms < 60000) return `${(ms / 1000).toFixed(1)} s`;
-	const minutes = Math.floor(ms / 60000);
-	return `${minutes} min ${Math.round((ms % 60000) / 1000)} s`;
+	// Round first, so a value never shows as "60.0 s" or "1 min 60 s".
+	const tenths = Math.round(ms / 100);
+	if (tenths < 600) return `${(tenths / 10).toFixed(1)} s`;
+	const seconds = Math.round(ms / 1000);
+	return `${Math.floor(seconds / 60)} min ${seconds % 60} s`;
 }
