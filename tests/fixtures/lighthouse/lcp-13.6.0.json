@@ -1,0 +1,40 @@
+{
+ "_comment": "Trimmed raw report of Lighthouse 13.6.0 on the local example-site fixture (tests/integration/design-demo-site.mjs, path /), 2026-12-15. Only the audits that R6.57 reads are kept.",
+ "lighthouseVersion": "13.6.0",
+ "audits": {
+  "lcp-breakdown-insight": {
+   "id": "lcp-breakdown-insight",
+   "details": {
+    "type": "list",
+    "items": [
+     {
+      "type": "table",
+      "headings": [],
+      "items": []
+     },
+     {
+      "type": "node",
+      "lhId": "page-0-H1",
+      "path": "1,HTML,1,BODY,1,MAIN,0,SECTION,0,DIV,1,H1",
+      "selector": "main > section.hero > div > h1",
+      "boundingRect": {
+       "top": 135,
+       "bottom": 224,
+       "left": 22,
+       "right": 390,
+       "width": 368,
+       "height": 89
+      },
+      "snippet": "<h1>",
+      "nodeLabel": "Make space\nfor good ideas."
+     }
+    ]
+   }
+  },
+  "total-byte-weight": {
+   "id": "total-byte-weight",
+   "numericValue": 5663,
+   "numericUnit": "byte"
+  }
+ }
+}
