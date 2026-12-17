@@ -786,7 +786,8 @@ The v0.1 milestone delivers local screenshot capture, comparison, viewer, bounde
 | Component map (R6.50 to R6.52) | specified 2026-12-09; not built (milestone 1.8, #557) |
 | Exceptions of one check (R9.23 to R9.25) | built (#526): `query --exceptions --check`; unit tests (`tests/unit/exceptions.test.js`) |
 | Contrast, machine readability, speed facts, near misses, test inventory (R6.47, R6.48, R6.53 to R6.58, R9.26, R9.27, R11.30, R11.31) | specified 2026-12-15; not built (milestone 1.8, #557, waves 2 and 3) |
-| New layers of 1.9 (R6.60 to R6.79, R11.50 to R11.52) | specified 2026-12-15; not built (milestone 1.9, #507) |
+| Console artifact (R6.65 to R6.67) | built (#532): capture, `console-errors`, `console-change`, `query --artifact console`, `summary`; unit tests (`tests/unit/console.test.js`) and the browser check `tests/integration/check-layers.mjs` (`layers/console.mjs`) on a synthetic page |
+| Other new layers of 1.9 (R6.60 to R6.64, R6.68 to R6.79, R11.50 to R11.52) | specified 2026-12-15; not built (milestone 1.9, #507) |
 | Agent `summary` size | measured 1310 bytes for the six-target synthetic browser report, 2026-10-09 |
 
 ## 17. Open questions

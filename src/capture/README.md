@@ -160,6 +160,16 @@ See `src/styleguide/README.md`.
 
 A behavior step gets `ms` only when it ran. A `skipped` step and a step of a contract that does not apply had no time, so they have no `ms`, never 0. The readers of a snapshot and of a stored comparison drop an `ms` outside R6.42.
 
+## New layers of 1.9 (section 6, "New layers")
+
+A layer of 1.9 is a capture artifact with its own sidecar and entry (`src/layers/`). Its read-only step runs after the
+screenshot, the layout read and the packs, before `behavior`, on the one navigation of the cell. Each failure fails that
+artifact only. The settings hash of a layer binds its version and its own settings, and enters no other capture hash.
+`--keep-existing` never copies a cell that selects a layer.
+
+- `console` (R6.65, #532): `console.js` attaches the listeners before the navigation and ends the window after the last
+  read-only step. The bounded log is `src/console/collect.js`.
+
 ## Progress (R6.44 to R6.46, #521)
 
 `progress.js` holds the rules of `runs/<id>/progress.json`. `createProgressWriter` writes the file at the start, when a step of R6.40 starts (the cell timer tells it), when a cell ends, at least every 5 seconds and once at the end. Between the first and the last write it writes at most once each 250 ms; a write inside that window waits for its end and carries the latest values. `capture` writes each file as a temp file in the run directory plus a rename. A failed write prints one warning on stderr and changes nothing else. `acceptProgress` is the reader rule of R6.46 and `derivedState` gives `stalled` for a running file older than 30 seconds.
