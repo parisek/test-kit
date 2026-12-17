@@ -150,6 +150,13 @@ try {
   assert.deepEqual(detail.a.metrics, artifact.metrics);
   assert.equal(pair.findings.length, 0);
   assert.doesNotMatch(JSON.stringify(detail), /lighthouseVersion|audits|fullPageScreenshot/);
+  // R6.57: the facts of each side come from the raw reports of the pinned Lighthouse; no snippet is kept.
+  for (const side of ['a', 'b']) {
+    assert.equal(detail.facts[side].weight.samples, artifact.reports.length);
+    assert.ok(detail.facts[side].weight.median > 0);
+    assert.ok(detail.facts[side].lcpElement === null || typeof detail.facts[side].lcpElement.selector === 'string');
+  }
+  assert.doesNotMatch(JSON.stringify(detail.facts), /snippet/);
   const otherEnvironment = await comparePerformanceArtifact({ ...options, output: join(root, 'other-pair'), environmentB: 'other' });
   assert.equal(otherEnvironment.artifact.state, 'incompatible');
   assert.match(otherEnvironment.artifact.diagnostic, /Different environments/);
