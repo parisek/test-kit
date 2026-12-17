@@ -135,7 +135,8 @@ export function parseCommand(argv) {
   if (options.port) options.port = integer(options.port, '--port', 0, 65535);
   return { command, positions, options };
 }
-// capture, import and plain perf refresh the viewer when they wrote the default store (#312). diff writes only --output.
+// capture, import and plain perf refresh the viewer when they wrote the default store (#312). diff refreshes it only when
+// its --output is in reports/ of the default store (#566).
 async function refreshLowLevel(result, options) {
   const { refreshDefaultStoreViewer } = await import('../workflow/index.js');
   return refreshDefaultStoreViewer(result, options.config ?? 'test-kit.config.json');
@@ -281,7 +282,14 @@ export async function dispatch({ command, positions, options }, dependencies = {
       since = (report) => computeDelta(reportA, report, { reportId });
     }
     const result = await compareRuns({ allowlistEntries, decisionEntries, standingEntries, runsRoot: loaded.runsRoot, runA: positions[0], runB: positions[1], outputDir: resolve(loaded.configDir, options.output), kind: options.kind, rules: loaded.config.rules, known_diffs: loaded.config.known_diffs, contentChecks: options.checks?.split(','), contentExpectedLanguage: loaded.config.content?.expectedLanguage, componentClassPrefix: loaded.config.components?.classPrefix, failOnBudget: options['fail-on-budget'] ?? false, filter: options.target || options.viewport ? { targets: options.target?.split(','), viewports: options.viewport?.split(',') } : undefined, ...(since ? { delta: since } : {}) });
-    return { output: { reportPath: result.reportPath }, exitCode: result.exitCode ?? 0 };
+    const output = { output: { reportPath: result.reportPath }, exitCode: result.exitCode ?? 0 };
+    // #566: a report that diff writes into `reports/<id>/` of the default store refreshes the store viewer, so the Home
+    // lists it. Any other --output folder is outside the store, and diff refreshes nothing (R10.16).
+    const { DEFAULT_RUNS_ROOT } = await import('../config/store.js');
+    const { dirname, join } = await import('node:path');
+    const store = dirname(resolve(loaded.configDir, DEFAULT_RUNS_ROOT));
+    if (loaded.runsRoot === join(store, 'runs') && dirname(resolve(loaded.configDir, options.output)) === join(store, 'reports')) return refreshLowLevel(output, options);
+    return output;
   }
   if (command === 'delta') {
     const { queryDelta } = await import('../delta/query.js');
