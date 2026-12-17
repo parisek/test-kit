@@ -114,6 +114,7 @@ jobs:
       - run: node tests/integration/check-behavior-facts.mjs
       - run: node tests/integration/check-behavior-artifact.mjs
       - run: node tests/integration/check-behavior-pipeline.mjs
+      - run: node tests/integration/check-site-files.mjs
       - run: node tests/integration/check-perf-engine.mjs
         env:
           TEST_KIT_CHROME_PATH: /usr/bin/google-chrome
