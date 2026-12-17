@@ -6,6 +6,7 @@ Versions follow semver. Each release uses an immutable git tag.
 
 ### Added
 
+- The build of the 2.0 viewer in `frontend-next/` (R10.20, #574): Vue 3, Tailwind 4 and the new dependency `reka-ui` 2.12.0, with the header frame, unit tests and a browser check under the viewer CSP. It is not in the package files; the 1.x viewer still ships until 2.0-R.
 - Delta between two reports (R9.20 to R9.22, R11.40, #522): `delta REPORT [--since REPORT|previous]` prints what is fixed, new, changed, open, explained or unmeasured since an earlier report of the same comparison. `after --delta` and `diff --since REPORT` store it in `report.json` as `delta`. Two reports with another group, settings hash or selection give an incompatible delta, never "nothing changed". Opt-in: without the flag a report has no `delta`.
 - Durations of a capture (R6.40 to R6.42, #520): `capture`, `run`, `before` and `after` record in `run.json` how long the run, each cell and each step of a cell take, and each behavior step gets `ms`. The report copies the run and cell totals (`runs[].durationMs`, row `durations`), and `query REPORT --target ID --durations` shows the steps. Recorded by default (R5.1 exception): no capture step, artifact or check is added, and no hash changes. A duration is measured on one machine and is never a finding.
 
@@ -15,8 +16,11 @@ Versions follow semver. Each release uses an immutable git tag.
 
 - Speed facts (R6.57, R6.58, #529): the `lighthouse` comparison sidecar gets `facts` with the LCP element (from `lcp-breakdown-insight` of Lighthouse 13) and the page weight (`total-byte-weight`) of each side. `query REPORT --target ID --viewport ID --artifact lighthouse` returns them beside the metrics; an older sidecar returns `facts: null` and says to run `diff` again. No finding, budget or class.
 
+- Machine readability checks (R6.53 to R6.56, #528): eight opt-in content checks read the stored server HTML (`meta-description`, `canonical`, `robots-noindex`, `json-ld`, `landmarks`, `button-link`, `control-label`, `text-without-js`). The name `machine-readability` selects all eight. They need the `html` artifact. The content check version rises to 1.2.0; sidecars of 1.0.0 and 1.1.0 still load.
+
 ### Changed
 
+- `diff` refreshes the store viewer when it writes its report into `reports/<id>/` of the default store (R10.16, #566), so the Home lists the report at once. Any other `--output` folder stays outside the store and refreshes nothing.
 - Report schema 4 (R9.28, R9.29, #530): `diff` and `after` write `schemaVersion` 4. It adds `runs[].settingsHash` and a `binding` hash on each artifact index, for the delta of milestone 1.8. Every reader adapts versions 1 to 3. A viewer or reader of 1.6.0 or earlier rejects a version 4 report with a message about `schemaVersion`; the store viewer and `history --publish` copy the viewer of the installed package, so they match.
 
 ### Fixed

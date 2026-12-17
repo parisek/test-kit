@@ -72,8 +72,8 @@ test('target.expectText takes 1 to 20 bounded unique strings and enters no captu
     assert.throws(() => normalizeConfig({ ...base, targets: [{ ...base.targets[0], expectText: bad }] }), /expectText/, JSON.stringify(bad));
 });
 
-test('all seven built-in checks fit in the checks list', () => {
-  assert.equal(normalizeConfig({ ...base, checks: Object.keys(builtinChecks) }).checks.length, 7);
+test('all fifteen built-in checks fit in the checks list', () => {
+  assert.equal(normalizeConfig({ ...base, artifacts: ['content', 'html'], checks: Object.keys(builtinChecks) }).checks.length, 15);
 });
 
 test('compareContentArtifact reads the stored DOM body of each side for expect-text (R7.8)', async () => {
@@ -107,7 +107,7 @@ test('compareContentArtifact reads the stored DOM body of each side for expect-t
   } finally { await rm(root, { recursive: true, force: true }); }
 });
 
-test('--checks takes all seven built-in checks and no more (R7.8)', () => {
+test('--checks takes all built-in checks and no more (R7.8)', () => {
   const all = Object.keys(builtinChecks).join(',');
   assert.equal(parseCommand(['diff', 'a', 'b', '--output', 'out', '--checks', all]).options.checks, all);
   assert.equal(parseCommand(['run', '--checks', 'expect-text']).options.checks, 'expect-text');

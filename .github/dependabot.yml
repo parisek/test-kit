@@ -87,6 +87,29 @@ updates:
       frontend-major:
         update-types: [major]
 
+  # The 2.0 viewer (R10.20). Not shipped until wave 2.0-R; same settings as /frontend.
+  - package-ecosystem: npm
+    directory: /frontend-next
+    schedule:
+      interval: monthly
+      time: "06:00"
+      timezone: Europe/Prague
+    cooldown:
+      default-days: 7
+      semver-major-days: 30
+    open-pull-requests-limit: 3
+    assignees: [parisek]
+    commit-message:
+      prefix: "chore(deps)"
+    groups:
+      frontend-next-security:
+        applies-to: security-updates
+        patterns: ["*"]
+      frontend-next-minor-patch:
+        update-types: [minor, patch]
+      frontend-next-major:
+        update-types: [major]
+
   - package-ecosystem: github-actions
     directory: /
     schedule:
