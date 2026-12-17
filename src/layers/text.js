@@ -23,18 +23,22 @@ export function originOf(value, max = 300) {
 }
 
 // Every URL in a text, reduced to its origin (R6.65). A URL is `<scheme>://...` with any scheme (`http`, `file`,
-// `chrome-extension`, ...) or a protocol-relative `//host...`. It runs to the next white space, quote, backtick or angle
-// bracket: brackets and parentheses stay inside it, so a query string such as `?q=(x)&token=y` goes with the path. The
-// origin is read from the authority by hand, so an invalid URL, an IPv6 host and user info are handled too: the user info
-// goes, the host and the port stay, and the path, the query string, the fragment and any `;` parameter go. A `file:` URL
-// keeps `file://` only. A part of a URL after a white space is text, not URL.
+// `chrome-extension`, ...), the escaped forms `<scheme>:\/\/...` (JSON) and `<scheme>:\\...`, or a protocol-relative
+// `//host...`. It runs to the next white space, double quote or angle bracket. A single quote and a backtick do not end
+// it: a URL path can hold them, and Chromium puts URLs in single quotes. Brackets and parentheses stay inside it, so a
+// query string such as `?q=(x)&token=y` goes with the path. The origin is read from the authority by hand, so an
+// invalid URL, an IPv6 host and user info are handled too: the authority ends at `/`, `?`, `#` or `\`; the user info up
+// to the last `@` goes; then the host ends at `;`, a quote or a backtick, and a port that is not digits goes. The host
+// and the port stay; the path, the query string, the fragment and any `;` parameter go. A `file:` URL keeps `file://`
+// only. A part of a URL after a white space is text, not URL.
 // A protocol-relative reference needs a host start after the slashes (`a // b` and `///` are text), so the scan goes on.
-const URL_IN_TEXT = /(?<![A-Za-z0-9+.-])(?:([A-Za-z][A-Za-z0-9+.-]*:)\/\/|\/\/(?=[A-Za-z0-9[]))[^\s"'<>`]*/g;
-function reduceUrl(match, scheme = '') {
-  const rest = match.slice(scheme.length + 2);
-  const authority = rest.split(/[/?#\\;]/, 1)[0];
-  const host = authority.slice(authority.lastIndexOf('@') + 1);
-  return `${scheme.toLowerCase()}//${host.toLowerCase()}`;
+const URL_IN_TEXT = /(?<![A-Za-z0-9+.-])(?:([A-Za-z][A-Za-z0-9+.-]*:)(\/\/|\\\/\\\/|\\\\)|\/\/(?=[A-Za-z0-9[]))[^\s"<>]*/g;
+function reduceUrl(match, scheme = '', separator = '//') {
+  const rest = match.slice(scheme.length + separator.length);
+  const authority = rest.split(/[/?#\\]/, 1)[0];
+  const host = authority.slice(authority.lastIndexOf('@') + 1).split(/[;'`]/, 1)[0];
+  const [, name, port = ''] = /^(\[[^\]]*\]?|[^:]*)(.*)$/.exec(host);
+  return `${scheme.toLowerCase()}//${(/^(:\d*)?$/.test(port) ? name + port : name).toLowerCase()}`;
 }
 export function originsOnly(text) {
   return text.replace(URL_IN_TEXT, reduceUrl);
