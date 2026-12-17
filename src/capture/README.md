@@ -175,3 +175,11 @@ artifact only. The settings hash of a layer binds its version and its own settin
 - `consent` (R6.60 to R6.62, #531): `consent.js` takes each decision of the route from the navigation on. The consent
   action runs after the read-only steps, with its own time limit (the rest of the window plus 8000 ms). A write or a
   navigation to another origin of the click fails `consent` only. A popup of the click is closed and recorded.
+
+## Progress (R6.44 to R6.46, #521)
+
+`progress.js` holds the rules of `runs/<id>/progress.json`. `createProgressWriter` writes the file at the start, when a step of R6.40 starts (the cell timer tells it), when a cell ends, at least every 5 seconds and once at the end. Between the first and the last write it writes at most once each 250 ms; a write inside that window waits for its end and carries the latest values. `capture` writes each file as a temp file in the run directory plus a rename. A failed write prints one warning on stderr and changes nothing else. `acceptProgress` is the reader rule of R6.46 and `derivedState` gives `stalled` for a running file older than 30 seconds.
+
+`estimateRemaining` (R6.45) uses the mean cell `ms` of this run, else of the newest earlier run with state `complete`, the same side and the same `settingsHash` and timings in every cell (`progress-history.js`), else none. The walk reads at most the 20 newest runs by capture run ID and 64 MiB in all, with the file rules of R6.41 (`readRun` of `src/query/durations.js`).
+
+Measured 2026-12-15, Intel Xeon 2.10 GHz, 4 cores, Node 22.23.5, Linux container, three runs each, 20 runs of another side so the walk reads all of them: 20 runs of 12 cells 15, 8 and 8 ms; 20 runs of 2000 cells (about 3.2 MB each, 64 MiB in all) 134, 128 and 155 ms. The walk runs once, before the first cell.

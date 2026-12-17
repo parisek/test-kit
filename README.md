@@ -55,6 +55,8 @@ A target that answers an error on purpose, for example a missing page, may set `
 
 A target may also name text that its page must contain: `"expectText": ["component-page-header-home"]`. Select the check `expect-text` (it needs the `content` artifact). It reports each string that the stored DOM of the page lacks, so a cached error page or a language fallback that answers 200 shows. The match is exact and case-sensitive, and it may name markup, for example `id="wpforms-form-125"`. The key enters no hash (R7.8). `checks` applies to every target, so a target without `expectText` gets an `unknown` finding, and the run or report reads `incomplete`. Give each target its own `expectText`, or select the check in a separate configuration for the targets that have one. `run` checks the strings too.
 
+Machine readability (R6.53 to R6.56): `"checks": ["machine-readability"]` (or `--checks machine-readability`) selects eight checks that read the server response, what a crawler or a client without JavaScript gets: `meta-description`, `canonical`, `robots-noindex`, `json-ld`, `landmarks`, `button-link`, `control-label` and `text-without-js`. They need the `html` artifact as well as `content`. An error page or a body that is not HTML makes them incomplete, never passed. `robots-noindex` reads the HTML only; it cannot see the header `X-Robots-Tag`.
+
 Recipe: a tag manager. The Google Tag Manager snippet inserts a script element with the address `https://www.googletagmanager.com/gtm.js?id=GTM-…` into the page. The element stays in the stored DOM also when a remote capture drops the request (R3.3). So `"expectText": ["gtm.js?id=GTM-EXAMPLE"]` proves that the page holds the container ID and tries to load the tag manager. Do not include the rest of the query: the browser writes `&` as `&amp;` in the stored DOM. The check cannot prove that the tag manager loaded, because a remote capture never sends the request. On a local side, set `"thirdParty": "drop"` (R3.10). Without it, the request to the tag manager fails the capture, and the check has no stored DOM to read. A setup that inserts the snippet only after consent shows no element before consent (#379).
 
 ## Compare
@@ -391,7 +393,7 @@ links point to the safe text copies. The source evidence stays unchanged.
 
 ### The store viewer
 
-The workflow commands `run`, `before`, `after`, `report` and project `perf` refresh a static viewer at the store root. So do `capture`, `import` and plain `perf`, when they write the default store. `diff` does not. No flag is needed (R10.16, #312). The store then holds `index.html`, `app.js`, `style.css`, `favicon.svg` and `index.json` beside `runs/` and `reports/`. Serve the store from any static server and open it:
+The workflow commands `run`, `before`, `after`, `report` and project `perf` refresh a static viewer at the store root. So do `capture`, `import` and plain `perf`, when they write the default store. `diff` does so only when it writes the default store and its `--output` is a folder directly in `reports/` of that store (#566). No flag is needed (R10.16, #312). The store then holds `index.html`, `app.js`, `style.css`, `favicon.svg` and `index.json` beside `runs/` and `reports/`. Serve the store from any static server and open it:
 
 ```sh
 cd test-kit && python3 -m http.server --bind 127.0.0.1 8080
