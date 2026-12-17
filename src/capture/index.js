@@ -36,6 +36,7 @@ import { gitSha } from './git.js';
 import { LAYERS, LAYER_KINDS, layerTool } from '../layers/index.js';
 import { storeLayer } from '../layers/store.js';
 import { watchConsole } from './console.js';
+import { watchSecurity } from './security.js';
 import { createKeepFinder } from './keep-store.js';
 import { DEADLINE_CODE, deadlineError, isTransientFailure, markTransient, navigationAbortCode, captureWithRetries, parseRetries } from './retry.js';
 
@@ -163,6 +164,8 @@ async function captureOne(browser, config, side, target, viewport, runDir, prove
     });
     // R6.65: the console window starts with the navigation of the cell. The listeners exist before the first request.
     const consoleWatch = config.artifacts.includes('console') ? watchConsole(page) : null;
+    // R6.68: the `http:` requests of the cell count as mixed content on an https page.
+    const securityWatch = config.artifacts.includes('security') ? watchSecurity(page) : null;
     const assets = { requests: 0, failed: 0, httpErrors: 0 };
     page.on('request', request => { if (!request.isNavigationRequest()) assets.requests++; });
     page.on('requestfailed', request => { if (!request.isNavigationRequest()) assets.failed++; });
@@ -409,6 +412,10 @@ async function captureOne(browser, config, side, target, viewport, runDir, prove
     // change its pixels. The console window ends with the last read-only step (R6.65).
     const valid = () => !expired && !edge && !blocked && !unexpectedNavigation && onSide(page.url());
     const captureLayers = async () => {
+      if (securityWatch) {
+        phase = 'security';
+        artifacts.security = await storeLayer({ kind: 'security', provenance: provenance.security, runDir, targetId: target.id, viewportId: viewport.id, valid, read: () => securityWatch.read({ context, response }) });
+      }
       if (consoleWatch) {
         phase = 'console';
         artifacts.console = await storeLayer({ kind: 'console', provenance: provenance.console, runDir, targetId: target.id, viewportId: viewport.id, valid, read: () => consoleWatch.stop() });

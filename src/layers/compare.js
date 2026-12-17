@@ -57,6 +57,8 @@ export async function compareLayerArtifact({ kind, a, b, ac, bc, runsRoot, outpu
   const src = `diff/${kind}/${targetId}/${viewportId}.json`;
   await mkdir(dirname(join(output, src)), { recursive: true });
   await writeFile(join(output, src), JSON.stringify({ changed: result.changed, ...result.detail }));
+  // A check that could not run on its evidence makes the artifact `missing` (R8.7); its findings stay.
+  if (result.incomplete) { artifact.state = 'missing'; artifact.diagnostic = String(result.incomplete).slice(0, 500); }
   artifact.diff = { kind, src, tool: `test-kit-${kind}-compare`, version: layer.version, settingsHash: settingsHash({ kind, version: layer.version }),
     changed: result.changed, checks: scope.checks.length, counts: result.counts };
   // R9.8: an absolute finding names the run it checks (run B) and gets its fingerprint from its evidence.

@@ -7,13 +7,13 @@ export const COMMANDS = Object.fromEntries(['capture', 'diff', 'summary', 'serve
 const HELP = `test-kit: testing and comparison tool for sites
 Usage: test-kit <command> [options]
   run|before|after [--config FILE] [--side ID] [--target ID,ID|--path PATH] [--selector CSS] [--viewport ID] [--suite all|visual|content|behavior] [--checks ID,ID] [--contracts NAME,NAME] [--store PATH] [--ddev]
-  run [--artifacts screenshot,html,status,content,behavior,layout,site-files,console]   Capture these artifacts for this run only. Do not combine with --suite or --selector.
+  run [--artifacts screenshot,html,status,content,behavior,layout,site-files,console,security]   Capture these artifacts for this run only. Do not combine with --suite or --selector.
   after [--allowlist FILE]   Also read the allowlist from FILE. The default is test-kit.allowlist.json beside the config.
   after [--standing FILE]   Also read the standing known differences from FILE. The default is test-kit.standing.json beside the config.
   report [--config FILE] [--store PATH] [--run ID] [--port N|--export DIR]
   history [--config FILE] [--store PATH] [--port N|--export DIR|--publish DIR]
   history --prune [--keep N] [--reports] [--yes] [--config FILE] [--store PATH]   List the runs it would remove. With --yes, remove the oldest runs beyond --keep (default 20) for each side. With --reports, first the oldest reports beyond --keep for each pair of sides.
-  capture --side ID [--config FILE] [--label TEXT] [--artifacts screenshot,html,status,content,behavior,layout,site-files,console] [--target ID,ID] [--viewport ID,ID] [--packs] [--retries 0..2] [--keep-existing]
+  capture --side ID [--config FILE] [--label TEXT] [--artifacts screenshot,html,status,content,behavior,layout,site-files,console,security] [--target ID,ID] [--viewport ID,ID] [--packs] [--retries 0..2] [--keep-existing]
   import --side ID [--config FILE] [--label TEXT] [--target ID,ID] [--viewport ID,ID]
   diff RUN_A RUN_B --output DIRECTORY [--config FILE] [--kind KIND] [--checks ID,ID] [--target ID,ID] [--viewport ID,ID] [--allowlist FILE] [--decisions FILE] [--standing FILE]
   summary REPORT [--max-targets N] [--filter FILTER] [--target ID]

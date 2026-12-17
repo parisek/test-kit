@@ -169,6 +169,8 @@ artifact only. The settings hash of a layer binds its version and its own settin
 
 - `console` (R6.65, #532): `console.js` attaches the listeners before the navigation and ends the window after the last
   read-only step. The bounded log is `src/console/collect.js`.
+- `security` (R6.68, #533): `security.js` records the `http:` requests from the navigation on and reads the navigation
+  response, the cookies of the context and the settled DOM once, before the console window ends.
 
 ## Progress (R6.44 to R6.46, #521)
 
