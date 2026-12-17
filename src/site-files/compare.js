@@ -68,7 +68,8 @@ export async function compareSiteFiles({ runsRoot, a, b, output }) {
 				findings.push({ id: `robots-blocks-all-${index ? 'b' : 'a'}`, ...finding, ...absoluteFingerprints([finding])[0], layer: 'package', runId: run.id, severity: 'warning' });
 			}
 		}
-		const stateChanged = records[0].state !== records[1].state || (records[0].state === 'redirected' && records[0].origin !== records[1].origin);
+		// R11.50: a redirected file compares as its state, with no lines. The target origin is a fact of each side, not a difference.
+		const stateChanged = records[0].state !== records[1].state;
 		const compared = records[0].state === 'found' && records[1].state === 'found' ? compareLines(lines[0], lines[1]) : { changed: false, onlyInA: [], onlyInB: [] };
 		if (!stateChanged && !compared.changed) continue;
 		item.changed = true; changedFiles++;

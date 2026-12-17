@@ -258,6 +258,12 @@ test('compareRuns puts the site files on the project entry; query and summary re
 		const same = (await diff()).report;
 		assert.equal(same.findings.filter(finding => finding.artifact === 'site-files').length, 0);
 		assert.deepEqual(summarizeReport(same).siteFiles, { changed: 0, absent: 1 });
+		// Both files redirected to another origin: a redirected file compares as its state, so another target origin is no change (R11.50).
+		await fake(RUN_A, 'a', { robots: { state: 'redirected', statusCode: 301, origin: 'https://a.example' }, llms: { state: 'absent', statusCode: 404, contentType: null } });
+		await fake(RUN_B, 'b', { robots: { state: 'redirected', statusCode: 302, origin: 'https://b.example' }, llms: { state: 'absent', statusCode: 404, contentType: null } });
+		const redirected = (await diff()).report;
+		assert.equal(projectArtifact(redirected).state, 'complete');
+		assert.equal(redirected.findings.filter(finding => finding.artifact === 'site-files').length, 0);
 		assert.equal(summarizeReport(same).verdict, 'match');
 		// R9.12: both sides block all crawlers on purpose. One allowlist entry with the fingerprint explains both warnings.
 		await fake(RUN_A, 'a', { robots: 'User-agent: *\nDisallow: /\n', llms: '# x\n' });
