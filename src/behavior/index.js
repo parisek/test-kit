@@ -2,6 +2,7 @@ import { mkdir, writeFile } from 'node:fs/promises';
 import { resolve, join } from 'node:path';
 import { createHash } from 'node:crypto';
 import { contractApplicability, validateContracts, validateContractSelection } from './contracts.js';
+import { factsHelper, failureFromError } from './failure.js';
 export { collectContracts, validateContracts, contractApplicability, DEFAULT_PROJECTS } from './contracts.js';
 export { loadProjectContracts } from './registry.js';
 export { loadBehaviorSource } from './source.js';
@@ -43,9 +44,17 @@ export async function runBehavior({ page, contracts, enabled, projectName, libra
     // R6.40: the time of the step, in whole milliseconds. The comparison ignores it (compareBehavior reads state and result).
     const started = performance.now();
     let timer;
+    // R6.78: the helper only reads. Its own wait never exceeds the step timer.
+    const helper = factsHelper({ timeoutMs: Math.min(timeoutMs, 1000) });
     try {
-      step.result = bounded(await Promise.race([operation(), new Promise((_, reject) => { timer = setTimeout(() => { timedOut = true; reject(new Error('Behavior step timed out.')); }, timeoutMs); })]));
-    } catch (error) { step.state = 'failed'; step.error = text(error.message); }
+      step.result = bounded(await Promise.race([operation(helper.facts), new Promise((_, reject) => { timer = setTimeout(() => { timedOut = true; reject(new Error('Behavior step timed out.')); }, timeoutMs); })]));
+    } catch (error) {
+      step.state = 'failed'; step.error = text(error?.message);
+      // R6.78: the cause comes from the full message, before the 2000-character cut of `error`.
+      step.failure = failureFromError(error?.message, { timedOut });
+      const target = helper.target();
+      if (target) step.failure.target = target;
+    }
     finally { clearTimeout(timer); }
     if (timedOut) await page.context().close().catch(() => {});
     if (!timedOut) try { const layer = await page.evaluate(() => Array.isArray(window.dataLayer) ? window.dataLayer.slice(-100).map(value => { try { const encoded = JSON.stringify(value ?? null); return encoded.length <= 4000 ? JSON.parse(encoded) : { omitted: true }; } catch { return { omitted: true }; } }) : []); dataLayer.splice(0, dataLayer.length, ...layer.map(bounded)); } catch {}
@@ -66,7 +75,7 @@ export async function runBehavior({ page, contracts, enabled, projectName, libra
       const detection = await execute(contract.name, `${contract.name}-detect`, `${contract.name}: detect`, async () => { instances = await contract.detect(page); if (!Array.isArray(instances)) throw new Error('Contract detect must return an array.'); if (instances.length > maxInstances) throw new Error('Contract instance limit exceeded.'); return { instances: instances.length }; });
       if (detection.state === 'failed') continue;
       if (!instances.length) { steps.push({ id: contract.name, title: contract.name, contract: contract.name, state: 'skipped', result: null, reason: 'No contract marker on this target.' }); continue; }
-      for (let index = 0; index < instances.length && !timedOut; index++) await execute(contract.name, `${contract.name}-${index + 1}`, `${contract.name}: instance ${index + 1}`, () => contract.run(page, instances[index]));
+      for (let index = 0; index < instances.length && !timedOut; index++) await execute(contract.name, `${contract.name}-${index + 1}`, `${contract.name}: instance ${index + 1}`, facts => contract.run(page, instances[index], facts));
       if (!timedOut && instances.length > 1 && contract.runScoping) await execute(contract.name, `${contract.name}-scoping`, `${contract.name}: instance isolation`, () => contract.runScoping(page, instances));
     }
   } finally {
