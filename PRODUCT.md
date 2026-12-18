@@ -45,7 +45,7 @@ The tool measures and reports. It does not gate and does not fix (N1, N4). A mis
   - **Not sure yet:** Pass on (copies the link, or the bundle command of R11.10 with `--output DIR` as a placeholder) and Noise or unstable (copies a re-capture command).
 - Live look before a measurement: the Live page shows one page on two sides as live pages through the local proxy of `serve --live` (R10.17, R10.18). It is not evidence and shows no class.
 - Components are found on pages by an opt-in CSS class prefix, for example `component-<id>`. The prefix is planned for 1.8 (#506, item D4) and is not in the specification yet. A component is tested in the styleguide. A page is tested as a whole. A difference in the styleguide does not change the class of a page.
-- Terms in use. Classes (R8.12): match, explained, unexplained, oracle. Incomplete is a measurement state, not a class (R8.7). Not set up: the project has not switched the test on (R5.1). Cannot run: no fixture or no styleguide entry. Also: reference (A) and compared side (B); noise floor; known difference; exception (a result that is not match); near miss (a match close to its limit).
+- Terms in use. Classes (R8.12): match, explained, unexplained, oracle. Incomplete is a measurement state, not a class (R8.7). Not set up: the project has not switched the test on (R5.1). Not selected: the run did not select the test; the viewer says this instead of "not set up", because it reads no configuration (R10.61). Cannot run: no fixture or no styleguide entry. Also: reference (A) and compared side (B); noise floor; known difference; exception (a result that is not match); near miss (a match close to its limit).
 
 ## Brand Commitments
 
