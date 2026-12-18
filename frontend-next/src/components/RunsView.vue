@@ -81,9 +81,12 @@ const imageLoaded = (row) => { loaded.value = new Set([...loaded.value, row.id])
 		</ol>
 		<ol class="tk-rows">
 			<li v-for="(row, i) in shown" :key="`${i}-${row.id}`" class="tk-row" :data-row="row.id" :data-available="row.available ? 'true' : 'false'">
-				<a v-if="row.available" :href="`#r-${row.id}`" class="tk-row-title" :class="{ 'tk-record': !row.title }">{{ row.title ?? row.id }}</a>
-				<span v-else class="tk-row-title"><span :class="{ 'tk-record': !row.title }">{{ row.title ?? row.id }}</span> <span class="tk-muted">(unavailable)</span></span>
-				<span v-if="thumb(row)" class="tk-thumb" data-thumb><img :src="thumb(row).src" :alt="thumb(row).alt" :style="{ objectPosition: thumb(row).position }" width="64" height="40" loading="lazy" decoding="async" :class="{ loaded: loaded.has(row.id) }" @load="imageLoaded(row)" @error="broken(row)"><span class="tk-record tk-muted">{{ thumb(row).ratio }}</span></span>
+				<!-- DESIGN.md (1.x row, kept): a row starts with its thumbnail. -->
+				<div class="tk-row-head">
+					<span v-if="thumb(row)" class="tk-thumb" data-thumb><img :src="thumb(row).src" :alt="thumb(row).alt" :style="{ objectPosition: thumb(row).position }" width="64" height="40" loading="lazy" decoding="async" :class="{ loaded: loaded.has(row.id) }" @load="imageLoaded(row)" @error="broken(row)"><span class="tk-record tk-muted">{{ thumb(row).ratio }}</span></span>
+					<a v-if="row.available" :href="`#r-${row.id}`" class="tk-row-title" :class="{ 'tk-record': !row.title }">{{ row.title ?? row.id }}</a>
+					<span v-else class="tk-row-title"><span :class="{ 'tk-record': !row.title }">{{ row.title ?? row.id }}</span> <span class="tk-muted">(unavailable)</span></span>
+				</div>
 				<span class="tk-record tk-muted" :title="row.createdAt ?? undefined">{{ localTime(row.createdAt) }}</span>
 				<span v-if="rowVerdict(row.summary)" class="tk-verdict" :data-status="rowVerdict(row.summary).name"><span class="tk-dot" aria-hidden="true"></span>{{ rowVerdict(row.summary).word }}</span>
 				<span data-counts>

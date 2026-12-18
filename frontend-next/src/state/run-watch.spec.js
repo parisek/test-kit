@@ -109,6 +109,17 @@ describe('createRunWatch (R10.24)', () => {
 		expect(h.reads).not.toContain('report:rep1');
 		expect(h.pending()).toEqual([]);
 	});
+	it('reaches a matching report behind more than 20 newer reports that cannot be read', async () => {
+		const h = harness({
+			files: { 'runs/run1/progress.json': progress({ state: 'complete' }) },
+			reports: { old: { pair: { bRunId: 'run1' } } },
+		});
+		const unread = Array.from({ length: 25 }, (_, i) => ({ id: `u${i}`, available: true, createdAt: `2026-12-18T10:${String(59 - i).padStart(2, '0')}:00.000Z` }));
+		h.state.index = { reports: [...unread, { id: 'old', available: true, createdAt: '2026-12-18T09:41:00.000Z' }], runs: [] };
+		h.watch.track(['run1']);
+		await settle();
+		expect(h.state.runReport.run1).toBe('old');
+	});
 	it('reads the index every 30 s after 2 minutes of waiting', async () => {
 		const h = harness({ files: { 'runs/run1/progress.json': progress({ state: 'partial' }) } });
 		h.state.index = { reports: [], runs: [] };
