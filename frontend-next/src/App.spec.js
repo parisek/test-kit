@@ -209,9 +209,12 @@ describe('running run (R10.24, R10.27)', () => {
 		wrapper.unmount();
 	});
 	it('shows run failed with the cells captured and no wait for a report', async () => {
-		serve({ 'index.json': index, 'runs/run9/progress.json': progress({ state: 'failed', cells: { total: 8, done: 5, failed: 2 } }) });
+		serve({ 'index.json': index, 'runs/run9/progress.json': progress({ state: 'failed', current: null, cells: { total: 8, done: 5, failed: 2 } }) });
 		const wrapper = await open('#run/run9');
-		expect(wrapper.find('[data-state="run-failed"]').text()).toContain('Captured: 3 of 8 cells, 2 failed');
+		const text = wrapper.find('[data-state="run-failed"]').text();
+		expect(text).toContain('Captured: 3 of 8 cells, 2 failed');
+		// The writer clears `current` at its last write: the page says that the last cell is not recorded.
+		expect(text).toContain('stopped after 5 of 8 cells. The progress file does not record the last cell.');
 		expect(wrapper.find('[data-report-wait]').exists()).toBe(false);
 		expect(wrapper.find('[data-run-chip]').exists()).toBe(false);
 		wrapper.unmount();

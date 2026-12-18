@@ -41,10 +41,11 @@ export function createViewer({ storage, hash = '', adjacent = false } = {}) {
 			// R10.24: a read of a progress file. `text` null means the file is missing; a failed read keeps the last progress.
 			const { runId, text, now, failed } = value;
 			const last = state.progress[runId];
-			if (failed) state.progress[runId] = { status: last?.status ?? 'loading', progress: last?.progress ?? null, readError: true };
+			if (failed) state.progress[runId] = { ...(last ?? { status: 'loading', progress: null, lastCell: null }), readError: true };
 			else {
 				const progress = text === null ? null : readProgress(text, runId, now);
-				state.progress[runId] = { status: progress ? 'ready' : 'none', progress, readError: false };
+				// The writer clears `current` at its last write (R6.44), so the last cell seen is kept for "where it stopped" (R10.27).
+				state.progress[runId] = { status: progress ? 'ready' : 'none', progress, readError: false, lastCell: progress?.current ?? last?.lastCell ?? null };
 			}
 		} else if (action === 'run-gone') {
 			// R10.26: a #run/<run id> with no readable progress opens Runs with a notice. The hash stays, so a reload tries again.

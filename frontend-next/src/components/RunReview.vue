@@ -18,12 +18,15 @@ const progress = computed(() => (props.entry?.status === 'ready' ? props.entry.p
 const view = computed(() => progress.value?.view ?? null);
 const ended = computed(() => view.value === 'complete' || view.value === 'partial');
 const usual = computed(() => usualCellMs(progress.value));
+// Where a failed run stopped: the cell of the file, else the last cell this page saw (R10.27).
+const stopCell = computed(() => cellText(progress.value?.current ?? props.entry?.lastCell ?? null));
 </script>
 
 <template>
 	<section class="tk-review" data-screen="run" :data-run-state="view ?? entry?.status ?? 'loading'">
 		<h1>Run <span v-if="progress" :title="progress.startedAt">{{ localTime(progress.startedAt) }}</span></h1>
 		<p class="tk-record tk-muted">{{ runId }}</p>
+		<p v-if="entry?.status === 'loading' && entry.readError" class="tk-notice" role="status" data-read-error>The progress of this run cannot be read yet. The viewer tries again.</p>
 		<div v-if="!entry || entry.status === 'loading'" class="tk-state" aria-busy="true" data-state="loading">
 			<span class="sr-only">Loading</span>
 			<div v-for="n in 2" :key="n" class="tk-skeleton" aria-hidden="true"></div>
@@ -36,11 +39,13 @@ const usual = computed(() => usualCellMs(progress.value));
 			<p v-if="entry.readError" class="tk-notice" role="status" data-read-error>The progress could not be read again. It shows the last progress read.</p>
 			<div v-if="view === 'failed'" class="tk-state" role="status" data-state="run-failed">
 				<h2>Run failed</h2>
-				<p>The run stopped {{ cellText(progress.current) ? `at ${cellText(progress.current)}` : 'with no cell running' }}. Captured: {{ progress.cells.done - progress.cells.failed }} of {{ progress.cells.total }} cells{{ progress.cells.failed ? `, ${progress.cells.failed} failed` : '' }}.</p>
+				<p v-if="stopCell">The run stopped at {{ stopCell }}.</p>
+				<p v-else>The run stopped after {{ progress.cells.done }} of {{ progress.cells.total }} cells. The progress file does not record the last cell.</p>
+				<p>Captured: {{ progress.cells.done - progress.cells.failed }} of {{ progress.cells.total }} cells{{ progress.cells.failed ? `, ${progress.cells.failed} failed` : '' }}.</p>
 				<p>No comparison was made. The output of the command in the terminal says why. Fix the cause and start the command again.</p>
 			</div>
-			<div v-else-if="view === 'stalled'" class="tk-state" role="status" data-state="stalled">
-				<h2>Run seems stalled</h2>
+			<div v-else-if="view === 'stalled'" class="tk-state" data-state="stalled">
+				<h2 role="status">Run seems stalled</h2>
 				<p>No progress for {{ sinceUpdate(progress, now()) }}, since <span :title="progress.updatedAt">{{ localTime(progress.updatedAt) }}</span>.</p>
 				<p v-if="cellText(progress.current)">Last step: {{ cellText(progress.current) }}.<template v-if="usual !== null"> A cell usually takes about {{ formatDuration(usual) }} (estimate).</template></p>
 				<p>The run may still continue. To stop it, press Ctrl+C in the terminal that runs it.</p>
@@ -50,7 +55,7 @@ const usual = computed(() => usualCellMs(progress.value));
 				<dt>Cells</dt><dd data-progress-cells>{{ cellsText(progress.cells) }}</dd>
 				<template v-if="!ended && view !== 'failed'">
 					<dt>Running</dt><dd data-progress-current>{{ cellText(progress.current) ?? 'no cell' }}</dd>
-					<dt>Time left</dt><dd data-progress-estimate>{{ estimateText(progress, clockTime) }}</dd>
+					<dt v-if="view === 'running'">Time left</dt><dd v-if="view === 'running'" data-progress-estimate>{{ estimateText(progress, clockTime) }}</dd>
 				</template>
 			</dl>
 			<template v-if="!ended && view !== 'failed'">

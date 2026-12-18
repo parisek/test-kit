@@ -119,6 +119,15 @@ describe('createRunWatch (R10.24)', () => {
 		expect(delays.slice(0, 24).every((ms) => ms === 5000)).toBe(true);
 		expect(delays.at(-1)).toBe(30000);
 	});
+	it('keeps the last cell seen, so a failed run says where it stopped (R10.27)', async () => {
+		const cell = { targetId: 'home', viewportId: 'mobile', step: 'settle', stepStartedAt: START };
+		const h = harness({ files: { 'runs/run1/progress.json': progress({ current: cell }) } });
+		h.watch.track(['run1']);
+		await settle();
+		h.files['runs/run1/progress.json'] = progress({ state: 'failed', current: null });
+		await h.next();
+		expect(h.state.progress.run1).toMatchObject({ lastCell: cell, progress: { view: 'failed', current: null } });
+	});
 	it('waits for no report after a failed run', async () => {
 		const h = harness({ files: { 'runs/run1/progress.json': progress({ state: 'failed' }) } });
 		h.state.index = { reports: [], runs: [] };
