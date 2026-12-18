@@ -1,6 +1,10 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { flushPromises, mount } from '@vue/test-utils';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import App from './App.vue';
+
+const V4 = JSON.parse(readFileSync(resolve(process.cwd(), '../tests/fixtures/reports/v4.json'), 'utf8'));
 
 const summary = { unexplained: 1, explained: 0, match: 1, oracle: 0, unclassified: 0, incomplete: 0 };
 const INDEX = {
@@ -312,6 +316,64 @@ describe('running run (R10.24, R10.27)', () => {
 		expect(wrapper.find('[data-progress-basis]').text()).toBe('estimate from the previous run with the same settings');
 		expect(wrapper.find('[data-progress-stop]').text()).toBe('Stop with Ctrl+C in the terminal.');
 		expect(wrapper.find('h1 span').attributes('title')).toBe(now);
+		wrapper.unmount();
+	});
+});
+
+describe('Evidence (R10.30, R10.31)', () => {
+	const files = () => ({ 'index.json': INDEX, 'reports/rep2/report.json': V4 });
+	it('shows the item with its viewport row, its tabs and the screenshots of the report folder', async () => {
+		serve(files());
+		const wrapper = await open('#r-rep2/evidence/home/desktop/screenshot');
+		expect(wrapper.find('[data-screen=evidence] h1').text()).toBe('Home');
+		expect(wrapper.find('[data-viewport=desktop]').text()).toBe('desktop · unexplained');
+		expect(wrapper.findAll('[data-tab]').map((tab) => tab.text())).toEqual(['Visual', 'Content']);
+		expect(wrapper.find('[data-tab=content]').attributes('href')).toBe('#r-rep2/evidence/home/desktop/content');
+		const images = wrapper.findAll('[data-evidence=screenshot] img');
+		expect(images).toHaveLength(2);
+		expect(images[0].attributes('src')).toMatch(/\/reports\/rep2\/runs\/.+\/screenshots\/home\/desktop\.png$/);
+		expect(wrapper.find('[data-ratio]').text()).toContain('Pixel difference 0.5%');
+		expect(wrapper.findAll('[data-path] a').map((a) => a.text())).toEqual([expect.stringMatching(/^Run /), 'home · desktop · Visual']);
+		wrapper.unmount();
+	});
+	it('says that another evidence type is not built yet', async () => {
+		serve(files());
+		const wrapper = await open('#r-rep2/evidence/home/desktop/content');
+		expect(wrapper.find('[data-state=not-built]').text()).toContain('Content evidence');
+		wrapper.unmount();
+	});
+	it('names a viewport the item does not have and opens its first viewport', async () => {
+		serve(files());
+		const wrapper = await open('#r-rep2/evidence/home/mobile');
+		expect(wrapper.find('[data-notice]').text()).toContain('no viewport of this link');
+		expect(wrapper.find('[data-viewport=desktop]').attributes('aria-current')).toBe('true');
+		wrapper.unmount();
+	});
+	it('opens the run with a notice for an item the report does not hold (R10.26)', async () => {
+		serve(files());
+		const wrapper = await open('#r-rep2/evidence/ghost/desktop');
+		expect(wrapper.find('[data-notice]').text()).toContain('no item of this link');
+		expect(wrapper.find('[data-screen=evidence]').exists()).toBe(false);
+		wrapper.unmount();
+	});
+	it('opens Runs with a notice for a report the index does not list as available', async () => {
+		serve(files());
+		const wrapper = await open('#r-rep1/evidence/home/desktop');
+		expect(wrapper.find('[data-screen=runs]').exists()).toBe(true);
+		expect(wrapper.find('[data-notice]').text()).toContain('no valid report');
+		wrapper.unmount();
+	});
+	it('says when the report cannot be read', async () => {
+		serve({ 'index.json': INDEX, 'reports/rep2/report.json': { schemaVersion: 99 } });
+		const wrapper = await open('#r-rep2/evidence/home/desktop');
+		expect(wrapper.find('[data-screen=evidence] [data-state=error]').text()).toContain('cannot be read');
+		wrapper.unmount();
+	});
+	it('opens the evidence next to an adjacent report.json', async () => {
+		serve({ 'report.json': V4 });
+		const wrapper = await open('#evidence/home/desktop');
+		expect(wrapper.find('[data-screen=evidence] h1').text()).toBe('Home');
+		expect(wrapper.find('[data-tab=screenshot]').attributes('href')).toBe('#evidence/home/desktop/screenshot');
 		wrapper.unmount();
 	});
 });

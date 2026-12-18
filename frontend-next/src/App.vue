@@ -4,8 +4,10 @@
 // the state "not built yet". Every state change goes through the action list of state/viewer.js (R10.7).
 import { computed, onBeforeUnmount, onMounted, watch, watchEffect } from 'vue';
 import IconTooltip from './components/ui/IconTooltip.vue';
+import EvidenceView from './components/EvidenceView.vue';
 import RunReview from './components/RunReview.vue';
 import RunsView from './components/RunsView.vue';
+import { targetOf } from './state/evidence-model.js';
 import { headerPath } from './state/header-path.js';
 import { chipText, runningRunId } from './state/progress.js';
 import { createRunWatch } from './state/run-watch.js';
@@ -87,9 +89,29 @@ const nav = computed(() => [
 	{ id: 'runs', label: 'Runs' },
 	{ id: 'live', label: 'Live' },
 ].filter((item) => !state.adjacent || item.id === 'live'));
+// R10.30: the report of a report link, read once and validated. Its key is the report id, or '' next to an
+// adjacent report.json. The URL is built from the validated id (R10.13), never from `path`.
+const reportKey = computed(() => (state.adjacent ? '' : state.route.reportId));
+const reportSource = computed(() => new URL(state.adjacent ? 'report.json' : `reports/${state.route.reportId}/report.json`, window.location.href).href);
+watch(() => [state.route.screen, state.route.reportId, state.index], async () => {
+	if (state.adjacent || state.route.screen !== 'evidence' || !state.index) return;
+	const id = state.route.reportId;
+	if (!state.index.reports.some((row) => row.id === id && row.available)) { dispatch('report-gone', id); return; }
+	if (state.reports[id]) return;
+	dispatch('report-loading', id);
+	try {
+		const response = await get(`reports/${id}/report.json`);
+		const result = classifySource(response.status, response.text);
+		dispatch('report-read', result.kind === 'data' ? { key: id, data: result.data } : { key: id, error: result.kind === 'missing' ? 'The report.json of this run is missing.' : result.message });
+	} catch (problem) {
+		dispatch('report-read', { key: id, error: problem.message });
+	}
+}, { immediate: true });
+const loadedReport = computed(() => state.reports[reportKey.value]?.report ?? null);
 // R10.22: the header path of the current item, from the loaded data. Labels are text; links come from buildRoute.
 const path = computed(() => headerPath(state.route, {
 	index: state.index, report: state.report, adjacent: state.adjacent, time: clockTime,
+	hasItem: (targetId, viewportId) => Boolean(targetOf(loadedReport.value, targetId)?.viewports.some((row) => row.id === viewportId)),
 	progress: state.route.screen === 'run' ? state.progress[state.route.runId]?.progress ?? null : null,
 }));
 const themeLabel = computed(() => (state.theme === 'dark' ? 'Light theme' : 'Dark theme'));
@@ -99,6 +121,7 @@ const view = computed(() => {
 	if (state.source === 'error') return 'error';
 	if (state.source === 'none') return 'no-data';
 	if (state.route.screen === 'run' && state.index && state.route.runId) return 'run';
+	if (state.route.screen === 'evidence' && (state.index || state.adjacent)) return 'evidence';
 	if (state.route.screen === 'runs' && state.index) {
 		return state.index.reports.length || state.index.runs.length || state.index.skipped ? 'runs' : 'empty';
 	}
@@ -147,6 +170,7 @@ const view = computed(() => {
 			<p><code>npx test-kit run</code></p>
 		</section>
 		<RunsView v-else-if="view === 'runs'" :index="state.index" :read-report="readReport" :running="running" />
+		<EvidenceView v-else-if="view === 'evidence'" :route="state.route" :entry="state.reports[reportKey] ?? null" :source="reportSource" :adjacent="state.adjacent" @gone="(notice) => dispatch('evidence-gone', notice)" />
 		<RunReview v-else-if="view === 'run'" :key="state.route.runId" :run-id="state.route.runId" :entry="state.progress[state.route.runId] ?? null" :report-id="state.runReport[state.route.runId] ?? null" />
 		<section v-else class="tk-state" data-state="not-built">
 			<h1>Not built yet</h1>

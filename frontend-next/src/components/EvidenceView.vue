@@ -1,0 +1,53 @@
+<script setup>
+// The Evidence screen (R10.30): one item of one report with its viewport row, the evidence type tabs and the evidence
+// of the selected type. Report data is untrusted: only text nodes, and links built by buildRoute from the route.
+import { computed, watch } from 'vue';
+import { artifactIndex } from '../../../src/report/classify.js';
+import { EVIDENCE_NOTICES, EVIDENCE_TYPES, resolveItem, viewportRow } from '../state/evidence-model.js';
+import { buildRoute } from '../state/route.js';
+import ScreenshotSideBySide from './evidence/ScreenshotSideBySide.vue';
+
+// `entry` is the read of the report (state.reports), `source` the URL of its report.json.
+const props = defineProps({ route: { type: Object, required: true }, entry: { type: Object, default: null }, source: { type: String, required: true }, adjacent: { type: Boolean, default: false } });
+const emit = defineEmits(['gone']);
+const report = computed(() => (props.entry?.status === 'ready' ? props.entry.report : null));
+const item = computed(() => (report.value ? resolveItem(report.value, props.route) : null));
+watch(item, (value) => { if (value?.missing) emit('gone', EVIDENCE_NOTICES.item); }, { immediate: true });
+const row = computed(() => (item.value?.target ? viewportRow(report.value, item.value.target) : []));
+const tabs = computed(() => EVIDENCE_TYPES.filter((type) => item.value?.target && item.value.viewportId && artifactIndex(item.value.target, item.value.viewportId, type.id)));
+const link = (viewportId, artifact) => buildRoute({ screen: 'evidence', reportId: props.route.reportId, targetId: item.value.target.id, viewportId, artifact }, { adjacent: props.adjacent }) ?? '#';
+const title = computed(() => item.value?.target?.title ?? item.value?.target?.id ?? '');
+const selected = computed(() => (item.value?.artifact ? artifactIndex(item.value.target, item.value.viewportId, item.value.artifact) : null));
+const label = (id) => EVIDENCE_TYPES.find((type) => type.id === id)?.label ?? id;
+</script>
+
+<template>
+	<section class="tk-evidence" data-screen="evidence">
+		<div v-if="!entry || entry.status === 'loading'" class="tk-state" aria-busy="true" data-state="loading">
+			<span class="sr-only">Loading</span>
+			<div v-for="n in 3" :key="n" class="tk-skeleton" aria-hidden="true"></div>
+		</div>
+		<div v-else-if="entry.status === 'error'" class="tk-state" data-state="error">
+			<h1>The report cannot be read</h1>
+			<p>{{ entry.error }}</p>
+		</div>
+		<template v-else-if="item && !item.missing">
+			<p v-if="item.notice" class="tk-notice" role="status" data-notice>{{ EVIDENCE_NOTICES[item.notice] }}</p>
+			<h1>{{ title }}</h1>
+			<p v-if="item.target.path" class="tk-record tk-muted">{{ item.target.path }}</p>
+			<nav class="tk-viewports" aria-label="Viewports" data-viewports>
+				<a v-for="cell in row" :key="cell.id" :href="link(cell.id, item.artifact)" class="tk-filter" :aria-current="cell.id === item.viewportId ? 'true' : undefined" :data-viewport="cell.id">
+					<span class="tk-verdict" :data-status="cell.cls ?? 'none'"><span class="tk-dot" aria-hidden="true"></span>{{ cell.id }} · {{ cell.word }}</span>
+				</a>
+			</nav>
+			<nav v-if="tabs.length" class="tk-tabs" aria-label="Evidence type" data-tabs>
+				<a v-for="tab in tabs" :key="tab.id" :href="link(item.viewportId, tab.id)" class="tk-tab" :aria-current="tab.id === item.artifact ? 'true' : undefined" :data-tab="tab.id">{{ tab.label }}</a>
+			</nav>
+			<p v-else class="tk-muted" data-no-evidence>This cell has no evidence in this report.</p>
+			<ScreenshotSideBySide v-if="item.artifact === 'screenshot'" :screenshot="selected" :source="source" :item="title" :viewport-id="item.viewportId" />
+			<div v-else-if="item.artifact" class="tk-state" data-state="not-built">
+				<p>The {{ label(item.artifact) }} evidence of the 2.0 viewer is not built yet. It arrives in a later step of this wave; the 1.x viewer shows it today.</p>
+			</div>
+		</template>
+	</section>
+</template>
