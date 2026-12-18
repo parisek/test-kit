@@ -5,6 +5,7 @@
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
+import { readFileSync } from 'node:fs';
 import { extname, join, normalize } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium } from '@playwright/test';
@@ -35,7 +36,15 @@ const progressFile = () => {
 	});
 };
 // R10.30: the report of rep12 is the version 4 fixture of example-site; every PNG of its folder is the 1 x 1 PNG.
-const REPORT = await readFile(new URL('../fixtures/reports/v4.json', import.meta.url), 'utf8');
+// R10.31: home/desktop records two equal sizes and two changed areas, so Slider, Blink and the marks can draw.
+const REPORT = (() => {
+	const report = JSON.parse(readFileSync(new URL('../fixtures/reports/v4.json', import.meta.url), 'utf8'));
+	Object.assign(report.entries[0].viewports[0].artifacts.screenshot.diff, {
+		size: { a: { width: 1440, height: 3000 }, b: { width: 1440, height: 3000 } },
+		regions: [{ x: 100, y: 200, width: 400, height: 120, pixels: 9000 }, { x: 0, y: 2800, width: 1440, height: 200, pixels: 40000 }],
+	});
+	return JSON.stringify(report);
+})();
 const server = createServer(async (req, res) => {
 	let path = decodeURIComponent(new URL(req.url, 'http://127.0.0.1').pathname);
 	if (path === '/store/index.json') {
@@ -102,7 +111,7 @@ try {
 	for (const [width, height] of [[768, 1024], [390, 800]]) {
 		const touch = await browser.newContext({ viewport: { width, height }, hasTouch: true, isMobile: true });
 		const tablet = await touch.newPage();
-	for (const hash of ['', '#run/run13', '#r-rep12/evidence/home/desktop/screenshot']) {
+	for (const hash of ['', '#run/run13', '#r-rep12/evidence/home/desktop/screenshot', '#r-rep12/evidence/home/desktop/screenshot?mode=slider', '#r-rep12/evidence/home/desktop/screenshot?mode=blink']) {
 		await tablet.goto(`${url}store/${hash}`);
 		await tablet.waitForSelector(hash ? '[data-path] a' : '[data-screen=runs]');
 		await tablet.waitForSelector('[data-run-chip]');
@@ -164,7 +173,30 @@ try {
 		await page.waitForSelector('[data-evidence=screenshot] img');
 		await page.waitForFunction(() => [...document.querySelectorAll('[data-evidence=screenshot] img')].every((img) => img.complete && img.naturalWidth > 0));
 		assert.deepEqual((await page.locator('[data-tab]').allTextContents()).map((text) => text.split(/\s·\s/)[0]), ['Visual', 'Content']);
-		assert.equal(await page.locator('[data-caption]').textContent(), 'A = local (before) · B = local (after) · size not recorded', 'the caption names both sides and the size (R10.31)');
+		assert.equal(await page.locator('[data-caption]').textContent(), 'A = local (before) · B = local (after) · 1440 × 3000 px', 'the caption names both sides and the size (R10.31)');
+		// Sync scroll: the B frame follows the A frame at the same ratio of its height.
+		await page.locator('[data-side=a] .tk-frame').evaluate((frame) => { frame.scrollTop = (frame.scrollHeight - frame.clientHeight) / 2; });
+		await page.waitForFunction(() => {
+			const b = document.querySelector('[data-side=b] .tk-frame');
+			return Math.abs(b.scrollTop - (b.scrollHeight - b.clientHeight) / 2) <= 1;
+		});
+		// The key s toggles sync scroll while the focus is in the comparison (R10.31, WCAG 2.1.4).
+		await page.locator('[data-side=a] .tk-frame').focus();
+		await page.keyboard.press('s');
+		assert.equal(await page.locator('[data-sync] input').isChecked(), false, 'the key s turns sync scroll off');
+		await page.keyboard.press('s');
+		assert.equal(await page.locator('[data-sync] input').isChecked(), true, 'the key s turns sync scroll on again');
+		// 200 % lays out the image at twice its recorded width inside its frame, never the page.
+		await page.locator('[data-zoom-level="200"]').click();
+		assert.equal(await page.locator('[data-side=a] .tk-stage').evaluate((stage) => stage.getBoundingClientRect().width), 2880);
+		await page.locator('[data-mark] input').check();
+		assert.equal(await page.locator('[data-side=a] [data-mark-box]').count(), 2, 'Mark changed areas draws each area (R10.31)');
+		for (const mode of ['slider', 'difference', 'blink']) {
+			await page.locator(`[data-mode-link=${mode}]`).click();
+			await page.waitForSelector(`[data-evidence=screenshot][data-view=${mode}]`);
+		}
+		assert.match(await page.locator('[data-blink-side]').textContent(), /^Showing [AB] · /);
+		assert.equal(await page.evaluate(() => window.location.hash), '#r-rep12/evidence/home/desktop/screenshot?mode=blink', 'the hash holds the mode (R10.26)');
 		const scroll = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
 		assert.ok(scroll <= 0, `no horizontal page scroll on Evidence at ${width} px, got ${scroll}`);
 		assert.deepEqual(await page.evaluate(() => window.__violations), [], `no CSP violation on Evidence at ${width} px`);
@@ -179,7 +211,7 @@ try {
 	await linked.waitForSelector('[data-notice]', { state: 'detached' });
 	assert.equal(await linked.locator('nav a[aria-current=page]').textContent(), 'Tests', 'a page link marks Tests (R10.22)');
 	await linked.close();
-	console.log('viewer-next: CSP clean, tooltip and theme work, bottom bar at 390 px, 44 px touch targets at 768 and 390 px, hash router notice, Runs from index.json, run chip, header path and Run review, thumbnails, Evidence with screenshots, no horizontal scroll');
+	console.log('viewer-next: CSP clean, tooltip and theme work, bottom bar at 390 px, 44 px touch targets at 768 and 390 px, hash router notice, Runs from index.json, run chip, header path and Run review, thumbnails, Evidence with screenshots, modes, zoom, marks and sync scroll, no horizontal scroll');
 } finally {
 	await browser.close();
 	server.close();
