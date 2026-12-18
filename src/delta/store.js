@@ -22,7 +22,7 @@ function inside(base, path) {
 
 // Checks each component from the root (the root too) to the file with lstat: no symbolic link, folders, then a regular
 // file. Returns the lstat of the file.
-async function plainPath(root, file) {
+export async function plainPath(root, file) {
 	const paths = [root];
 	let current = root;
 	for (const part of relative(root, file).split(sep)) paths.push(current = join(current, part));

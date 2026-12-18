@@ -83,6 +83,18 @@ test('a symlink that leaves the report folder makes the report unavailable', asy
   assert.match(result.warnings[0], /linked/);
 });
 
+test('a report.json that is a symbolic link, inside the store, is listed without a path (R10.60, R11.31)', async t => {
+  const f = await fixture(t);
+  await f.addReport('rep-1');
+  await mkdir(join(f.store, 'reports', 'rep-2'), { recursive: true });
+  await symlink(join(f.store, 'reports', 'rep-1', 'report.json'), join(f.store, 'reports', 'rep-2', 'report.json'));
+  const result = await refreshStoreViewer({ store: f.store, now: NOW });
+  const rows = Object.fromEntries((await f.index()).reports.map(row => [row.id, row.path]));
+  assert.deepEqual(rows, { 'rep-1': 'reports/rep-1/report.json', 'rep-2': null });
+  assert.deepEqual(result.unavailable, ['rep-2']);
+  assert.match(result.warnings[0], /rep-2 fails the file checks of R11\.31/);
+});
+
 test('a write fault keeps the previous index.json and leaves no temp file', async t => {
   const f = await fixture(t);
   await f.addRun('run-a');

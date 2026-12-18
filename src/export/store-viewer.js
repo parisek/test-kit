@@ -1,5 +1,5 @@
 import * as nodeFs from 'node:fs/promises';
-import { dirname, join, relative, isAbsolute } from 'node:path';
+import { dirname, join, relative, isAbsolute, resolve } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { historyEvidencePath, scanHistory } from '../history/index.js';
@@ -7,6 +7,7 @@ import { writeIfAbsent } from '../config/store.js';
 import { boundedRead } from '../server/files.js';
 import { buildPublishIndex } from './index-file.js';
 import { prepareReportEvidence } from './report.js';
+import { plainPath, MAX_REPORT_BYTES } from '../delta/store.js';
 
 // The store viewer (R10.16, #312): the viewer files and `index.json` at the root of the store.
 // It reads the store in place. It copies nothing and replaces no folder. Each write is a temp file plus a rename.
@@ -89,6 +90,12 @@ async function copyViewer(fs, store, fresh, written = []) {
 // A report is listed with a path only when the viewer can read its evidence in place without active content.
 // Returns null when the report is usable, else the reason.
 async function reportProblem(store, id) {
+  // R10.60: a browser cannot check that a file is regular and has no symbolic link in its path, so the index does it
+  // with the file checks of R11.31 that the CLI walk uses (`readReportFile`). A report that fails them has no path.
+  try {
+    const info = await plainPath(resolve(store), resolve(store, 'reports', id, 'report.json'));
+    if (info.size > MAX_REPORT_BYTES) return 'fails the file checks of R11.31 (The report exceeds the size limit.)';
+  } catch (error) { return `fails the file checks of R11.31 (${error.message})`; }
   let prepared;
   try { prepared = await prepareReportEvidence(await historyEvidencePath(store, 'reports', id, 'report.json')); }
   catch (error) {
