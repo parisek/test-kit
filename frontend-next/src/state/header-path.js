@@ -23,7 +23,7 @@ function reportTime(route, { index, report, adjacent }) {
 // Only ids matched against the loaded data show (R10.26, R10.21): a report that the index lists (or the adjacent
 // report), and an item for which `hasItem(targetId, viewportId)` is true. Component, page and layer have no data yet
 // (R10.60 to R10.89), so they show no part.
-export function headerPath(route, { index = null, report = null, progress = null, adjacent = false, time = (iso) => iso, hasItem = () => false } = {}) {
+export function headerPath(route, { index = null, report = null, progress = null, adjacent = false, time = (iso) => iso, hasItem = () => false, hasArtifact = () => false } = {}) {
 	if (!route) return [];
 	const options = { adjacent };
 	if (route.screen === 'run') {
@@ -43,7 +43,8 @@ export function headerPath(route, { index = null, report = null, progress = null
 	if (route.screen === 'evidence' && route.targetId && hasItem(route.targetId, route.viewportId)) {
 		const item = { screen: 'evidence', reportId: route.reportId, targetId: route.targetId, viewportId: route.viewportId, artifact: route.artifact };
 		const href = buildRoute(item, options);
-		const words = [route.targetId, route.viewportId, ARTIFACT_LABELS[route.artifact]].filter(Boolean);
+		// The evidence type shows only when the cell has it; else the screen opens another type with a notice.
+		const words = [route.targetId, route.viewportId, hasArtifact(route.targetId, route.viewportId, route.artifact) ? ARTIFACT_LABELS[route.artifact] : null].filter(Boolean);
 		if (href) parts.push({ label: words.join(' · '), href, record: false, time: null });
 	}
 	return parts;

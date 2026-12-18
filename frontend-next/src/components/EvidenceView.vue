@@ -3,7 +3,7 @@
 // of the selected type. Report data is untrusted: only text nodes, and links built by buildRoute from the route.
 import { computed, watch } from 'vue';
 import { artifactIndex } from '../../../src/report/classify.js';
-import { EVIDENCE_NOTICES, EVIDENCE_TYPES, resolveItem, viewportRow } from '../state/evidence-model.js';
+import { EVIDENCE_NOTICES, EVIDENCE_TYPES, evidenceTabsWithClass, resolveItem, sideNames, viewportRow } from '../state/evidence-model.js';
 import { buildRoute } from '../state/route.js';
 import ScreenshotSideBySide from './evidence/ScreenshotSideBySide.vue';
 
@@ -14,7 +14,11 @@ const report = computed(() => (props.entry?.status === 'ready' ? props.entry.rep
 const item = computed(() => (report.value ? resolveItem(report.value, props.route) : null));
 watch(item, (value) => { if (value?.missing) emit('gone', EVIDENCE_NOTICES.item); }, { immediate: true });
 const row = computed(() => (item.value?.target ? viewportRow(report.value, item.value.target) : []));
-const tabs = computed(() => EVIDENCE_TYPES.filter((type) => item.value?.target && item.value.viewportId && artifactIndex(item.value.target, item.value.viewportId, type.id)));
+const tabs = computed(() => (item.value?.target ? evidenceTabsWithClass(report.value, item.value.target, item.value.viewportId) : []));
+const sides = computed(() => sideNames(report.value));
+// R10.31: the modes other than Side by side come in a later step; a link with one says so (principle 9).
+const MODE_NAMES = { slider: 'Slider', difference: 'Difference', blink: 'Blink' };
+const modeNotice = computed(() => (item.value?.artifact === 'screenshot' && MODE_NAMES[props.route.mode] ? `The ${MODE_NAMES[props.route.mode]} mode is not built yet. Side by side opens instead.` : null));
 const link = (viewportId, artifact) => buildRoute({ screen: 'evidence', reportId: props.route.reportId, targetId: item.value.target.id, viewportId, artifact }, { adjacent: props.adjacent }) ?? '#';
 const title = computed(() => item.value?.target?.title ?? item.value?.target?.id ?? '');
 const selected = computed(() => (item.value?.artifact ? artifactIndex(item.value.target, item.value.viewportId, item.value.artifact) : null));
@@ -33,6 +37,7 @@ const label = (id) => EVIDENCE_TYPES.find((type) => type.id === id)?.label ?? id
 		</div>
 		<template v-else-if="item && !item.missing">
 			<p v-if="item.notice" class="tk-notice" role="status" data-notice>{{ EVIDENCE_NOTICES[item.notice] }}</p>
+			<p v-if="modeNotice" class="tk-notice" role="status" data-mode-notice>{{ modeNotice }}</p>
 			<h1>{{ title }}</h1>
 			<p v-if="item.target.path" class="tk-record tk-muted">{{ item.target.path }}</p>
 			<nav class="tk-viewports" aria-label="Viewports" data-viewports>
@@ -41,10 +46,11 @@ const label = (id) => EVIDENCE_TYPES.find((type) => type.id === id)?.label ?? id
 				</a>
 			</nav>
 			<nav v-if="tabs.length" class="tk-tabs" aria-label="Evidence type" data-tabs>
-				<a v-for="tab in tabs" :key="tab.id" :href="link(item.viewportId, tab.id)" class="tk-tab" :aria-current="tab.id === item.artifact ? 'true' : undefined" :data-tab="tab.id">{{ tab.label }}</a>
+				<a v-for="tab in tabs" :key="tab.id" :href="link(item.viewportId, tab.id)" class="tk-tab" :aria-current="tab.id === item.artifact ? 'true' : undefined" :data-tab="tab.id">{{ tab.label }}<span v-if="tab.cls" class="tk-muted"> · {{ tab.cls }}</span></a>
 			</nav>
+			<p v-if="tabs.length" class="tk-muted" data-checks-note>Only the checks set up in the config run. Nothing runs by default.</p>
 			<p v-else class="tk-muted" data-no-evidence>This cell has no evidence in this report.</p>
-			<ScreenshotSideBySide v-if="item.artifact === 'screenshot'" :screenshot="selected" :source="source" :item="title" :viewport-id="item.viewportId" />
+			<ScreenshotSideBySide v-if="item.artifact === 'screenshot'" :screenshot="selected" :source="source" :item="title" :viewport-id="item.viewportId" :sides="sides" :limit="report.meta?.matchBelow ?? null" />
 			<div v-else-if="item.artifact" class="tk-state" data-state="not-built">
 				<p>The {{ label(item.artifact) }} evidence of the 2.0 viewer is not built yet. It arrives in a later step of this wave; the 1.x viewer shows it today.</p>
 			</div>

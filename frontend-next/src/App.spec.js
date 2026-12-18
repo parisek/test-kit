@@ -327,13 +327,27 @@ describe('Evidence (R10.30, R10.31)', () => {
 		const wrapper = await open('#r-rep2/evidence/home/desktop/screenshot');
 		expect(wrapper.find('[data-screen=evidence] h1').text()).toBe('Home');
 		expect(wrapper.find('[data-viewport=desktop]').text()).toBe('desktop · unexplained');
-		expect(wrapper.findAll('[data-tab]').map((tab) => tab.text())).toEqual(['Visual', 'Content']);
+		expect(wrapper.findAll('[data-tab]').map((tab) => tab.text())).toEqual(['Visual · unexplained', expect.stringMatching(/^Content/)]);
+		expect(wrapper.find('[data-checks-note]').text()).toBe('Only the checks set up in the config run. Nothing runs by default.');
+		expect(wrapper.find('[data-caption]').text()).toBe('A = local (before) · B = local (after)');
 		expect(wrapper.find('[data-tab=content]').attributes('href')).toBe('#r-rep2/evidence/home/desktop/content');
 		const images = wrapper.findAll('[data-evidence=screenshot] img');
 		expect(images).toHaveLength(2);
 		expect(images[0].attributes('src')).toMatch(/\/reports\/rep2\/runs\/.+\/screenshots\/home\/desktop\.png$/);
-		expect(wrapper.find('[data-ratio]').text()).toContain('Pixel difference 0.5%');
+		expect(wrapper.find('[data-measured]').text()).toContain('Measured: pixel difference 0.5% against the limit 3% · page height not measured.');
 		expect(wrapper.findAll('[data-path] a').map((a) => a.text())).toEqual([expect.stringMatching(/^Run /), 'home · desktop · Visual']);
+		wrapper.unmount();
+	});
+	it('says that a mode other than Side by side is not built yet (R10.31)', async () => {
+		serve(files());
+		const wrapper = await open('#r-rep2/evidence/home/desktop/screenshot?mode=blink');
+		expect(wrapper.find('[data-mode-notice]').text()).toBe('The Blink mode is not built yet. Side by side opens instead.');
+		wrapper.unmount();
+	});
+	it('drops the evidence type from the header path when the cell has none of it', async () => {
+		serve(files());
+		const wrapper = await open('#r-rep2/evidence/home/desktop/html');
+		expect(wrapper.findAll('[data-path] a').at(-1).text()).toBe('home · desktop');
 		wrapper.unmount();
 	});
 	it('says that another evidence type is not built yet', async () => {

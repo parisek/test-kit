@@ -7,6 +7,7 @@ import IconTooltip from './components/ui/IconTooltip.vue';
 import EvidenceView from './components/EvidenceView.vue';
 import RunReview from './components/RunReview.vue';
 import RunsView from './components/RunsView.vue';
+import { artifactIndex } from '../../src/report/classify.js';
 import { targetOf } from './state/evidence-model.js';
 import { headerPath } from './state/header-path.js';
 import { chipText, runningRunId } from './state/progress.js';
@@ -112,6 +113,10 @@ const loadedReport = computed(() => state.reports[reportKey.value]?.report ?? nu
 const path = computed(() => headerPath(state.route, {
 	index: state.index, report: state.report, adjacent: state.adjacent, time: clockTime,
 	hasItem: (targetId, viewportId) => Boolean(targetOf(loadedReport.value, targetId)?.viewports.some((row) => row.id === viewportId)),
+	hasArtifact: (targetId, viewportId, artifact) => {
+		const target = targetOf(loadedReport.value, targetId);
+		return Boolean(target && artifact && artifactIndex(target, viewportId, artifact));
+	},
 	progress: state.route.screen === 'run' ? state.progress[state.route.runId]?.progress ?? null : null,
 }));
 const themeLabel = computed(() => (state.theme === 'dark' ? 'Light theme' : 'Dark theme'));
