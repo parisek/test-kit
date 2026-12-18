@@ -128,6 +128,18 @@ describe('createRunWatch (R10.24)', () => {
 		await h.next();
 		expect(h.state.progress.run1).toMatchObject({ lastCell: { cell, done: 1 }, progress: { view: 'failed', current: null } });
 	});
+	it('reads a rejected report only once and reads nothing while hidden', async () => {
+		const h = harness({ files: { 'runs/run1/progress.json': progress({ state: 'complete' }) }, reports: { rep3: { pair: { bRunId: 'other' } } } });
+		h.state.index = { reports: [{ id: 'rep3', available: true, createdAt: '2026-12-18T09:45:00.000Z' }], runs: [] };
+		h.watch.track(['run1']);
+		await settle();
+		await h.next();
+		expect(h.reads.filter((path) => path === 'report:rep3')).toHaveLength(1);
+		h.setShown(false);
+		const before = h.reads.length;
+		await h.next();
+		expect(h.reads.slice(before).filter((path) => path !== 'index')).toEqual([]);
+	});
 	it('waits for no report after a failed run', async () => {
 		const h = harness({ files: { 'runs/run1/progress.json': progress({ state: 'failed' }) } });
 		h.state.index = { reports: [], runs: [] };

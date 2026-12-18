@@ -46,7 +46,8 @@ const stopCell = computed(() => {
 				<h2>Run failed</h2>
 				<p v-if="stopCell">The run stopped at {{ stopCell }}.</p>
 				<p v-else>The run stopped after {{ progress.cells.done }} of {{ progress.cells.total }} cells. The progress file does not record the last cell.</p>
-				<p>Captured: {{ progress.cells.done - progress.cells.failed }} of {{ progress.cells.total }} cells{{ progress.cells.failed ? `, ${progress.cells.failed} failed` : '' }}.</p>
+				<p v-if="progress.cells.failed <= progress.cells.done">Captured: {{ progress.cells.done - progress.cells.failed }} of {{ progress.cells.total }} cells{{ progress.cells.failed ? `, ${progress.cells.failed} failed` : '' }}.</p>
+				<p v-else>The cells captured are unknown: the progress file counts more failed cells than ended cells.</p>
 				<p>No comparison was made. The output of the command in the terminal says why. Fix the cause and start the command again.</p>
 			</div>
 			<div v-else-if="view === 'stalled'" class="tk-state" data-state="stalled">

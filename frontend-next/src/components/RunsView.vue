@@ -2,9 +2,8 @@
 // Runs (R10.25): the reports of index.json, newest first, with counts, the change against the next older
 // row when the two compare, filters and the unexplained trend. Report data is untrusted text: only text nodes.
 import { computed, ref, watch } from 'vue';
-import { localTime } from '../state/time.js';
 import { cellsText, estimateText, runStateWord } from '../state/progress.js';
-import { clockTime } from '../state/time.js';
+import { clockTime, localTime } from '../state/time.js';
 import { countsOf, durationTrend, filterRows, filtersOf, formatDuration, reportDuration, rowVerdict, runsRows, unexplainedTrend } from '../state/runs-model.js';
 
 // `readReport(id)` resolves the parsed report.json of a row, or null when it cannot be read.
@@ -37,7 +36,6 @@ watch(trend, async (points) => {
 	if (read === reads) durations.value = next;
 }, { immediate: true });
 const runTime = computed(() => durationTrend(trend.value, durations.value));
-
 </script>
 
 <template>

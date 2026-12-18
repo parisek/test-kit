@@ -229,6 +229,33 @@ describe('running run (R10.24, R10.27)', () => {
 		expect(text).toContain('Ctrl+C');
 		wrapper.unmount();
 	});
+	it('keeps the run chip while the run seems stalled', async () => {
+		serve({ 'index.json': index, 'runs/run9/progress.json': progress({ updatedAt: new Date(Date.now() - 120000).toISOString() }) });
+		const wrapper = await open('#runs');
+		expect(wrapper.find('[data-run-chip]').exists()).toBe(true);
+		expect(wrapper.find('[data-running] [data-run-state]').text()).toBe('seems stalled');
+		wrapper.unmount();
+	});
+	it('names no cell for a failed run when a cell ended after the last cell seen', async () => {
+		const cell = { targetId: 'home', viewportId: 'mobile', step: 'settle', stepStartedAt: now };
+		serve({ 'index.json': index, 'runs/run9/progress.json': progress({ current: cell, cells: { total: 8, done: 5, failed: 0 } }) });
+		const wrapper = await open('#run/run9');
+		serve({ 'index.json': index, 'runs/run9/progress.json': progress({ state: 'failed', current: null, cells: { total: 8, done: 6, failed: 1 } }) });
+		await new Promise((resolve) => setTimeout(resolve, 2100));
+		await flushPromises();
+		expect(wrapper.find('[data-state="run-failed"]').text()).toContain('does not record the last cell');
+		wrapper.unmount();
+	}, 5000);
+	it('says where a failed run stopped when no cell ended after the last cell seen', async () => {
+		const cell = { targetId: 'home', viewportId: 'mobile', step: 'settle', stepStartedAt: now };
+		serve({ 'index.json': index, 'runs/run9/progress.json': progress({ current: cell, cells: { total: 8, done: 5, failed: 0 } }) });
+		const wrapper = await open('#run/run9');
+		serve({ 'index.json': index, 'runs/run9/progress.json': progress({ state: 'failed', current: null, cells: { total: 8, done: 5, failed: 0 } }) });
+		await new Promise((resolve) => setTimeout(resolve, 2100));
+		await flushPromises();
+		expect(wrapper.find('[data-state="run-failed"]').text()).toContain('The run stopped at settle of home · mobile.');
+		wrapper.unmount();
+	}, 5000);
 	it('says that run, before and capture write no report', async () => {
 		serve({ 'index.json': index, 'runs/run9/progress.json': progress({ command: 'before', state: 'complete', current: null }) });
 		const wrapper = await open('#run/run9');
