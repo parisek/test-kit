@@ -193,7 +193,7 @@ Every component below is built from the tokens above. A new component that uses 
 - **Where it happens grid:** instances by viewport for one check, with the class of each cell. The failing cells come first.
 - **What is different table:** the facts of the failing cells next to the matching cells. Lines that are the same everywhere are hidden.
 - **Evidence type tabs:** Visual, Content, Accessibility, HTTP, Speed, HTML, Behavior, Design (a tab shows only when the run has that artifact). A tab shows its class and a short count. "Only the checks set up in the config run. Nothing runs by default."
-- **Measure bar (speed):** bar = range of the samples, solid line in the text color = median, dashed line in the muted color = budget from the config. Speed parts (measure bar, time chart, slower than usual) compare only runs of the same environment (R6.10). When the runs differ, the viewer says so instead of drawing a regression. "Measured on this machine."
+- **Measure bar (speed):** bar = range of the samples, solid line in the text color = median, dashed line in the muted color = budget from the config, as the report stores it (R10.82). Speed parts (measure bar, time chart, slower than usual) compare only runs of the same environment (R6.10). When the runs differ, the viewer says so instead of drawing a regression. "Measured on this machine."
 - **Ratio scale (contrast):** a logarithmic scale 1 to 21 with the limit for the text size. The part below the limit is grey.
 - **Near miss list:** results that match, with the margin to the limit.
 - **Design overlay:** design file, styleguide, overlay, side by side, "Show parts". The legend names each line in words.
