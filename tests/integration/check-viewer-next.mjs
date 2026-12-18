@@ -180,6 +180,12 @@ try {
 			const b = document.querySelector('[data-side=b] .tk-frame');
 			return Math.abs(b.scrollTop - (b.scrollHeight - b.clientHeight) / 2) <= 1;
 		});
+		// The key s toggles sync scroll while the focus is in the comparison (R10.31, WCAG 2.1.4).
+		await page.locator('[data-side=a] .tk-frame').focus();
+		await page.keyboard.press('s');
+		assert.equal(await page.locator('[data-sync] input').isChecked(), false, 'the key s turns sync scroll off');
+		await page.keyboard.press('s');
+		assert.equal(await page.locator('[data-sync] input').isChecked(), true, 'the key s turns sync scroll on again');
 		// 200 % lays out the image at twice its recorded width inside its frame, never the page.
 		await page.locator('[data-zoom-level="200"]').click();
 		assert.equal(await page.locator('[data-side=a] .tk-stage').evaluate((stage) => stage.getBoundingClientRect().width), 2880);

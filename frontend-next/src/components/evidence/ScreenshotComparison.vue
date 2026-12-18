@@ -7,7 +7,7 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { sameOriginUrl } from '../../../../src/report/safe.js';
 import { sizeMismatchText } from '../../../../src/report/size.js';
-import { BLINK_MS, ZOOMS, canvasOf, regionBox, regionText, regionsLeftOut, regionsOf, sameSize, syncedScroll, zoomWidth } from '../../state/compare-model.js';
+import { BLINK_MS, ZOOMS, canvasOf, isSyncKey, regionBox, regionText, regionsLeftOut, regionsOf, sameSize, syncedScroll, zoomWidth } from '../../state/compare-model.js';
 import { heightChange, reportSizes, sizeText } from '../../state/evidence-model.js';
 import { formatRatio } from '../../state/runs-model.js';
 
@@ -96,6 +96,12 @@ onBeforeUnmount(() => { stopTimer(); media?.removeEventListener?.('change', read
 
 // Sync scroll (R10.31): on by default; the other frame follows at the same ratio of its height and width.
 const sync = ref(true);
+// R10.31 key s, only while the focus is inside the comparison (WCAG 2.1.4).
+const syncKey = (event) => {
+	if (view.value !== 'side-by-side' || !isSyncKey(event)) return;
+	event.preventDefault();
+	sync.value = !sync.value;
+};
 const frames = ref({});
 const frameRef = (id) => (element) => { if (element) frames.value[id] = element; else delete frames.value[id]; };
 let following = null;
@@ -117,7 +123,7 @@ const scrolled = (id) => {
 </script>
 
 <template>
-	<section class="tk-shots" aria-label="Screenshot comparison" data-evidence="screenshot" :data-view="view">
+	<section class="tk-shots" aria-label="Screenshot comparison" data-evidence="screenshot" :data-view="view" @keydown="syncKey">
 		<p class="tk-muted" data-caption>A = {{ sides.a }} · B = {{ sides.b }} · {{ sizeText(sizes) }}</p>
 		<p class="tk-muted" data-measured>{{ measured }} A difference measures change. It does not decide acceptance.</p>
 		<p v-if="sizeLine" class="tk-record" data-size-signal>{{ sizeLine }}</p>
@@ -129,7 +135,7 @@ const scrolled = (id) => {
 				<button v-for="entry in ZOOMS" :key="entry.id" type="button" class="tk-filter" :aria-pressed="zoomed === entry.id ? 'true' : 'false'" :disabled="!sizes && entry.id !== 'fit'" :data-zoom-level="entry.id" @click="zoom = entry.id">{{ entry.label }}</button>
 			</div>
 			<label v-if="regions.length" class="tk-toggle" data-mark><input v-model="marking" type="checkbox"> Mark changed areas</label>
-			<label v-if="view === 'side-by-side'" class="tk-toggle" data-sync><input v-model="sync" type="checkbox"> Sync scroll</label>
+			<label v-if="view === 'side-by-side'" class="tk-toggle" data-sync><input v-model="sync" type="checkbox" aria-keyshortcuts="s"> Sync scroll <kbd class="tk-record">s</kbd></label>
 		</div>
 		<p v-if="!sizes" class="tk-muted" data-zoom-note>Zoom 100 % and 200 % need the image size, and this report does not record it. Fit shows the images.</p>
 		<p v-if="fallback" class="tk-notice" role="status" data-mode-fallback>{{ fallback }}</p>

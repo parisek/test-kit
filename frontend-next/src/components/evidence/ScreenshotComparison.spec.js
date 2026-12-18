@@ -118,6 +118,19 @@ describe('ScreenshotComparison (R10.31)', () => {
 		await wrapper.find('[data-side=a] .tk-frame').trigger('scroll');
 		expect(frame('b').scrollTop).toBe(1000);
 	});
+	it('toggles sync scroll with the key s while the focus is in the comparison (R10.31)', async () => {
+		const wrapper = make();
+		const box = () => wrapper.find('[data-sync] input').element.checked;
+		expect(box()).toBe(true);
+		await wrapper.find('[data-side=a] .tk-frame').trigger('keydown', { key: 's' });
+		expect(box()).toBe(false);
+		await wrapper.find('[data-sync] input').trigger('keydown', { key: 's' });
+		expect(box()).toBe(false);
+		await wrapper.find('[data-side=a] .tk-frame').trigger('keydown', { key: 's', ctrlKey: true });
+		expect(box()).toBe(false);
+		await wrapper.find('[data-side=b] .tk-frame').trigger('keydown', { key: 's' });
+		expect(box()).toBe(true);
+	});
 	it('never loads an image from another origin or outside the report folder (R10.6)', () => {
 		const wrapper = make({ mode: 'difference', screenshot: { a: { src: 'https://example.com/a.png' }, b: { src: '../b.png' }, diff: { src: 'javascript:alert(1)' } } });
 		expect(wrapper.findAll('img')).toHaveLength(0);

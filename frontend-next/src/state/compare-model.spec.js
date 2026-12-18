@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { canvasOf, regionBox, regionsLeftOut, sameSize, regionText, regionsOf, syncedScroll, zoomWidth } from './compare-model.js';
+import { canvasOf, isSyncKey, regionBox, regionsLeftOut, sameSize, regionText, regionsOf, syncedScroll, zoomWidth } from './compare-model.js';
 
 describe('compare model (R10.31)', () => {
 	it('keeps only drawable areas, at most 50', () => {
@@ -37,5 +37,14 @@ describe('compare model (R10.31)', () => {
 	it('scrolls the other frame to the same ratio of its height', () => {
 		expect(syncedScroll({ scrollTop: 50, scrollHeight: 200, clientHeight: 100 }, { scrollHeight: 400, clientHeight: 100 })).toBe(150);
 		expect(syncedScroll({ scrollTop: 0, scrollHeight: 100, clientHeight: 100 }, { scrollHeight: 400, clientHeight: 100 })).toBe(0);
+	});
+	it('reads the key s only without a modifier and outside form controls and frames (R10.31)', () => {
+		const div = { tagName: 'DIV' };
+		expect(isSyncKey({ key: 's', target: div })).toBe(true);
+		expect(isSyncKey({ key: 'S', target: div })).toBe(false);
+		expect(isSyncKey({ key: 's', target: div, ctrlKey: true })).toBe(false);
+		expect(isSyncKey({ key: 's', target: div, repeat: true })).toBe(false);
+		for (const tagName of ['INPUT', 'SELECT', 'TEXTAREA', 'IFRAME']) expect(isSyncKey({ key: 's', target: { tagName } })).toBe(false);
+		expect(isSyncKey({ key: 's', target: { tagName: 'DIV', isContentEditable: true } })).toBe(false);
 	});
 });
