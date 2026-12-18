@@ -19,7 +19,7 @@
 	}
 }
 
-.tk-header { display: flex; flex-wrap: wrap; align-items: center; gap: 16px; min-height: 52px; padding: 6px 16px; border-bottom: 1px solid var(--ui-border); background: var(--ui-surface); }
+.tk-header { display: flex; flex-wrap: wrap; align-items: center; gap: 16px; min-height: 52px; padding: 8px 16px; border-bottom: 1px solid var(--ui-border); background: var(--ui-surface); }
 .tk-header > * { min-width: 0; }
 .tk-mark { font-weight: 700; letter-spacing: -1px; }
 .tk-nav { display: flex; gap: 4px; }

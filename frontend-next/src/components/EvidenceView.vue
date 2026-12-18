@@ -12,7 +12,7 @@ const props = defineProps({ route: { type: Object, required: true }, entry: { ty
 const emit = defineEmits(['gone']);
 const report = computed(() => (props.entry?.status === 'ready' ? props.entry.report : null));
 const item = computed(() => (report.value ? resolveItem(report.value, props.route) : null));
-watch(item, (value) => { if (value?.missing) emit('gone', EVIDENCE_NOTICES.item); }, { immediate: true });
+watch(item, (value) => { if (value?.missing) emit('gone', EVIDENCE_NOTICES[value.notice]); }, { immediate: true });
 const row = computed(() => (item.value?.target ? viewportRow(report.value, item.value.target) : []));
 const tabs = computed(() => (item.value?.target ? evidenceTabsWithClass(report.value, item.value.target, item.value.viewportId) : []));
 const sides = computed(() => sideNames(report.value));
@@ -46,10 +46,11 @@ const label = (id) => EVIDENCE_TYPES.find((type) => type.id === id)?.label ?? id
 				</a>
 			</nav>
 			<nav v-if="tabs.length" class="tk-tabs" aria-label="Evidence type" data-tabs>
-				<a v-for="tab in tabs" :key="tab.id" :href="link(item.viewportId, tab.id)" class="tk-tab" :aria-current="tab.id === item.artifact ? 'true' : undefined" :data-tab="tab.id">{{ tab.label }}<span v-if="tab.cls" class="tk-muted"> · {{ tab.cls }}</span></a>
+				<a v-for="tab in tabs" :key="tab.id" :href="link(item.viewportId, tab.id)" class="tk-tab" :aria-current="tab.id === item.artifact ? 'true' : undefined" :data-tab="tab.id">{{ tab.label }}<span v-if="tab.word" class="tk-muted"> · {{ tab.word }}</span></a>
 			</nav>
-			<p v-if="tabs.length" class="tk-muted" data-checks-note>Only the checks set up in the config run. Nothing runs by default.</p>
 			<p v-else class="tk-muted" data-no-evidence>This cell has no evidence in this report.</p>
+			<p v-if="tabs.length" class="tk-muted" data-checks-note>Only the checks set up in the config run. Nothing runs by default.</p>
+			<p class="tk-muted" data-later>Not built yet on this screen: the modes Slider, Difference and Blink, zoom, changed areas, sync scroll, the check list of the item, the run strip and the decision group. They arrive in later steps of the 2.0 viewer; the 1.x viewer shows the check list today.</p>
 			<ScreenshotSideBySide v-if="item.artifact === 'screenshot'" :screenshot="selected" :source="source" :item="title" :viewport-id="item.viewportId" :sides="sides" :limit="report.meta?.matchBelow ?? null" />
 			<div v-else-if="item.artifact" class="tk-state" data-state="not-built">
 				<p>The {{ label(item.artifact) }} evidence of the 2.0 viewer is not built yet. It arrives in a later step of this wave; the 1.x viewer shows it today.</p>

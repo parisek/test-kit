@@ -1,6 +1,6 @@
 // Pure model of the Evidence screen (R10.30, R4.4): one item of one report. The report is the validated version 4
 // report of src/report/model.js; the classes come from src/report/classify.js, so the viewer and the report agree.
-import { artifactClass, artifactIndex, cellClass, cellState } from '../../../src/report/classify.js';
+import { artifactClass, artifactIndex, artifactState, cellClass, cellState, worstTarget } from '../../../src/report/classify.js';
 
 // The evidence types of R10.4 in tab order, with the names of R10.30.
 // The order is the one of DESIGN.md, "Evidence type tabs".
@@ -45,8 +45,9 @@ export function evidenceTabs(target, viewportId) {
  * the link that the report does not hold; `missing` is true when the item itself is not in the report.
  */
 export function resolveItem(report, route) {
-	const target = targetOf(report, route.targetId);
-	if (!target) return { missing: true, target: null, viewportId: null, artifact: null, notice: route.targetId ? 'item' : null };
+	// R10.14: an omitted item takes the first valid value, the worst item first; a named item must be in the report.
+	const target = route.targetId ? targetOf(report, route.targetId) : worstTarget(report);
+	if (!target) return { missing: true, target: null, viewportId: null, artifact: null, notice: route.targetId ? 'item' : 'empty' };
 	const row = viewportRow(report, target);
 	let notice = null;
 	let viewportId = row.find((item) => item.id === route.viewportId)?.id ?? null;
@@ -65,13 +66,19 @@ export function resolveItem(report, route) {
 
 export const EVIDENCE_NOTICES = {
 	item: 'The report has no item of this link. The run opens instead.',
+	empty: 'The report has no item. The run opens instead.',
 	viewport: 'The item has no viewport of this link. Its first viewport opens instead.',
 	artifact: 'The cell has no evidence of the type of this link. Its first evidence type opens instead.',
 };
 
 // The tabs with the class of each evidence type in words, or null when the type has no class (DESIGN.md, tabs).
 export function evidenceTabsWithClass(report, target, viewportId) {
-	return evidenceTabs(target, viewportId).map((tab) => ({ ...tab, cls: artifactClass(report, target, viewportId, tab.id) }));
+	return evidenceTabs(target, viewportId).map((tab) => {
+		const cls = artifactClass(report, target, viewportId, tab.id);
+		const state = artifactState(target, viewportId, tab.id);
+		// A type with no class names its state in words, never a class (R10.27).
+		return { ...tab, cls, word: cls ?? (state === 'complete' ? null : STATE_WORDS[state] ?? state) };
+	});
 }
 
 /**
@@ -93,9 +100,23 @@ export function sideNames(report) {
 	return { a: name(a), b: name(b) };
 }
 
-// The height change of the page from the loaded sizes of A and B, as text (R10.31 "Measured", R8.18).
-export function heightChange(a, b) {
-	if (!a || !b) return 'page height not measured';
-	const delta = b.height - a.height;
+// R8.18: the sizes of A and B from `diff.size` of the report, with the checks of src/report/size.js; null when
+// they are missing or invalid. The viewer never measures them from the images.
+const length = (value) => Number.isSafeInteger(value) && value > 0 && value <= 100000;
+export function reportSizes(size) {
+	const a = size?.a, b = size?.b;
+	if (![a?.width, a?.height, b?.width, b?.height].every(length)) return null;
+	return { a: { width: a.width, height: a.height }, b: { width: b.width, height: b.height } };
+}
+const box = (side) => `${side.width} × ${side.height} px`;
+// The size part of the caption: one size when A and B are equal, else both.
+export function sizeText(sizes) {
+	if (!sizes) return 'size not recorded';
+	return box(sizes.a) === box(sizes.b) ? box(sizes.b) : `A ${box(sizes.a)}, B ${box(sizes.b)}`;
+}
+// The height change of the page (R10.31 "Measured", R8.18).
+export function heightChange(sizes) {
+	if (!sizes) return 'page height not recorded';
+	const delta = sizes.b.height - sizes.a.height;
 	return `page height ${delta > 0 ? '+' : delta < 0 ? '−' : '±'}${Math.abs(delta)} px`;
 }

@@ -329,13 +329,21 @@ describe('Evidence (R10.30, R10.31)', () => {
 		expect(wrapper.find('[data-viewport=desktop]').text()).toBe('desktop · unexplained');
 		expect(wrapper.findAll('[data-tab]').map((tab) => tab.text())).toEqual(['Visual · unexplained', expect.stringMatching(/^Content/)]);
 		expect(wrapper.find('[data-checks-note]').text()).toBe('Only the checks set up in the config run. Nothing runs by default.');
-		expect(wrapper.find('[data-caption]').text()).toBe('A = local (before) · B = local (after)');
+		expect(wrapper.find('[data-caption]').text()).toMatch(/^A = local \(before\) · B = local \(after\) · /);
+		expect(wrapper.find('[data-later]').text()).toContain('Not built yet on this screen');
 		expect(wrapper.find('[data-tab=content]').attributes('href')).toBe('#r-rep2/evidence/home/desktop/content');
 		const images = wrapper.findAll('[data-evidence=screenshot] img');
 		expect(images).toHaveLength(2);
 		expect(images[0].attributes('src')).toMatch(/\/reports\/rep2\/runs\/.+\/screenshots\/home\/desktop\.png$/);
-		expect(wrapper.find('[data-measured]').text()).toContain('Measured: pixel difference 0.5% against the limit 3% · page height not measured.');
+		expect(wrapper.find('[data-measured]').text()).toMatch(/^Measured: pixel difference 0\.5% against the limit 3% · page height /);
 		expect(wrapper.findAll('[data-path] a').map((a) => a.text())).toEqual([expect.stringMatching(/^Run /), 'home · desktop · Visual']);
+		wrapper.unmount();
+	});
+	it('opens the worst item of the report for an evidence link without an item (R10.14)', async () => {
+		serve(files());
+		const wrapper = await open('#r-rep2/evidence');
+		expect(wrapper.find('[data-screen=evidence] h1').text()).toBe('Home');
+		expect(wrapper.find('[data-notice]').exists()).toBe(false);
 		wrapper.unmount();
 	});
 	it('says that a mode other than Side by side is not built yet (R10.31)', async () => {
