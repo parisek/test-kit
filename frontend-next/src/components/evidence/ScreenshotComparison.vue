@@ -130,7 +130,7 @@ const scrolled = (id) => {
 			<label v-if="view === 'side-by-side'" class="tk-toggle" data-sync><input v-model="sync" type="checkbox"> Sync scroll</label>
 		</div>
 		<p v-if="fallback" class="tk-notice" role="status" data-mode-fallback>{{ fallback }}</p>
-		<p v-if="marking && view !== 'difference' && !sameSize(sizes)" class="tk-muted" data-marks-diff-only>A and B differ in size, so the marks show on the Difference image only.</p>
+		<p v-if="marking && sizes && view !== 'difference' && !sameSize(sizes)" class="tk-muted" data-marks-diff-only>A and B differ in size, so the marks show on the Difference image only.</p>
 		<p v-if="marking && unmarked.length" class="tk-muted" data-unmarked>No mark for area {{ unmarked.join(', ') }}: its unit is not px, it leaves the image, or the size is not recorded.</p>
 
 		<div v-if="view === 'side-by-side'" class="tk-shot-grid">
@@ -189,6 +189,7 @@ const scrolled = (id) => {
 			<ol v-if="regions.length">
 				<li v-for="(region, index) in regions" :key="index">{{ regionText(region, index) }}</li>
 			</ol>
+			<p v-else-if="!Array.isArray(screenshot.diff.regions)" class="tk-muted" data-no-regions>This report does not record the changed areas.</p>
 			<p v-else-if="!leftOut" class="tk-muted">The report records no changed areas for this screenshot.</p>
 			<p v-if="leftOut" class="tk-muted" data-left-out>{{ leftOut }} more {{ leftOut === 1 ? 'area is' : 'areas are' }} in the report but not listed: past the limit of 50 or not readable.</p>
 			<p v-if="regions.length" class="tk-muted">The numbers refer to the comparison image: the larger width and the larger height of A and B.</p>

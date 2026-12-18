@@ -359,7 +359,7 @@ describe('Evidence (R10.30, R10.31)', () => {
 		]);
 		expect(wrapper.find('[data-mode-link=difference]').attributes('aria-current')).toBe('true');
 		expect(wrapper.find('[data-side=diff] img').attributes('src')).toMatch(/\/reports\/rep2\/diff\/home\/desktop\.png$/);
-		expect(wrapper.find('[data-what-changed]').text()).toContain('The report records no changed areas for this screenshot.');
+		expect(wrapper.find('[data-what-changed]').text()).toContain('This report does not record the changed areas.');
 		wrapper.unmount();
 	});
 	it('shows Side by side and says why when Slider has no recorded size (R10.31, R8.18)', async () => {
