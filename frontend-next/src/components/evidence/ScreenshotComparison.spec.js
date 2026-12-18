@@ -97,6 +97,13 @@ describe('ScreenshotComparison (R10.31)', () => {
 		expect(stage()).toBe('800px');
 		expect(wrapper.find('[data-zoom-level="200"]').attributes('aria-pressed')).toBe('true');
 	});
+	it('keeps Fit and says why when the report records no size', async () => {
+		const wrapper = make({ screenshot: shot({ size: undefined }) });
+		expect(wrapper.find('[data-zoom-level="200"]').attributes('disabled')).toBeDefined();
+		expect(wrapper.find('[data-zoom-level=fit]').attributes('aria-pressed')).toBe('true');
+		expect(wrapper.find('[data-zoom-note]').text()).toBe('Zoom 100 % and 200 % need the image size, and this report does not record it. Fit shows the images.');
+		expect(wrapper.find('[data-side=a] .tk-stage').element.style.width).toBe('100%');
+	});
 	it('scrolls the other side to the same ratio while sync scroll is on', async () => {
 		const wrapper = make();
 		const frame = (side) => wrapper.find(`[data-side=${side}] .tk-frame`).element;

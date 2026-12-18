@@ -367,7 +367,8 @@ describe('Evidence (R10.30, R10.31)', () => {
 		const wrapper = await open('#r-rep2/evidence/home/desktop/screenshot?mode=slider');
 		expect(wrapper.find('[data-evidence=screenshot]').attributes('data-view')).toBe('side-by-side');
 		expect(wrapper.find('[data-mode-fallback]').text()).toBe('Slider needs the size of both images, and this report does not record it. Side by side shows them.');
-		expect(wrapper.find('[data-mode-link=slider]').attributes('aria-current')).toBe('true');
+		expect(wrapper.find('[data-mode-link=side-by-side]').attributes('aria-current')).toBe('true');
+		expect(wrapper.find('[data-mode-link=slider]').attributes('aria-current')).toBeUndefined();
 		wrapper.unmount();
 	});
 	it('names in the header path the type that opened, not the missing type of the link', async () => {

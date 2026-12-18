@@ -56,7 +56,9 @@ const view = computed(() => (fallback.value ? 'side-by-side' : wanted.value));
 // Zoom: Fit uses the column width, 100 % and 200 % the recorded pixel width.
 const zoom = ref('fit');
 const canvas = computed(() => canvasOf(sizes.value));
-const widthOf = (id) => zoomWidth(zoom.value, id === 'diff' ? canvas.value?.width : sizes.value?.[id]?.width);
+// 100 % and 200 % need the recorded size; without it only Fit applies, and the screen says so (principle 9).
+const zoomed = computed(() => (sizes.value ? zoom.value : 'fit'));
+const widthOf = (id) => zoomWidth(zoomed.value, id === 'diff' ? canvas.value?.width : sizes.value?.[id]?.width);
 
 // "Mark changed areas" and "What changed" (R10.31, DESIGN.md "Evidence marks").
 const regions = computed(() => regionsOf(props.screenshot?.diff));
@@ -121,14 +123,15 @@ const scrolled = (id) => {
 		<p v-if="sizeLine" class="tk-record" data-size-signal>{{ sizeLine }}</p>
 		<div class="tk-compare-bar" data-controls>
 			<nav class="tk-segments" aria-label="Comparison mode" data-modes>
-				<a v-for="entry in modes" :key="entry.id" :href="entry.href" class="tk-filter" :aria-current="entry.id === wanted ? 'true' : undefined" :data-mode-link="entry.id">{{ entry.label }}</a>
+				<a v-for="entry in modes" :key="entry.id" :href="entry.href" class="tk-filter" :aria-current="entry.id === view ? 'true' : undefined" :data-mode-link="entry.id">{{ entry.label }}</a>
 			</nav>
 			<div class="tk-segments" role="group" aria-label="Zoom" data-zoom>
-				<button v-for="entry in ZOOMS" :key="entry.id" type="button" class="tk-filter" :aria-pressed="zoom === entry.id ? 'true' : 'false'" :data-zoom-level="entry.id" @click="zoom = entry.id">{{ entry.label }}</button>
+				<button v-for="entry in ZOOMS" :key="entry.id" type="button" class="tk-filter" :aria-pressed="zoomed === entry.id ? 'true' : 'false'" :disabled="!sizes && entry.id !== 'fit'" :data-zoom-level="entry.id" @click="zoom = entry.id">{{ entry.label }}</button>
 			</div>
 			<label v-if="regions.length" class="tk-toggle" data-mark><input v-model="marking" type="checkbox"> Mark changed areas</label>
 			<label v-if="view === 'side-by-side'" class="tk-toggle" data-sync><input v-model="sync" type="checkbox"> Sync scroll</label>
 		</div>
+		<p v-if="!sizes" class="tk-muted" data-zoom-note>Zoom 100 % and 200 % need the image size, and this report does not record it. Fit shows the images.</p>
 		<p v-if="fallback" class="tk-notice" role="status" data-mode-fallback>{{ fallback }}</p>
 		<p v-if="marking && sizes && view !== 'difference' && !sameSize(sizes)" class="tk-muted" data-marks-diff-only>A and B differ in size, so the marks show on the Difference image only.</p>
 		<p v-if="marking && unmarked.length" class="tk-muted" data-unmarked>No mark for area {{ unmarked.join(', ') }}: its unit is not px, it leaves the image, or the size is not recorded.</p>
