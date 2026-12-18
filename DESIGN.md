@@ -122,7 +122,7 @@ Neutrals come from the contract. The four verdict colors are the only addition. 
 - **Focus red `#dc2626`:** the focus ring only. Never a verdict.
 - **Match (green), unexplained (red), explained (blue):** the class colors. Unexplained red is the only red that signals a problem.
 - **Incomplete (amber):** a measurement state (R8.7), shown beside the class, never as a class. "Incomplete is not a verdict."
-- **Oracle, unclassified, not set up, cannot run, no instance:** the muted text color with the word. None of them gets a verdict color. "Not set up" also has a diagonal hatch in the border color, so an empty cell never looks like a pass.
+- **Oracle, unclassified, not set up, cannot run, no instance:** the muted text color with the word. None of them gets a verdict color. "Not set up" and "not selected" (R10.61) also have a diagonal hatch in the border color, so an empty cell never looks like a pass.
 - **Evidence marks** on an image (changed areas, declared layout parts, the design file outline) use the border and active colors with a dashed or solid line. They carry a legend in words under the image.
 
 Counts: a count above zero uses its verdict color. A count of zero uses the muted text color. A verdict color appears on a dot, a count or a word. It never fills a row, a card or a selected state.
@@ -180,7 +180,7 @@ Every component below is built from the tokens above. A new component that uses 
 
 **Tests and history**
 - **Atlas table:** rows are components (tested in the styleguide) and pages (tested as a whole). Columns are test types. A cell shows the result of the last finished run and the coverage of viewports ("explained 1/4"). Cell states: a class word with its dot, "not selected" (hatch: the run did not select the test; the viewer reads no configuration, so "not set up" stays with the CLI, R10.61), "cannot run" (with the reason in a `title`), and "—" for no instance. A time column shows the time against the median. Filters: Everything, Nothing selected, No design check, With differences, Slower than usual; a viewport segmented control; a search field. Under the table: "Showing 8 of 63".
-- **Test list of a component:** type, what it checks, where it runs, last result, a strip of the last 10 runs, time against the median. Sort: type, slowest, least stable.
+- **Test list of a component:** type, what it checks, where it runs, last result, a strip of the last 10 runs. The time against the median shows once for each target of the component, because a report holds no time for each test type (R10.64). Sort: type, least stable.
 - **What is set up:** facts with no score: "You judge if it is enough." The viewer reads the artifacts, checks and contracts of the reports; the configuration stays with the CLI (R10.64).
 - **Run strip:** one mark for each of the last N runs of a cell, oldest on the left, with a sentence: "match × 9, then unexplained in this run (last mark)".
 - **Time chart:** the time of a test over the runs, with the run where it changed marked and one sentence that names the step that changed where the screen reads the steps. The test screens read no steps, so their chart names none (R10.62).
