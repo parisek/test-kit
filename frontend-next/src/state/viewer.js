@@ -45,7 +45,7 @@ export function createViewer({ storage, hash = '', adjacent = false } = {}) {
 			else {
 				const progress = text === null ? null : readProgress(text, runId, now);
 				// The writer clears `current` at its last write (R6.44), so the last cell seen is kept for "where it stopped" (R10.27).
-				state.progress[runId] = { status: progress ? 'ready' : 'none', progress, readError: false, lastCell: progress?.current ?? last?.lastCell ?? null };
+				state.progress[runId] = { status: progress ? 'ready' : 'none', progress, readError: false, lastCell: progress?.current ? { cell: progress.current, done: progress.cells.done } : (last?.lastCell ?? null) };
 			}
 		} else if (action === 'run-gone') {
 			// R10.26: a #run/<run id> with no readable progress opens Runs with a notice. The hash stays, so a reload tries again.

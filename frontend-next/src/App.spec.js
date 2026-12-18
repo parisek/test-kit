@@ -198,6 +198,7 @@ describe('running run (R10.24, R10.27)', () => {
 		const row = wrapper.find('[data-running]');
 		expect(row.find('a').attributes('href')).toBe('#run/run9');
 		expect(row.text()).toContain('5 of 8 cells done');
+		expect(row.find('[data-running-estimate]').text()).toBe('estimate not ready yet');
 		wrapper.unmount();
 	});
 	it('shows the progress block with the estimate not ready yet', async () => {
@@ -246,7 +247,7 @@ describe('running run (R10.24, R10.27)', () => {
 			serve(file === undefined ? { 'index.json': index } : { 'index.json': index, 'runs/run9/progress.json': file });
 			const wrapper = await open('#run/run9');
 			expect(wrapper.find('[data-screen="runs"]').exists()).toBe(true);
-			expect(wrapper.find('[data-notice]').text()).toContain('not running and has no report yet');
+			expect(wrapper.find('[data-notice]').text()).toContain('No progress of the run of the link can be read');
 			expect(wrapper.find('nav a[aria-current=page]').text()).toBe('Runs');
 			wrapper.unmount();
 		}

@@ -126,7 +126,7 @@ describe('createRunWatch (R10.24)', () => {
 		await settle();
 		h.files['runs/run1/progress.json'] = progress({ state: 'failed', current: null });
 		await h.next();
-		expect(h.state.progress.run1).toMatchObject({ lastCell: cell, progress: { view: 'failed', current: null } });
+		expect(h.state.progress.run1).toMatchObject({ lastCell: { cell, done: 1 }, progress: { view: 'failed', current: null } });
 	});
 	it('waits for no report after a failed run', async () => {
 		const h = harness({ files: { 'runs/run1/progress.json': progress({ state: 'failed' }) } });

@@ -37,7 +37,7 @@ export const NOTICES = {
 	url: 'The link holds a URL. A link part must be an id.',
 	report: 'The link names no valid report. Runs opens instead.',
 	run: 'The link names no valid run. Runs opens instead.',
-	runGone: 'The run of the link is not running and has no report yet. Runs opens instead.',
+	runGone: 'No progress of the run of the link can be read. Runs opens instead.',
 	view: 'The link names an unknown view. The run opens instead.',
 	parts: 'The link has too many parts. The run opens instead.',
 	artifact: 'The link names an unknown evidence type. The run opens instead.',

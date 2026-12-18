@@ -50,9 +50,10 @@ export const reportWaitDelay = (waitedMs) => (waitedMs < REPORT_FAST_FOR_MS ? RE
  * R10.24: the reports that can be the result of the run, newest first: a `createdAt` later than the `startedAt` of
  * the run and an available entry. Both times have the exact form of toISOString, so the text order is the time order.
  */
-export function reportCandidates(reports, startedAt) {
+export function reportCandidates(reports, startedAt, skip = new Set()) {
 	if (!Array.isArray(reports) || typeof startedAt !== 'string') return [];
-	return reports.filter((row) => row.available && typeof row.createdAt === 'string' && row.createdAt > startedAt)
+	// Reports already read that name another run are skipped before the cut, so a newer one is always tried.
+	return reports.filter((row) => row.available && !skip.has(row.id) && typeof row.createdAt === 'string' && row.createdAt > startedAt)
 		.sort((a, b) => (a.createdAt < b.createdAt ? 1 : a.createdAt > b.createdAt ? -1 : 0))
 		.slice(0, REPORT_CANDIDATES);
 }

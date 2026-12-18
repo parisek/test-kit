@@ -70,6 +70,7 @@ describe('the report of a run (R10.24)', () => {
 	it('takes the available reports newer than the start, newest first', () => {
 		expect(reportCandidates(reports, '2026-12-18T09:40:00.000Z').map((row) => row.id)).toEqual(['r4', 'r2']);
 		expect(reportCandidates(null, 'x')).toEqual([]);
+		expect(reportCandidates(reports, '2026-12-18T09:40:00.000Z', new Set(['r4'])).map((row) => row.id)).toEqual(['r2']);
 	});
 	it('needs pair.bRunId or subject.runId to name the run', () => {
 		expect(reportNamesRun({ pair: { bRunId: 'run1' } }, 'run1')).toBe(true);

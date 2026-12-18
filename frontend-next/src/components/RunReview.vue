@@ -19,7 +19,12 @@ const view = computed(() => progress.value?.view ?? null);
 const ended = computed(() => view.value === 'complete' || view.value === 'partial');
 const usual = computed(() => usualCellMs(progress.value));
 // Where a failed run stopped: the cell of the file, else the last cell this page saw (R10.27).
-const stopCell = computed(() => cellText(progress.value?.current ?? props.entry?.lastCell ?? null));
+// The last cell seen counts only when no cell ended after it, so it never names a cell that already ended.
+const stopCell = computed(() => {
+	if (progress.value?.current) return cellText(progress.value.current);
+	const last = props.entry?.lastCell;
+	return last && progress.value && last.done === progress.value.cells.done ? cellText(last.cell) : null;
+});
 </script>
 
 <template>

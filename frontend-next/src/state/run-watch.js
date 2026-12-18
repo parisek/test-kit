@@ -46,8 +46,7 @@ export function createRunWatch({ state, dispatch, get, readReport, reloadIndex, 
 		const token = ++watch.token;
 		const { startedAt } = state.progress[id]?.progress ?? {};
 		const check = async () => {
-			for (const row of reportCandidates(state.index?.reports, startedAt)) {
-				if (watch.rejected.has(row.id)) continue;
+			for (const row of reportCandidates(state.index?.reports, startedAt, watch.rejected)) {
 				let report = null;
 				try { report = await readReport(row.id); } catch { report = null; }
 				if (runs.get(id) !== watch || token !== watch.token) return true;
