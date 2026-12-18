@@ -96,11 +96,12 @@ try {
 	for (const [width, height] of [[768, 1024], [390, 800]]) {
 		const touch = await browser.newContext({ viewport: { width, height }, hasTouch: true, isMobile: true });
 		const tablet = await touch.newPage();
-		await tablet.goto(`${url}store/`);
-		await tablet.waitForSelector('[data-screen=runs]');
+	for (const hash of ['', '#run/run13']) {
+		await tablet.goto(`${url}store/${hash}`);
+		await tablet.waitForSelector(hash ? '[data-path] a' : '[data-screen=runs]');
 		await tablet.waitForSelector('[data-run-chip]');
 		// The visible size stays (DESIGN.md, touch size of 1.x); the hit area reaches 22 px from the centre in each direction.
-		const missed = await tablet.evaluate(() => [...document.querySelectorAll('nav a, button, main a')].filter((el) => {
+		const missed = await tablet.evaluate(() => [...document.querySelectorAll('nav a, button, main a, header a')].filter((el) => {
 			// elementFromPoint sees only the viewport: bring each control into it first.
 			el.scrollIntoView({ block: 'center' });
 			const r = el.getBoundingClientRect();
@@ -108,7 +109,8 @@ try {
 			return [[cx, cy - 21], [cx, cy + 21], [cx - 21, cy], [cx + 21, cy]]
 				.some(([x, y]) => !el.contains(document.elementFromPoint(x, y)));
 		}).map((el) => el.textContent.trim().slice(0, 30)));
-		assert.deepEqual(missed, [], `every control has a 44 px hit area on a coarse pointer at ${width} px (R10.28)`);
+		assert.deepEqual(missed, [], `every control has a 44 px hit area on a coarse pointer at ${width} px on ${hash || 'Runs'} (R10.28)`);
+	}
 		await touch.close();
 	}
 	// R10.25: Runs reads index.json as text, wraps long titles and never scrolls sideways.

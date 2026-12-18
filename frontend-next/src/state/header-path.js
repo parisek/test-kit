@@ -20,7 +20,10 @@ function reportTime(route, { index, report, adjacent }) {
  * style); `time` is the ISO time of a label that names one. `time(iso)` formats a local clock time. An empty list
  * means the screen is a level of the navigation itself.
  */
-export function headerPath(route, { index = null, report = null, progress = null, adjacent = false, time = (iso) => iso } = {}) {
+// Only ids matched against the loaded data show (R10.26, R10.21): a report that the index lists (or the adjacent
+// report), and an item for which `hasItem(targetId, viewportId)` is true. Component, page and layer have no data yet
+// (R10.60 to R10.89), so they show no part.
+export function headerPath(route, { index = null, report = null, progress = null, adjacent = false, time = (iso) => iso, hasItem = () => false } = {}) {
 	if (!route) return [];
 	const options = { adjacent };
 	if (route.screen === 'run') {
@@ -28,11 +31,8 @@ export function headerPath(route, { index = null, report = null, progress = null
 		const started = progress?.startedAt ?? null;
 		return href ? [started ? { label: `Run ${time(started)}`, href, record: false, time: started } : { label: route.runId, href, record: true, time: null }] : [];
 	}
-	if (['component', 'page', 'layer'].includes(route.screen)) {
-		const href = buildRoute({ screen: route.screen, id: route.id }, options);
-		return href ? [{ label: route.id, href, record: true, time: null }] : [];
-	}
 	if (route.screen !== 'report' && route.screen !== 'evidence') return [];
+	if (adjacent ? !report : !index?.reports?.some((row) => row.id === route.reportId)) return [];
 	const parts = [];
 	const at = reportTime(route, { index, report, adjacent });
 	const runHref = buildRoute({ screen: 'report', reportId: route.reportId, view: 'overview' }, options);
@@ -40,7 +40,7 @@ export function headerPath(route, { index = null, report = null, progress = null
 		parts.push(at ? { label: `Run ${time(at)}`, href: runHref || '#', record: false, time: at }
 			: { label: adjacent ? 'Run' : route.reportId, href: runHref || '#', record: !adjacent, time: null });
 	}
-	if (route.screen === 'evidence' && route.targetId) {
+	if (route.screen === 'evidence' && route.targetId && hasItem(route.targetId, route.viewportId)) {
 		const item = { screen: 'evidence', reportId: route.reportId, targetId: route.targetId, viewportId: route.viewportId, artifact: route.artifact };
 		const href = buildRoute(item, options);
 		const words = [route.targetId, route.viewportId, ARTIFACT_LABELS[route.artifact]].filter(Boolean);
