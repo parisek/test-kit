@@ -13,8 +13,6 @@ export const POLL_STALLED_MS = 10000;
 export const REPORT_FAST_MS = 5000;
 export const REPORT_FAST_FOR_MS = 120000;
 export const REPORT_SLOW_MS = 30000;
-// The candidate reports one pass reads at most, newest first.
-export const REPORT_CANDIDATES = 20;
 
 /**
  * R6.46: the progress of the run `runId` from the text of its file, or null ("no progress"). The result keeps the
@@ -52,10 +50,10 @@ export const reportWaitDelay = (waitedMs) => (waitedMs < REPORT_FAST_FOR_MS ? RE
  */
 export function reportCandidates(reports, startedAt, skip = new Set()) {
 	if (!Array.isArray(reports) || typeof startedAt !== 'string') return [];
-	// Reports already read that name another run are skipped before the cut, so a newer one is always tried.
+	// R10.24: every newer-than-startedAt report is a candidate, newest first, with no cap; a report already read that
+	// names another run is skipped, so it is read once only.
 	return reports.filter((row) => row.available && !skip.has(row.id) && typeof row.createdAt === 'string' && row.createdAt > startedAt)
-		.sort((a, b) => (a.createdAt < b.createdAt ? 1 : a.createdAt > b.createdAt ? -1 : 0))
-		.slice(0, REPORT_CANDIDATES);
+		.sort((a, b) => (a.createdAt < b.createdAt ? 1 : a.createdAt > b.createdAt ? -1 : 0));
 }
 
 // R10.24: a report.json is the result of the run only when `pair.bRunId` or `subject.runId` names the run.
