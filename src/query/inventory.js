@@ -1,10 +1,10 @@
 // `tests --component ID [--config FILE] [--store PATH] [--last N]` (R11.30, R11.31, #524): the test inventory of one
 // component, from the configuration and the newest reports of the store. It writes nothing, takes no lock, sends no
 // request, and never loads a behavior contract (project code). Report data is untrusted: every list is bounded.
-import { lstat, readdir } from 'node:fs/promises';
+import { lstat, readdir, realpath } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { resolveStore } from '../workflow/index.js';
-import { readReportFile, MAX_REPORT_BYTES } from '../delta/store.js';
+import { readReportFile, plainPath, MAX_REPORT_BYTES } from '../delta/store.js';
 import { CAPTURE_RUN_ID } from './durations.js';
 import { cellClass, cellState, targetClass, findingsFor, findingIsExplained } from '../report/classify.js';
 import { BEHAVIOR_PREFIX } from '../report/catalog.js';
@@ -96,25 +96,33 @@ export async function reportFolders(storePath) {
 // checks of R11.31 or does not adapt is a gap in place. A file above the rest of the 64 MiB stops the walk.
 export async function readHistory(storePath, { limits = {} } = {}) {
 	const maxReport = limits.report ?? MAX_REPORT_BYTES;
+	// The store viewer index resolves the store folder once (`refreshStoreViewer`), so a store folder that is a
+	// symbolic link is read in both. The checks of R11.31 apply from the resolved folder down (R11.32 parity).
+	const root = await realpath(storePath).catch(() => storePath);
 	const read = async (id, bytesLeft) => {
-		const path = join(storePath, 'reports', id, 'report.json');
-		const info = await lstat(path).catch(() => null);
-		// A file above the limit of one report is a gap. A file above the rest of the budget stops the walk.
-		if (info?.isFile() && info.size > maxReport) throw new Error('The report exceeds the size limit.');
-		if (info?.isFile() && info.size > bytesLeft) throw Object.assign(new Error('over budget'), { overBudget: true });
+		const path = join(root, 'reports', id, 'report.json');
+		// R11.31 first: a symbolic link or a file that is not regular is a gap, whatever its size.
+		const info = await plainPath(root, path);
+		// A file above the limit of one report is a gap. Only a file above the rest of the budget stops the walk.
+		if (info.size > maxReport) throw new Error('The report exceeds the size limit.');
+		if (info.size > bytesLeft) throw Object.assign(new Error('over budget'), { overBudget: true });
 		let result;
-		try { result = await readReportFile(path, { roots: [storePath], maxBytes: Math.min(maxReport, bytesLeft) }); }
+		try { result = await readReportFile(path, { roots: [root], maxBytes: Math.min(maxReport, bytesLeft) }); }
 		catch (error) {
-			if (error.message === 'The report exceeds the size limit.') throw Object.assign(new Error('over budget'), { overBudget: true });
+			// The file grew between the check and the read: above the limit of one report it is a gap.
+			if (error.message === 'The report exceeds the size limit.') {
+				if (maxReport <= bytesLeft) throw error;
+				throw Object.assign(new Error('over budget'), { overBudget: true });
+			}
 			throw error;
 		}
 		// R10.60: a report whose evidence fails the check of the store viewer index is a gap, as in the viewer.
-		const problem = await reportProblem(storePath, id);
+		const problem = await reportProblem(root, id);
 		if (problem) throw Object.assign(new Error(problem), { bytes: result.bytes });
 		return result;
 	};
 	const { reportProblem } = await import('../export/store-viewer.js');
-	return walkHistory(await reportFolders(storePath), read, { maxBytes: limits.history ?? HISTORY_BYTES });
+	return walkHistory(await reportFolders(root), read, { maxBytes: limits.history ?? HISTORY_BYTES });
 }
 
 // R11.32: the history of the answer, and the `types` and `time` of one target over it.
@@ -185,8 +193,8 @@ export async function testInventory({ component, config, store, last = 5, cwd = 
 		if (match && !ids.has(entry.id)) ids.set(entry.id, match);
 	}
 	const historyTargets = [...ids].map(([targetId, match]) => ({ targetId: markCut(targetId), ...(wasCut(targetId) ? { idTruncated: true } : {}), ...match, ...targetHistory(history, targetId) }));
-	const held = (configured?.found ?? 0) + results.reduce((sum, item) => sum + item.found, 0)
-		+ history.filter((item) => item.report?.entries.some((entry) => entry.kind === 'component' && componentMatch(entry.id, component))).length;
+	// R11.32 keeps the exit code of R11.31: the history does not change it.
+	const held = (configured?.found ?? 0) + results.reduce((sum, item) => sum + item.found, 0);
 	// R11.31: exit 1 with a message when neither the configuration nor a read report holds a target of the component.
 	if (!held) throw new Error(`No target of component ${component} in the configuration or in the ${results.length} newest reports of the store.`);
 	const answer = { component, configured: configured && (({ found, ...rest }) => rest)(configured), results: results.map(({ found, ...rest }) => rest),

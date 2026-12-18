@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFile, mkdtemp, mkdir, writeFile, rm, symlink } from 'node:fs/promises';
+import { readFile, mkdtemp, mkdir, writeFile, rm, symlink, rename } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { configuredInventory, componentMatch, testInventory } from '../../src/query/inventory.js';
@@ -196,4 +196,23 @@ test('tests: the byte cuts of R11.32 count what they remove', { skip: !hasImageT
 	const small = await testInventory({ component: 'card', cwd: dir, last: 3, limits: { output: JSON.stringify(component).length - 10 } });
 	assert.equal(small.historyOmitted, 1);
 	assert.ok(small.historyTargets.every((item) => item.types.length === 2 && item.time.length === 2));
+});
+
+test('tests --atlas reads a store folder that is a symbolic link, as the store viewer index does (R11.32)', { skip: !hasImageTools && 'pngjs or pixelmatch is not installed' }, async (t) => {
+	const { atlasInventory } = await import('../../src/query/atlas.js');
+	const { refreshStoreViewer } = await import('../../src/export/store-viewer.js');
+	const { dir, write } = await store(t);
+	await write(1);
+	await rename(join(dir, 'test-kit'), join(dir, 'real-store'));
+	await symlink(join(dir, 'real-store'), join(dir, 'test-kit'));
+	assert.equal((await atlasInventory({ cwd: dir })).lastFinished, RUN_ID(1));
+	await refreshStoreViewer({ store: join(dir, 'test-kit'), now: new Date('2026-12-18T12:00:00.000Z') });
+	const index = JSON.parse(await readFile(join(dir, 'real-store', 'index.json'), 'utf8'));
+	assert.equal(index.reports[0].path, `reports/${RUN_ID(1)}/report.json`);
+	// A report.json that is a link to a large file is a gap, not the end of the walk.
+	await mkdir(join(dir, 'real-store', 'reports', RUN_ID(9)));
+	await writeFile(join(dir, 'big.json'), ' '.repeat(5000));
+	await symlink(join(dir, 'big.json'), join(dir, 'real-store', 'reports', RUN_ID(9), 'report.json'));
+	const answer = await atlasInventory({ cwd: dir, limits: { history: 4000 } });
+	assert.deepEqual(answer.history[0], { reportId: RUN_ID(9), gap: true });
 });
