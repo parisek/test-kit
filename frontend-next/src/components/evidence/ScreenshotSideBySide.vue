@@ -26,7 +26,8 @@ const sizeLine = computed(() => sizeMismatchText(props.screenshot?.diff?.size));
 const ratio = computed(() => formatRatio(props.screenshot?.diff?.ratio));
 const limit = computed(() => (Number.isFinite(props.limit) ? formatRatio(props.limit) : null));
 const measured = computed(() => {
-	const against = ratio.value && limit.value ? ` against the limit ${limit.value}` : '';
+	// meta.matchBelow is a display hint, never a bound that decides a finding (R8 noise floor); the text says so.
+	const against = ratio.value && limit.value ? ` (display hint: match below ${limit.value})` : '';
 	return `Measured: pixel difference ${ratio.value ?? 'not measured'}${against} · ${heightChange(sizes.value)}.`;
 });
 </script>

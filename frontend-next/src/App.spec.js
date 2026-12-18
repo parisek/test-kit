@@ -336,7 +336,7 @@ describe('Evidence (R10.30, R10.31)', () => {
 		const images = wrapper.findAll('[data-evidence=screenshot] img');
 		expect(images).toHaveLength(2);
 		expect(images[0].attributes('src')).toMatch(/\/reports\/rep2\/runs\/.+\/screenshots\/home\/desktop\.png$/);
-		expect(wrapper.find('[data-measured]').text()).toMatch(/^Measured: pixel difference 0\.5% against the limit 3% · page height /);
+		expect(wrapper.find('[data-measured]').text()).toMatch(/^Measured: pixel difference 0\.5% \(display hint: match below 3%\) · page height /);
 		expect(wrapper.findAll('[data-path] a').map((a) => a.text())).toEqual([expect.stringMatching(/^Run /), 'home · desktop · Visual']);
 		wrapper.unmount();
 	});

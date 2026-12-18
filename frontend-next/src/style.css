@@ -72,8 +72,8 @@
 .tk-viewports a { display: inline-flex; align-items: center; text-decoration: none; }
 .tk-viewports a[aria-current=true] { background: var(--ui-active-surface); color: var(--ui-active-text); }
 .tk-tabs { display: flex; flex-wrap: wrap; gap: 8px 16px; margin: 0 0 16px; border-bottom: 1px solid var(--ui-border); }
-.tk-tab { display: inline-flex; align-items: center; min-height: 2rem; padding: 0 4px; color: var(--ui-muted); text-decoration: none; font-size: 0.8125rem; font-weight: 500; }
-.tk-tab[aria-current=true] { color: var(--ui-text); box-shadow: inset 0 -2px 0 currentColor; }
+.tk-tab { display: inline-flex; align-items: center; min-height: 2rem; margin-bottom: -1px; padding: 0 4px; color: var(--ui-muted); text-decoration: none; font-size: 0.8125rem; font-weight: 500; border-bottom: 2px solid transparent; }
+.tk-tab[aria-current=true] { color: var(--ui-text); border-bottom-color: currentColor; }
 .tk-shot-grid { display: grid; gap: 16px; grid-template-columns: minmax(0, 1fr); }
 @media (min-width: 1024px) { .tk-shot-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 .tk-shot { margin: 0; min-width: 0; border: 1px solid var(--ui-border); border-radius: 0.25rem; overflow: hidden; }
@@ -88,6 +88,8 @@
 .tk-nav a, .tk-icon-button, .tk-filter, .tk-row-title, .tk-chip, .tk-tab { position: relative; }
 @media (pointer: coarse) {
 	.tk-nav a::after, .tk-icon-button::after, .tk-filter::after, a.tk-row-title::after, .tk-chip::after, .tk-path a::after, .tk-tab::after { content: ""; position: absolute; left: 50%; top: 50%; width: max(100%, 2.75rem); height: max(100%, 2.75rem); transform: translate(-50%, -50%); }
+	/* The bottom border of a tab sits outside its padding box: the hit area moves down by half of it to stay centered. */
+	.tk-tab::after { top: calc(50% + 1px); }
 }
 /* R10.22, DESIGN.md: at the mobile width of 390 px the navigation moves to a bottom bar. */
 /* The bottom padding keeps the 2.75rem touch area of R10.28 inside the screen. */
