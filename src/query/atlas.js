@@ -10,6 +10,8 @@ import { markCut, wasCut, fitLists, outputBytes, OUTPUT_BYTE_LIMIT } from './bou
 export const MAX_ROWS = 200;
 // R11.32: at most 100 items of the component map for each viewport and side.
 export const MAX_MAP_ITEMS = 100;
+// R11.2: at most 200 "cannot run" rows, with `cannotRunOmitted`.
+export const MAX_CANNOT_RUN = 200;
 
 const named = (id) => ({ targetId: markCut(id), ...(wasCut(id) ? { idTruncated: true } : {}) });
 
@@ -53,13 +55,16 @@ async function loadConfigured(configPath, explicit, build) {
 export async function pageInventory({ page, config, store, last = 5, cwd = process.cwd(), limits } = {}) {
 	if (typeof page !== 'string' || !COMPONENT_ID.test(page)) throw new Error('--page must be a safe ID: 1 to 64 letters, digits, _ or -, starting with a letter or digit.');
 	if (!Number.isInteger(last) || last < 1 || last > 20) throw new Error('--last must be an integer from 1 to 20.');
+	// A test can lower the byte limit of R11.2 to reach the cuts.
+	const limit = limits?.output ?? OUTPUT_BYTE_LIMIT;
 	const configPath = resolve(cwd, config ?? 'test-kit.config.json');
 	const configured = await loadConfigured(configPath, config !== undefined, (value) => configuredPage(value, page));
 	const storePath = resolveStore({ config: configPath, store });
 	const walk = await walkReports(storePath, { last, limits });
 	const results = walk.found.map(({ reportId, report }) => {
 		const entry = report.entries.find((item) => item.kind === 'page' && item.id === page);
-		return { reportId, generated: report.meta.generated, kind: report.pair?.kind ?? 'single-run', targets: entry ? [reportTarget(report, entry, {})] : [] };
+		const sides = report.pair ? report.runs.map((run) => run.side) : report.runs.slice(0, 1).map((run) => run.side);
+		return { reportId, generated: report.meta.generated, kind: report.pair?.kind ?? 'single-run', sides, targets: entry ? [reportTarget(report, entry, {})] : [] };
 	});
 	const { history, reportsOmitted: historyReportsOmitted } = await readHistory(storePath, { limits });
 	const newest = lastFinished(history);
@@ -70,13 +75,14 @@ export async function pageInventory({ page, config, store, last = 5, cwd = proce
 		lastFinished: history[newest].reportId, components: pageMap(history[newest].report, entry),
 		history: historyList(history), historyReportsOmitted, historyOmitted: 0, ...targetHistory(history, page) };
 	// R11.32: remove the oldest report of `history` first, then cut as R11.31 says.
-	cutHistory(answer, () => [answer]);
-	while (outputBytes(answer) > OUTPUT_BYTE_LIMIT && answer.results.length) { answer.results.pop(); answer.resultsOmitted++; }
-	if (!fitLists(answer, () => answer.components.map((side) => ({ owner: side, key: 'items', counter: 'omitted' })))) throw new Error('The answer exceeds the query byte limit.');
+	cutHistory(answer, () => [answer], limit);
+	while (outputBytes(answer) > limit && answer.results.length) { answer.results.pop(); answer.resultsOmitted++; }
+	if (!fitLists(answer, () => answer.components.map((side) => ({ owner: side, key: 'items', counter: 'omitted' })), limit)) throw new Error('The answer exceeds the query byte limit.');
 	return answer;
 }
 
 export async function atlasInventory({ config, store, cwd = process.cwd(), limits } = {}) {
+	const limit = limits?.output ?? OUTPUT_BYTE_LIMIT;
 	const configPath = resolve(cwd, config ?? 'test-kit.config.json');
 	const storePath = resolveStore({ config: configPath, store });
 	const { history, reportsOmitted } = await readHistory(storePath, { limits });
@@ -90,11 +96,12 @@ export async function atlasInventory({ config, store, cwd = process.cwd(), limit
 		cells: Object.fromEntries(Object.entries(row.cells).filter(([, cell]) => cell.state !== 'not-selected')), ...targetHistory(history, row.targetId) }));
 	const answer = { lastFinished: history[newest].reportId, generated: report.meta.generated, columns: model.columns,
 		rows: rows.slice(0, MAX_ROWS), rowsOmitted: Math.max(0, rows.length - MAX_ROWS),
-		cannotRun: model.cannotRun, project: model.project, notSelected: model.notSelected,
+		cannotRun: model.cannotRun.slice(0, MAX_CANNOT_RUN), cannotRunOmitted: Math.max(0, model.cannotRun.length - MAX_CANNOT_RUN), project: model.project, notSelected: model.notSelected,
 		history: historyList(history), reportsOmitted,
 		note: 'time is measured on the machine of each run; slower than usual is a change of time, never a regression' };
 	// R11.32: when the answer does not fit R11.2, remove rows from the end.
-	while (outputBytes(answer) > OUTPUT_BYTE_LIMIT && answer.rows.length) { answer.rows.pop(); answer.rowsOmitted++; }
-	if (outputBytes(answer) > OUTPUT_BYTE_LIMIT) throw new Error('The answer exceeds the query byte limit.');
+	while (outputBytes(answer) > limit && answer.rows.length) { answer.rows.pop(); answer.rowsOmitted++; }
+	while (outputBytes(answer) > limit && answer.cannotRun.length) { answer.cannotRun.pop(); answer.cannotRunOmitted++; }
+	if (outputBytes(answer) > limit) throw new Error('The answer exceeds the query byte limit.');
 	return answer;
 }

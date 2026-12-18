@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { pageMap, MAX_MAP_ITEMS } from '../../src/query/atlas.js';
 import { TEST_TYPES, historyIds, walkHistory, lastFinished, typeCell, atlasModel, selectedKinds, rowTime, comparable, median, timeFacts, historyTypes, historyTimes } from '../../src/report/atlas.js';
 
 const ID = (second) => `2026-12-18T10-00-${String(second).padStart(2, '0')}-000Z-1-abcdef0`;
@@ -128,4 +129,14 @@ test('historyTypes keeps gaps and absent targets in place (R10.66, R11.32)', () 
 		{ reportId: ID(2), gap: true },
 		{ reportId: ID(1), absent: true },
 	]);
+});
+
+test('pageMap keeps at most 100 items for each viewport and side and counts the rest (R11.32)', () => {
+	const items = Array.from({ length: 120 }, (_, index) => ({ id: `c${String(index).padStart(3, '0')}`, count: 1 }));
+	const entry = { id: 'home', viewports: [{ id: 'desktop', components: { a: null, b: { state: 'complete', items, omitted: 5 } } }, { id: 'mobile' }] };
+	const map = pageMap(report({ entries: [entry] }), entry);
+	assert.deepEqual(map[0], { viewportId: 'desktop', side: 'a', state: 'missing', items: [], omitted: 0 });
+	assert.equal(map[1].items.length, MAX_MAP_ITEMS);
+	assert.equal(map[1].omitted, 25);
+	assert.deepEqual(map[2], { viewportId: 'mobile', side: 'a', state: 'not-recorded' });
 });

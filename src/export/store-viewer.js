@@ -88,8 +88,9 @@ async function copyViewer(fs, store, fresh, written = []) {
 }
 
 // A report is listed with a path only when the viewer can read its evidence in place without active content.
-// Returns null when the report is usable, else the reason.
-async function reportProblem(store, id) {
+// Returns null when the report is usable, else the reason. `tests` uses it too, so a report without a path in the
+// index is a gap in the CLI history as well (R10.60, R11.32).
+export async function reportProblem(store, id) {
   // R10.60: a browser cannot check that a file is regular and has no symbolic link in its path, so the index does it
   // with the file checks of R11.31 that the CLI walk uses (`readReportFile`). A report that fails them has no path.
   try {

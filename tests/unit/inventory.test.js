@@ -139,6 +139,7 @@ test('tests --atlas and --page read the history walk with gaps in place (R11.32,
 	assert.deepEqual([bounded.history.length, bounded.reportsOmitted], [2, 3]);
 	const page = await pageInventory({ page: 'home', cwd: dir, last: 2 });
 	assert.deepEqual(page.results.map((item) => item.reportId), [RUN_ID(4), RUN_ID(3)]);
+	assert.deepEqual(page.results[0].sides, ['local', 'stage']);
 	assert.equal(page.results[0].targets[0].targetId, 'home');
 	assert.deepEqual(page.configured.targets, []);
 	assert.deepEqual(page.components, [{ viewportId: 'desktop', side: 'a', state: 'not-recorded' }, { viewportId: 'desktop', side: 'b', state: 'not-recorded' }]);
@@ -156,4 +157,42 @@ test('tests parses --page and --atlas (R11.32)', () => {
 	assert.equal(parseCommand(['tests', '--page', 'home', '--last', '2']).options.page, 'home');
 	assert.throws(() => parseCommand(['tests', '--atlas', '--page', 'home']), /one of/);
 	assert.throws(() => parseCommand(['tests', '--atlas', '--last', '2']), /takes no --last/);
+});
+
+test('tests: a report whose evidence fails the store viewer check is a gap, as in the viewer (R10.60)', { skip: !hasImageTools && 'pngjs or pixelmatch is not installed' }, async (t) => {
+	const { atlasInventory } = await import('../../src/query/atlas.js');
+	const { dir, write } = await store(t);
+	await write(1);
+	// A version 2 report that indexes a screenshot file. Without the file the store viewer lists it with path null.
+	const folder = join(dir, 'test-kit', 'reports', RUN_ID(5));
+	await mkdir(join(folder, 'shots'), { recursive: true });
+	await writeFile(join(folder, 'report.json'), JSON.stringify({
+		schemaVersion: 2, meta: { generated: '2026-12-15T10:00:05.000Z', matchBelow: 3, viewports: [{ id: 'desktop' }] },
+		runs: [{ id: 'run-a' }, { id: 'run-b' }], pair: { kind: 'update', aRunId: 'run-a', bRunId: 'run-b' },
+		entries: [{ id: 'home', viewports: [{ id: 'desktop', ratio: 0, state: 'complete', artifacts: { screenshot: { a: { src: 'shots/a.png' } } } }] }],
+		causes: [], findings: [], rules: {},
+	}));
+	const missing = await atlasInventory({ cwd: dir });
+	assert.deepEqual(missing.history[0], { reportId: RUN_ID(5), gap: true });
+	assert.equal(missing.lastFinished, RUN_ID(1));
+	await writeFile(join(folder, 'shots', 'a.png'), 'png-bytes');
+	assert.equal((await atlasInventory({ cwd: dir })).lastFinished, RUN_ID(5));
+});
+
+test('tests: the byte cuts of R11.32 count what they remove', { skip: !hasImageTools && 'pngjs or pixelmatch is not installed' }, async (t) => {
+	const { atlasInventory, pageInventory } = await import('../../src/query/atlas.js');
+	const { dir, write } = await store(t);
+	for (const index of [1, 2, 3]) await write(index);
+	const full = await atlasInventory({ cwd: dir });
+	const atlas = await atlasInventory({ cwd: dir, limits: { output: JSON.stringify(full).length - 10 } });
+	assert.equal(atlas.rows.length + atlas.rowsOmitted, 3);
+	assert.ok(atlas.rowsOmitted >= 1);
+	const page = await pageInventory({ page: 'home', cwd: dir, last: 3 });
+	const cut = await pageInventory({ page: 'home', cwd: dir, last: 3, limits: { output: JSON.stringify(page).length - 10 } });
+	assert.equal(cut.historyOmitted, 1);
+	assert.deepEqual([cut.history.length, cut.types.length, cut.time.length, cut.results.length], [2, 2, 2, 3]);
+	const component = await testInventory({ component: 'card', cwd: dir, last: 3 });
+	const small = await testInventory({ component: 'card', cwd: dir, last: 3, limits: { output: JSON.stringify(component).length - 10 } });
+	assert.equal(small.historyOmitted, 1);
+	assert.ok(small.historyTargets.every((item) => item.types.length === 2 && item.time.length === 2));
 });

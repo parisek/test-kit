@@ -102,12 +102,18 @@ export async function readHistory(storePath, { limits = {} } = {}) {
 		// A file above the limit of one report is a gap. A file above the rest of the budget stops the walk.
 		if (info?.isFile() && info.size > maxReport) throw new Error('The report exceeds the size limit.');
 		if (info?.isFile() && info.size > bytesLeft) throw Object.assign(new Error('over budget'), { overBudget: true });
-		try { return await readReportFile(path, { roots: [storePath], maxBytes: Math.min(maxReport, bytesLeft) }); }
+		let result;
+		try { result = await readReportFile(path, { roots: [storePath], maxBytes: Math.min(maxReport, bytesLeft) }); }
 		catch (error) {
 			if (error.message === 'The report exceeds the size limit.') throw Object.assign(new Error('over budget'), { overBudget: true });
 			throw error;
 		}
+		// R10.60: a report whose evidence fails the check of the store viewer index is a gap, as in the viewer.
+		const problem = await reportProblem(storePath, id);
+		if (problem) throw Object.assign(new Error(problem), { bytes: result.bytes });
+		return result;
 	};
+	const { reportProblem } = await import('../export/store-viewer.js');
 	return walkHistory(await reportFolders(storePath), read, { maxBytes: limits.history ?? HISTORY_BYTES });
 }
 
@@ -116,8 +122,8 @@ export const historyList = (history) => history.map((item) => (item.report ? { r
 export const targetHistory = (history, targetId) => ({ types: historyTypes(history, targetId), time: historyTimes(history, targetId) });
 
 // R11.32: when an answer does not fit, remove the oldest report of `history` with its `types` and `time` first.
-export function cutHistory(answer, owners) {
-	while (outputBytes(answer) > OUTPUT_BYTE_LIMIT && answer.history.length) {
+export function cutHistory(answer, owners, limit = OUTPUT_BYTE_LIMIT) {
+	while (outputBytes(answer) > limit && answer.history.length) {
 		answer.history.pop();
 		for (const owner of owners()) { owner.types.pop(); owner.time.pop(); }
 		answer.historyOmitted++;
@@ -190,7 +196,7 @@ export async function testInventory({ component, config, store, last = 5, cwd = 
 		next: `query REPORT --components --component ${component} lists the pages that use the component (R6.52).` };
 	// R11.32: when the answer does not fit, remove the oldest report of `history` first. R11.31: then the oldest report
 	// of `results`, then the last configured targets.
-	cutHistory(answer, () => answer.historyTargets);
+	cutHistory(answer, () => answer.historyTargets, limits?.output);
 	while (outputBytes(answer) > OUTPUT_BYTE_LIMIT && answer.results.length) { answer.results.pop(); answer.resultsOmitted++; }
 	if (answer.configured && !fitLists(answer, () => [{ owner: answer.configured, key: 'targets', counter: 'targetsOmitted' }])) throw new Error('The answer exceeds the query byte limit.');
 	if (outputBytes(answer) > OUTPUT_BYTE_LIMIT) throw new Error('The answer exceeds the query byte limit.');
