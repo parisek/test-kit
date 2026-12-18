@@ -122,6 +122,7 @@ describe('Runs (R10.25)', () => {
 		expect(images[0].element.style.objectPosition).toBe('40% 10%');
 		expect(images[0].attributes('alt')).toBe('Difference of hero at mobile');
 		expect(wrapper.find('[data-thumb]').text()).toBe('1.23%');
+		expect(wrapper.find('.tk-row-head').element.firstElementChild.hasAttribute('data-thumb')).toBe(true);
 		await images[0].trigger('error');
 		expect(wrapper.findAll('[data-thumb]')).toHaveLength(0);
 		wrapper.unmount();
