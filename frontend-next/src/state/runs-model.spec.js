@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { changeText, countsOf, durationTrend, filterRows, formatDuration, reportDuration, filtersOf, rowVerdict, runsRows, sameScope, unexplainedTrend } from './runs-model.js';
+import { changeText, countsOf, durationTrend, filterRows, formatDuration, formatRatio, reportDuration, filtersOf, rowVerdict, runsRows, sameScope, unexplainedTrend } from './runs-model.js';
 
 const summary = (unexplained, incomplete = 0) => ({ unexplained, explained: 0, match: 2 - unexplained < 0 ? 0 : 2, oracle: 0, unclassified: 0, incomplete });
 const row = (id, fields = {}) => ({ id, kind: 'update', targets: 2, viewports: 1, summary: summary(0), available: true, ...fields });
@@ -75,3 +75,12 @@ describe('Runs model (R10.25)', () => {
 	});
 });
 
+describe('formatRatio (as 1.x)', () => {
+	it('never reads 0 above zero or 100 below a full change', () => {
+		expect(formatRatio(0.001)).toBe('<0.01%');
+		expect(formatRatio(99.999)).toBe('>99.99%');
+		expect(formatRatio(1.234)).toBe('1.23%');
+		expect(formatRatio(0)).toBe('0%');
+		expect(formatRatio(Number.NaN)).toBeNull();
+	});
+});

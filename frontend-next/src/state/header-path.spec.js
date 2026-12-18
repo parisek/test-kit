@@ -1,0 +1,43 @@
+import { describe, expect, it } from 'vitest';
+import { headerPath } from './header-path.js';
+import { parseRoute } from './route.js';
+
+const time = (iso) => `T(${iso})`;
+const index = { reports: [{ id: 'rep1', createdAt: '2026-12-18T09:40:00.000Z' }], runs: [] };
+
+describe('headerPath (R10.22)', () => {
+	it('has no parts on a navigation level', () => {
+		for (const hash of ['#runs', '#tests', '#live', '']) expect(headerPath(parseRoute(hash), { index })).toEqual([]);
+	});
+	it('names a running run by its start time, else by its id', () => {
+		const route = parseRoute('#run/run9');
+		expect(headerPath(route, { progress: { startedAt: '2026-12-18T09:00:00.000Z' }, time })).toEqual([{ label: 'Run T(2026-12-18T09:00:00.000Z)', href: '#run/run9', record: false, time: '2026-12-18T09:00:00.000Z' }]);
+		expect(headerPath(route, {})).toEqual([{ label: 'run9', href: '#run/run9', record: true, time: null }]);
+	});
+	it('goes from the run to the item of the evidence, each part a link to its level', () => {
+		const hasItem = (target, viewport) => target === 'hero' && viewport === 'mobile';
+		const parts = headerPath(parseRoute('#r-rep1/evidence/hero/mobile/screenshot/f1'), { index, time, hasItem });
+		expect(parts).toEqual([
+			{ label: 'Run T(2026-12-18T09:40:00.000Z)', href: '#r-rep1', record: false, time: '2026-12-18T09:40:00.000Z' },
+			{ label: 'hero · mobile · Visual', href: '#r-rep1/evidence/hero/mobile/screenshot', record: false, time: null },
+		]);
+	});
+	it('shows only ids matched against the loaded data (R10.26)', () => {
+		expect(headerPath(parseRoute('#r-rep2'), { index })).toEqual([]);
+		expect(headerPath(parseRoute('#r-rep1/evidence/ghost/mobile'), { index, time }).map((part) => part.label)).toEqual(['Run T(2026-12-18T09:40:00.000Z)']);
+		for (const hash of ['#component/hero', '#page/home', '#layer/fonts']) expect(headerPath(parseRoute(hash), { index })).toEqual([]);
+		expect(headerPath(parseRoute('', { adjacent: true }), { adjacent: true })).toEqual([]);
+	});
+	it('uses the report id when the index has no time, and meta.generated next to a report', () => {
+		expect(headerPath(parseRoute('#r-rep3'), { index: { reports: [{ id: 'rep3', createdAt: null }] } })).toEqual([{ label: 'rep3', href: '#r-rep3', record: true, time: null }]);
+		const adjacent = headerPath(parseRoute('#evidence/hero', { adjacent: true }), { adjacent: true, report: { meta: { generated: '2026-12-18T08:00:00.000Z' } }, time, hasItem: () => true });
+		expect(adjacent.map((part) => part.label)).toEqual(['Run T(2026-12-18T08:00:00.000Z)', 'hero']);
+		expect(adjacent[0].href).toBe('#');
+		expect(headerPath(parseRoute('', { adjacent: true }), { adjacent: true, report: { meta: { generated: 'yesterday' } } })[0].label).toBe('Run');
+	});
+	it('keeps an item id as text, never as markup', () => {
+		const parts = headerPath(parseRoute('#r-rep1/evidence/%3Cb%3Ehero/mobile'), { index, hasItem: () => true });
+		expect(parts[1]).toMatchObject({ label: '<b>hero · mobile', record: false });
+		expect(parts[1].href).toBe('#r-rep1/evidence/%3Cb%3Ehero/mobile');
+	});
+});

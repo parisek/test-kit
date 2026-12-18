@@ -4,7 +4,9 @@
 import { computed, ref, watch } from 'vue';
 import { cellsText, estimateText, runStateWord } from '../state/progress.js';
 import { clockTime, localTime } from '../state/time.js';
-import { countsOf, durationTrend, filterRows, filtersOf, formatDuration, reportDuration, rowVerdict, runsRows, unexplainedTrend } from '../state/runs-model.js';
+import { previewPath, previewPosition } from '../state/index-list.js';
+import { sameOriginUrl } from '../../../src/report/safe.js';
+import { countsOf, durationTrend, filterRows, filtersOf, formatDuration, formatRatio, reportDuration, rowVerdict, runsRows, unexplainedTrend } from '../state/runs-model.js';
 
 // `readReport(id)` resolves the parsed report.json of a row, or null when it cannot be read.
 // `running` is the running run of the index with its progress entry (R10.24), or null.
@@ -36,6 +38,20 @@ watch(trend, async (points) => {
 	if (read === reads) durations.value = next;
 }, { immediate: true });
 const runTime = computed(() => durationTrend(trend.value, durations.value));
+// DESIGN.md "Kept from 1.x": the thumbnail of a row is the difference image of its worst cell, placed at
+// `preview.focus`. The path is checked twice: by the index reader and here, against the page origin and folder (R10.6).
+const failed = ref(new Set());
+const loaded = ref(new Set());
+function thumb(row) {
+	if (!row.available || !row.preview || failed.value.has(row.id)) return null;
+	const path = previewPath(row.id, row.preview);
+	let page = null;
+	try { page = globalThis.location?.href ?? null; } catch { page = null; }
+	const src = path && page ? sameOriginUrl(path, page) : null;
+	return src ? { src, position: previewPosition(row.preview), ratio: formatRatio(row.preview.ratio), alt: `Difference of ${row.preview.targetId} at ${row.preview.viewportId}` } : null;
+}
+const broken = (row) => { failed.value = new Set([...failed.value, row.id]); };
+const imageLoaded = (row) => { loaded.value = new Set([...loaded.value, row.id]); };
 </script>
 
 <template>
@@ -65,8 +81,12 @@ const runTime = computed(() => durationTrend(trend.value, durations.value));
 		</ol>
 		<ol class="tk-rows">
 			<li v-for="(row, i) in shown" :key="`${i}-${row.id}`" class="tk-row" :data-row="row.id" :data-available="row.available ? 'true' : 'false'">
-				<a v-if="row.available" :href="`#r-${row.id}`" class="tk-row-title" :class="{ 'tk-record': !row.title }">{{ row.title ?? row.id }}</a>
-				<span v-else class="tk-row-title"><span :class="{ 'tk-record': !row.title }">{{ row.title ?? row.id }}</span> <span class="tk-muted">(unavailable)</span></span>
+				<!-- DESIGN.md (1.x row, kept): a row starts with its thumbnail. -->
+				<div class="tk-row-head">
+					<span v-if="thumb(row)" class="tk-thumb" data-thumb><img :src="thumb(row).src" :alt="thumb(row).alt" :style="{ objectPosition: thumb(row).position }" width="64" height="40" loading="lazy" decoding="async" :class="{ loaded: loaded.has(row.id) }" @load="imageLoaded(row)" @error="broken(row)"><span class="tk-record tk-muted">{{ thumb(row).ratio }}</span></span>
+					<a v-if="row.available" :href="`#r-${row.id}`" class="tk-row-title" :class="{ 'tk-record': !row.title }">{{ row.title ?? row.id }}</a>
+					<span v-else class="tk-row-title"><span :class="{ 'tk-record': !row.title }">{{ row.title ?? row.id }}</span> <span class="tk-muted">(unavailable)</span></span>
+				</div>
 				<span class="tk-record tk-muted" :title="row.createdAt ?? undefined">{{ localTime(row.createdAt) }}</span>
 				<span v-if="rowVerdict(row.summary)" class="tk-verdict" :data-status="rowVerdict(row.summary).name"><span class="tk-dot" aria-hidden="true"></span>{{ rowVerdict(row.summary).word }}</span>
 				<span data-counts>

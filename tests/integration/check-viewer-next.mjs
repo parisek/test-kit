@@ -21,7 +21,7 @@ const INDEX = JSON.stringify({
 	schemaVersion: 1,
 	reports: Array.from({ length: 12 }, (_, i) => ({
 		id: `rep${12 - i}`, path: `reports/rep${12 - i}/report.json`, createdAt: `2026-12-${String(16 - i).padStart(2, '0')}T10:00:00.000Z`,
-		kind: i === 11 ? `kind-${'k'.repeat(400)}` : 'update', targets: 2, viewports: 1, summary, title: `example-site: <img src=x onerror=alert(1)> a very long title without spaces ${'x'.repeat(80)}`,
+		kind: i === 11 ? `kind-${'k'.repeat(400)}` : 'update', targets: 2, viewports: 1, summary, preview: { targetId: 'hero', viewportId: 'mobile', ratio: 2.5, src: 'diffs/hero.png', focus: { x: 50, y: 20 } }, title: `example-site: <img src=x onerror=alert(1)> a very long title without spaces ${'x'.repeat(80)}`,
 	})),
 	runs: [{ id: 'run13', createdAt: '2026-12-17T10:00:00.000Z', path: 'runs/run13/run.json', progress: 'runs/run13/progress.json' }],
 });
@@ -39,6 +39,11 @@ const server = createServer(async (req, res) => {
 	if (path === '/store/index.json') {
 		res.writeHead(200, { 'Content-Type': 'application/json', 'Content-Security-Policy': CSP });
 		return res.end(INDEX);
+	}
+	// A 1 x 1 PNG for every thumbnail (R10.25).
+	if (/^\/store\/reports\/rep\d+\/diffs\/hero\.png$/.test(path)) {
+		res.writeHead(200, { 'Content-Type': 'image/png', 'Content-Security-Policy': CSP });
+		return res.end(Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64'));
 	}
 	if (path === '/store/runs/run13/progress.json') {
 		res.writeHead(200, { 'Content-Type': 'application/json', 'Content-Security-Policy': CSP });
@@ -91,11 +96,12 @@ try {
 	for (const [width, height] of [[768, 1024], [390, 800]]) {
 		const touch = await browser.newContext({ viewport: { width, height }, hasTouch: true, isMobile: true });
 		const tablet = await touch.newPage();
-		await tablet.goto(`${url}store/`);
-		await tablet.waitForSelector('[data-screen=runs]');
+	for (const hash of ['', '#run/run13']) {
+		await tablet.goto(`${url}store/${hash}`);
+		await tablet.waitForSelector(hash ? '[data-path] a' : '[data-screen=runs]');
 		await tablet.waitForSelector('[data-run-chip]');
 		// The visible size stays (DESIGN.md, touch size of 1.x); the hit area reaches 22 px from the centre in each direction.
-		const missed = await tablet.evaluate(() => [...document.querySelectorAll('nav a, button, main a')].filter((el) => {
+		const missed = await tablet.evaluate(() => [...document.querySelectorAll('nav a, button, main a, header a')].filter((el) => {
 			// elementFromPoint sees only the viewport: bring each control into it first.
 			el.scrollIntoView({ block: 'center' });
 			const r = el.getBoundingClientRect();
@@ -103,7 +109,8 @@ try {
 			return [[cx, cy - 21], [cx, cy + 21], [cx - 21, cy], [cx + 21, cy]]
 				.some(([x, y]) => !el.contains(document.elementFromPoint(x, y)));
 		}).map((el) => el.textContent.trim().slice(0, 30)));
-		assert.deepEqual(missed, [], `every control has a 44 px hit area on a coarse pointer at ${width} px (R10.28)`);
+		assert.deepEqual(missed, [], `every control has a 44 px hit area on a coarse pointer at ${width} px on ${hash || 'Runs'} (R10.28)`);
+	}
 		await touch.close();
 	}
 	// R10.25: Runs reads index.json as text, wraps long titles and never scrolls sideways.
@@ -118,7 +125,9 @@ try {
 		assert.equal(await page.locator('[data-row]').count(), 12, 'Runs lists every report of index.json');
 		await page.waitForSelector('[data-running=run13]');
 		assert.match(await page.locator('[data-run-chip]').textContent(), / · 62 %$/, 'the run chip shows the share of cells done (R10.24)');
-		assert.equal(await page.locator('main img').count(), 0, 'a title is text, never markup');
+		await page.waitForSelector('[data-thumb] img.loaded');
+		assert.equal(await page.locator('main img:not([data-thumb] img)').count(), 0, 'a title is text, never markup');
+		assert.equal(await page.locator('[data-thumb] img').first().evaluate((img) => getComputedStyle(img).objectPosition), '50% 20%', 'a thumbnail sits at its focus under the CSP (R10.25)');
 		assert.match(await page.locator('[data-trend]').textContent(), /last 8 comparable runs/);
 		const scroll = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
 		assert.ok(scroll <= 0, `no horizontal page scroll on Runs at ${width} px (R10.22), got ${scroll}`);
@@ -132,6 +141,7 @@ try {
 		await page.waitForSelector('[data-progress]');
 		assert.match(await page.locator('[data-progress-estimate]').textContent(), /^about 1 min 35 s left, done around /);
 		assert.equal(await page.locator('[data-report-wait]').textContent(), 'Results arrive when the comparison ends.');
+		assert.equal(await page.locator('[data-path] a').getAttribute('href'), '#run/run13', 'the header path links the run (R10.22)');
 		const scroll = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
 		assert.ok(scroll <= 0, `no horizontal page scroll on Run review at ${width} px, got ${scroll}`);
 		await page.close();
@@ -145,7 +155,7 @@ try {
 	await linked.waitForSelector('[data-notice]', { state: 'detached' });
 	assert.equal(await linked.locator('nav a[aria-current=page]').textContent(), 'Tests', 'a page link marks Tests (R10.22)');
 	await linked.close();
-	console.log('viewer-next: CSP clean, tooltip and theme work, bottom bar at 390 px, 44 px touch targets at 768 and 390 px, hash router notice, Runs from index.json, run chip and Run review, no horizontal scroll');
+	console.log('viewer-next: CSP clean, tooltip and theme work, bottom bar at 390 px, 44 px touch targets at 768 and 390 px, hash router notice, Runs from index.json, run chip, header path and Run review, thumbnails, no horizontal scroll');
 } finally {
 	await browser.close();
 	server.close();
