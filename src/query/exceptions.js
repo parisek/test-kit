@@ -54,12 +54,12 @@ const ranNoCheck = (kind, index) => (kind === 'content' || index?.result) && !((
 
 // R9.25, R11.5: the first next line names a command that works for the first failing cell, else the viewer. The report is
 // untrusted: an ID goes into a command line only when it holds no character a shell reads.
-export function nextCommand(targetId, viewportId, artifact) {
+export function nextCommand(targetId, viewportId, artifact, fallback = 'Open the failing target in the viewer with test-kit serve.') {
 	if (artifact === 'site-files') return 'query REPORT --artifact site-files';
 	if (QUERY_ARTIFACTS.includes(artifact) && PLAIN_ID.test(targetId) && (viewportId === null || PLAIN_ID.test(viewportId))) {
 		return `query REPORT --target ${targetId}${viewportId === null ? '' : ` --viewport ${viewportId}`} --artifact ${artifact}`;
 	}
-	return 'Open the failing target in the viewer with test-kit serve.';
+	return fallback;
 }
 
 const findingOf = (check) => (finding) => CHECKLESS.includes(check) ? finding.artifact === check && finding.checkId == null : finding.checkId === check;

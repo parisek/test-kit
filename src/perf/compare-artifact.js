@@ -74,8 +74,9 @@ export async function comparePerformanceArtifact({ a, b, ac, bc, runsRoot, outpu
     return { artifact: result, findings: [], exitCode: 0 };
   }
   const comparison = comparePerformance(...snapshots, { environmentA, environmentB, budgets, failOnBudget });
+  // R9.26: the sidecar records the budgets of run B that the comparison used, so a near miss can name its limit.
   // R6.57: the LCP element and the page weight of each side, from the raw reports that this comparison read.
-  const detail = { ...comparison, a: comparisonSide(snapshots[0]), b: comparisonSide(snapshots[1]), facts: { a: speedFacts(raws.a), b: speedFacts(raws.b) } };
+  const detail = { ...comparison, budgets: { ...budgets }, a: comparisonSide(snapshots[0]), b: comparisonSide(snapshots[1]), facts: { a: speedFacts(raws.a), b: speedFacts(raws.b) } };
   const bytes = Buffer.from(JSON.stringify(detail));
   if (bytes.length > MAX_SUMMARY_BYTES) throw new Error('Performance comparison exceeds its limit.');
   const src = `diff/lighthouse/${targetId}/${viewportId}.json`;
