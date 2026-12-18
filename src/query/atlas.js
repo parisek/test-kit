@@ -13,6 +13,9 @@ export const MAX_MAP_ITEMS = 100;
 // R11.2: at most 200 "cannot run" rows, with `cannotRunOmitted`.
 export const MAX_CANNOT_RUN = 200;
 
+// The history walk reads a report without the time rule of R9.20, so `meta.generated` is untrusted text here: an ISO
+// time in UTC, or null (R11.2).
+const isoTime = (value) => (typeof value === 'string' && value.length <= 30 && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{1,3})?Z$/.test(value) && !Number.isNaN(Date.parse(value)) ? value : null);
 const named = (id) => ({ targetId: markCut(id), ...(wasCut(id) ? { idTruncated: true } : {}) });
 
 // R11.32 `--page`: the configured part of one page target, from a normalized configuration. Pure.
@@ -94,7 +97,7 @@ export async function atlasInventory({ config, store, cwd = process.cwd(), limit
 	const rows = model.rows.map((row) => ({ ...named(row.targetId), kind: row.kind,
 		// R11.32: `cells` maps each test type that the row indexes. A column the row does not index is "not selected".
 		cells: Object.fromEntries(Object.entries(row.cells).filter(([, cell]) => cell.state !== 'not-selected')), ...targetHistory(history, row.targetId) }));
-	const answer = { lastFinished: history[newest].reportId, generated: report.meta.generated, columns: model.columns,
+	const answer = { lastFinished: history[newest].reportId, generated: isoTime(report.meta.generated), columns: model.columns,
 		rows: rows.slice(0, MAX_ROWS), rowsOmitted: Math.max(0, rows.length - MAX_ROWS),
 		cannotRun: model.cannotRun.slice(0, MAX_CANNOT_RUN), cannotRunOmitted: Math.max(0, model.cannotRun.length - MAX_CANNOT_RUN), project: model.project, notSelected: model.notSelected,
 		history: historyList(history), reportsOmitted,

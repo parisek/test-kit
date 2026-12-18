@@ -260,5 +260,10 @@ test('tests: a report whose meta.generated has no milliseconds is read, as the v
 	const value = JSON.parse(await readFile(path, 'utf8'));
 	value.meta.generated = '2026-12-15T10:00:02Z';
 	await writeFile(path, JSON.stringify(value));
-	assert.equal((await atlasInventory({ cwd: dir })).lastFinished, RUN_ID(2));
+	const answer = await atlasInventory({ cwd: dir });
+	assert.deepEqual([answer.lastFinished, answer.generated], [RUN_ID(2), '2026-12-15T10:00:02Z']);
+	// Any other text in meta.generated reads as null, so it cannot fill the answer (R11.2).
+	value.meta.generated = 'x'.repeat(70000);
+	await writeFile(path, JSON.stringify(value));
+	assert.equal((await atlasInventory({ cwd: dir })).generated, null);
 });
