@@ -31,6 +31,8 @@ Usage: test-kit <command> [options]
   serve REPORT [--port N] [--live [--live-remote] [--config FILE]]   With --live, start one loopback proxy for each side with an origin and without remote: true, for the Live page. --live-remote also proxies the remote sides. A proxied page and its third-party scripts run on a 127.0.0.1 origin: local dev servers and other services on 127.0.0.1 trust it, Local Network Access treats it as local, and it shares the cookies of host 127.0.0.1 (#465). Use it only with pages you trust.
   bundle REPORT [--finding ID --output DIR] [--config FILE]   Without --finding, list the findings of the report. With it, write the evidence of one finding to DIR/ID/ for a task: finding.json, finding.md and, for a screenshot, the cropped A, B and difference images. It uploads nothing.
   tests --component ID [--config FILE] [--store PATH] [--last N]   The test inventory of one component (R11.30): its configured targets and its results in the newest N reports (default 5, at most 20). It writes nothing.
+  tests --page ID [--config FILE] [--store PATH] [--last N]   The same for one page target, with its component map in the newest report (R11.32).
+  tests --atlas [--config FILE] [--store PATH]   The rows of the Tests atlas of the newest report, with the history of 10 reports and the time against the median (R11.32). It writes nothing.
   delta REPORT [--since REPORT|previous] [--store PATH] [--config FILE]   The delta of REPORT against an earlier report (R9.20 to R9.22): fixed, new, changed, open, explained, unmeasured. Without --since, the stored delta, else --since previous. An incompatible delta exits 0.
   after --delta   Also store in the report its delta against the newest comparable report of the store (R9.22).
   diff --since REPORT   Also store in the report its delta against REPORT (R9.22).
@@ -71,7 +73,7 @@ FLAGS.after = [...FLAGS.after, 'delta'];
 FLAGS.diff = [...FLAGS.diff, 'since'];
 FLAGS.delta = ['since', 'store', 'config'];
 // R11.30 (#524): the test inventory of one component. It reads the configuration and the store and writes nothing.
-FLAGS.tests = ['component', 'config', 'store', 'last'];
+FLAGS.tests = ['component', 'page', 'atlas', 'config', 'store', 'last'];
 // R11.20 (#521): `status` reads the progress file of a run. It writes nothing and takes no lock.
 FLAGS.status = ['config', 'store', 'run', 'watch'];
 function integer(value, name, min, max) {
@@ -89,7 +91,7 @@ export function parseCommand(argv) {
     const name = argument.slice(2);
     if (!argument.startsWith('--') || !FLAGS[command].includes(name)) throw new Error(`Unknown option: ${argument}`);
     if (Object.hasOwn(options, name)) throw new Error(`Duplicate option: ${argument}`);
-    if (['consent', 'allow-high-load', 'fail-on-budget', 'ddev', 'packs', 'keep-existing', 'prune', 'yes', 'reports', 'live', 'live-remote'].includes(name) || (command === 'record-known' && name === 'standing') || (command === 'query' && ['durations', 'components', 'exceptions', 'near'].includes(name)) || (command === 'after' && name === 'delta') || (command === 'status' && name === 'watch')) { options[name] = true; continue; }
+    if (['consent', 'allow-high-load', 'fail-on-budget', 'ddev', 'packs', 'keep-existing', 'prune', 'yes', 'reports', 'live', 'live-remote'].includes(name) || (command === 'record-known' && name === 'standing') || (command === 'query' && ['durations', 'components', 'exceptions', 'near'].includes(name)) || (command === 'after' && name === 'delta') || (command === 'status' && name === 'watch') || (command === 'tests' && name === 'atlas')) { options[name] = true; continue; }
     const value = args[++index];
     if (value == null || value.startsWith('--') || value === '') throw new Error(`Missing value: ${argument}`);
     options[name] = value;
@@ -113,7 +115,9 @@ export function parseCommand(argv) {
   if (command === 'capture' && !options.side) throw new Error('capture requires --side');
   if (command === 'import' && !options.side) throw new Error('import requires --side');
   if (command === 'diff' && !options.output) throw new Error('diff requires --output');
-  if (command === 'tests' && !options.component) throw new Error('tests requires --component');
+  // R11.32: `tests` takes one of --component ID, --page ID or --atlas. --atlas answers for the newest report only.
+  if (command === 'tests' && [options.component, options.page, options.atlas].filter((value) => value !== undefined && value !== false).length !== 1) throw new Error('tests requires one of --component ID, --page ID or --atlas');
+  if (command === 'tests' && options.atlas && options.last !== undefined) throw new Error('tests --atlas takes no --last. It answers for the newest report.');
   if (options.last !== undefined) options.last = integer(options.last, '--last', 1, 20);
   if (command === 'diff' && options.since === 'previous') throw new Error('diff --since takes a report file. after --delta finds the previous report of the store.');
   if (command === 'bundle' && Boolean(options.finding) !== Boolean(options.output)) throw new Error('bundle takes --finding and --output together. Without both, it lists the findings of the report.');
@@ -316,6 +320,9 @@ export async function dispatch({ command, positions, options }, dependencies = {
   }
   if (command === 'tests') {
     const { testInventory } = await import('../query/inventory.js');
+    const { pageInventory, atlasInventory } = await import('../query/atlas.js');
+    if (options.atlas) return { output: await atlasInventory({ config: options.config, store: options.store }), exitCode: 0 };
+    if (options.page !== undefined) return { output: await pageInventory({ page: options.page, config: options.config, store: options.store, last: options.last ?? 5 }), exitCode: 0 };
     return { output: await testInventory({ component: options.component, config: options.config, store: options.store, last: options.last ?? 5 }), exitCode: 0 };
   }
   if (command === 'delta') {

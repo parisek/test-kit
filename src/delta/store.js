@@ -22,7 +22,7 @@ function inside(base, path) {
 
 // Checks each component from the root (the root too) to the file with lstat: no symbolic link, folders, then a regular
 // file. Returns the lstat of the file.
-async function plainPath(root, file) {
+export async function plainPath(root, file) {
 	const paths = [root];
 	let current = root;
 	for (const part of relative(root, file).split(sep)) paths.push(current = join(current, part));
@@ -51,7 +51,9 @@ function sameFile(a, b) {
  * short message on any failed check. The folders above a root are where the person put the store; they are not
  * checked (the macOS temp folder is a link).
  */
-export async function readReportFile(path, { roots, maxBytes = MAX_REPORT_BYTES, openedPath = kernelPath }) {
+// `requireGenerated: false` skips the time rule of R9.20: the history walk of `tests` (R10.60) reads a report as the
+// viewer reads it, and the viewer does not order reports by `meta.generated`.
+export async function readReportFile(path, { roots, maxBytes = MAX_REPORT_BYTES, openedPath = kernelPath, requireGenerated = true }) {
 	const file = resolve(path);
 	const root = roots.map((item) => resolve(item)).find((item) => inside(item, file));
 	if (!root) throw new Error('The report must be a file inside the store or the current directory.');
@@ -85,7 +87,7 @@ export async function readReportFile(path, { roots, maxBytes = MAX_REPORT_BYTES,
 		try { report = adaptReport(value); } catch (error) { throw fail(error.message); }
 		// R9.20 orders the reports by `meta.generated`, and R9.22 copies it into `since`. A report without a valid time cannot be read.
 		const generated = report.meta?.generated;
-		if (typeof generated !== 'string' || !ISO_TIME.test(generated) || Number.isNaN(Date.parse(generated)) || new Date(generated).toISOString() !== generated) throw fail('The report has no valid meta.generated.');
+		if (requireGenerated && (typeof generated !== 'string' || !ISO_TIME.test(generated) || Number.isNaN(Date.parse(generated)) || new Date(generated).toISOString() !== generated)) throw fail('The report has no valid meta.generated.');
 		return { report, bytes: count };
 	} finally { await handle.close(); }
 }

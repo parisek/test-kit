@@ -9,7 +9,8 @@ import { readTimings } from '../capture/timings.js';
 import { fitLists } from './bound.js';
 
 // The form that `createRunId` writes: the ISO time of the capture, the process ID and the commit (R6.41).
-export const CAPTURE_RUN_ID = /^\d{4}-\d{2}-\d{2}T\d{2}-\d{2}-\d{2}-\d{3}Z-\d{1,10}-[a-f0-9]{7,40}$/;
+export { CAPTURE_RUN_ID } from '../report/run-id.js';
+import { CAPTURE_RUN_ID } from '../report/run-id.js';
 const MAX_RUN_BYTES = 16 * 1024 * 1024;
 // O_NOFOLLOW refuses a symbolic link at open. O_NONBLOCK makes the open of a FIFO return at once; fstat then refuses it.
 const READ_FLAGS = constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0) | (constants.O_NONBLOCK ?? 0);

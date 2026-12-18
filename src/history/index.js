@@ -4,6 +4,8 @@ import { resolve, relative, isAbsolute } from 'node:path';
 import { serve } from '../server/serve.js';
 import { loopbackHostMatches } from '../server/host.js';
 import { validId } from './valid-id.js';
+import { MAX_INDEX_FILE_BYTES } from './limits.js';
+export { MAX_INDEX_FILE_BYTES };
 import { DEFAULT_STORE } from '../config/store.js';
 
 export { validId };
@@ -28,7 +30,7 @@ export async function loadHistoryEvidence(local, kind, id, filename) {
   const handle = await open(path, 'r');
   try {
     const info = await handle.stat();
-    if (!info.isFile() || info.size > 20 * 1024 * 1024) throw new Error('Evidence metadata is too large.');
+    if (!info.isFile() || info.size > MAX_INDEX_FILE_BYTES) throw new Error('Evidence metadata is too large.');
     const buffer = Buffer.alloc(info.size + 1);
     let length = 0;
     while (length < buffer.length) {
