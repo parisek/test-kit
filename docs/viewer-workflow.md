@@ -130,7 +130,7 @@ The Live page shows no class and no verdict. It is a look, not evidence (V3). Th
 
 | Part | Rule |
 | --- | --- |
-| Components panel | A collapsible panel at the left lists the components found on the page (class prefix, #506 item D4). Key `[` shows or hides it. **Open point:** the names over the component boxes inside a frame need a new message from the proxy script, which R10.18 item 6 does not allow today. Without the class prefix the panel says "not set up". |
+| Components panel | A collapsible panel at the left lists the components found on the page from the component map of the last comparison report (class prefix, #506 item D4, R10.72). Key `[` shows or hides it. The panel draws nothing inside a frame, and the proxy script sends no new message (owner decision of 2026-12-18 on a card in the project thread: panel from the report only; names over the component boxes inside a frame are a Backlog item). Without the map the panel says "not in this report" and names `components.classPrefix`. |
 | Height | `viewport` (default) or `window` (#469, owner decision option A, 2026-11-27). The Live hash holds it as `height=viewport\|window`, so the view stays reproducible (V2). |
 | Last comparison | A line names the last comparison of this page and links to its evidence. It shows no class on the frames. |
 | Header | The page states "live pages, not evidence · no verdict here". |

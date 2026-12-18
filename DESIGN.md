@@ -181,7 +181,7 @@ Every component below is built from the tokens above. A new component that uses 
 **Tests and history**
 - **Atlas table:** rows are components (tested in the styleguide) and pages (tested as a whole). Columns are test types. A cell shows the result of the last finished run and the coverage of viewports ("explained 1/4"). Cell states: a class word with its dot, "not set up" (hatch), "cannot run" (with the reason in a `title`), and "—" for no instance. A time column shows the time against the median. Filters: Everything, Nothing set up, No design check, With differences, Slower than usual; a viewport segmented control; a search field. Under the table: "Showing 8 of 63".
 - **Test list of a component:** type, what it checks, where it runs, last result, a strip of the last 10 runs, time against the median. Sort: type, slowest, least stable.
-- **What is set up:** facts from the config with no score: "You judge if it is enough."
+- **What is set up:** facts with no score: "You judge if it is enough." The viewer reads the artifacts, checks and contracts of the reports; the configuration stays with the CLI (R10.64).
 - **Run strip:** one mark for each of the last N runs of a cell, oldest on the left, with a sentence: "match × 9, then unexplained in this run (last mark)".
 - **Time chart:** the time of a test over the runs, with the run where it changed marked and one sentence that names the step that changed.
 - **Slower than usual:** a list of steps and tests with the time and the change against the median of the last 8 runs.
