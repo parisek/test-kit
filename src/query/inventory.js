@@ -8,6 +8,7 @@ import { readReportFile, plainPath, MAX_REPORT_BYTES } from '../delta/store.js';
 import { CAPTURE_RUN_ID } from './durations.js';
 import { cellClass, cellState, targetClass, findingsFor, findingIsExplained } from '../report/classify.js';
 import { BEHAVIOR_PREFIX } from '../report/catalog.js';
+import { MAX_INDEX_FILE_BYTES } from '../history/limits.js';
 import { walkHistory, historyTypes, historyTimes, HISTORY_BYTES } from '../report/atlas.js';
 import { markCut, wasCut, fitLists, outputBytes, OUTPUT_BYTE_LIMIT } from './bound.js';
 
@@ -92,13 +93,17 @@ export async function reportFolders(storePath) {
 	return names.sort().reverse();
 }
 
+// The store folder as `refreshStoreViewer` resolves it. A missing folder stays as given.
+export const storeRoot = (storePath) => realpath(storePath).catch(() => storePath);
+
 // R10.60, R11.32: the history walk of the store, through the pure walk that the viewer uses too. A file that fails the
 // checks of R11.31 or does not adapt is a gap in place. A file above the rest of the 64 MiB stops the walk.
 export async function readHistory(storePath, { limits = {} } = {}) {
-	const maxReport = limits.report ?? MAX_REPORT_BYTES;
+	// The store viewer index reads a report of at most 20 MiB; a larger one has no path there, so it is a gap here too.
+	const maxReport = limits.report ?? Math.min(MAX_REPORT_BYTES, MAX_INDEX_FILE_BYTES);
 	// The store viewer index resolves the store folder once (`refreshStoreViewer`), so a store folder that is a
 	// symbolic link is read in both. The checks of R11.31 apply from the resolved folder down (R11.32 parity).
-	const root = await realpath(storePath).catch(() => storePath);
+	const root = await storeRoot(storePath);
 	const read = async (id, bytesLeft) => {
 		const path = join(root, 'reports', id, 'report.json');
 		// R11.31 first: a symbolic link or a file that is not regular is a gap, whatever its size.
@@ -181,7 +186,8 @@ export async function testInventory({ component, config, store, last = 5, cwd = 
 		if (config !== undefined || error?.code !== 'ENOENT') throw error;
 		configured = null;
 	}
-	const storePath = resolveStore({ config: configPath, store });
+	// One resolved store folder for both walks, as the store viewer index resolves it (R11.32 parity).
+	const storePath = await storeRoot(resolveStore({ config: configPath, store }));
 	const walk = await walkReports(storePath, { last, limits });
 	const results = walk.found.map(({ reportId, report }) => reportInventory(report, reportId, component));
 	// R11.32: `history`, `types` and `time` come from the history walk, whatever --last says.

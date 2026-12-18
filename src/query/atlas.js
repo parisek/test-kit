@@ -4,7 +4,7 @@
 import { resolve } from 'node:path';
 import { resolveStore } from '../workflow/index.js';
 import { atlasModel, lastFinished } from '../report/atlas.js';
-import { COMPONENT_ID, walkReports, reportTarget, readHistory, historyList, targetHistory, cutHistory } from './inventory.js';
+import { COMPONENT_ID, storeRoot, walkReports, reportTarget, readHistory, historyList, targetHistory, cutHistory } from './inventory.js';
 import { markCut, wasCut, fitLists, outputBytes, OUTPUT_BYTE_LIMIT } from './bound.js';
 
 export const MAX_ROWS = 200;
@@ -59,7 +59,7 @@ export async function pageInventory({ page, config, store, last = 5, cwd = proce
 	const limit = limits?.output ?? OUTPUT_BYTE_LIMIT;
 	const configPath = resolve(cwd, config ?? 'test-kit.config.json');
 	const configured = await loadConfigured(configPath, config !== undefined, (value) => configuredPage(value, page));
-	const storePath = resolveStore({ config: configPath, store });
+	const storePath = await storeRoot(resolveStore({ config: configPath, store }));
 	const walk = await walkReports(storePath, { last, limits });
 	const results = walk.found.map(({ reportId, report }) => {
 		const entry = report.entries.find((item) => item.kind === 'page' && item.id === page);

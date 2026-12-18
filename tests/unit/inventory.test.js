@@ -206,6 +206,10 @@ test('tests --atlas reads a store folder that is a symbolic link, as the store v
 	await rename(join(dir, 'test-kit'), join(dir, 'real-store'));
 	await symlink(join(dir, 'real-store'), join(dir, 'test-kit'));
 	assert.equal((await atlasInventory({ cwd: dir })).lastFinished, RUN_ID(1));
+	const { pageInventory } = await import('../../src/query/atlas.js');
+	const page = await pageInventory({ page: 'home', cwd: dir });
+	assert.deepEqual([page.results.length, page.reportsSkipped, page.history.length], [1, 0, 1]);
+	assert.equal((await testInventory({ component: 'card', cwd: dir })).results.length, 1);
 	await refreshStoreViewer({ store: join(dir, 'test-kit'), now: new Date('2026-12-18T12:00:00.000Z') });
 	const index = JSON.parse(await readFile(join(dir, 'real-store', 'index.json'), 'utf8'));
 	assert.equal(index.reports[0].path, `reports/${RUN_ID(1)}/report.json`);
@@ -215,4 +219,18 @@ test('tests --atlas reads a store folder that is a symbolic link, as the store v
 	await symlink(join(dir, 'big.json'), join(dir, 'real-store', 'reports', RUN_ID(9), 'report.json'));
 	const answer = await atlasInventory({ cwd: dir, limits: { history: 4000 } });
 	assert.deepEqual(answer.history[0], { reportId: RUN_ID(9), gap: true });
+});
+
+test('tests: a report above the 20 MiB of the store viewer index is a gap in the history (R10.60)', { skip: !hasImageTools && 'pngjs or pixelmatch is not installed' }, async (t) => {
+	const { atlasInventory } = await import('../../src/query/atlas.js');
+	const { MAX_INDEX_FILE_BYTES } = await import('../../src/history/index.js');
+	const { dir, write } = await store(t);
+	await write(1);
+	await write(2);
+	// A valid report padded above the index limit: the index lists it without a path, so the CLI reads it as a gap.
+	const path = join(dir, 'test-kit', 'reports', RUN_ID(2), 'report.json');
+	await writeFile(path, (await readFile(path, 'utf8')) + ' '.repeat(MAX_INDEX_FILE_BYTES));
+	const answer = await atlasInventory({ cwd: dir });
+	assert.deepEqual(answer.history[0], { reportId: RUN_ID(2), gap: true });
+	assert.equal(answer.lastFinished, RUN_ID(1));
 });
