@@ -30,6 +30,7 @@ test('the test types follow R10.61 and name each kind as the tabs do', () => {
 test('historyIds keeps the 10 newest capture run IDs, newest first, and marks a row with path null as a gap (R10.60)', () => {
 	const ids = Array.from({ length: 12 }, (_, index) => ID(index));
 	const result = historyIds([...ids, 'not-an-id', ID(3), { id: ID(20), path: null }]);
+	assert.deepEqual(historyIds([{ id: ID(1), path: `reports/${ID(1)}/report.json` }, { id: ID(2), path: 'reports/other/report.json' }]), [{ id: ID(2), gap: true }, { id: ID(1), gap: false }]);
 	assert.equal(result.length, 10);
 	assert.deepEqual(result[0], { id: ID(20), gap: true });
 	assert.deepEqual(result[1], { id: ID(11), gap: false });
@@ -115,7 +116,7 @@ test('timeFacts gives the median of at most 8 older comparable reports and the s
 	// At most 8 values.
 	const long = [item(20, 1000), ...Array.from({ length: 9 }, (_, index) => item(19 - index, 1000))];
 	assert.equal(timeFacts(long, 0, 'card').medianOf, 8);
-	assert.deepEqual(historyTimes(history, 'card')[2], null);
+	assert.deepEqual(historyTimes(history, 'card')[2], { ms: null, median: null, medianOf: 0, change: null, slower: null, note: 'measured on the machine of each run' });
 });
 
 test('historyTypes keeps gaps and absent targets in place (R10.66, R11.32)', () => {

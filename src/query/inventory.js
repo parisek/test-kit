@@ -196,9 +196,10 @@ export async function testInventory({ component, config, store, last = 5, cwd = 
 		next: `query REPORT --components --component ${component} lists the pages that use the component (R6.52).` };
 	// R11.32: when the answer does not fit, remove the oldest report of `history` first. R11.31: then the oldest report
 	// of `results`, then the last configured targets.
-	cutHistory(answer, () => answer.historyTargets, limits?.output);
-	while (outputBytes(answer) > OUTPUT_BYTE_LIMIT && answer.results.length) { answer.results.pop(); answer.resultsOmitted++; }
-	if (answer.configured && !fitLists(answer, () => [{ owner: answer.configured, key: 'targets', counter: 'targetsOmitted' }])) throw new Error('The answer exceeds the query byte limit.');
-	if (outputBytes(answer) > OUTPUT_BYTE_LIMIT) throw new Error('The answer exceeds the query byte limit.');
+	const limit = limits?.output ?? OUTPUT_BYTE_LIMIT;
+	cutHistory(answer, () => answer.historyTargets, limit);
+	while (outputBytes(answer) > limit && answer.results.length) { answer.results.pop(); answer.resultsOmitted++; }
+	if (answer.configured && !fitLists(answer, () => [{ owner: answer.configured, key: 'targets', counter: 'targetsOmitted' }], limit)) throw new Error('The answer exceeds the query byte limit.');
+	if (outputBytes(answer) > limit) throw new Error('The answer exceeds the query byte limit.');
 	return answer;
 }

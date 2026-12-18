@@ -127,7 +127,8 @@ test('tests --atlas and --page read the history walk with gaps in place (R11.32,
 	assert.deepEqual(atlas.rows[0].cells.status, { class: null, state: 'missing', coverage: { count: 1, of: 1 } });
 	// The time of a row with an incomplete artifact is null, never 0 (R10.62).
 	assert.equal(atlas.rows[0].time.length, 5);
-	assert.equal(atlas.rows[0].time[0], null);
+	assert.equal(atlas.rows[0].time[0].ms, null);
+	assert.equal(atlas.rows[0].time[0].medianOf, 0);
 	assert.equal(atlas.rows[0].time[1].ms, null);
 	assert.deepEqual(atlas.rows[0].types[0], { reportId: RUN_ID(9), gap: true });
 	assert.ok(atlas.notSelected.includes('screenshot'));

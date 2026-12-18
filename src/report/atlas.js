@@ -32,13 +32,14 @@ const rank = (value) => WORST_FIRST.indexOf(value ?? 'unclassified');
 const STATE_ORDER = ['failed', 'incompatible', 'missing'];
 
 // R10.60: the report IDs of the walk: valid capture run IDs, each once, newest first, at most 10. `items` holds strings
-// or `{ id, path }` rows of `index.json`; a row with `path: null` is a gap that the walk does not read.
+// or `{ id, path }` rows of `index.json`; a row without its own path is a gap that the walk does not read.
 export function historyIds(items) {
 	const seen = new Map();
 	for (const item of Array.isArray(items) ? items : []) {
 		const id = typeof item === 'string' ? item : item?.id;
 		if (typeof id !== 'string' || !CAPTURE_RUN_ID.test(id) || seen.has(id)) continue;
-		seen.set(id, typeof item === 'object' && item.path === null);
+		// R10.13: a row of `index.json` is readable only with the path `reports/<id>/report.json`; any other path is a gap.
+		seen.set(id, typeof item === 'object' && item.path !== `reports/${id}/report.json`);
 	}
 	return [...seen.keys()].sort().reverse().slice(0, HISTORY_SIZE).map((id) => ({ id, gap: seen.get(id) }));
 }
@@ -200,7 +201,9 @@ export function historyTypes(history, targetId) {
 	});
 }
 
-// R11.32 `time`: the facts of R10.62 for one target in each report of the history, newest first. A gap gives null.
+// R11.32 `time`: the facts of R10.62 for one target in each report of the history, newest first. A gap gives the same
+// shape with each value null.
+const NO_TIME = Object.freeze({ ms: null, median: null, medianOf: 0, change: null, slower: null, note: TIME_NOTE });
 export function historyTimes(history, targetId) {
-	return history.map((item, index) => (item?.report ? timeFacts(history, index, targetId) : null));
+	return history.map((item, index) => (item?.report ? timeFacts(history, index, targetId) : { ...NO_TIME }));
 }
