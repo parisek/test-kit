@@ -1,5 +1,5 @@
 // Pure reader of index.json (R10.13), shared rules with the 1.x reader. Input is untrusted.
-// The runs of the file also carry the progress of a running run (R10.24); a later pull request reads it.
+// The runs of the file also carry the progress of a running run (R10.24): only its exact path counts.
 import { previewPathOk } from '../../../src/export/preview-path.js';
 import { validId } from './route.js';
 export const INDEX_SCHEMA_VERSION = 1;
@@ -7,6 +7,7 @@ const TIME = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/;
 
 export const reportPath = (id) => `reports/${id}/report.json`;
 export const runPath = (id) => `runs/${id}/run.json`;
+export const progressPath = (id) => `runs/${id}/progress.json`;
 // "sha256:" and the first 12 characters of the hex digest.
 export function shortHash(value) {
 	return typeof value === 'string' && /^sha256:[0-9a-f]+$/i.test(value) ? value.slice(0, 19) : null;
@@ -99,6 +100,10 @@ export function parseIndex(data) {
 			preview: base.available ? previewOf(row.preview) : null,
 		};
 	});
-	const runs = list(data.runs, (row) => common(row, runPath));
+	const runs = list(data.runs, (row) => {
+		const base = common(row, runPath);
+		// R10.13: `progress` is the exact path of the progress file of the run, else the run has none.
+		return base && { ...base, progress: row.progress === progressPath(row.id) };
+	});
 	return { ok: true, reports, runs, skipped };
 }

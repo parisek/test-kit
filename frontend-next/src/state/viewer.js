@@ -1,6 +1,7 @@
 // The one action list of the 2.0 viewer (R10.7). Views read `state` and call `dispatch`; they never write state.
 import { reactive } from 'vue';
 import { parseIndex } from './index-list.js';
+import { readProgress } from './progress.js';
 import { NAV_OF, parseRoute } from './route.js';
 import { nextTheme, readTheme, writeTheme } from './theme.js';
 
@@ -16,6 +17,9 @@ export function createViewer({ storage, hash = '', adjacent = false } = {}) {
 		theme: readTheme(storage), adjacent, hash, route, screen: NAV_OF[route.screen] ?? null,
 		// R10.23: 'loading', then 'report' (adjacent report.json), 'index', 'none' (No data) or 'error'.
 		source: 'loading', sourceError: null, refreshError: null, index: null, report: null,
+		// R10.24: the progress of the runs the viewer follows, by run id: { status: 'loading' | 'ready' | 'none',
+		// progress, readError }, and the report found for a run, by run id.
+		progress: {}, runReport: {},
 	});
 	const setRoute = (value) => {
 		state.hash = value;
@@ -33,6 +37,20 @@ export function createViewer({ storage, hash = '', adjacent = false } = {}) {
 			const parsed = value?.source === 'index' ? parseIndex(value.data) : null;
 			if (parsed?.ok) Object.assign(state, { source: 'index', sourceError: null, refreshError: null, index: parsed });
 			else state.refreshError = parsed ? parsed.error : (value?.path ? `${value.path}: ${value.message}` : 'the source changed');
+		} else if (action === 'progress') {
+			// R10.24: a read of a progress file. `text` null means the file is missing; a failed read keeps the last progress.
+			const { runId, text, now, failed } = value;
+			const last = state.progress[runId];
+			if (failed) state.progress[runId] = { status: last?.status ?? 'loading', progress: last?.progress ?? null, readError: true };
+			else {
+				const progress = text === null ? null : readProgress(text, runId, now);
+				state.progress[runId] = { status: progress ? 'ready' : 'none', progress, readError: false };
+			}
+		} else if (action === 'run-report') {
+			state.runReport[value.runId] = value.reportId;
+		} else if (action === 'forget-run') {
+			delete state.progress[value];
+			delete state.runReport[value];
 		} else if (action === 'source') {
 			if (value?.source === 'index') {
 				const parsed = parseIndex(value.data);

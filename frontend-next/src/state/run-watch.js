@@ -1,0 +1,102 @@
+// Follows running runs (R10.24): reads each progress file again while its state is running or stalled, and waits for
+// the report of a run of `after`. Timers, the clock and the reads are parameters, so the order is testable. Every
+// state change goes through `dispatch` (R10.7).
+import { pollDelay, progressPath, reportCandidates, reportNamesRun, reportWaitDelay, writesReport } from './progress.js';
+import { validId } from './route.js';
+
+/**
+ * `get(path)` resolves { status, text }. `readReport(id)` resolves a parsed report.json or null. `reloadIndex()`
+ * reads index.json again and dispatches it. `visible()` tells whether the page is visible.
+ */
+export function createRunWatch({ state, dispatch, get, readReport, reloadIndex, now = Date.now, visible = () => true,
+	setTimer = (fn, ms) => setTimeout(fn, ms), clearTimer = (handle) => clearTimeout(handle) }) {
+	const runs = new Map();
+
+	const schedule = (watch, fn, ms) => {
+		clearTimer(watch.timer);
+		watch.timer = setTimer(fn, ms);
+	};
+	async function readOnce(id) {
+		const watch = runs.get(id);
+		if (!watch || !visible()) return;
+		const token = ++watch.token;
+		let message;
+		try {
+			const response = await get(progressPath(id));
+			message = response.status === 404 ? { runId: id, text: null, now: now() }
+				: response.status >= 200 && response.status < 300 ? { runId: id, text: response.text, now: now() }
+					: { runId: id, failed: true };
+		} catch {
+			message = { runId: id, failed: true };
+		}
+		// A run no longer followed, or a newer read, wins.
+		if (runs.get(id) !== watch || token !== watch.token) return;
+		dispatch('progress', message);
+		const entry = state.progress[id];
+		const view = entry?.progress?.view ?? null;
+		// A failed read tries again at the slow pace; a missing or invalid file stops the reads.
+		const delay = message.failed ? pollDelay('stalled') : pollDelay(view);
+		if (delay !== null) schedule(watch, () => readOnce(id), delay);
+		else if ((view === 'complete' || view === 'partial') && writesReport(entry.progress)) waitForReport(id);
+	}
+	async function waitForReport(id) {
+		const watch = runs.get(id);
+		if (!watch || !visible() || state.runReport[id]) return;
+		watch.waitStart ??= now();
+		const token = ++watch.token;
+		const { startedAt } = state.progress[id]?.progress ?? {};
+		const check = async () => {
+			for (const row of reportCandidates(state.index?.reports, startedAt)) {
+				if (watch.rejected.has(row.id)) continue;
+				let report = null;
+				try { report = await readReport(row.id); } catch { report = null; }
+				if (runs.get(id) !== watch || token !== watch.token) return true;
+				if (reportNamesRun(report, id)) { dispatch('run-report', { runId: id, reportId: row.id }); return true; }
+				// A report that was read and names another run is never the result; an unread one is tried again.
+				if (report) watch.rejected.add(row.id);
+			}
+			return false;
+		};
+		if (await check()) return;
+		const delay = reportWaitDelay(now() - watch.waitStart);
+		schedule(watch, async () => {
+			if (runs.get(id) !== watch) return;
+			await reloadIndex();
+			waitForReport(id);
+		}, delay);
+	}
+
+	return {
+		// Follow exactly these run ids. A run that leaves the list stops and its data is forgotten.
+		track(ids) {
+			const wanted = new Set(ids.filter(validId));
+			for (const [id, watch] of runs) {
+				if (wanted.has(id)) continue;
+				clearTimer(watch.timer);
+				runs.delete(id);
+				dispatch('forget-run', id);
+			}
+			for (const id of wanted) {
+				if (runs.has(id)) continue;
+				runs.set(id, { timer: null, token: 0, waitStart: null, rejected: new Set() });
+				readOnce(id);
+			}
+		},
+		// R10.24: the reads stop while the page is hidden and start again when it is visible.
+		visibility() {
+			for (const [id, watch] of runs) {
+				clearTimer(watch.timer);
+				watch.token++;
+				if (!visible()) continue;
+				const view = state.progress[id]?.progress?.view ?? null;
+				if (state.progress[id]?.status === 'ready' && pollDelay(view) === null) {
+					if ((view === 'complete' || view === 'partial') && writesReport(state.progress[id].progress)) waitForReport(id);
+				} else readOnce(id);
+			}
+		},
+		stop() {
+			for (const watch of runs.values()) clearTimer(watch.timer);
+			runs.clear();
+		},
+	};
+}

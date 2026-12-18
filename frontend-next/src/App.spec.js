@@ -180,3 +180,68 @@ describe('Runs (R10.25)', () => {
 	});
 });
 
+
+describe('running run (R10.24, R10.27)', () => {
+	const now = new Date().toISOString();
+	const progress = (extra = {}) => ({
+		schemaVersion: 1, runId: 'run9', command: 'after', side: 'local', state: 'running', startedAt: now, updatedAt: now,
+		cells: { total: 8, done: 5, failed: 0 }, current: { targetId: 'home', viewportId: 'mobile', step: 'settle', stepStartedAt: now },
+		estimate: { remainingMs: null, basis: 'none' }, ...extra,
+	});
+	const index = { ...INDEX, runs: [{ id: 'run9', createdAt: now, path: 'runs/run9/run.json', progress: 'runs/run9/progress.json' }] };
+	it('shows the run chip and the running row above the reports', async () => {
+		serve({ 'index.json': index, 'runs/run9/progress.json': progress() });
+		const wrapper = await open('#runs');
+		const chip = wrapper.find('[data-run-chip]');
+		expect(chip.text()).toMatch(/^Run .+ · 62 %$/);
+		expect(chip.attributes('href')).toBe('#run/run9');
+		const row = wrapper.find('[data-running]');
+		expect(row.find('a').attributes('href')).toBe('#run/run9');
+		expect(row.text()).toContain('5 of 8 cells done');
+		wrapper.unmount();
+	});
+	it('shows the progress block with the estimate not ready yet', async () => {
+		serve({ 'index.json': index, 'runs/run9/progress.json': progress() });
+		const wrapper = await open('#run/run9');
+		expect(wrapper.find('[data-progress-current]').text()).toBe('settle of home · mobile');
+		expect(wrapper.find('[data-progress-estimate]').text()).toBe('estimate not ready yet');
+		expect(wrapper.find('[data-report-wait]').text()).toBe('Results arrive when the comparison ends.');
+		wrapper.unmount();
+	});
+	it('shows run failed with the cells captured and no wait for a report', async () => {
+		serve({ 'index.json': index, 'runs/run9/progress.json': progress({ state: 'failed', cells: { total: 8, done: 5, failed: 2 } }) });
+		const wrapper = await open('#run/run9');
+		expect(wrapper.find('[data-state="run-failed"]').text()).toContain('Captured: 3 of 8 cells, 2 failed');
+		expect(wrapper.find('[data-report-wait]').exists()).toBe(false);
+		expect(wrapper.find('[data-run-chip]').exists()).toBe(false);
+		wrapper.unmount();
+	});
+	it('shows run seems stalled with the stop hint', async () => {
+		const old = new Date(Date.now() - 120000).toISOString();
+		serve({ 'index.json': index, 'runs/run9/progress.json': progress({ updatedAt: old }) });
+		const wrapper = await open('#run/run9');
+		const text = wrapper.find('[data-state="stalled"]').text();
+		expect(text).toContain('Last step: settle of home · mobile.');
+		expect(text).toContain('Ctrl+C');
+		wrapper.unmount();
+	});
+	it('says that run, before and capture write no report', async () => {
+		serve({ 'index.json': index, 'runs/run9/progress.json': progress({ command: 'before', state: 'complete', current: null }) });
+		const wrapper = await open('#run/run9');
+		expect(wrapper.find('[data-report-wait]').text()).toBe('This command writes no report.');
+		wrapper.unmount();
+	});
+	it('links the report of a finished after run once it is listed', async () => {
+		const done = { ...index, reports: [{ ...INDEX.reports[0], id: 'rep9', path: 'reports/rep9/report.json', createdAt: new Date(Date.now() + 1000).toISOString() }] };
+		serve({ 'index.json': done, 'runs/run9/progress.json': progress({ state: 'complete', current: null }), 'reports/rep9/report.json': { pair: { bRunId: 'run9' } } });
+		const wrapper = await open('#run/run9');
+		expect(wrapper.find('[data-report-wait="found"] a').attributes('href')).toBe('#r-rep9');
+		wrapper.unmount();
+	});
+	it('says when the progress of a run cannot be read', async () => {
+		serve({ 'index.json': index, 'runs/run9/progress.json': '{"bad": true}' });
+		const wrapper = await open('#run/run9');
+		expect(wrapper.find('[data-state="no-progress"]').exists()).toBe(true);
+		wrapper.unmount();
+	});
+});
