@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { cellText, chipText, estimateText, percentDone, pollDelay, readProgress, reportCandidates, reportNamesRun, reportWaitDelay, runningRunId, sinceUpdate, usualCellMs, viewAt, writesReport } from './progress.js';
+import { cellText, chipText, estimateText, percentDone, pollDelay, readProgress, reportCandidates, reportNamesRun, reportWaitDelay, runningRunId, sinceUpdate, usualCellMs, writesReport, basisText } from './progress.js';
 
 const T0 = Date.parse('2026-12-18T09:40:00.000Z');
 const base = () => ({
@@ -39,11 +39,6 @@ describe('readProgress (R6.46 content checks, R10.24)', () => {
 		];
 		for (const item of bad) expect(readProgress(item, 'run1', T0)).toBeNull();
 		expect(readProgress(text(base()), '../run1', T0)).toBeNull();
-	});
-	it('follows the clock without a read', () => {
-		const progress = readProgress(text(base()), 'run1', T0 + 61000);
-		expect(viewAt(progress, T0 + 120000)).toBe('stalled');
-		expect(viewAt(null, T0)).toBeNull();
 	});
 });
 
@@ -91,9 +86,12 @@ describe('texts (R10.24, R10.27)', () => {
 		expect(percentDone({ total: 3, done: 3, failed: 0 })).toBe(100);
 	});
 	it('labels the estimate and never shows a number without a basis', () => {
-		expect(estimateText({ remainingMs: 30000, basis: 'this-run' })).toBe('about 30.0 s left (estimate from the cells of this run)');
-		expect(estimateText({ remainingMs: 90000, basis: 'previous-run' })).toContain('estimate from the previous run');
-		expect(estimateText({ remainingMs: null, basis: 'none' })).toBe('estimate not ready yet');
+		const iso = (value) => value;
+		expect(estimateText(base(), iso)).toBe('about 30.0 s left, done around 2026-12-18T09:41:30.000Z');
+		expect(basisText(base().estimate)).toBe('estimate from the cells of this run');
+		expect(basisText({ remainingMs: 90000, basis: 'previous-run' })).toBe('estimate from the previous run with the same settings');
+		expect(estimateText({ ...base(), estimate: { remainingMs: null, basis: 'none' } }, iso)).toBe('estimate not ready yet');
+		expect(basisText({ remainingMs: null, basis: 'none' })).toBeNull();
 	});
 	it('gives the usual time of a cell only with a basis', () => {
 		expect(usualCellMs(base())).toBe(10000);

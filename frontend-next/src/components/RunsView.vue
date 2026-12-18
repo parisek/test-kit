@@ -57,7 +57,7 @@ const runTime = computed(() => durationTrend(trend.value, durations.value));
 		<p v-else-if="trend.length > 1 && runTime.state === 'none'" class="tk-trend" data-run-time>Run time: no durations recorded.</p>
 		<ol v-if="running" class="tk-rows" aria-label="Running run">
 			<li class="tk-row" :data-running="running.id">
-				<a :href="`#run/${running.id}`" class="tk-row-title">Run {{ localTime(running.progress.startedAt) }}</a>
+				<a :href="`#run/${running.id}`" class="tk-row-title" :title="running.progress.startedAt">Run {{ localTime(running.progress.startedAt) }}</a>
 				<span class="tk-record tk-muted">{{ running.id }}</span>
 				<span data-run-state>{{ runStateWord(running.progress.view) }}</span>
 				<span class="tk-muted">{{ cellsText(running.progress.cells) }}</span>

@@ -130,7 +130,7 @@ try {
 		const page = await browser.newPage({ viewport: { width, height: 800 } });
 		await page.goto(`${url}store/#run/run13`);
 		await page.waitForSelector('[data-progress]');
-		assert.match(await page.locator('[data-progress-estimate]').textContent(), /^about 1 min 35 s left \(estimate/);
+		assert.match(await page.locator('[data-progress-estimate]').textContent(), /^about 1 min 35 s left, done around /);
 		assert.equal(await page.locator('[data-report-wait]').textContent(), 'Results arrive when the comparison ends.');
 		const scroll = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
 		assert.ok(scroll <= 0, `no horizontal page scroll on Run review at ${width} px, got ${scroll}`);

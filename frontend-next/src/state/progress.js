@@ -33,9 +33,6 @@ export function readProgress(text, runId, nowMs) {
 	return progress ? { ...progress, view: derivedState(progress, nowMs) } : null;
 }
 
-// The state of a progress again at a later clock, so the stalled state follows the time without a read.
-export const viewAt = (progress, nowMs) => (progress ? derivedState(progress, nowMs) : null);
-
 // R10.24: the time until the next read of the file, or null when the reads stop (the state ended).
 export function pollDelay(view) {
 	if (view === 'running') return POLL_RUNNING_MS;
@@ -80,11 +77,17 @@ export function chipText(progress, time) {
 }
 
 const BASIS = { 'this-run': 'the cells of this run', 'previous-run': 'the previous run with the same settings' };
-// R10.24, R6.45: the estimate is labeled as an estimate with its basis; basis `none` never shows a number.
-export function estimateText(estimate) {
-	if (!estimate || estimate.basis === 'none' || estimate.remainingMs === null) return 'estimate not ready yet';
-	return `about ${formatDuration(estimate.remainingMs)} left (estimate from ${BASIS[estimate.basis]})`;
+const hasEstimate = (estimate) => Boolean(estimate) && estimate.basis !== 'none' && estimate.remainingMs !== null;
+// R10.24, R6.45, DESIGN.md "Progress block": the time left and the end time; basis `none` never shows a number.
+// The end time counts from the last write of the file. `time` formats a local clock time.
+export function estimateText(progress, time) {
+	const { estimate, updatedAt } = progress ?? {};
+	if (!hasEstimate(estimate)) return 'estimate not ready yet';
+	const end = Date.parse(updatedAt) + estimate.remainingMs;
+	return `about ${formatDuration(estimate.remainingMs)} left, done around ${time(new Date(end).toISOString())}`;
 }
+// The basis of the estimate, shown under the block in the label style; null without one.
+export const basisText = (estimate) => (hasEstimate(estimate) ? `estimate from ${BASIS[estimate.basis]}` : null);
 
 // R10.27: the usual time of a cell, from the estimate: the remaining time over the cells that remain.
 // The progress file holds no time of one step, so the viewer gives the time of a cell. Null without a basis.

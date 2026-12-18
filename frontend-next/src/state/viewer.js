@@ -2,7 +2,7 @@
 import { reactive } from 'vue';
 import { parseIndex } from './index-list.js';
 import { readProgress } from './progress.js';
-import { NAV_OF, parseRoute } from './route.js';
+import { NAV_OF, NOTICES, parseRoute } from './route.js';
 import { nextTheme, readTheme, writeTheme } from './theme.js';
 
 // The navigation item of a hash (R10.22). Every hash names one: an unknown hash opens the nearest
@@ -45,6 +45,12 @@ export function createViewer({ storage, hash = '', adjacent = false } = {}) {
 			else {
 				const progress = text === null ? null : readProgress(text, runId, now);
 				state.progress[runId] = { status: progress ? 'ready' : 'none', progress, readError: false };
+			}
+		} else if (action === 'run-gone') {
+			// R10.26: a #run/<run id> with no readable progress opens Runs with a notice. The hash stays, so a reload tries again.
+			if (state.route.screen === 'run' && state.route.runId === value) {
+				state.route = { ...parseRoute('#runs', { adjacent: state.adjacent }), notice: NOTICES.runGone };
+				state.screen = NAV_OF.runs;
 			}
 		} else if (action === 'run-report') {
 			state.runReport[value.runId] = value.reportId;

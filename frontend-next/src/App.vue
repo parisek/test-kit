@@ -53,6 +53,9 @@ const runningId = computed(() => runningRunId(state.index));
 const reviewId = computed(() => (state.route.screen === 'run' && state.index ? state.route.runId : null));
 watch([runningId, reviewId], ([a, b]) => runWatch.track([a, b].filter(Boolean)), { immediate: true });
 const onVisibility = () => runWatch.visibility();
+watch(() => (reviewId.value ? state.progress[reviewId.value]?.status : null), (status) => {
+	if (status === 'none') dispatch('run-gone', reviewId.value);
+});
 onMounted(() => {
 	window.addEventListener('hashchange', onHash);
 	document.addEventListener('visibilitychange', onVisibility);

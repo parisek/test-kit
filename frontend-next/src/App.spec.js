@@ -238,10 +238,23 @@ describe('running run (R10.24, R10.27)', () => {
 		expect(wrapper.find('[data-report-wait="found"] a').attributes('href')).toBe('#r-rep9');
 		wrapper.unmount();
 	});
-	it('says when the progress of a run cannot be read', async () => {
-		serve({ 'index.json': index, 'runs/run9/progress.json': '{"bad": true}' });
+	it('opens Runs with a notice when the run has no readable progress (R10.26)', async () => {
+		for (const file of ['{"bad": true}', undefined]) {
+			serve(file === undefined ? { 'index.json': index } : { 'index.json': index, 'runs/run9/progress.json': file });
+			const wrapper = await open('#run/run9');
+			expect(wrapper.find('[data-screen="runs"]').exists()).toBe(true);
+			expect(wrapper.find('[data-notice]').text()).toContain('not running and has no report yet');
+			expect(wrapper.find('nav a[aria-current=page]').text()).toBe('Runs');
+			wrapper.unmount();
+		}
+	});
+	it('shows the basis of the estimate and the way to stop under the block', async () => {
+		serve({ 'index.json': index, 'runs/run9/progress.json': progress({ estimate: { remainingMs: 60000, basis: 'previous-run' } }) });
 		const wrapper = await open('#run/run9');
-		expect(wrapper.find('[data-state="no-progress"]').exists()).toBe(true);
+		expect(wrapper.find('[data-progress-estimate]').text()).toMatch(/^about 1 min 0 s left, done around .+/);
+		expect(wrapper.find('[data-progress-basis]').text()).toBe('estimate from the previous run with the same settings');
+		expect(wrapper.find('[data-progress-stop]').text()).toBe('Stop with Ctrl+C in the terminal.');
+		expect(wrapper.find('h1 span').attributes('title')).toBe(now);
 		wrapper.unmount();
 	});
 });

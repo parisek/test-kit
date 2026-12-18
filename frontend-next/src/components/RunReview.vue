@@ -3,9 +3,9 @@
 // stalled, and the wait for the report of the run. During a run no report exists, so no result shows (owner decision
 // of 2026-12-15). Report data and the progress file are untrusted: only text nodes.
 import { computed } from 'vue';
-import { cellText, cellsText, estimateText, runStateWord, sinceUpdate, usualCellMs, writesReport } from '../state/progress.js';
+import { basisText, cellText, cellsText, estimateText, runStateWord, sinceUpdate, usualCellMs, writesReport } from '../state/progress.js';
 import { formatDuration } from '../state/runs-model.js';
-import { localTime } from '../state/time.js';
+import { clockTime, localTime } from '../state/time.js';
 
 // `entry` is the progress entry of the run (state.progress), `reportId` the report found for it, `now` the clock.
 const props = defineProps({
@@ -22,7 +22,7 @@ const usual = computed(() => usualCellMs(progress.value));
 
 <template>
 	<section class="tk-review" data-screen="run" :data-run-state="view ?? entry?.status ?? 'loading'">
-		<h1>Run <span v-if="progress">{{ localTime(progress.startedAt) }}</span></h1>
+		<h1>Run <span v-if="progress" :title="progress.startedAt">{{ localTime(progress.startedAt) }}</span></h1>
 		<p class="tk-record tk-muted">{{ runId }}</p>
 		<div v-if="!entry || entry.status === 'loading'" class="tk-state" aria-busy="true" data-state="loading">
 			<span class="sr-only">Loading</span>
@@ -41,7 +41,7 @@ const usual = computed(() => usualCellMs(progress.value));
 			</div>
 			<div v-else-if="view === 'stalled'" class="tk-state" role="status" data-state="stalled">
 				<h2>Run seems stalled</h2>
-				<p>No progress for {{ sinceUpdate(progress, now()) }}, since {{ localTime(progress.updatedAt) }}.</p>
+				<p>No progress for {{ sinceUpdate(progress, now()) }}, since <span :title="progress.updatedAt">{{ localTime(progress.updatedAt) }}</span>.</p>
 				<p v-if="cellText(progress.current)">Last step: {{ cellText(progress.current) }}.<template v-if="usual !== null"> A cell usually takes about {{ formatDuration(usual) }} (estimate).</template></p>
 				<p>The run may still continue. To stop it, press Ctrl+C in the terminal that runs it.</p>
 			</div>
@@ -50,9 +50,13 @@ const usual = computed(() => usualCellMs(progress.value));
 				<dt>Cells</dt><dd data-progress-cells>{{ cellsText(progress.cells) }}</dd>
 				<template v-if="!ended && view !== 'failed'">
 					<dt>Running</dt><dd data-progress-current>{{ cellText(progress.current) ?? 'no cell' }}</dd>
-					<dt>Time left</dt><dd data-progress-estimate>{{ estimateText(progress.estimate) }}</dd>
+					<dt>Time left</dt><dd data-progress-estimate>{{ estimateText(progress, clockTime) }}</dd>
 				</template>
 			</dl>
+			<template v-if="!ended && view !== 'failed'">
+				<p v-if="basisText(progress.estimate)" class="tk-muted" data-progress-basis>{{ basisText(progress.estimate) }}</p>
+				<p v-if="view === 'running'" class="tk-muted" data-progress-stop>Stop with Ctrl+C in the terminal.</p>
+			</template>
 			<template v-if="view !== 'failed'">
 				<p v-if="!writesReport(progress)" class="tk-muted" data-report-wait="none">This command writes no report.</p>
 				<p v-else-if="reportId" data-report-wait="found">The report of this run is ready: <a :href="`#r-${reportId}`" class="tk-record">{{ reportId }}</a></p>
