@@ -57,7 +57,7 @@ Sources checked on 2026-10-09:
 A dependency audit of the installed lockfile is a separate required check.
 The lack of published project advisories is not a dependency audit.
 
-`compare-artifact.js` copies bounded raw reports and writes small summary and comparison sidecars.
+`compare-artifact.js` copies bounded raw reports and writes small summary and comparison sidecars. The comparison sidecar records `budgets`, the budgets of run B that the comparison used (R9.26); `validatePerformanceComparison` accepts it only as an object of known metrics with finite values from 0, equal to the budget of each budget finding. A sidecar written before 1.8 has no `budgets`.
 It checks each raw metric against its indexed sample. It checks tool and browser identity.
 Each raw report has a 20 MiB copy limit. Each summary or comparison has a 2 MiB limit.
 An incompatible pair still has A/B summary evidence and an explicit reason.

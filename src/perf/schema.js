@@ -69,5 +69,12 @@ export function validatePerformanceComparison(value) {
   if (value.exitCode === 1 && !findings.some(finding => finding.cause === 'performance-budget')) return fail();
   // R6.58: optional speed facts. A malformed value reads as absent; a malformed side reads as null.
   const facts = readSpeedFacts(value.facts);
-  return { compatible: value.compatible, ...(value.compatible ? {} : { reason: value.reason }), metrics, a, b, findings, exitCode: value.exitCode, ...(facts ? { facts } : {}) };
+  // R9.26: the optional budgets of run B. A sidecar written before 1.8 has none.
+  let budgets;
+  if (value.budgets !== undefined) {
+    if (!object(value.budgets) || Object.entries(value.budgets).some(([key, budget]) => !Object.hasOwn(METRICS, key) || !finite(budget) || budget < 0)) return fail();
+    budgets = { ...value.budgets };
+    for (const finding of findings) if (finding.cause === 'performance-budget' && budgets[finding.metric] !== finding.budget) return fail();
+  }
+  return { compatible: value.compatible, ...(value.compatible ? {} : { reason: value.reason }), metrics, a, b, findings, exitCode: value.exitCode, ...(facts ? { facts } : {}), ...(budgets ? { budgets } : {}) };
 }
