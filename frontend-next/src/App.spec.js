@@ -327,7 +327,8 @@ describe('Evidence (R10.30, R10.31)', () => {
 		const wrapper = await open('#r-rep2/evidence/home/desktop/screenshot');
 		expect(wrapper.find('[data-screen=evidence] h1').text()).toBe('Home');
 		expect(wrapper.find('[data-viewport=desktop]').text()).toBe('desktop · unexplained');
-		expect(wrapper.findAll('[data-tab]').map((tab) => tab.text())).toEqual(['Visual · unexplained', expect.stringMatching(/^Content/)]);
+		expect(wrapper.findAll('[data-tab]').map((tab) => tab.text().replace(/\u00a0/g, ' '))).toEqual(['Visual · unexplained', expect.stringMatching(/^Content/)]);
+		expect(wrapper.find('[data-tab=screenshot] .tk-dot').exists()).toBe(true);
 		expect(wrapper.find('[data-checks-note]').text()).toBe('Only the checks set up in the config run. Nothing runs by default.');
 		expect(wrapper.find('[data-caption]').text()).toMatch(/^A = local \(before\) · B = local \(after\) · /);
 		expect(wrapper.find('[data-later]').text()).toContain('Not built yet on this screen');
@@ -352,10 +353,26 @@ describe('Evidence (R10.30, R10.31)', () => {
 		expect(wrapper.find('[data-mode-notice]').text()).toBe('The Blink mode is not built yet. Side by side opens instead.');
 		wrapper.unmount();
 	});
-	it('drops the evidence type from the header path when the cell has none of it', async () => {
+	it('names in the header path the type that opened, not the missing type of the link', async () => {
 		serve(files());
 		const wrapper = await open('#r-rep2/evidence/home/desktop/html');
-		expect(wrapper.findAll('[data-path] a').at(-1).text()).toBe('home · desktop');
+		expect(wrapper.findAll('[data-path] a').at(-1).text()).toBe('home · desktop · Visual');
+		wrapper.unmount();
+	});
+	it('names an unknown finding of a link and opens the item without it (R10.14)', async () => {
+		serve(files());
+		const wrapper = await open('#r-rep2/evidence/home/desktop/screenshot/nofinding');
+		expect(wrapper.find('[data-notice]').text()).toBe('The report has no finding of this link. The item opens without it.');
+		wrapper.unmount();
+	});
+	it('shows the size signal of R8.18 when A and B differ in size', async () => {
+		const report = structuredClone(V4);
+		report.entries[0].viewports[0].artifacts.screenshot.diff.size = { a: { width: 1280, height: 2000 }, b: { width: 1280, height: 1340 } };
+		serve({ 'index.json': INDEX, 'reports/rep2/report.json': report });
+		const wrapper = await open('#r-rep2/evidence/home/desktop');
+		expect(wrapper.find('[data-size-signal]').text()).toBe('Size: A 1280×2000 px · B 1280×1340 px · height 33.0 %');
+		expect(wrapper.find('[data-measured]').text()).toContain('page height −660 px');
+		expect(wrapper.find('[data-caption]').text()).toContain('A 1280 × 2000 px, B 1280 × 1340 px');
 		wrapper.unmount();
 	});
 	it('says that another evidence type is not built yet', async () => {

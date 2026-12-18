@@ -46,11 +46,11 @@ const label = (id) => EVIDENCE_TYPES.find((type) => type.id === id)?.label ?? id
 				</a>
 			</nav>
 			<nav v-if="tabs.length" class="tk-tabs" aria-label="Evidence type" data-tabs>
-				<a v-for="tab in tabs" :key="tab.id" :href="link(item.viewportId, tab.id)" class="tk-tab" :aria-current="tab.id === item.artifact ? 'true' : undefined" :data-tab="tab.id">{{ tab.label }}<span v-if="tab.word" class="tk-muted"> · {{ tab.word }}</span></a>
+				<a v-for="tab in tabs" :key="tab.id" :href="link(item.viewportId, tab.id)" class="tk-tab" :aria-current="tab.id === item.artifact ? 'true' : undefined" :data-tab="tab.id">{{ tab.label }}<span v-if="tab.word" class="tk-verdict" :data-status="tab.cls ?? 'none'">&nbsp;·&nbsp;<span class="tk-dot" aria-hidden="true"></span>{{ tab.word }}</span></a>
 			</nav>
 			<p v-else class="tk-muted" data-no-evidence>This cell has no evidence in this report.</p>
 			<p v-if="tabs.length" class="tk-muted" data-checks-note>Only the checks set up in the config run. Nothing runs by default.</p>
-			<p class="tk-muted" data-later>Not built yet on this screen: the modes Slider, Difference and Blink, zoom, changed areas, sync scroll, the check list of the item, the run strip and the decision group. They arrive in later steps of the 2.0 viewer; the 1.x viewer shows the check list today.</p>
+			<p class="tk-muted" data-later>Not built yet on this screen: the modes Slider, Difference and Blink, zoom, changed areas, "What changed", sync scroll, the short count of a tab, the check list of the item, the run strip and the decision group. They arrive in later steps of the 2.0 viewer; the 1.x viewer shows the check list today.</p>
 			<ScreenshotSideBySide v-if="item.artifact === 'screenshot'" :screenshot="selected" :source="source" :item="title" :viewport-id="item.viewportId" :sides="sides" :limit="report.meta?.matchBelow ?? null" />
 			<div v-else-if="item.artifact" class="tk-state" data-state="not-built">
 				<p>The {{ label(item.artifact) }} evidence of the 2.0 viewer is not built yet. It arrives in a later step of this wave; the 1.x viewer shows it today.</p>

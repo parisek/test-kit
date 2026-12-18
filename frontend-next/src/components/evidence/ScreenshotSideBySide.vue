@@ -4,6 +4,7 @@
 // page origin and inside the report folder (R10.6).
 import { computed, ref, watch } from 'vue';
 import { sameOriginUrl } from '../../../../src/report/safe.js';
+import { sizeMismatchText } from '../../../../src/report/size.js';
 import { heightChange, reportSizes, sizeText } from '../../state/evidence-model.js';
 import { formatRatio } from '../../state/runs-model.js';
 
@@ -20,6 +21,8 @@ const sizes = computed(() => reportSizes(props.screenshot?.diff?.size));
 const broken = (side, event) => {
 	if (event.target.src === urls.value[side]) failed.value = { ...failed.value, [side]: true };
 };
+// R8.18: the size signal line, derived from diff.size, as in 1.x.
+const sizeLine = computed(() => sizeMismatchText(props.screenshot?.diff?.size));
 const ratio = computed(() => formatRatio(props.screenshot?.diff?.ratio));
 const limit = computed(() => (Number.isFinite(props.limit) ? formatRatio(props.limit) : null));
 const measured = computed(() => {
@@ -31,6 +34,7 @@ const measured = computed(() => {
 <template>
 	<section class="tk-shots" aria-label="Screenshot comparison" data-evidence="screenshot">
 		<p class="tk-muted" data-caption>A = {{ sides.a }} · B = {{ sides.b }} · {{ sizeText(sizes) }}</p>
+		<p v-if="sizeLine" class="tk-record" data-size-signal>{{ sizeLine }}</p>
 		<p class="tk-muted" data-measured>{{ measured }} A difference measures change. It does not decide acceptance.</p>
 		<div class="tk-shot-grid">
 			<figure v-for="side in SIDES" :key="side" class="tk-shot" :data-side="side">

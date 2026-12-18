@@ -1,5 +1,6 @@
 // Pure model of the Evidence screen (R10.30, R4.4): one item of one report. The report is the validated version 4
 // report of src/report/model.js; the classes come from src/report/classify.js, so the viewer and the report agree.
+import { validSizes } from '../../../src/report/size.js';
 import { artifactClass, artifactIndex, artifactState, cellClass, cellState, worstTarget } from '../../../src/report/classify.js';
 
 // The evidence types of R10.4 in tab order, with the names of R10.30.
@@ -15,7 +16,7 @@ export const EVIDENCE_TYPES = [
 // The accessibility checks (Accessibility) show with the check list of the item, in a later step of #575.
 // The class in words (verdict wording of 1.x). A cell without a class names its state, never a class (R10.27).
 const CLASS_WORDS = { unexplained: 'unexplained', explained: 'explained', oracle: 'oracle', match: 'match' };
-const STATE_WORDS = { failed: 'capture failed', missing: 'missing', incompatible: 'not comparable', complete: 'not measured' };
+export const STATE_WORDS = { failed: 'capture failed', missing: 'missing', incompatible: 'not comparable', complete: 'not measured' };
 
 export const targetOf = (report, targetId) => report?.entries?.find((target) => target.id === targetId) ?? null;
 
@@ -44,7 +45,24 @@ export function evidenceTabs(target, viewportId) {
  * it, else the first of the row) and the tab (the route's when indexed, else the first). `notice` names a part of
  * the link that the report does not hold; `missing` is true when the item itself is not in the report.
  */
-export function resolveItem(report, route) {
+export function resolveItem(report, linked) {
+	let route = linked;
+	let findingNotice = null;
+	// R10.14: the finding id of a link picks the finding; it wins with a notice when it names another place.
+	if (route.findingId) {
+		const finding = report?.findings?.find((item) => item?.id === route.findingId);
+		if (!finding) findingNotice = 'finding';
+		else {
+			const place = { targetId: finding.targetId, viewportId: finding.viewportId ?? route.viewportId, artifact: finding.artifact ?? route.artifact };
+			if (['targetId', 'viewportId', 'artifact'].some((key) => route[key] && route[key] !== place[key])) findingNotice = 'findingPlace';
+			route = { ...route, ...place };
+		}
+	}
+	const result = resolvePlace(report, route);
+	return findingNotice && !result.missing && !result.notice ? { ...result, notice: findingNotice } : result;
+}
+
+function resolvePlace(report, route) {
 	// R10.14: an omitted item takes the first valid value, the worst item first; a named item must be in the report.
 	const target = route.targetId ? targetOf(report, route.targetId) : worstTarget(report);
 	if (!target) return { missing: true, target: null, viewportId: null, artifact: null, notice: route.targetId ? 'item' : 'empty' };
@@ -67,6 +85,8 @@ export function resolveItem(report, route) {
 export const EVIDENCE_NOTICES = {
 	item: 'The report has no item of this link. The run opens instead.',
 	empty: 'The report has no item. The run opens instead.',
+	finding: 'The report has no finding of this link. The item opens without it.',
+	findingPlace: 'The finding of this link belongs to another place. Its place opens instead.',
 	viewport: 'The item has no viewport of this link. Its first viewport opens instead.',
 	artifact: 'The cell has no evidence of the type of this link. Its first evidence type opens instead.',
 };
@@ -102,12 +122,7 @@ export function sideNames(report) {
 
 // R8.18: the sizes of A and B from `diff.size` of the report, with the checks of src/report/size.js; null when
 // they are missing or invalid. The viewer never measures them from the images.
-const length = (value) => Number.isSafeInteger(value) && value > 0 && value <= 100000;
-export function reportSizes(size) {
-	const a = size?.a, b = size?.b;
-	if (![a?.width, a?.height, b?.width, b?.height].every(length)) return null;
-	return { a: { width: a.width, height: a.height }, b: { width: b.width, height: b.height } };
-}
+export const reportSizes = (size) => validSizes(size);
 const box = (side) => `${side.width} × ${side.height} px`;
 // The size part of the caption: one size when A and B are equal, else both.
 export function sizeText(sizes) {

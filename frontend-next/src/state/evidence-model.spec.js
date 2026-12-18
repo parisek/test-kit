@@ -21,6 +21,12 @@ describe('Evidence model (R10.30)', () => {
 		expect(resolveItem(report, { targetId: 'home', viewportId: 'mobile', artifact: null })).toMatchObject({ viewportId: 'desktop', artifact: 'screenshot', notice: 'viewport' });
 		expect(resolveItem(report, { targetId: 'home', viewportId: 'desktop', artifact: 'html' })).toMatchObject({ artifact: 'screenshot', notice: 'artifact' });
 		expect(resolveItem(report, { targetId: 'ghost' })).toMatchObject({ missing: true, notice: 'item' });
+		const finding = report.findings.find((item) => item.targetId === 'home');
+		if (finding) {
+			expect(resolveItem(report, { targetId: 'home', viewportId: 'desktop', artifact: null, findingId: finding.id })).toMatchObject({ target: { id: 'home' }, notice: null });
+		}
+		expect(resolveItem(report, { targetId: 'home', viewportId: 'desktop', findingId: 'none' })).toMatchObject({ notice: 'finding' });
+		expect(resolveItem(report, { targetId: 'home', viewportId: 'desktop', artifact: 'content', findingId: 'home-desktop' })).toMatchObject({ artifact: 'screenshot', notice: 'findingPlace' });
 		// R10.14: an omitted item takes the first valid value, the worst item first.
 		expect(resolveItem(report, { targetId: null })).toMatchObject({ missing: false, target: { id: 'home' }, notice: null });
 	});

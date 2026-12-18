@@ -163,7 +163,7 @@ try {
 		await page.goto(`${url}store/#r-rep12/evidence/home/desktop/screenshot`);
 		await page.waitForSelector('[data-evidence=screenshot] img');
 		await page.waitForFunction(() => [...document.querySelectorAll('[data-evidence=screenshot] img')].every((img) => img.complete && img.naturalWidth > 0));
-		assert.deepEqual((await page.locator('[data-tab]').allTextContents()).map((text) => text.split(' · ')[0]), ['Visual', 'Content']);
+		assert.deepEqual((await page.locator('[data-tab]').allTextContents()).map((text) => text.split(/\s·\s/)[0]), ['Visual', 'Content']);
 		assert.equal(await page.locator('[data-caption]').textContent(), 'A = local (before) · B = local (after) · size not recorded', 'the caption names both sides and the size (R10.31)');
 		const scroll = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
 		assert.ok(scroll <= 0, `no horizontal page scroll on Evidence at ${width} px, got ${scroll}`);

@@ -8,7 +8,7 @@ import EvidenceView from './components/EvidenceView.vue';
 import RunReview from './components/RunReview.vue';
 import RunsView from './components/RunsView.vue';
 import { artifactIndex } from '../../src/report/classify.js';
-import { targetOf } from './state/evidence-model.js';
+import { resolveItem, targetOf } from './state/evidence-model.js';
 import { headerPath } from './state/header-path.js';
 import { chipText, runningRunId } from './state/progress.js';
 import { createRunWatch } from './state/run-watch.js';
@@ -98,7 +98,8 @@ watch(() => [state.route.screen, state.route.reportId, state.index], async () =>
 	if (state.adjacent || state.route.screen !== 'evidence' || !state.index) return;
 	const id = state.route.reportId;
 	if (!state.index.reports.some((row) => row.id === id && row.available)) { dispatch('report-gone', id); return; }
-	if (state.reports[id]) return;
+	// A failed read is read again with the next index read (every 30 seconds while visible).
+	if (state.reports[id] && state.reports[id].status !== 'error') return;
 	dispatch('report-loading', id);
 	try {
 		const response = await get(`reports/${id}/report.json`);
@@ -110,7 +111,13 @@ watch(() => [state.route.screen, state.route.reportId, state.index], async () =>
 }, { immediate: true });
 const loadedReport = computed(() => state.reports[reportKey.value]?.report ?? null);
 // R10.22: the header path of the current item, from the loaded data. Labels are text; links come from buildRoute.
-const path = computed(() => headerPath(state.route, {
+// The header path names the item that the Evidence screen opened, after the rules of R10.14 (R10.22).
+const pathRoute = computed(() => {
+	if (state.route.screen !== 'evidence' || !loadedReport.value) return state.route;
+	const item = resolveItem(loadedReport.value, state.route);
+	return item.missing ? state.route : { ...state.route, targetId: item.target.id, viewportId: item.viewportId, artifact: item.artifact };
+});
+const path = computed(() => headerPath(pathRoute.value, {
 	index: state.index, report: state.report, adjacent: state.adjacent, time: clockTime,
 	hasItem: (targetId, viewportId) => Boolean(targetOf(loadedReport.value, targetId)?.viewports.some((row) => row.id === viewportId)),
 	hasArtifact: (targetId, viewportId, artifact) => {
