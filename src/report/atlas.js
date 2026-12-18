@@ -172,9 +172,12 @@ export function timeFacts(history, index, targetId) {
 	const entry = report?.entries.find((item) => item.id === targetId);
 	const ms = entry ? rowTime(entry) : null;
 	const times = [];
+	// At most 8 comparable reports, as R10.25 counts its rows: a comparable report without a time is a gap among them.
+	let counted = 0;
 	for (const item of history.slice(index + 1)) {
-		if (times.length >= MEDIAN_MAX) break;
+		if (counted >= MEDIAN_MAX) break;
 		if (!item?.report || !comparable(report, item.report)) continue;
+		counted++;
 		const older = item.report.entries.find((other) => other.id === targetId);
 		const value = older ? rowTime(older) : null;
 		if (value !== null) times.push(value);

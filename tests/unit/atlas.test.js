@@ -116,6 +116,10 @@ test('timeFacts gives the median of at most 8 older comparable reports and the s
 	// At most 8 values.
 	const long = [item(20, 1000), ...Array.from({ length: 9 }, (_, index) => item(19 - index, 1000))];
 	assert.equal(timeFacts(long, 0, 'card').medianOf, 8);
+	// A comparable report without a time counts toward the 8: the 9th older report is not read.
+	const withNull = [item(20, 1000), { reportId: ID(19), report: report({ entries: [home] }) }, ...Array.from({ length: 8 }, (_, index) => item(18 - index, 1000))];
+	withNull[1].report.entries = [{ ...card(), viewports: [row('desktop', {}, 1000), { id: 'mobile', artifacts: {} }] }];
+	assert.equal(timeFacts(withNull, 0, 'card').medianOf, 7);
 	assert.deepEqual(historyTimes(history, 'card')[2], { ms: null, median: null, medianOf: 0, change: null, slower: null, note: 'measured on the machine of each run' });
 });
 

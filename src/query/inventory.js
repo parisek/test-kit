@@ -110,6 +110,11 @@ export async function readHistory(storePath, { limits = {} } = {}) {
 		const info = await plainPath(root, path);
 		// A file above the limit of one report is a gap. Only a file above the rest of the budget stops the walk.
 		if (info.size > maxReport) throw new Error('The report exceeds the size limit.');
+		// R10.60: a report whose evidence fails the check of the store viewer index is a gap, as in the viewer. The index
+		// lists it with `path: null`, so the viewer reads none of its bytes: the check comes before the budget, and
+		// the gap counts no bytes.
+		const problem = await reportProblem(root, id);
+		if (problem) throw new Error(problem);
 		if (info.size > bytesLeft) throw Object.assign(new Error('over budget'), { overBudget: true });
 		let result;
 		try { result = await readReportFile(path, { roots: [root], maxBytes: Math.min(maxReport, bytesLeft) }); }
@@ -121,13 +126,13 @@ export async function readHistory(storePath, { limits = {} } = {}) {
 			}
 			throw error;
 		}
-		// R10.60: a report whose evidence fails the check of the store viewer index is a gap, as in the viewer.
-		const problem = await reportProblem(root, id);
-		if (problem) throw Object.assign(new Error(problem), { bytes: result.bytes });
 		return result;
 	};
 	const { reportProblem } = await import('../export/store-viewer.js');
-	return walkHistory(await reportFolders(root), read, { maxBytes: limits.history ?? HISTORY_BYTES });
+	// A `reports` folder that is a symbolic link: the index lists its reports with `path: null`, so they are gaps here.
+	const linked = await lstat(join(root, 'reports')).then((info) => info.isSymbolicLink(), () => false);
+	const items = linked ? (await readdir(join(root, 'reports')).catch(() => [])).map((id) => ({ id, path: null })) : await reportFolders(root);
+	return walkHistory(items, read, { maxBytes: limits.history ?? HISTORY_BYTES });
 }
 
 // R11.32: the history of the answer, and the `types` and `time` of one target over it.

@@ -176,6 +176,10 @@ test('tests: a report whose evidence fails the store viewer check is a gap, as i
 	const missing = await atlasInventory({ cwd: dir });
 	assert.deepEqual(missing.history[0], { reportId: RUN_ID(5), gap: true });
 	assert.equal(missing.lastFinished, RUN_ID(1));
+	// The gap costs no bytes of the budget, as in the viewer, which does not read a report without a path.
+	const size = (await readFile(join(dir, 'test-kit', 'reports', RUN_ID(1), 'report.json'))).length;
+	const tight = await atlasInventory({ cwd: dir, limits: { history: size } });
+	assert.deepEqual([tight.lastFinished, tight.reportsOmitted], [RUN_ID(1), 0]);
 	await writeFile(join(folder, 'shots', 'a.png'), 'png-bytes');
 	assert.equal((await atlasInventory({ cwd: dir })).lastFinished, RUN_ID(5));
 });
@@ -233,4 +237,16 @@ test('tests: a report above the 20 MiB of the store viewer index is a gap in the
 	const answer = await atlasInventory({ cwd: dir });
 	assert.deepEqual(answer.history[0], { reportId: RUN_ID(2), gap: true });
 	assert.equal(answer.lastFinished, RUN_ID(1));
+});
+
+test('tests: a reports folder that is a symbolic link gives gaps, as the index lists it (R11.32)', { skip: !hasImageTools && 'pngjs or pixelmatch is not installed' }, async (t) => {
+	const { atlasInventory } = await import('../../src/query/atlas.js');
+	const { readHistory } = await import('../../src/query/inventory.js');
+	const { dir, write } = await store(t);
+	await write(1);
+	await rename(join(dir, 'test-kit', 'reports'), join(dir, 'other-reports'));
+	await symlink(join(dir, 'other-reports'), join(dir, 'test-kit', 'reports'));
+	const { history } = await readHistory(join(dir, 'test-kit'));
+	assert.deepEqual(history, [{ reportId: RUN_ID(1), gap: true }]);
+	await assert.rejects(atlasInventory({ cwd: dir }), /No report of the store could be read/);
 });
