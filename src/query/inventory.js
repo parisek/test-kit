@@ -113,11 +113,13 @@ export async function readHistory(storePath, { limits = {} } = {}) {
 		// R10.60: a report whose evidence fails the check of the store viewer index is a gap, as in the viewer. The index
 		// lists it with `path: null`, so the viewer reads none of its bytes: the check comes before the budget, and
 		// the gap counts no bytes.
+		// This check reads report.json once more, bounded to 20 MiB, outside the budget: the budget counts the bytes that the
+		// viewer reads, and the viewer does not read a report without a path.
 		const problem = await reportProblem(root, id);
 		if (problem) throw new Error(problem);
 		if (info.size > bytesLeft) throw Object.assign(new Error('over budget'), { overBudget: true });
 		let result;
-		try { result = await readReportFile(path, { roots: [root], maxBytes: Math.min(maxReport, bytesLeft) }); }
+		try { result = await readReportFile(path, { roots: [root], maxBytes: Math.min(maxReport, bytesLeft), requireGenerated: false }); }
 		catch (error) {
 			// The file grew between the check and the read: above the limit of one report it is a gap.
 			if (error.message === 'The report exceeds the size limit.') {

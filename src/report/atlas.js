@@ -1,6 +1,6 @@
 // The Tests atlas, the history walk and the time against the median (R10.60 to R10.63, R10.66, R11.32, #577).
-// Pure: no DOM, no file system (R4.4). The viewer (`frontend-next/`) and `tests` use these same functions, so a person
-// and an agent see the same facts (R11.6, PRODUCT.md "Every fact in the viewer exists in the CLI first").
+// Pure: no DOM, no file system (R4.4). `tests` uses these functions, and the 2.0 viewer (`frontend-next/`) is to use the
+// same ones, so a person and an agent see the same facts (R11.6, PRODUCT.md "Every fact in the viewer exists in the CLI first").
 // Report data is untrusted: every ID is matched against the report, every list is bounded by the report bounds.
 import { artifactClass, artifactState, WORST_FIRST } from './classify.js';
 import { noFixtureIds } from './scope.js';

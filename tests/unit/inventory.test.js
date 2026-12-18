@@ -250,3 +250,15 @@ test('tests: a reports folder that is a symbolic link gives gaps, as the index l
 	assert.deepEqual(history, [{ reportId: RUN_ID(1), gap: true }]);
 	await assert.rejects(atlasInventory({ cwd: dir }), /No report of the store could be read/);
 });
+
+test('tests: a report whose meta.generated has no milliseconds is read, as the viewer reads it (R10.60)', { skip: !hasImageTools && 'pngjs or pixelmatch is not installed' }, async (t) => {
+	const { atlasInventory } = await import('../../src/query/atlas.js');
+	const { dir, write } = await store(t);
+	await write(1);
+	await write(2);
+	const path = join(dir, 'test-kit', 'reports', RUN_ID(2), 'report.json');
+	const value = JSON.parse(await readFile(path, 'utf8'));
+	value.meta.generated = '2026-12-15T10:00:02Z';
+	await writeFile(path, JSON.stringify(value));
+	assert.equal((await atlasInventory({ cwd: dir })).lastFinished, RUN_ID(2));
+});
