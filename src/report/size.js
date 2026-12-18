@@ -5,6 +5,12 @@
 
 const MAX_PX = 100_000;
 const length = value => Number.isSafeInteger(value) && value > 0 && value <= MAX_PX;
+// The sizes of a pair when every length passes the checks above, else null. Equal sizes are kept.
+export function validSizes(size) {
+  const a = size?.a, b = size?.b;
+  if (![a?.width, a?.height, b?.width, b?.height].every(length)) return null;
+  return { a: { width: a.width, height: a.height }, b: { width: b.width, height: b.height } };
+}
 
 // `size` is `{ a: { width, height }, b: { width, height } }`. Returns null when the sizes are
 // equal or invalid, else `{ axis, a, b, percent }`. `axis` is `width`, `height` or `both`.

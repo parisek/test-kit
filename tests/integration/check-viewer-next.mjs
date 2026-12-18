@@ -34,14 +34,20 @@ const progressFile = () => {
 		estimate: { remainingMs: 95000, basis: 'previous-run' },
 	});
 };
+// R10.30: the report of rep12 is the version 4 fixture of example-site; every PNG of its folder is the 1 x 1 PNG.
+const REPORT = await readFile(new URL('../fixtures/reports/v4.json', import.meta.url), 'utf8');
 const server = createServer(async (req, res) => {
 	let path = decodeURIComponent(new URL(req.url, 'http://127.0.0.1').pathname);
 	if (path === '/store/index.json') {
 		res.writeHead(200, { 'Content-Type': 'application/json', 'Content-Security-Policy': CSP });
 		return res.end(INDEX);
 	}
-	// A 1 x 1 PNG for every thumbnail (R10.25).
-	if (/^\/store\/reports\/rep\d+\/diffs\/hero\.png$/.test(path)) {
+	if (path === '/store/reports/rep12/report.json') {
+		res.writeHead(200, { 'Content-Type': 'application/json', 'Content-Security-Policy': CSP });
+		return res.end(REPORT);
+	}
+	// A 1 x 1 PNG for every thumbnail (R10.25) and every screenshot of rep12 (R10.31).
+	if (/^\/store\/reports\/rep\d+\/diffs\/hero\.png$/.test(path) || /^\/store\/reports\/rep12\/[A-Za-z0-9/._-]+\.png$/.test(path)) {
 		res.writeHead(200, { 'Content-Type': 'image/png', 'Content-Security-Policy': CSP });
 		return res.end(Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64'));
 	}
@@ -96,7 +102,7 @@ try {
 	for (const [width, height] of [[768, 1024], [390, 800]]) {
 		const touch = await browser.newContext({ viewport: { width, height }, hasTouch: true, isMobile: true });
 		const tablet = await touch.newPage();
-	for (const hash of ['', '#run/run13']) {
+	for (const hash of ['', '#run/run13', '#r-rep12/evidence/home/desktop/screenshot']) {
 		await tablet.goto(`${url}store/${hash}`);
 		await tablet.waitForSelector(hash ? '[data-path] a' : '[data-screen=runs]');
 		await tablet.waitForSelector('[data-run-chip]');
@@ -106,9 +112,10 @@ try {
 			el.scrollIntoView({ block: 'center' });
 			const r = el.getBoundingClientRect();
 			const cx = r.left + r.width / 2, cy = r.top + r.height / 2;
-			return [[cx, cy - 21], [cx, cy + 21], [cx - 21, cy], [cx + 21, cy]]
-				.some(([x, y]) => !el.contains(document.elementFromPoint(x, y)));
-		}).map((el) => el.textContent.trim().slice(0, 30)));
+			el.__miss = [[cx, cy - 21], [cx, cy + 21], [cx - 21, cy], [cx + 21, cy]]
+				.map(([x, y]) => document.elementFromPoint(x, y)).find((hit) => !el.contains(hit));
+			return el.__miss !== undefined;
+		}).map((el) => `${el.textContent.trim().slice(0, 30)} (covered by ${el.__miss?.tagName ?? 'nothing'}.${el.__miss?.className ?? ''})`));
 		assert.deepEqual(missed, [], `every control has a 44 px hit area on a coarse pointer at ${width} px on ${hash || 'Runs'} (R10.28)`);
 	}
 		await touch.close();
@@ -146,6 +153,23 @@ try {
 		assert.ok(scroll <= 0, `no horizontal page scroll on Run review at ${width} px, got ${scroll}`);
 		await page.close();
 	}
+	// R10.30, R10.31: Evidence of one item: viewport row, tabs, both screenshots under the CSP, no sideways scroll.
+	for (const width of [390, 1440]) {
+		const page = await browser.newPage({ viewport: { width, height: 800 } });
+		await page.addInitScript(() => {
+			window.__violations = [];
+			document.addEventListener('securitypolicyviolation', (e) => window.__violations.push(`${e.violatedDirective} ${e.blockedURI}`));
+		});
+		await page.goto(`${url}store/#r-rep12/evidence/home/desktop/screenshot`);
+		await page.waitForSelector('[data-evidence=screenshot] img');
+		await page.waitForFunction(() => [...document.querySelectorAll('[data-evidence=screenshot] img')].every((img) => img.complete && img.naturalWidth > 0));
+		assert.deepEqual((await page.locator('[data-tab]').allTextContents()).map((text) => text.split(/\s·\s/)[0]), ['Visual', 'Content']);
+		assert.equal(await page.locator('[data-caption]').textContent(), 'A = local (before) · B = local (after) · size not recorded', 'the caption names both sides and the size (R10.31)');
+		const scroll = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+		assert.ok(scroll <= 0, `no horizontal page scroll on Evidence at ${width} px, got ${scroll}`);
+		assert.deepEqual(await page.evaluate(() => window.__violations), [], `no CSP violation on Evidence at ${width} px`);
+		await page.close();
+	}
 	// R10.26: an unknown hash opens the nearest valid level with a notice and marks its navigation item.
 	const linked = await browser.newPage({ viewport: { width: 1440, height: 800 } });
 	await linked.goto(`${url}store/#bogus`);
@@ -155,7 +179,7 @@ try {
 	await linked.waitForSelector('[data-notice]', { state: 'detached' });
 	assert.equal(await linked.locator('nav a[aria-current=page]').textContent(), 'Tests', 'a page link marks Tests (R10.22)');
 	await linked.close();
-	console.log('viewer-next: CSP clean, tooltip and theme work, bottom bar at 390 px, 44 px touch targets at 768 and 390 px, hash router notice, Runs from index.json, run chip, header path and Run review, thumbnails, no horizontal scroll');
+	console.log('viewer-next: CSP clean, tooltip and theme work, bottom bar at 390 px, 44 px touch targets at 768 and 390 px, hash router notice, Runs from index.json, run chip, header path and Run review, thumbnails, Evidence with screenshots, no horizontal scroll');
 } finally {
 	await browser.close();
 	server.close();

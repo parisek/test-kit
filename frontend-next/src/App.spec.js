@@ -1,6 +1,10 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { flushPromises, mount } from '@vue/test-utils';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import App from './App.vue';
+
+const V4 = JSON.parse(readFileSync(resolve(process.cwd(), '../tests/fixtures/reports/v4.json'), 'utf8'));
 
 const summary = { unexplained: 1, explained: 0, match: 1, oracle: 0, unclassified: 0, incomplete: 0 };
 const INDEX = {
@@ -313,6 +317,103 @@ describe('running run (R10.24, R10.27)', () => {
 		expect(wrapper.find('[data-progress-basis]').text()).toBe('estimate from the previous run with the same settings');
 		expect(wrapper.find('[data-progress-stop]').text()).toBe('Stop with Ctrl+C in the terminal.');
 		expect(wrapper.find('h1 span').attributes('title')).toBe(now);
+		wrapper.unmount();
+	});
+});
+
+describe('Evidence (R10.30, R10.31)', () => {
+	const files = () => ({ 'index.json': INDEX, 'reports/rep2/report.json': V4 });
+	it('shows the item with its viewport row, its tabs and the screenshots of the report folder', async () => {
+		serve(files());
+		const wrapper = await open('#r-rep2/evidence/home/desktop/screenshot');
+		expect(wrapper.find('[data-screen=evidence] h1').text()).toBe('Home');
+		expect(wrapper.find('[data-viewport=desktop]').text()).toBe('desktop · unexplained');
+		expect(wrapper.findAll('[data-tab]').map((tab) => tab.text().replace(/\u00a0/g, ' '))).toEqual(['Visual · unexplained', expect.stringMatching(/^Content/)]);
+		expect(wrapper.find('[data-tab=screenshot] .tk-dot').exists()).toBe(true);
+		expect(wrapper.find('[data-checks-note]').text()).toBe('Only the checks set up in the config run. Nothing runs by default.');
+		expect(wrapper.find('[data-caption]').text()).toMatch(/^A = local \(before\) · B = local \(after\) · /);
+		expect(wrapper.find('[data-later]').text()).toContain('Not built yet on this screen');
+		expect(wrapper.find('[data-tab=content]').attributes('href')).toBe('#r-rep2/evidence/home/desktop/content');
+		const images = wrapper.findAll('[data-evidence=screenshot] img');
+		expect(images).toHaveLength(2);
+		expect(images[0].attributes('src')).toMatch(/\/reports\/rep2\/runs\/.+\/screenshots\/home\/desktop\.png$/);
+		expect(wrapper.find('[data-measured]').text()).toMatch(/^Measured: pixel difference 0\.5% \(display hint: match below 3%\) · page height /);
+		expect(wrapper.findAll('[data-path] a').map((a) => a.text())).toEqual([expect.stringMatching(/^Run /), 'home · desktop · Visual']);
+		wrapper.unmount();
+	});
+	it('opens the worst item of the report for an evidence link without an item (R10.14)', async () => {
+		serve(files());
+		const wrapper = await open('#r-rep2/evidence');
+		expect(wrapper.find('[data-screen=evidence] h1').text()).toBe('Home');
+		expect(wrapper.find('[data-notice]').exists()).toBe(false);
+		wrapper.unmount();
+	});
+	it('says that a mode other than Side by side is not built yet (R10.31)', async () => {
+		serve(files());
+		const wrapper = await open('#r-rep2/evidence/home/desktop/screenshot?mode=blink');
+		expect(wrapper.find('[data-mode-notice]').text()).toBe('The Blink mode is not built yet. Side by side opens instead.');
+		wrapper.unmount();
+	});
+	it('names in the header path the type that opened, not the missing type of the link', async () => {
+		serve(files());
+		const wrapper = await open('#r-rep2/evidence/home/desktop/html');
+		expect(wrapper.findAll('[data-path] a').at(-1).text()).toBe('home · desktop · Visual');
+		wrapper.unmount();
+	});
+	it('names an unknown finding of a link and opens the item without it (R10.14)', async () => {
+		serve(files());
+		const wrapper = await open('#r-rep2/evidence/home/desktop/screenshot/nofinding');
+		expect(wrapper.find('[data-notice]').text()).toBe('The report has no finding of this link. The item opens without it.');
+		wrapper.unmount();
+	});
+	it('shows the size signal of R8.18 when A and B differ in size', async () => {
+		const report = structuredClone(V4);
+		report.entries[0].viewports[0].artifacts.screenshot.diff.size = { a: { width: 1280, height: 2000 }, b: { width: 1280, height: 1340 } };
+		serve({ 'index.json': INDEX, 'reports/rep2/report.json': report });
+		const wrapper = await open('#r-rep2/evidence/home/desktop');
+		expect(wrapper.find('[data-size-signal]').text()).toBe('Size: A 1280×2000 px · B 1280×1340 px · height 33.0 %');
+		expect(wrapper.find('[data-measured]').text()).toContain('page height −660 px');
+		expect(wrapper.find('[data-caption]').text()).toContain('A 1280 × 2000 px, B 1280 × 1340 px');
+		wrapper.unmount();
+	});
+	it('says that another evidence type is not built yet', async () => {
+		serve(files());
+		const wrapper = await open('#r-rep2/evidence/home/desktop/content');
+		expect(wrapper.find('[data-state=not-built]').text()).toContain('Content evidence');
+		wrapper.unmount();
+	});
+	it('names a viewport the item does not have and opens its first viewport', async () => {
+		serve(files());
+		const wrapper = await open('#r-rep2/evidence/home/mobile');
+		expect(wrapper.find('[data-notice]').text()).toContain('no viewport of this link');
+		expect(wrapper.find('[data-viewport=desktop]').attributes('aria-current')).toBe('true');
+		wrapper.unmount();
+	});
+	it('opens the run with a notice for an item the report does not hold (R10.26)', async () => {
+		serve(files());
+		const wrapper = await open('#r-rep2/evidence/ghost/desktop');
+		expect(wrapper.find('[data-notice]').text()).toContain('no item of this link');
+		expect(wrapper.find('[data-screen=evidence]').exists()).toBe(false);
+		wrapper.unmount();
+	});
+	it('opens Runs with a notice for a report the index does not list as available', async () => {
+		serve(files());
+		const wrapper = await open('#r-rep1/evidence/home/desktop');
+		expect(wrapper.find('[data-screen=runs]').exists()).toBe(true);
+		expect(wrapper.find('[data-notice]').text()).toContain('no valid report');
+		wrapper.unmount();
+	});
+	it('says when the report cannot be read', async () => {
+		serve({ 'index.json': INDEX, 'reports/rep2/report.json': { schemaVersion: 99 } });
+		const wrapper = await open('#r-rep2/evidence/home/desktop');
+		expect(wrapper.find('[data-screen=evidence] [data-state=error]').text()).toContain('cannot be read');
+		wrapper.unmount();
+	});
+	it('opens the evidence next to an adjacent report.json', async () => {
+		serve({ 'report.json': V4 });
+		const wrapper = await open('#evidence/home/desktop');
+		expect(wrapper.find('[data-screen=evidence] h1').text()).toBe('Home');
+		expect(wrapper.find('[data-tab=screenshot]').attributes('href')).toBe('#evidence/home/desktop/screenshot');
 		wrapper.unmount();
 	});
 });

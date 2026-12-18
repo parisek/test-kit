@@ -1,5 +1,6 @@
 // The one action list of the 2.0 viewer (R10.7). Views read `state` and call `dispatch`; they never write state.
-import { reactive } from 'vue';
+import { markRaw, reactive } from 'vue';
+import { adaptReport } from '../../../src/report/model.js';
 import { parseIndex } from './index-list.js';
 import { readProgress } from './progress.js';
 import { NAV_OF, NOTICES, parseRoute } from './route.js';
@@ -20,6 +21,9 @@ export function createViewer({ storage, hash = '', adjacent = false } = {}) {
 		// R10.24: the progress of the runs the viewer follows, by run id: { status: 'loading' | 'ready' | 'none',
 		// progress, readError }, and the report found for a run, by run id.
 		progress: {}, runReport: {},
+		// R10.30: the validated reports read for a screen, by report id ('' for the adjacent report.json):
+		// { status: 'loading' | 'ready' | 'error', report, error }.
+		reports: {},
 	});
 	const setRoute = (value) => {
 		state.hash = value;
@@ -53,6 +57,30 @@ export function createViewer({ storage, hash = '', adjacent = false } = {}) {
 				state.route = { ...parseRoute('#runs', { adjacent: state.adjacent }), notice: NOTICES.runGone };
 				state.screen = NAV_OF.runs;
 			}
+		} else if (action === 'report-gone') {
+			// R10.26: a report id that the index does not list as available opens Runs with a notice.
+			if (['report', 'evidence'].includes(state.route.screen) && state.route.reportId === value) {
+				state.route = { ...parseRoute('#runs', { adjacent: state.adjacent }), notice: NOTICES.report };
+				state.screen = NAV_OF.runs;
+			}
+		} else if (action === 'evidence-gone') {
+			// R10.26: an item that the loaded report does not hold opens the nearest level, the run, with a notice.
+			if (state.route.screen === 'evidence') {
+				state.route = { ...state.route, screen: 'report', view: 'overview', targetId: null, viewportId: null, artifact: null, findingId: null, mode: null, notice: value };
+			}
+		} else if (action === 'report-loading') {
+			state.reports[value] = { status: 'loading', report: null, error: null };
+		} else if (action === 'report-read') {
+			// A report is untrusted: it shows only after adaptReport validates it (R9.1, R9.28).
+			const { key, data, error } = value;
+			if (error) state.reports[key] = { status: 'error', report: null, error };
+			else {
+				try {
+					state.reports[key] = { status: 'ready', report: markRaw(adaptReport(data)), error: null };
+				} catch (problem) {
+					state.reports[key] = { status: 'error', report: null, error: problem.message };
+				}
+			}
 		} else if (action === 'run-report') {
 			state.runReport[value.runId] = value.reportId;
 		} else if (action === 'forget-run') {
@@ -66,6 +94,7 @@ export function createViewer({ storage, hash = '', adjacent = false } = {}) {
 			} else if (value?.source === 'report') {
 				// The Finished run of the report opens directly; the hash forms are the adjacent ones (R10.23).
 				Object.assign(state, { source: 'report', sourceError: null, report: value.data, adjacent: true });
+				dispatch('report-read', { key: '', data: value.data });
 				setRoute(state.hash);
 			} else if (value?.source === 'none') {
 				Object.assign(state, { source: 'none', sourceError: null });

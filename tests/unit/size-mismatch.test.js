@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { mkdtemp, mkdir, writeFile, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { sizeMismatch, sizeMismatches, sizeMismatchText } from '../../src/report/size.js';
+import { sizeMismatch, sizeMismatches, sizeMismatchText, validSizes } from '../../src/report/size.js';
 import { summarizeReport } from '../../src/query/summary.js';
 
 const size = (aw, ah, bw, bh) => ({ a: { width: aw, height: ah }, b: { width: bw, height: bh } });
@@ -82,4 +82,11 @@ test('sizeMismatchText names both sizes, the axis and the percent, or nothing (#
   assert.equal(sizeMismatchText({ a: { width: 800, height: 600 }, b: { width: 1000, height: 600 } }), 'Size: A 800×600 px · B 1000×600 px · width 20.0 %');
   assert.equal(sizeMismatchText({ a: { width: 100, height: 100 }, b: { width: 50, height: 90 } }), 'Size: A 100×100 px · B 50×90 px · width and height 50.0 %');
   for (const size of [undefined, null, {}, { a: { width: 1, height: 1 }, b: { width: 1, height: 1 } }, { a: { width: 0, height: 1 }, b: { width: 2, height: 1 } }, { a: { width: '1', height: 1 }, b: { width: 2, height: 1 } }]) assert.equal(sizeMismatchText(size), null);
+});
+
+test('validSizes keeps equal sizes and refuses an invalid length (R8.18)', () => {
+  assert.deepEqual(validSizes({ a: { width: 2, height: 3 }, b: { width: 2, height: 3 } }), { a: { width: 2, height: 3 }, b: { width: 2, height: 3 } });
+  assert.equal(validSizes({ a: { width: 0, height: 3 }, b: { width: 2, height: 3 } }), null);
+  assert.equal(validSizes({ a: { width: 2, height: 100001 }, b: { width: 2, height: 3 } }), null);
+  assert.equal(validSizes(null), null);
 });

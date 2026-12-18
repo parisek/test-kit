@@ -1,0 +1,53 @@
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { describe, expect, it } from 'vitest';
+import { adaptReport } from '../../../src/report/model.js';
+import { evidenceTabs, heightChange, reportSizes, resolveItem, sideNames, sizeText, targetOf, viewportRow } from './evidence-model.js';
+
+const report = adaptReport(JSON.parse(readFileSync(resolve(process.cwd(), '../tests/fixtures/reports/v4.json'), 'utf8')));
+const home = targetOf(report, 'home');
+
+describe('Evidence model (R10.30)', () => {
+	it('lists the viewports of the item in report order with their class', () => {
+		expect(viewportRow(report, home)).toEqual([{ id: 'desktop', cls: 'unexplained', word: 'unexplained' }]);
+		expect(viewportRow(report, null)).toEqual([]);
+	});
+	it('shows a tab only for an evidence type the report indexes', () => {
+		expect(evidenceTabs(home, 'desktop').map((tab) => tab.label)).toEqual(['Visual', 'Content']);
+		expect(evidenceTabs(home, 'mobile')).toEqual([]);
+	});
+	it('resolves a link against the report and names the part it does not hold (R10.26)', () => {
+		expect(resolveItem(report, { targetId: 'home', viewportId: 'desktop', artifact: 'content' })).toMatchObject({ viewportId: 'desktop', artifact: 'content', notice: null });
+		expect(resolveItem(report, { targetId: 'home', viewportId: 'mobile', artifact: null })).toMatchObject({ viewportId: 'desktop', artifact: 'screenshot', notice: 'viewport' });
+		expect(resolveItem(report, { targetId: 'home', viewportId: 'desktop', artifact: 'html' })).toMatchObject({ artifact: 'screenshot', notice: 'artifact' });
+		expect(resolveItem(report, { targetId: 'ghost' })).toMatchObject({ missing: true, notice: 'item' });
+		const finding = report.findings.find((item) => item.targetId === 'home');
+		expect(finding).toBeTruthy();
+		expect(resolveItem(report, { targetId: 'home', viewportId: 'desktop', artifact: null, findingId: finding.id })).toMatchObject({ target: { id: 'home' }, notice: null });
+		expect(resolveItem(report, { targetId: 'home', viewportId: 'desktop', findingId: 'none' })).toMatchObject({ notice: 'finding' });
+		expect(resolveItem(report, { targetId: 'home', viewportId: 'desktop', artifact: 'content', findingId: 'home-desktop' })).toMatchObject({ artifact: 'screenshot', notice: 'findingPlace' });
+		const withCheck = { ...report, findings: [...report.findings, { id: 'a11y-1', targetId: 'home', viewportId: 'desktop', artifact: 'a11y' }] };
+		expect(resolveItem(withCheck, { targetId: 'home', viewportId: 'desktop', artifact: null, findingId: 'a11y-1' })).toMatchObject({ artifact: 'screenshot', notice: 'findingCheck' });
+		// R10.14: an omitted item takes the first valid value, the worst item first.
+		expect(resolveItem(report, { targetId: null })).toMatchObject({ missing: false, target: { id: 'home' }, notice: null });
+	});
+});
+
+describe('caption parts (R10.31)', () => {
+	it('names the sides, with the run label when both sides are the same', () => {
+		expect(sideNames(report)).toEqual({ a: 'local (before)', b: 'local (after)' });
+		const runs = [{ id: 'a1', side: 'reference', label: 'x' }, { id: 'b1', side: 'styleguide', label: 'y' }];
+		expect(sideNames({ runs, pair: { aRunId: 'a1', bRunId: 'b1' } })).toEqual({ a: 'reference', b: 'styleguide' });
+		expect(sideNames({ runs: [], subject: { runId: 'r' } })).toEqual({ a: 'side not recorded', b: 'side not recorded' });
+	});
+	it('takes the sizes from diff.size with the checks of R8.18', () => {
+		const sizes = reportSizes({ a: { width: 390, height: 1000 }, b: { width: 390, height: 1180 } });
+		expect(heightChange(sizes)).toBe('page height +180 px');
+		expect(sizeText(sizes)).toBe('A 390 × 1000 px, B 390 × 1180 px');
+		expect(heightChange(reportSizes({ a: { width: 1, height: 900 }, b: { width: 1, height: 800 } }))).toBe('page height −100 px');
+		expect(sizeText(reportSizes({ a: { width: 2, height: 3 }, b: { width: 2, height: 3 } }))).toBe('2 × 3 px');
+		expect(reportSizes({ a: { width: -1, height: 3 }, b: { width: 2, height: 3 } })).toBeNull();
+		expect(heightChange(null)).toBe('page height not recorded');
+		expect(sizeText(null)).toBe('size not recorded');
+	});
+});

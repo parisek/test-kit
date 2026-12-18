@@ -16,7 +16,8 @@ describe('headerPath (R10.22)', () => {
 	});
 	it('goes from the run to the item of the evidence, each part a link to its level', () => {
 		const hasItem = (target, viewport) => target === 'hero' && viewport === 'mobile';
-		const parts = headerPath(parseRoute('#r-rep1/evidence/hero/mobile/screenshot/f1'), { index, time, hasItem });
+		const parts = headerPath(parseRoute('#r-rep1/evidence/hero/mobile/screenshot/f1'), { index, time, hasItem, hasArtifact: (t, v, a) => a === 'screenshot' });
+		expect(headerPath(parseRoute('#r-rep1/evidence/hero/mobile/html'), { index, time, hasItem })[1].label).toBe('hero · mobile');
 		expect(parts).toEqual([
 			{ label: 'Run T(2026-12-18T09:40:00.000Z)', href: '#r-rep1', record: false, time: '2026-12-18T09:40:00.000Z' },
 			{ label: 'hero · mobile · Visual', href: '#r-rep1/evidence/hero/mobile/screenshot', record: false, time: null },
