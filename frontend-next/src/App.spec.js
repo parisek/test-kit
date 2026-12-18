@@ -347,10 +347,27 @@ describe('Evidence (R10.30, R10.31)', () => {
 		expect(wrapper.find('[data-notice]').exists()).toBe(false);
 		wrapper.unmount();
 	});
-	it('says that a mode other than Side by side is not built yet (R10.31)', async () => {
+	it('opens the mode of the link and keeps it in the mode links (R10.31, R10.26)', async () => {
 		serve(files());
-		const wrapper = await open('#r-rep2/evidence/home/desktop/screenshot?mode=blink');
-		expect(wrapper.find('[data-mode-notice]').text()).toBe('The Blink mode is not built yet. Side by side opens instead.');
+		const wrapper = await open('#r-rep2/evidence/home/desktop/screenshot?mode=difference');
+		expect(wrapper.find('[data-evidence=screenshot]').attributes('data-view')).toBe('difference');
+		expect(wrapper.findAll('[data-mode-link]').map((a) => [a.text(), a.attributes('href')])).toEqual([
+			['Side by side', '#r-rep2/evidence/home/desktop/screenshot'],
+			['Slider', '#r-rep2/evidence/home/desktop/screenshot?mode=slider'],
+			['Difference', '#r-rep2/evidence/home/desktop/screenshot?mode=difference'],
+			['Blink', '#r-rep2/evidence/home/desktop/screenshot?mode=blink'],
+		]);
+		expect(wrapper.find('[data-mode-link=difference]').attributes('aria-current')).toBe('true');
+		expect(wrapper.find('[data-side=diff] img').attributes('src')).toMatch(/\/reports\/rep2\/diff\/home\/desktop\.png$/);
+		expect(wrapper.find('[data-what-changed]').text()).toContain('The report records no changed areas for this screenshot.');
+		wrapper.unmount();
+	});
+	it('shows Side by side and says why when Slider has no recorded size (R10.31, R8.18)', async () => {
+		serve(files());
+		const wrapper = await open('#r-rep2/evidence/home/desktop/screenshot?mode=slider');
+		expect(wrapper.find('[data-evidence=screenshot]').attributes('data-view')).toBe('side-by-side');
+		expect(wrapper.find('[data-mode-fallback]').text()).toBe('Slider needs the size of both images, and this report does not record it. Side by side shows them.');
+		expect(wrapper.find('[data-mode-link=slider]').attributes('aria-current')).toBe('true');
 		wrapper.unmount();
 	});
 	it('names in the header path the type that opened, not the missing type of the link', async () => {
