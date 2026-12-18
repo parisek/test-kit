@@ -22,9 +22,8 @@ describe('Evidence model (R10.30)', () => {
 		expect(resolveItem(report, { targetId: 'home', viewportId: 'desktop', artifact: 'html' })).toMatchObject({ artifact: 'screenshot', notice: 'artifact' });
 		expect(resolveItem(report, { targetId: 'ghost' })).toMatchObject({ missing: true, notice: 'item' });
 		const finding = report.findings.find((item) => item.targetId === 'home');
-		if (finding) {
-			expect(resolveItem(report, { targetId: 'home', viewportId: 'desktop', artifact: null, findingId: finding.id })).toMatchObject({ target: { id: 'home' }, notice: null });
-		}
+		expect(finding).toBeTruthy();
+		expect(resolveItem(report, { targetId: 'home', viewportId: 'desktop', artifact: null, findingId: finding.id })).toMatchObject({ target: { id: 'home' }, notice: null });
 		expect(resolveItem(report, { targetId: 'home', viewportId: 'desktop', findingId: 'none' })).toMatchObject({ notice: 'finding' });
 		expect(resolveItem(report, { targetId: 'home', viewportId: 'desktop', artifact: 'content', findingId: 'home-desktop' })).toMatchObject({ artifact: 'screenshot', notice: 'findingPlace' });
 		const withCheck = { ...report, findings: [...report.findings, { id: 'a11y-1', targetId: 'home', viewportId: 'desktop', artifact: 'a11y' }] };

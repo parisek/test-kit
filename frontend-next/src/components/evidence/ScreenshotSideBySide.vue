@@ -1,5 +1,5 @@
 <script setup>
-// Screenshot comparison, mode Side by side (R10.31): A and B in their original sizes. The caption names both sides
+// Screenshot comparison, mode Side by side (R10.31): A and B scaled to the column width (Fit). The caption names both sides
 // and the size; "Measured" gives the ratio against its limit and the page height change. The image URLs stay on the
 // page origin and inside the report folder (R10.6).
 import { computed, ref, watch } from 'vue';
@@ -35,8 +35,8 @@ const measured = computed(() => {
 <template>
 	<section class="tk-shots" aria-label="Screenshot comparison" data-evidence="screenshot">
 		<p class="tk-muted" data-caption>A = {{ sides.a }} · B = {{ sides.b }} · {{ sizeText(sizes) }}</p>
-		<p v-if="sizeLine" class="tk-record" data-size-signal>{{ sizeLine }}</p>
 		<p class="tk-muted" data-measured>{{ measured }} A difference measures change. It does not decide acceptance.</p>
+		<p v-if="sizeLine" class="tk-record" data-size-signal>{{ sizeLine }}</p>
 		<div class="tk-shot-grid">
 			<figure v-for="side in SIDES" :key="side" class="tk-shot" :data-side="side">
 				<figcaption>{{ side.toUpperCase() }} · {{ sides[side] }}</figcaption>
