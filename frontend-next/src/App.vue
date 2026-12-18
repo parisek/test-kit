@@ -2,9 +2,13 @@
 // Wave 2.0-1 Shell (#574): the header (R10.22), the hash router (R10.26), the sources (R10.23), the states
 // (R10.27) and Runs (R10.25). The other screens follow in the next pull requests; until then they show
 // the state "not built yet". Every state change goes through the action list of state/viewer.js (R10.7).
-import { computed, onBeforeUnmount, onMounted, watchEffect } from 'vue';
+import { computed, onBeforeUnmount, onMounted, watch, watchEffect } from 'vue';
 import IconTooltip from './components/ui/IconTooltip.vue';
+import RunReview from './components/RunReview.vue';
 import RunsView from './components/RunsView.vue';
+import { chipText, runningRunId } from './state/progress.js';
+import { createRunWatch } from './state/run-watch.js';
+import { clockTime } from './state/time.js';
 import { classifySource, loadSource } from './state/source.js';
 import { createViewer } from './state/viewer.js';
 
@@ -43,15 +47,33 @@ const refresh = async () => {
 	const result = await loadSource(get);
 	if (read === reads) dispatch(retry ? 'source' : 'refresh', result);
 };
+// R10.24: the running run of the index and the run of Run review are followed from their progress files.
+const runWatch = createRunWatch({ state, dispatch, get, readReport, reloadIndex: refresh, visible: () => document.visibilityState === 'visible' });
+const runningId = computed(() => runningRunId(state.index));
+const reviewId = computed(() => (state.route.screen === 'run' && state.index ? state.route.runId : null));
+watch([runningId, reviewId], ([a, b]) => runWatch.track([a, b].filter(Boolean)), { immediate: true });
+const onVisibility = () => runWatch.visibility();
+watch(() => (reviewId.value ? state.progress[reviewId.value]?.status : null), (status) => {
+	if (status === 'none') dispatch('run-gone', reviewId.value);
+});
 onMounted(() => {
 	window.addEventListener('hashchange', onHash);
+	document.addEventListener('visibilitychange', onVisibility);
 	load();
 	timer = window.setInterval(refresh, 30000);
 });
 onBeforeUnmount(() => {
 	window.removeEventListener('hashchange', onHash);
+	document.removeEventListener('visibilitychange', onVisibility);
 	window.clearInterval(timer);
+	runWatch.stop();
 });
+// The running run with its progress, while its file says running or stalled (R10.22: the chip shows only then).
+const running = computed(() => {
+	const entry = runningId.value ? state.progress[runningId.value] : null;
+	return entry?.status === 'ready' ? { id: runningId.value, progress: entry.progress } : null;
+});
+const chip = computed(() => (running.value && ['running', 'stalled'].includes(running.value.progress.view) ? running.value : null));
 
 watchEffect(() => {
 	document.documentElement.classList.toggle('dark', state.theme === 'dark');
@@ -70,6 +92,7 @@ const view = computed(() => {
 	if (state.source === 'loading') return 'loading';
 	if (state.source === 'error') return 'error';
 	if (state.source === 'none') return 'no-data';
+	if (state.route.screen === 'run' && state.index && state.route.runId) return 'run';
 	if (state.route.screen === 'runs' && state.index) {
 		return state.index.reports.length || state.index.runs.length || state.index.skipped ? 'runs' : 'empty';
 	}
@@ -84,6 +107,7 @@ const view = computed(() => {
 			<a v-for="item in nav" :key="item.id" :href="`#${item.id}`" :aria-current="state.screen === item.id ? 'page' : undefined">{{ item.label }}</a>
 		</nav>
 		<div class="tk-end">
+			<a v-if="chip" class="tk-chip" :href="`#run/${chip.id}`" data-run-chip :title="chip.progress.startedAt">{{ chipText(chip.progress, clockTime) }}</a>
 			<IconTooltip :text="themeLabel">
 				<button type="button" class="tk-icon-button" :aria-label="themeLabel" data-theme-toggle @click="dispatch('theme')">
 					<span aria-hidden="true">{{ state.theme === 'dark' ? '☀' : '◐' }}</span>
@@ -111,7 +135,8 @@ const view = computed(() => {
 			<p>The store holds no run and no report. Start the first run in the project:</p>
 			<p><code>npx test-kit run</code></p>
 		</section>
-		<RunsView v-else-if="view === 'runs'" :index="state.index" :read-report="readReport" />
+		<RunsView v-else-if="view === 'runs'" :index="state.index" :read-report="readReport" :running="running" />
+		<RunReview v-else-if="view === 'run'" :key="state.route.runId" :run-id="state.route.runId" :entry="state.progress[state.route.runId] ?? null" :report-id="state.runReport[state.route.runId] ?? null" />
 		<section v-else class="tk-state" data-state="not-built">
 			<h1>Not built yet</h1>
 			<p>This is the viewer of test-kit 2.0 under construction. Its screens arrive wave by wave. The viewer of this release is the 1.x viewer.</p>

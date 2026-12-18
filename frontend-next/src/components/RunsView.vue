@@ -2,10 +2,13 @@
 // Runs (R10.25): the reports of index.json, newest first, with counts, the change against the next older
 // row when the two compare, filters and the unexplained trend. Report data is untrusted text: only text nodes.
 import { computed, ref, watch } from 'vue';
+import { cellsText, estimateText, runStateWord } from '../state/progress.js';
+import { clockTime, localTime } from '../state/time.js';
 import { countsOf, durationTrend, filterRows, filtersOf, formatDuration, reportDuration, rowVerdict, runsRows, unexplainedTrend } from '../state/runs-model.js';
 
 // `readReport(id)` resolves the parsed report.json of a row, or null when it cannot be read.
-const props = defineProps({ index: { type: Object, required: true }, readReport: { type: Function, default: null } });
+// `running` is the running run of the index with its progress entry (R10.24), or null.
+const props = defineProps({ index: { type: Object, required: true }, readReport: { type: Function, default: null }, running: { type: Object, default: null } });
 const filter = ref('all');
 const rows = computed(() => runsRows(props.index.reports));
 const filters = computed(() => filtersOf(rows.value));
@@ -33,12 +36,6 @@ watch(trend, async (points) => {
 	if (read === reads) durations.value = next;
 }, { immediate: true });
 const runTime = computed(() => durationTrend(trend.value, durations.value));
-
-const localTime = (iso) => {
-	if (!iso) return 'time unknown';
-	const date = new Date(iso);
-	return Number.isNaN(date.getTime()) ? 'time unknown' : date.toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
-};
 </script>
 
 <template>
@@ -57,6 +54,15 @@ const localTime = (iso) => {
 			<span v-for="(point, i) in runTime.points" :key="`${i}-${point.id}`">{{ i ? ' · ' : '' }}{{ point.value === null ? 'unknown' : formatDuration(point.value) }}</span>
 		</p>
 		<p v-else-if="trend.length > 1 && runTime.state === 'none'" class="tk-trend" data-run-time>Run time: no durations recorded.</p>
+		<ol v-if="running" class="tk-rows" aria-label="Running run">
+			<li class="tk-row" :data-running="running.id">
+				<a :href="`#run/${running.id}`" class="tk-row-title" :title="running.progress.startedAt">Run {{ localTime(running.progress.startedAt) }}</a>
+				<span class="tk-record tk-muted">{{ running.id }}</span>
+				<span data-run-state>{{ runStateWord(running.progress.view) }}</span>
+				<span class="tk-muted">{{ cellsText(running.progress.cells) }}</span>
+				<span v-if="running.progress.view === 'running'" class="tk-muted" data-running-estimate>{{ estimateText(running.progress, clockTime) }}</span>
+			</li>
+		</ol>
 		<ol class="tk-rows">
 			<li v-for="(row, i) in shown" :key="`${i}-${row.id}`" class="tk-row" :data-row="row.id" :data-available="row.available ? 'true' : 'false'">
 				<a v-if="row.available" :href="`#r-${row.id}`" class="tk-row-title" :class="{ 'tk-record': !row.title }">{{ row.title ?? row.id }}</a>

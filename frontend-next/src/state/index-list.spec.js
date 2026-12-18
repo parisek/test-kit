@@ -57,6 +57,14 @@ describe('publish directory index', () => {
 			expect(result.error).toMatch(/malformed/);
 		}
 	});
+	it('reads the progress of a run only from its exact path (R10.13, R10.24)', () => {
+		const result = parseIndex(index({ runs: [
+			{ id: 'r2', createdAt: null, settingsHash: hash, path: 'runs/r2/run.json', progress: 'runs/r2/progress.json' },
+			{ id: 'r1', createdAt: null, settingsHash: hash, path: 'runs/r1/run.json', progress: 'runs/r2/progress.json' },
+			{ id: 'r0', createdAt: null, settingsHash: hash, path: 'runs/r0/run.json', progress: '../progress.json' },
+		] }));
+		expect(result.runs.map((item) => item.progress)).toEqual([true, false, false]);
+	});
 	it('lists runs as unavailable unless the run path is exact', () => {
 		const result = parseIndex(index({ runs: [
 			{ id: 'r1', createdAt: null, settingsHash: hash, path: 'runs/r1/run.json' },
