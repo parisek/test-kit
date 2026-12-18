@@ -101,6 +101,14 @@ export function durationTrend(trend, durations) {
 }
 
 // "1.2 s", "3 min 4 s": a duration measured on one machine, as text.
+// A pixel difference ratio in percent, as in 1.x: a ratio above zero never reads 0, below 100 never reads 100.
+export function formatRatio(value) {
+	if (!Number.isFinite(value)) return null;
+	if (value > 0 && value < 0.005) return '<0.01%';
+	if (value < 100 && value.toFixed(2) === '100.00') return '>99.99%';
+	return `${Number(value.toFixed(2))}%`;
+}
+
 export function formatDuration(ms) {
 	if (!Number.isFinite(ms)) return 'unknown';
 	// Round first, so a value never shows as "60.0 s" or "1 min 60 s".

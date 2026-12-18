@@ -102,13 +102,30 @@ describe('sources and states (R10.23, R10.27)', () => {
 	it('opens the report of an adjacent report.json without the navigation', async () => {
 		serve({ 'report.json': { schemaVersion: 4 }, 'index.json': INDEX });
 		const wrapper = await open();
-		expect(wrapper.findAll('nav a').map((a) => a.text())).toEqual(['Live']);
+		expect(wrapper.findAll('nav[aria-label=Main] a').map((a) => a.text())).toEqual(['Live']);
+		// The header path starts at that run (docs/viewer-workflow.md); report.json holds no valid time here.
+		expect(wrapper.findAll('[data-path] a').map((a) => a.text())).toEqual(['Run']);
 		expect(wrapper.find('[data-state=not-built]').exists()).toBe(true);
 		wrapper.unmount();
 	});
 });
 
 describe('Runs (R10.25)', () => {
+	it('shows the thumbnail of a row at its focus, and none for an unsafe path', async () => {
+		const preview = { targetId: 'hero', viewportId: 'mobile', ratio: 1.234, src: 'diffs/hero.png', focus: { x: 40, y: 10 } };
+		const rows = [{ ...INDEX.reports[0], preview }, { ...INDEX.reports[0], id: 'rep3', preview: { ...preview, src: '../x.png' } }];
+		serve({ 'index.json': { ...INDEX, reports: rows } });
+		const wrapper = await open('#runs');
+		const images = wrapper.findAll('[data-thumb] img');
+		expect(images).toHaveLength(1);
+		expect(images[0].attributes('src')).toMatch(/\/reports\/rep2\/diffs\/hero\.png$/);
+		expect(images[0].element.style.objectPosition).toBe('40% 10%');
+		expect(images[0].attributes('alt')).toBe('Difference of hero at mobile');
+		expect(wrapper.find('[data-thumb]').text()).toBe('1.23%');
+		await images[0].trigger('error');
+		expect(wrapper.findAll('[data-thumb]')).toHaveLength(0);
+		wrapper.unmount();
+	});
 	it('lists the reports newest first as text, with counts, change and filters', async () => {
 		serve({ 'index.json': INDEX });
 		const wrapper = await open();
@@ -278,6 +295,15 @@ describe('running run (R10.24, R10.27)', () => {
 			expect(wrapper.find('nav a[aria-current=page]').text()).toBe('Runs');
 			wrapper.unmount();
 		}
+	});
+	it('shows the header path of Run review as a link to the run (R10.22)', async () => {
+		serve({ 'index.json': index, 'runs/run9/progress.json': progress() });
+		const wrapper = await open('#run/run9');
+		const part = wrapper.find('[data-path] a');
+		expect(part.text()).toMatch(/^Run .+/);
+		expect(part.attributes('href')).toBe('#run/run9');
+		expect(part.attributes('aria-current')).toBe('location');
+		wrapper.unmount();
 	});
 	it('shows the basis of the estimate and the way to stop under the block', async () => {
 		serve({ 'index.json': index, 'runs/run9/progress.json': progress({ estimate: { remainingMs: 60000, basis: 'previous-run' } }) });

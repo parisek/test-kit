@@ -6,6 +6,7 @@ import { computed, onBeforeUnmount, onMounted, watch, watchEffect } from 'vue';
 import IconTooltip from './components/ui/IconTooltip.vue';
 import RunReview from './components/RunReview.vue';
 import RunsView from './components/RunsView.vue';
+import { headerPath } from './state/header-path.js';
 import { chipText, runningRunId } from './state/progress.js';
 import { createRunWatch } from './state/run-watch.js';
 import { clockTime } from './state/time.js';
@@ -86,6 +87,11 @@ const nav = computed(() => [
 	{ id: 'runs', label: 'Runs' },
 	{ id: 'live', label: 'Live' },
 ].filter((item) => !state.adjacent || item.id === 'live'));
+// R10.22: the header path of the current item, from the loaded data. Labels are text; links come from buildRoute.
+const path = computed(() => headerPath(state.route, {
+	index: state.index, report: state.report, adjacent: state.adjacent, time: clockTime,
+	progress: state.route.screen === 'run' ? state.progress[state.route.runId]?.progress ?? null : null,
+}));
 const themeLabel = computed(() => (state.theme === 'dark' ? 'Light theme' : 'Dark theme'));
 // The page part: a state of R10.27, Runs, or "not built yet" for a screen of a later pull request.
 const view = computed(() => {
@@ -105,6 +111,11 @@ const view = computed(() => {
 		<span class="tk-mark"><span aria-hidden="true">tk</span><span class="sr-only">test kit</span></span>
 		<nav class="tk-nav" aria-label="Main">
 			<a v-for="item in nav" :key="item.id" :href="`#${item.id}`" :aria-current="state.screen === item.id ? 'page' : undefined">{{ item.label }}</a>
+		</nav>
+		<nav v-if="path.length" class="tk-path" aria-label="Path" data-path>
+			<ol>
+				<li v-for="(part, i) in path" :key="i"><span aria-hidden="true">/</span> <a :href="part.href" :class="{ 'tk-record': part.record }" :title="part.time ?? undefined" :aria-current="i === path.length - 1 ? 'location' : undefined">{{ part.label }}</a></li>
+			</ol>
 		</nav>
 		<div class="tk-end">
 			<a v-if="chip" class="tk-chip" :href="`#run/${chip.id}`" data-run-chip :title="chip.progress.startedAt">{{ chipText(chip.progress, clockTime) }}</a>
