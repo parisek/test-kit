@@ -179,11 +179,11 @@ Every component below is built from the tokens above. A new component that uses 
 - **Collected tray:** in the context column. It lists what the person copied in this page view, by kind ("1 record-known · 1 link"), with "Copy all". It lives in the memory of the page only. A reload empties it.
 
 **Tests and history**
-- **Atlas table:** rows are components (tested in the styleguide) and pages (tested as a whole). Columns are test types. A cell shows the result of the last finished run and the coverage of viewports ("explained 1/4"). Cell states: a class word with its dot, "not set up" (hatch), "cannot run" (with the reason in a `title`), and "—" for no instance. A time column shows the time against the median. Filters: Everything, Nothing set up, No design check, With differences, Slower than usual; a viewport segmented control; a search field. Under the table: "Showing 8 of 63".
+- **Atlas table:** rows are components (tested in the styleguide) and pages (tested as a whole). Columns are test types. A cell shows the result of the last finished run and the coverage of viewports ("explained 1/4"). Cell states: a class word with its dot, "not selected" (hatch: the run did not select the test; the viewer reads no configuration, so "not set up" stays with the CLI, R10.61), "cannot run" (with the reason in a `title`), and "—" for no instance. A time column shows the time against the median. Filters: Everything, Nothing selected, No design check, With differences, Slower than usual; a viewport segmented control; a search field. Under the table: "Showing 8 of 63".
 - **Test list of a component:** type, what it checks, where it runs, last result, a strip of the last 10 runs, time against the median. Sort: type, slowest, least stable.
 - **What is set up:** facts with no score: "You judge if it is enough." The viewer reads the artifacts, checks and contracts of the reports; the configuration stays with the CLI (R10.64).
 - **Run strip:** one mark for each of the last N runs of a cell, oldest on the left, with a sentence: "match × 9, then unexplained in this run (last mark)".
-- **Time chart:** the time of a test over the runs, with the run where it changed marked and one sentence that names the step that changed.
+- **Time chart:** the time of a test over the runs, with the run where it changed marked and one sentence that names the step that changed where the screen reads the steps. The test screens read no steps, so their chart names none (R10.62).
 - **Slower than usual:** a list of steps and tests with the time and the change against the median of the last 8 runs.
 
 **Evidence**
