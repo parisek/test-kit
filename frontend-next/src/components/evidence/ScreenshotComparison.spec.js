@@ -75,6 +75,10 @@ describe('ScreenshotComparison (R10.31)', () => {
 			'Area 2: from the left 0 css, from the top 0 css, 10 × 10 css',
 		]);
 	});
+	it('says how many areas the list leaves out (principle 9)', () => {
+		const wrapper = make({ screenshot: shot({ regions: [{ x: 1, y: 1, width: 1, height: 1 }, { x: -1 }] }) });
+		expect(wrapper.find('[data-left-out]').text()).toBe('1 more area is in the report but not listed: past the limit of 50 or not readable.');
+	});
 	it('marks A and B only when both have the size of the canvas', async () => {
 		const wrapper = make({ screenshot: shot({ size: { a: size.a, b: { width: 400, height: 900 } } }) });
 		await wrapper.find('[data-mark] input').setValue(true);

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { canvasOf, keyAllowed, regionBox, sameSize, regionText, regionsOf, syncedScroll, zoomWidth } from './compare-model.js';
+import { canvasOf, regionBox, regionsLeftOut, sameSize, regionText, regionsOf, syncedScroll, zoomWidth } from './compare-model.js';
 
 describe('compare model (R10.31)', () => {
 	it('keeps only drawable areas, at most 50', () => {
@@ -8,6 +8,8 @@ describe('compare model (R10.31)', () => {
 		expect(regionsOf({ regions: [{ x: 0, y: 0, width: 1, height: 1, unit: '<b>' }, { x: 0, y: 0, width: 1, height: 1, unit: 'css' }] })).toEqual([{ x: 0, y: 0, width: 1, height: 1, unit: 'css', pixels: null }]);
 		expect(regionsOf({ regions: Array.from({ length: 60 }, () => ({ x: 0, y: 0, width: 1, height: 1 })) })).toHaveLength(50);
 		expect(regionsOf(null)).toEqual([]);
+		expect(regionsLeftOut({ regions: [{ x: 1, y: 2, w: 3, h: 4 }, null, ...Array.from({ length: 55 }, () => ({ x: 0, y: 0, width: 1, height: 1 }))] })).toBe(8);
+		expect(regionsLeftOut(null)).toBe(0);
 	});
 	it('names an area in words and places it in percent of the image', () => {
 		const region = { x: 10, y: 20, width: 30, height: 40, unit: 'px', pixels: 5 };
@@ -35,10 +37,5 @@ describe('compare model (R10.31)', () => {
 	it('scrolls the other frame to the same ratio of its height', () => {
 		expect(syncedScroll({ scrollTop: 50, scrollHeight: 200, clientHeight: 100 }, { scrollHeight: 400, clientHeight: 100 })).toBe(150);
 		expect(syncedScroll({ scrollTop: 0, scrollHeight: 100, clientHeight: 100 }, { scrollHeight: 400, clientHeight: 100 })).toBe(0);
-	});
-	it('reads a key only outside form controls and frames (R10.29)', () => {
-		expect(keyAllowed({ tagName: 'BODY' })).toBe(true);
-		for (const tagName of ['INPUT', 'SELECT', 'TEXTAREA', 'IFRAME']) expect(keyAllowed({ tagName })).toBe(false);
-		expect(keyAllowed({ tagName: 'DIV', isContentEditable: true })).toBe(false);
 	});
 });

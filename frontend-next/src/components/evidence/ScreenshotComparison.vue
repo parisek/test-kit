@@ -7,7 +7,7 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { sameOriginUrl } from '../../../../src/report/safe.js';
 import { sizeMismatchText } from '../../../../src/report/size.js';
-import { BLINK_MS, ZOOMS, canvasOf, regionBox, regionText, regionsOf, sameSize, syncedScroll, zoomWidth } from '../../state/compare-model.js';
+import { BLINK_MS, ZOOMS, canvasOf, regionBox, regionText, regionsLeftOut, regionsOf, sameSize, syncedScroll, zoomWidth } from '../../state/compare-model.js';
 import { heightChange, reportSizes, sizeText } from '../../state/evidence-model.js';
 import { formatRatio } from '../../state/runs-model.js';
 
@@ -60,6 +60,7 @@ const widthOf = (id) => zoomWidth(zoom.value, id === 'diff' ? canvas.value?.widt
 
 // "Mark changed areas" and "What changed" (R10.31, DESIGN.md "Evidence marks").
 const regions = computed(() => regionsOf(props.screenshot?.diff));
+const leftOut = computed(() => regionsLeftOut(props.screenshot?.diff));
 const marking = ref(false);
 const boxes = computed(() => regions.value.map((region, index) => ({ n: index + 1, box: regionBox(region, canvas.value) })).filter((entry) => entry.box));
 const unmarked = computed(() => regions.value.map((_, index) => index + 1).filter((n) => !boxes.value.some((entry) => entry.n === n)));
@@ -105,9 +106,11 @@ const scrolled = (id) => {
 	const top = syncedScroll(from, to);
 	const left = syncedScroll({ scrollTop: from.scrollLeft, scrollHeight: from.scrollWidth, clientHeight: from.clientWidth }, { scrollHeight: to.scrollWidth, clientHeight: to.clientWidth });
 	if (to.scrollTop === top && to.scrollLeft === left) return;
-	following = to;
+	const before = [to.scrollTop, to.scrollLeft];
 	to.scrollTop = top;
 	to.scrollLeft = left;
+	// A clamped or rounded write may not move the frame; then no scroll event comes, and nothing waits for one.
+	following = to.scrollTop === before[0] && to.scrollLeft === before[1] ? null : to;
 };
 </script>
 
@@ -133,7 +136,7 @@ const scrolled = (id) => {
 		<div v-if="view === 'side-by-side'" class="tk-shot-grid">
 			<figure v-for="side in SIDES" :key="side" class="tk-shot" :data-side="side">
 				<figcaption>{{ label(side) }}</figcaption>
-				<div v-if="shown(side)" :ref="frameRef(side)" class="tk-frame" tabindex="0" :aria-label="`${label(side)}, scrollable`" @scroll="scrolled(side)">
+				<div v-if="shown(side)" :ref="frameRef(side)" class="tk-frame" role="region" tabindex="0" :aria-label="`${label(side)}, scrollable`" @scroll="scrolled(side)">
 					<div class="tk-stage" :style="{ width: widthOf(side) }">
 						<img :key="urls[side]" :src="urls[side]" :alt="alt(side)" loading="lazy" decoding="async" @error="broken(side, $event)">
 						<template v-if="marksOn(side)"><span v-for="entry in boxes" :key="entry.n" class="tk-area" :style="entry.box" aria-hidden="true" data-mark-box><span>{{ entry.n }}</span></span></template>
@@ -146,10 +149,10 @@ const scrolled = (id) => {
 		<figure v-else-if="view === 'slider'" class="tk-shot" data-side="slider">
 			<figcaption>Left of the line: {{ label('b') }} · right of it: {{ label('a') }}</figcaption>
 			<label class="tk-slider" data-slider>Split between B and A <input v-model.number="split" type="range" min="0" max="100" step="1"> <span class="tk-record">B {{ split }} %</span></label>
-			<div class="tk-frame" tabindex="0" aria-label="Slider, scrollable">
+			<div class="tk-frame" role="region" tabindex="0" aria-label="Slider, scrollable">
 				<div class="tk-stage" :style="{ width: widthOf('a') }">
-					<img :key="urls.a" :src="urls.a" :alt="alt('a')" decoding="async" @error="broken('a', $event)">
-					<img :key="urls.b" :src="urls.b" :alt="alt('b')" decoding="async" class="tk-over" :style="clip" @error="broken('b', $event)">
+					<img key="a" :src="urls.a" :alt="alt('a')" decoding="async" @error="broken('a', $event)">
+					<img key="b" :src="urls.b" :alt="alt('b')" decoding="async" class="tk-over" :style="clip" @error="broken('b', $event)">
 					<template v-if="marksOn('a')"><span v-for="entry in boxes" :key="entry.n" class="tk-area" :style="entry.box" aria-hidden="true" data-mark-box><span>{{ entry.n }}</span></span></template>
 				</div>
 			</div>
@@ -157,7 +160,7 @@ const scrolled = (id) => {
 
 		<figure v-else-if="view === 'difference'" class="tk-shot" data-side="diff">
 			<figcaption>{{ label('diff') }}</figcaption>
-			<div v-if="shown('diff')" class="tk-frame" tabindex="0" aria-label="Difference, scrollable">
+			<div v-if="shown('diff')" class="tk-frame" role="region" tabindex="0" aria-label="Difference, scrollable">
 				<div class="tk-stage" :style="{ width: widthOf('diff') }">
 					<img :key="urls.diff" :src="urls.diff" :alt="alt('diff')" decoding="async" @error="broken('diff', $event)">
 					<template v-if="marksOn('diff')"><span v-for="entry in boxes" :key="entry.n" class="tk-area" :style="entry.box" aria-hidden="true" data-mark-box><span>{{ entry.n }}</span></span></template>
@@ -173,9 +176,9 @@ const scrolled = (id) => {
 				<button type="button" class="tk-filter" data-blink-switch @click="switchOnce">Show {{ blinkSide === 'a' ? 'B' : 'A' }}</button>
 				<span v-if="reduced" class="tk-muted" data-reduced>The browser asks for reduced motion, so the images do not blink. The button switches them once.</span>
 			</div>
-			<div class="tk-frame" tabindex="0" aria-label="Blink, scrollable">
+			<div class="tk-frame" role="region" tabindex="0" aria-label="Blink, scrollable">
 				<div class="tk-stage" :style="{ width: widthOf('a') }">
-					<img v-for="side in SIDES" v-show="blinkSide === side" :key="urls[side]" :src="urls[side]" :alt="alt(side)" decoding="async" @error="broken(side, $event)">
+					<img v-for="side in SIDES" v-show="blinkSide === side" :key="side" :src="urls[side]" :alt="alt(side)" decoding="async" @error="broken(side, $event)">
 					<template v-if="marksOn('a')"><span v-for="entry in boxes" :key="entry.n" class="tk-area" :style="entry.box" aria-hidden="true" data-mark-box><span>{{ entry.n }}</span></span></template>
 				</div>
 			</div>
@@ -186,7 +189,8 @@ const scrolled = (id) => {
 			<ol v-if="regions.length">
 				<li v-for="(region, index) in regions" :key="index">{{ regionText(region, index) }}</li>
 			</ol>
-			<p v-else class="tk-muted">The report records no changed areas for this screenshot.</p>
+			<p v-else-if="!leftOut" class="tk-muted">The report records no changed areas for this screenshot.</p>
+			<p v-if="leftOut" class="tk-muted" data-left-out>{{ leftOut }} more {{ leftOut === 1 ? 'area is' : 'areas are' }} in the report but not listed: past the limit of 50 or not readable.</p>
 			<p v-if="regions.length" class="tk-muted">The numbers refer to the comparison image: the larger width and the larger height of A and B.</p>
 		</section>
 	</section>

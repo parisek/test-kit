@@ -28,6 +28,12 @@ export function regionsOf(diff) {
 	});
 }
 
+// The areas of `diff.regions` that the list leaves out: past the limit of 50 or not readable (principle 9).
+export function regionsLeftOut(diff) {
+	const entries = diff?.regions;
+	return Array.isArray(entries) ? entries.length - regionsOf(diff).length : 0;
+}
+
 // One changed area in words (R10.31: the legend names each area in words, never by color only).
 export function regionText(region, index) {
 	const pixels = region.pixels === null ? '' : `, ${region.pixels} changed pixels`;
@@ -65,11 +71,4 @@ export function syncedScroll(from, to) {
 	const other = to.scrollHeight - to.clientHeight;
 	if (!(range > 0) || !(other > 0)) return 0;
 	return Math.round((from.scrollTop / range) * other);
-}
-
-// R10.29: a key acts only when the focus is not in a form control and not in a frame.
-export function keyAllowed(target) {
-	const tag = target?.tagName;
-	if (!tag) return true;
-	return !['INPUT', 'SELECT', 'TEXTAREA', 'IFRAME'].includes(tag) && !target.isContentEditable;
 }
