@@ -373,6 +373,15 @@ try {
 			}).map((el) => el.textContent.trim().slice(0, 30) || el.tagName));
 			assert.deepEqual(missed, [], `every control of Live has a 44 px hit area on a coarse pointer at 390 px (R10.28)`);
 		}
+		// The header path "Live" opens the Live page with its defaults; the navigation leaves it, and Back returns (R10.26).
+		await page.click('[data-path] a');
+		await page.waitForFunction(() => location.hash.startsWith('#live/home/local/production/desktop?layout=swap'));
+		await page.click('nav[aria-label=Main] a[href="#runs"]');
+		await page.waitForSelector('[data-live-sentence]', { state: 'detached' });
+		assert.equal(await page.evaluate(() => location.hash), '#runs', `Runs leaves the Live page at ${width} px`);
+		await page.goBack();
+		await page.waitForSelector('[data-live-sentence]');
+		assert.ok((await page.evaluate(() => location.hash)).startsWith('#live/'), `Back returns to Live at ${width} px`);
 		assert.deepEqual(await page.evaluate(() => window.__violations), [], `no CSP violation on Live at ${width} px`);
 		await page.close();
 	}

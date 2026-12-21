@@ -5,7 +5,7 @@
 // accepts only the ready and scroll messages of the scroll script, from the origin and the window of its frame.
 import { computed, nextTick, onMounted, onUnmounted, reactive, ref, watch } from 'vue';
 import {
-	HEIGHTS, LAYOUTS, SYNCS, ZOOMS, buildLiveHash, frameHeight, frameSource, measureCommand, parseLiveHash, readLiveIndex, resolveLive, scaleFactor, syncSettle, syncStep, targetsFor, validRatio,
+	HEIGHTS, LAYOUTS, SYNCS, ZOOMS, buildLiveHash, isLiveHash, frameHeight, frameSource, measureCommand, parseLiveHash, readLiveIndex, resolveLive, scaleFactor, syncSettle, syncStep, targetsFor, validRatio,
 } from '../state/live-link.js';
 
 const index = ref(null);
@@ -145,7 +145,9 @@ watch(() => [choice.layout, choice.sync], () => { guard = { a: null, b: null }; 
 // resolved form, so the address names the view shown (V2).
 // A hash navigation fires popstate and then hashchange: the second event finds the hash that the page wrote and keeps
 // the view and its notice.
+// A hash of another screen is left alone: the App leaves the Live page on its hashchange (R10.26).
 const onHash = () => {
+	if (!isLiveHash(location.hash)) return;
 	if (index.value?.usable && location.hash === buildLiveHash(choice)) return;
 	readHash();
 	write({ replace: true });

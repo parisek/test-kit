@@ -64,6 +64,22 @@ describe('the Live page (R10.17, R10.70, R10.71, R10.76)', () => {
 		wrapper.unmount();
 	});
 
+	it('leaves the hash of another screen alone, also on Back (R10.26)', async () => {
+		vi.stubGlobal('fetch', respond(index));
+		const wrapper = mount(LiveView, { attachTo: document.body });
+		await flushPromises();
+		location.hash = '#runs';
+		await new Promise((done) => setTimeout(done, 0));
+		expect(location.hash).toBe('#runs');
+		history.back();
+		await new Promise((done) => setTimeout(done, 20));
+		expect(location.hash).toMatch(/^#live\/home\//);
+		history.forward();
+		await new Promise((done) => setTimeout(done, 20));
+		expect(location.hash).toBe('#runs');
+		wrapper.unmount();
+	});
+
 	it('accepts a scroll message only from the origin and the window of its frame', async () => {
 		vi.stubGlobal('fetch', respond(index));
 		const wrapper = mount(LiveView, { attachTo: document.body });

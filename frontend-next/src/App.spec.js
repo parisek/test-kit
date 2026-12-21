@@ -41,6 +41,13 @@ describe('App frame (R10.22, R10.28)', () => {
 		// No /live.json: the state "Live without the proxy" and its command (R10.27, R10.17 item 7).
 		expect(wrapper.find('[data-state=live-off]').text()).toContain('test-kit serve REPORT --live');
 		expect(wrapper.find('[data-state=no-data]').exists()).toBe(false);
+		// R10.26: the navigation leaves the Live page; its hash is not written back over #runs.
+		window.location.hash = '#runs';
+		await new Promise((done) => setTimeout(done, 0));
+		await flushPromises();
+		expect(window.location.hash).toBe('#runs');
+		expect(wrapper.find('[data-state=live-off]').exists()).toBe(false);
+		expect(wrapper.find('nav a[aria-current=page]').text()).toBe('Runs');
 		wrapper.unmount();
 	});
 	it('shows the navigation Tests, Runs, Live and the theme toggle', async () => {
