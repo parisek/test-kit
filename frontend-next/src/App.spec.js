@@ -136,6 +136,7 @@ describe('Finished run and keys (R10.43, R10.29)', () => {
 		expect(wrapper.find('[data-scope-line]').exists(), 'the fixture has no scope, noFixture or warning').toBe(false);
 		expect(wrapper.find('header [data-key-help-open]').exists(), 'the key help sits on the screen, not in the header').toBe(false);
 		expect(wrapper.find('[data-later]').text()).toContain('Not built yet on this screen');
+		expect(wrapper.find('[data-context] [data-fixed-none]').text()).toBe('Fixed since: nothing.');
 		wrapper.unmount();
 	});
 	it('lists fixed items with the baseline flag and folds the matching scopes', async () => {
@@ -150,7 +151,7 @@ describe('Finished run and keys (R10.43, R10.29)', () => {
 		expect(wrapper.find('[data-none-to-decide]').exists()).toBe(true);
 		expect(wrapper.find('[data-scope-line]').text(), 'the 1.x header line (R10.21)').toBe('Not compared: 2 components have no fixture.');
 		expect(wrapper.find('[data-folded]').text()).toBe('1 match cell is not listed. Tests will list them by component.');
-		expect(wrapper.find('[data-fixed]').text()).toContain('Home · desktop · HTML');
+		expect(wrapper.find('[data-context] [data-fixed]').text(), 'Fixed since sits in the context column').toContain('Home · desktop · HTML');
 		expect(wrapper.find('[data-fixed]').text()).toContain('the baseline changed: run A is new');
 		expect(wrapper.find('[data-delta]').text()).toContain('1 fixed (new baseline)');
 		wrapper.unmount();
@@ -174,6 +175,15 @@ describe('Finished run and keys (R10.43, R10.29)', () => {
 		key('K', document.activeElement);
 		await flushPromises();
 		expect(document.activeElement, 'Caps Lock K').toBe(cards[0].element);
+		const dialog = document.createElement('div');
+		dialog.setAttribute('role', 'dialog');
+		dialog.tabIndex = -1;
+		document.body.append(dialog);
+		dialog.focus();
+		key('j', dialog);
+		await flushPromises();
+		expect(document.activeElement, 'a key inside a dialog belongs to the dialog').toBe(dialog);
+		dialog.remove();
 		const input = document.createElement('input');
 		document.body.append(input);
 		input.focus();

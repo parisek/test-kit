@@ -17,7 +17,7 @@ const setShortcuts = inject('setShortcuts', () => {});
 			<DialogOverlay class="tk-overlay" />
 			<DialogContent class="tk-dialog" data-key-help>
 				<DialogTitle class="tk-dialog-title">Keys</DialogTitle>
-				<DialogDescription class="tk-muted">A single-key shortcut works only when the focus is not in a form control, a button or a frame.</DialogDescription>
+				<DialogDescription class="tk-muted">A single-key shortcut works only when the focus is not in a form control, a button, a frame or editable text.</DialogDescription>
 				<dl class="tk-keys">
 					<template v-for="item in KEY_HELP" :key="item.keys.join()">
 						<dt><kbd v-for="key in item.keys" :key="key" class="tk-record">{{ key }}</kbd></dt>

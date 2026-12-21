@@ -44,6 +44,11 @@
 .tk-card p { margin: 0; }
 .tk-card[aria-current=true] { border-color: var(--ui-text); }
 .tk-card .tk-filter { display: inline-flex; align-items: center; text-decoration: none; }
+/* DESIGN.md Layout: a main column and a context column of 22rem at the right; below 1024px the context moves under it. */
+.tk-columns { display: grid; gap: 24px; }
+.tk-main-column, .tk-context { min-width: 0; }
+@media (min-width: 1024px) { .tk-columns { grid-template-columns: minmax(0, 1fr) 22rem; } }
+.tk-context h2:first-child { margin-top: 0; }
 .tk-position { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; margin: 0 0 16px; }
 .tk-position p { margin: 0; }
 .tk-list { margin: 0; padding: 0; list-style: none; }

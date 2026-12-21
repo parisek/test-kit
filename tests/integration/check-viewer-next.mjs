@@ -211,7 +211,10 @@ try {
 		assert.equal(await page.locator('[data-card]').count(), 2, 'the v4 fixture has two scopes to decide');
 		await page.keyboard.press('j');
 		assert.equal(await page.evaluate(() => document.activeElement?.hasAttribute('data-card')), true, 'j focuses the first card (R10.29)');
-		await page.locator('[data-key-help-open]').click();
+		const [main, context] = await page.evaluate(() => ['.tk-main-column', '[data-context]'].map((sel) => document.querySelector(sel).getBoundingClientRect()).map((r) => ({ left: r.left, right: r.right, top: r.top, bottom: r.bottom })));
+		if (width >= 1024) assert.ok(context.left >= main.right, 'the context column sits at the right at 1024 px and wider (DESIGN.md)');
+		else assert.ok(context.top >= main.bottom, 'the context column sits under the main column below 1024 px (DESIGN.md)');
+		await page.locator('[data-key-help-open]').first().click();
 		await page.waitForSelector('[data-key-help]');
 		assert.ok(await page.locator('[data-key-help] [data-shortcuts] input').isChecked(), 'the shortcuts are on by default');
 		await page.locator('[data-key-help] [data-shortcuts] input').uncheck();

@@ -42,7 +42,8 @@ const move = async (step) => {
 	cards.value[current.value]?.focus();
 };
 const onKey = (event) => {
-	if (!shortcuts.value || event.defaultPrevented) return;
+	// A key inside a dialog (the key help) belongs to the dialog.
+	if (!shortcuts.value || event.defaultPrevented || event.target?.closest?.('[role=dialog]')) return;
 	const key = singleKey(event);
 	if (key !== 'j' && key !== 'k') return;
 	event.preventDefault();
@@ -64,6 +65,8 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onKey));
 			<p>{{ entry.error }}</p>
 		</div>
 		<template v-else-if="items">
+			<div class="tk-columns">
+			<div class="tk-main-column">
 			<h1>{{ title }}</h1>
 			<p class="tk-sentence" data-run-sentence>{{ sentence }}</p>
 			<p v-if="scopeText" class="tk-muted" data-scope-line>{{ scopeText }}</p>
@@ -109,8 +112,13 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onKey));
 				</ul>
 			</template>
 
-			<p v-if="items.matchCells" class="tk-muted" data-folded>{{ items.matchCells }} match {{ items.matchCells === 1 ? 'cell is' : 'cells are' }} not listed.<template v-if="!adjacent"> Tests will list them by component.</template></p>
+			<p v-if="items.matchCells" class="tk-muted" data-folded>{{ items.matchCells }} match {{ items.matchCells === 1 ? 'cell is' : 'cells are' }} not listed.{{ adjacent ? ' The Evidence of each item shows its cells.' : ' Tests will list them by component.' }}</p>
 
+
+			<p class="tk-muted" data-later>Not built yet on this screen: the decision group of each item and Collected, the thumbnail and the cause of each card, slower than usual, Run details and Exceptions. They arrive in the next steps of the 2.0 viewer.</p>
+			</div>
+			<!-- DESIGN.md Layout: the context column (22rem at the right; under the main column below 1024px). -->
+			<aside class="tk-context" aria-label="Run context" data-context>
 			<template v-if="fixed.items.length || fixed.omitted">
 				<h2>Fixed since</h2>
 				<ul class="tk-list" data-fixed>
@@ -121,8 +129,9 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onKey));
 				</ul>
 				<p v-if="fixed.omitted" class="tk-muted" data-fixed-omitted>The report lists {{ fixed.omitted }} more {{ fixed.omitted === 1 ? 'change' : 'changes' }} of the delta that it does not hold in full.</p>
 			</template>
-
-			<p class="tk-muted" data-later>Not built yet on this screen: the decision group of each item and Collected, the thumbnails of the cards, slower than usual, Run details and Exceptions. They arrive in the next steps of the 2.0 viewer.</p>
+				<p v-if="!fixed.items.length && !fixed.omitted" class="tk-muted" data-fixed-none>{{ report.delta?.state === 'complete' ? 'Fixed since: nothing.' : 'Fixed since: no delta in this report.' }}</p>
+			</aside>
+			</div>
 		</template>
 	</section>
 </template>
