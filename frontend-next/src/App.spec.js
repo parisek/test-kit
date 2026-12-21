@@ -33,6 +33,16 @@ afterEach(() => {
 });
 
 describe('App frame (R10.22, R10.28)', () => {
+	it('opens the Live page with "Live" as its path, also with no report data (R10.70)', async () => {
+		serve({});
+		const wrapper = await open('#live');
+		expect(wrapper.find('nav a[aria-current=page]').text()).toBe('Live');
+		expect(wrapper.findAll('[data-path] a').map((a) => a.text())).toEqual(['Live']);
+		// No /live.json: the state "Live without the proxy" and its command (R10.27, R10.17 item 7).
+		expect(wrapper.find('[data-state=live-off]').text()).toContain('test-kit serve REPORT --live');
+		expect(wrapper.find('[data-state=no-data]').exists()).toBe(false);
+		wrapper.unmount();
+	});
 	it('shows the navigation Tests, Runs, Live and the theme toggle', async () => {
 		serve({});
 		const wrapper = await open();

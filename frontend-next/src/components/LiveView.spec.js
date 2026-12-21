@@ -1,0 +1,163 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { flushPromises, mount } from '@vue/test-utils';
+import LiveView from './LiveView.vue';
+
+const index = {
+	sides: [{ id: 'local', origin: 'http://127.0.0.1:4101' }, { id: 'production', origin: 'http://127.0.0.1:4102' }],
+	targets: [{ id: 'home', paths: { local: '/', production: '/start' } }],
+	viewports: [{ id: 'desktop', width: 1440, height: 900 }],
+};
+function respond(body, ok = true) {
+	return vi.fn(async () => ({ ok, headers: { get: () => 'application/json' }, json: async () => body }));
+}
+
+describe('the Live page (R10.17, R10.70, R10.71, R10.76)', () => {
+	beforeEach(() => { history.replaceState(null, '', '/#live'); });
+	afterEach(() => { vi.unstubAllGlobals(); });
+
+	it('shows two sandboxed frames from the proxy origins and no verdict', async () => {
+		vi.stubGlobal('fetch', respond(index));
+		const wrapper = mount(LiveView, { attachTo: document.body });
+		await flushPromises();
+		const frames = wrapper.findAll('iframe');
+		expect(frames.map((frame) => frame.attributes('src'))).toEqual(['http://127.0.0.1:4101/', 'http://127.0.0.1:4102/start']);
+		for (const frame of frames) expect(frame.attributes('sandbox')).toBe('allow-scripts allow-same-origin allow-popups');
+		expect(location.hash).toBe('#live/home/local/production/desktop?layout=swap&zoom=fit&show=a&sync=on&height=viewport');
+		// R10.71: no class and no verdict; the only use of the word is the sentence that says there is none.
+		expect(wrapper.text().replace('no verdict here', '')).not.toMatch(/unexplained|explained|match|verdict/i);
+		expect(wrapper.text()).toContain('desktop · 1440 px at');
+		// R10.71: the sentence under the pickers.
+		expect(wrapper.find('[data-live-sentence]').text()).toBe('live pages, not evidence · no verdict here');
+		wrapper.unmount();
+	});
+
+	it('swaps with the space bar, replaces the history entry, and ignores the key in a form control', async () => {
+		vi.stubGlobal('fetch', respond(index));
+		const wrapper = mount(LiveView, { attachTo: document.body });
+		await flushPromises();
+		const length = history.length;
+		document.body.dispatchEvent(new KeyboardEvent('keydown', { key: ' ', bubbles: true }));
+		await flushPromises();
+		expect(location.hash).toContain('show=b');
+		expect(history.length).toBe(length);
+		wrapper.find('select').element.dispatchEvent(new KeyboardEvent('keydown', { key: ' ', bubbles: true }));
+		await flushPromises();
+		expect(location.hash).toContain('show=b');
+		wrapper.unmount();
+	});
+
+	it('accepts a scroll message only from the origin and the window of its frame', async () => {
+		vi.stubGlobal('fetch', respond(index));
+		const wrapper = mount(LiveView, { attachTo: document.body });
+		await flushPromises();
+		const [a, b] = wrapper.findAll('iframe').map((frame) => frame.element);
+		const posted = vi.spyOn(b.contentWindow, 'postMessage');
+		const button = () => wrapper.find('.tk-live-bar button');
+		const send = (origin, source, ratio) => window.dispatchEvent(new MessageEvent('message', { origin, source, data: { type: 'test-kit/live-scroll', ratio } }));
+		const swapToB = async () => { await button().trigger('click'); const last = posted.mock.lastCall; await button().trigger('click'); return last; };
+		// A wrong origin from the window of frame A, and the origin of A from the window of frame B: both are ignored.
+		send('http://127.0.0.1:4102', a.contentWindow, 0.9);
+		send('http://127.0.0.1:4101', b.contentWindow, 0.8);
+		expect(await swapToB()).toEqual([{ type: 'test-kit/live-scroll-to', ratio: 0 }, 'http://127.0.0.1:4102']);
+		// A ratio outside 0 to 1 is ignored too.
+		send('http://127.0.0.1:4101', a.contentWindow, 7);
+		expect(await swapToB()).toEqual([{ type: 'test-kit/live-scroll-to', ratio: 0 }, 'http://127.0.0.1:4102']);
+		send('http://127.0.0.1:4101', a.contentWindow, 0.4);
+		expect(await swapToB()).toEqual([{ type: 'test-kit/live-scroll-to', ratio: 0.4 }, 'http://127.0.0.1:4102']);
+		wrapper.unmount();
+	});
+
+	it('syncs the scroll side by side by ratio, ignores the echo, and stops with sync off (#468)', async () => {
+		history.replaceState(null, '', '/#live/home/local/production/desktop?layout=side-by-side&zoom=fit&show=a');
+		vi.stubGlobal('fetch', respond(index));
+		const wrapper = mount(LiveView, { attachTo: document.body });
+		await flushPromises();
+		expect(location.hash).toContain('sync=on');
+		expect(wrapper.findAll('.tk-live-pickers select')).toHaveLength(8);
+		const [a, b] = wrapper.findAll('iframe').map((frame) => frame.element);
+		const toA = vi.spyOn(a.contentWindow, 'postMessage');
+		const toB = vi.spyOn(b.contentWindow, 'postMessage');
+		const send = (origin, source, ratio) => window.dispatchEvent(new MessageEvent('message', { origin, source, data: { type: 'test-kit/live-scroll', ratio } }));
+		send('http://127.0.0.1:4101', a.contentWindow, 0.3);
+		expect(toB).toHaveBeenLastCalledWith({ type: 'test-kit/live-scroll-to', ratio: 0.3 }, 'http://127.0.0.1:4102');
+		// The echo of frame B does not scroll frame A back.
+		send('http://127.0.0.1:4102', b.contentWindow, 0.3);
+		expect(toA).not.toHaveBeenCalled();
+		// A message from the wrong window does not sync.
+		send('http://127.0.0.1:4101', b.contentWindow, 0.8);
+		expect(toB).toHaveBeenCalledTimes(1);
+		await wrapper.findAll('.tk-live-pickers select')[5].setValue('off');
+		await flushPromises();
+		expect(location.hash).toContain('sync=off');
+		send('http://127.0.0.1:4101', a.contentWindow, 0.6);
+		expect(toB).toHaveBeenCalledTimes(1);
+		wrapper.unmount();
+	});
+
+	it('says that the scroll does not sync when a frame does not answer the script (#468)', async () => {
+		vi.useFakeTimers();
+		history.replaceState(null, '', '/#live/home/local/production/desktop?layout=side-by-side&zoom=fit&show=a');
+		vi.stubGlobal('fetch', respond(index));
+		const wrapper = mount(LiveView, { attachTo: document.body });
+		await flushPromises();
+		for (const frame of wrapper.findAll('iframe')) await frame.trigger('load');
+		vi.advanceTimersByTime(2100);
+		await flushPromises();
+		expect(wrapper.find('.tk-note').text()).toContain('the scroll does not sync');
+		wrapper.unmount();
+		vi.useRealTimers();
+	});
+
+	it('copies the measure command and names its effect (R10.17 item 8)', async () => {
+		vi.stubGlobal('fetch', respond(index));
+		const writeText = vi.fn(async () => {});
+		vi.stubGlobal('navigator', { clipboard: { writeText } });
+		const wrapper = mount(LiveView, { attachTo: document.body });
+		await flushPromises();
+		expect(wrapper.find('.tk-live-measure').text()).toContain('before replaces the stored baseline of this selection');
+		await wrapper.find('.tk-live-measure button').trigger('click');
+		await flushPromises();
+		expect(writeText).toHaveBeenCalledWith('test-kit before --config FILE --side local --target home --viewport desktop && test-kit after --config FILE --side production --target home --viewport desktop');
+		wrapper.unmount();
+	});
+
+	it('shows the serve command and no frame without the proxy (R10.17 item 7)', async () => {
+		vi.stubGlobal('fetch', respond({}, false));
+		const wrapper = mount(LiveView, { attachTo: document.body });
+		await flushPromises();
+		expect(wrapper.find('iframe').exists()).toBe(false);
+		expect(wrapper.text()).toContain('test-kit serve REPORT --live');
+		wrapper.unmount();
+	});
+
+	it('drops a frame source that is not a loopback proxy origin', async () => {
+		vi.stubGlobal('fetch', respond({ ...index, sides: [index.sides[0], { id: 'production', origin: 'https://evil.example' }] }));
+		const wrapper = mount(LiveView, { attachTo: document.body });
+		await flushPromises();
+		expect(wrapper.find('iframe').exists()).toBe(false);
+		expect(wrapper.text()).toContain('fewer than two usable sides');
+		expect(wrapper.text()).toContain('only with --live-remote');
+		wrapper.unmount();
+	});
+
+	it('makes the frame as tall as the window with height window, and says what it changes (#469)', async () => {
+		history.replaceState(null, '', '/#live/home/local/production/desktop?layout=swap&zoom=50&show=a&height=window');
+		vi.stubGlobal('innerHeight', 1048);
+		vi.stubGlobal('fetch', respond(index));
+		const wrapper = mount(LiveView, { attachTo: document.body });
+		await flushPromises();
+		const frame = wrapper.find('iframe').element;
+		expect(frame.style.height).toBe('2000px');
+		expect(frame.style.width).toBe('1440px');
+		expect(frame.parentElement.style.height).toBe('1000px');
+		expect(wrapper.text()).toContain('desktop · 1440 × 2000 px at 50 %');
+		expect(wrapper.text()).toContain('Elements sized by the viewport height');
+		expect(wrapper.text()).toContain('A measurement uses the viewport height of the config');
+		await wrapper.find('.tk-live-pickers label:nth-of-type(6) select').setValue('viewport');
+		expect(frame.style.height).toBe('900px');
+		expect(location.hash).toContain('height=viewport');
+		expect(wrapper.text()).toContain('desktop · 1440 px at 50 %');
+		expect(wrapper.text()).not.toContain('Elements sized by the viewport height');
+		wrapper.unmount();
+	});
+});

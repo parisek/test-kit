@@ -60,6 +60,20 @@ const ATLAS_REPORT = (() => {
 	report.entries.unshift({ ...structuredClone(home), id: 'card', kind: 'component', title: 'Card' });
 	return JSON.stringify(report);
 })();
+// R10.70: /live/ serves the build with a live.json of two side servers, as `serve --live` does. Each side page sends
+// the ready message of the scroll script (R10.18 item 6), so no side reads as not answering.
+const sidePage = (name) => `<!doctype html><title>${name}</title><body style="margin:0"><div style="height:3000px">${name}</div><script>parent.postMessage({ type: 'test-kit/live-ready' }, '*');</script>`;
+const sides = await Promise.all(['local', 'production'].map(async (name) => {
+	const side = createServer((req, res) => { res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' }); res.end(sidePage(name)); });
+	await new Promise((ok) => side.listen(0, '127.0.0.1', ok));
+	return { name, server: side, origin: `http://127.0.0.1:${side.address().port}` };
+}));
+const LIVE = JSON.stringify({
+	sides: sides.map(({ name, origin }) => ({ id: name, origin })),
+	targets: [{ id: 'home', paths: { local: '/', production: '/start' } }],
+	viewports: [{ id: 'desktop', width: 1440, height: 900 }, { id: 'mobile', width: 390, height: 844 }],
+});
+const LIVE_CSP = `${CSP}; frame-src ${sides.map(({ origin }) => origin).join(' ')}`;
 const server = createServer(async (req, res) => {
 	let path = decodeURIComponent(new URL(req.url, 'http://127.0.0.1').pathname);
 	if (path === '/atlas/index.json') {
@@ -71,6 +85,12 @@ const server = createServer(async (req, res) => {
 		return res.end(ATLAS_REPORT);
 	}
 	if (path.startsWith('/atlas/')) path = path.slice('/atlas'.length);
+	if (path === '/live/live.json') {
+		res.writeHead(200, { 'Content-Type': 'application/json', 'Content-Security-Policy': LIVE_CSP });
+		return res.end(LIVE);
+	}
+	const live = path.startsWith('/live/');
+	if (live) path = path.slice('/live'.length);
 	if (path === '/store/index.json') {
 		res.writeHead(200, { 'Content-Type': 'application/json', 'Content-Security-Policy': CSP });
 		return res.end(INDEX);
@@ -93,7 +113,7 @@ const server = createServer(async (req, res) => {
 	if (!file.startsWith(root)) { res.writeHead(400); return res.end(); }
 	try {
 		const body = await readFile(file);
-		res.writeHead(200, { 'Content-Type': types[extname(file)] ?? 'application/octet-stream', 'Content-Security-Policy': CSP });
+		res.writeHead(200, { 'Content-Type': types[extname(file)] ?? 'application/octet-stream', 'Content-Security-Policy': live ? LIVE_CSP : CSP });
 		res.end(body);
 	} catch {
 		res.writeHead(404); res.end();
@@ -320,6 +340,36 @@ try {
 		assert.deepEqual(await page.evaluate(() => window.__violations), [], `no CSP violation on Page at ${width} px`);
 		await page.close();
 	}
+	// R10.70, R10.71, R10.76: the Live page with two side frames under the CSP of `serve --live`, its sentence, the
+	// "Live" path, no sideways scroll and 44 px hit areas at 390 px; both sides answer the ready message.
+	for (const width of [390, 1440]) {
+		const page = await browser.newPage({ viewport: { width, height: 800 }, hasTouch: width === 390, isMobile: width === 390 });
+		await page.addInitScript(() => {
+			window.__violations = [];
+			document.addEventListener('securitypolicyviolation', (e) => window.__violations.push(`${e.violatedDirective} ${e.blockedURI}`));
+		});
+		await page.goto(`${url}live/#live/home/local/production/desktop?layout=side-by-side`);
+		await page.waitForSelector('[data-live-sentence]');
+		assert.equal(await page.locator('[data-live-sentence]').textContent(), 'live pages, not evidence · no verdict here');
+		assert.deepEqual(await page.locator('[data-path] a').allTextContents(), ['Live'], 'the path of the Live page is "Live" (R10.70)');
+		assert.deepEqual(await page.locator('iframe').evaluateAll((frames) => frames.map((frame) => frame.getAttribute('src'))), [`${sides[0].origin}/`, `${sides[1].origin}/start`]);
+		await page.frameLocator('iframe >> nth=1').locator('body').waitFor();
+		await page.waitForTimeout(2500);
+		assert.equal(await page.locator('[data-live-blocked]').count(), 0, `both sides answer the scroll script at ${width} px`);
+		const scroll = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+		assert.ok(scroll <= 0, `no horizontal page scroll on Live at ${width} px, got ${scroll}`);
+		if (width === 390) {
+			const missed = await page.evaluate(() => [...document.querySelectorAll('nav a, main button, main select, header a')].filter((el) => {
+				el.scrollIntoView({ block: 'center', inline: 'center' });
+				const r = el.getBoundingClientRect();
+				const cx = r.left + r.width / 2, cy = r.top + r.height / 2;
+				return [[cx, cy - 21], [cx, cy + 21], [cx - 21, cy], [cx + 21, cy]].map(([x, y]) => document.elementFromPoint(x, y)).some((hit) => !el.contains(hit));
+			}).map((el) => el.textContent.trim().slice(0, 30) || el.tagName));
+			assert.deepEqual(missed, [], `every control of Live has a 44 px hit area on a coarse pointer at 390 px (R10.28)`);
+		}
+		assert.deepEqual(await page.evaluate(() => window.__violations), [], `no CSP violation on Live at ${width} px`);
+		await page.close();
+	}
 	// R10.26: an unknown hash opens the nearest valid level with a notice and marks its navigation item.
 	const linked = await browser.newPage({ viewport: { width: 1440, height: 800 } });
 	await linked.goto(`${url}store/#bogus`);
@@ -329,8 +379,9 @@ try {
 	await linked.waitForSelector('[data-notice]', { state: 'detached' });
 	assert.equal(await linked.locator('nav a[aria-current=page]').textContent(), 'Tests', 'a page link marks Tests (R10.22)');
 	await linked.close();
-	console.log('viewer-next: CSP clean, tooltip and theme work, bottom bar at 390 px, 44 px touch targets at 768 and 390 px, hash router notice, Runs from index.json, run chip, header path and Run review, thumbnails, Evidence with screenshots, modes, zoom, marks and sync scroll, Tests atlas with its filter, Component with its run strip and tabs, Page with its tabs, no horizontal scroll');
+	console.log('viewer-next: CSP clean, tooltip and theme work, bottom bar at 390 px, 44 px touch targets at 768 and 390 px, hash router notice, Runs from index.json, run chip, header path and Run review, thumbnails, Evidence with screenshots, modes, zoom, marks and sync scroll, Tests atlas with its filter, Component with its run strip and tabs, Page with its tabs, Live with two side frames, no horizontal scroll');
 } finally {
 	await browser.close();
 	server.close();
+	for (const side of sides) side.server.close();
 }

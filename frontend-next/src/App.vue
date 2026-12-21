@@ -10,6 +10,7 @@ import RunsView from './components/RunsView.vue';
 import TestsView from './components/TestsView.vue';
 import ComponentView from './components/ComponentView.vue';
 import PageView from './components/PageView.vue';
+import LiveView from './components/LiveView.vue';
 import { artifactIndex } from '../../src/report/classify.js';
 import { resolveItem, targetOf } from './state/evidence-model.js';
 import { headerPath } from './state/header-path.js';
@@ -150,6 +151,8 @@ const path = computed(() => headerPath(pathRoute.value, {
 const themeLabel = computed(() => (state.theme === 'dark' ? 'Light theme' : 'Dark theme'));
 // The page part: a state of R10.27, Runs, or "not built yet" for a screen of a later pull request.
 const view = computed(() => {
+	// R10.70: the Live page reads /live.json, not the report data, so it opens in every source state.
+	if (state.route.screen === 'live') return 'live';
 	if (state.source === 'loading') return 'loading';
 	if (state.source === 'error') return 'error';
 	if (state.source === 'none') return 'no-data';
@@ -210,6 +213,7 @@ const view = computed(() => {
 		<ComponentView v-else-if="view === 'component'" :key="state.route.id" :index="state.index" :history="state.history" :id="state.route.id" :running="Boolean(chip)" @missing="(id) => dispatch('item-gone', id)" />
 		<PageView v-else-if="view === 'page'" :key="state.route.id" :index="state.index" :history="state.history" :id="state.route.id" :running="Boolean(chip)" @missing="(id) => dispatch('item-gone', id)" />
 		<EvidenceView v-else-if="view === 'evidence'" :route="state.route" :entry="state.reports[reportKey] ?? null" :source="reportSource" :adjacent="state.adjacent" @gone="(notice) => dispatch('evidence-gone', notice)" />
+		<LiveView v-else-if="view === 'live'" />
 		<RunReview v-else-if="view === 'run'" :key="state.route.runId" :run-id="state.route.runId" :entry="state.progress[state.route.runId] ?? null" :report-id="state.runReport[state.route.runId] ?? null" />
 		<section v-else class="tk-state" data-state="not-built">
 			<h1>Not built yet</h1>

@@ -26,6 +26,8 @@ function reportTime(route, { index, report, adjacent }) {
 export function headerPath(route, { index = null, report = null, progress = null, adjacent = false, time = (iso) => iso, hasItem = () => false, hasArtifact = () => false } = {}) {
 	if (!route) return [];
 	const options = { adjacent };
+	// R10.70: the Live page shows "Live" as its path.
+	if (route.screen === 'live') return [{ label: 'Live', href: '#live', record: false, time: null }];
 	if (route.screen === 'run') {
 		const href = buildRoute({ screen: 'run', runId: route.runId }, options);
 		const started = progress?.startedAt ?? null;

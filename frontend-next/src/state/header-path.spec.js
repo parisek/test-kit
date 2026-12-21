@@ -7,7 +7,10 @@ const index = { reports: [{ id: 'rep1', createdAt: '2026-12-18T09:40:00.000Z' }]
 
 describe('headerPath (R10.22)', () => {
 	it('has no parts on a navigation level', () => {
-		for (const hash of ['#runs', '#tests', '#live', '']) expect(headerPath(parseRoute(hash), { index })).toEqual([]);
+		for (const hash of ['#runs', '#tests', '']) expect(headerPath(parseRoute(hash), { index })).toEqual([]);
+	});
+	it('shows "Live" as the path of the Live page, also with a full Live hash (R10.70)', () => {
+		for (const hash of ['#live', '#live/home/a/b/desktop?layout=swap']) expect(headerPath(parseRoute(hash), { index })).toEqual([{ label: 'Live', href: '#live', record: false, time: null }]);
 	});
 	it('names a running run by its start time, else by its id', () => {
 		const route = parseRoute('#run/run9');
