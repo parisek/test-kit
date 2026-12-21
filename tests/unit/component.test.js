@@ -97,3 +97,18 @@ test('usedOn lists the pages whose map lists the component, and the cells that a
 	assert.equal(inMap(value, 'nav'), false);
 	assert.deepEqual(mapRows(report({ entries: [card()] })), []);
 });
+
+test('contractClass follows the shared classifier: oracle judge, executed checks, state first (R10.64, R11.6)', () => {
+	const target = (behaviorIndex, judge) => ({ id: 'card', kind: 'component', title: 'Card', ...(judge ? { judge } : {}), viewports: [{ id: 'desktop', artifacts: { behavior: behaviorIndex } }] });
+	const ran = { state: 'complete', result: { checks: 1 }, scope: { checks: ['behavior.card'] } };
+	const oracle = target(ran, 'oracle');
+	assert.equal(contractClass(report({ entries: [oracle] }), [oracle], 'card').class, 'oracle');
+	const none = target({ ...ran, result: { checks: 0 } });
+	assert.equal(contractClass(report({ entries: [none] }), [none], 'card').class, null);
+	const failed = target({ ...ran, state: 'failed' });
+	const withFinding = report({ entries: [failed], findings: [finding('card', 'desktop', 'behavior', 'behavior.card')] });
+	assert.deepEqual(contractClass(withFinding, [failed], 'card'), { class: null, state: 'failed' });
+	const ok = target(ran);
+	assert.equal(contractClass(report({ entries: [ok], findings: [finding('card', 'desktop', 'behavior', 'behavior.other')] }), [ok], 'card').class, 'match');
+	assert.equal(contractClass(report({ entries: [ok], findings: [finding('card', 'desktop', 'behavior', 'behavior.card')] }), [ok], 'card').class, 'unexplained');
+});

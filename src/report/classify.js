@@ -47,12 +47,13 @@ export function artifactState(target, viewportId, artifact) {
 	return 'missing';
 }
 
-export function artifactClass(report, target, viewportId, artifact) {
+// `checkId` limits the findings to one check (a `behavior.<name>` contract, R10.64); the state rules stay the same.
+export function artifactClass(report, target, viewportId, artifact, checkId = null) {
 	if (artifactState(target, viewportId, artifact) !== 'complete') return null;
 	const selected = artifactIndex(target, viewportId, artifact);
 	if ((artifact === 'content' || selected?.result) && !(executedChecks(selected) > 0)) return null;
 	if (target.judge === 'oracle') return 'oracle';
-	const findings = findingsFor(report, target.id, { viewportId, artifact });
+	const findings = findingsFor(report, target.id, { viewportId, artifact }).filter((finding) => checkId === null || finding.checkId === checkId);
 	if (findings.length) return findings.every(finding => findingIsExplained(report, finding)) ? 'explained' : 'unexplained';
 	// Equal status evidence is not proof of a match (R6.1): without a finding it stays unclassified.
 	return artifact === 'status' ? null : 'match';

@@ -19,7 +19,7 @@ const nameOf = (mark) => {
 		<ol class="tk-strip" :aria-label="label">
 			<li v-for="(mark, i) in strip.marks" :key="`${mark.reportId}-${i}`">
 				<a v-if="mark.href" :href="mark.href" class="tk-strip-mark" :data-mark="mark.mark" :data-status="mark.status" :title="nameOf(mark)"><span class="sr-only">{{ nameOf(mark) }}</span></a>
-				<span v-else class="tk-strip-mark" :data-mark="mark.mark" :title="nameOf(mark)"><span class="sr-only">{{ nameOf(mark) }}</span></span>
+				<span v-else class="tk-strip-mark" :data-mark="mark.mark" :data-status="mark.status" :title="nameOf(mark)"><span class="sr-only">{{ nameOf(mark) }}</span></span>
 			</li>
 		</ol>
 		<span class="tk-muted" data-strip-sentence>{{ strip.sentence }}</span>

@@ -2,12 +2,13 @@
 // Pure: no DOM, no file system (R4.4). `tests --component`, `query --components` and the 2.0 viewer (`frontend-next/`)
 // use these functions, so a person and an agent see the same facts (R11.6).
 // Report data is untrusted: every ID is matched against the report, every list is bounded by the report bounds.
-import { cellClass, cellState, targetClass, findingsFor, findingIsExplained, WORST_FIRST } from './classify.js';
+import { artifactClass, artifactState, cellClass, cellState, targetClass, findingsFor, findingIsExplained, WORST_FIRST } from './classify.js';
 import { BEHAVIOR_PREFIX } from './catalog.js';
 import { typeCell, TEST_TYPES } from './atlas.js';
-import { markCut, wasCut } from '../query/bound.js';
+import { markCut, wasCut } from './cut.js';
 
 const rank = (value) => WORST_FIRST.indexOf(value ?? 'unclassified');
+const STATE_ORDER = ['failed', 'incompatible', 'missing'];
 const worst = (classes) => classes.reduce((best, item) => (rank(item) < rank(best) ? item : best), classes[0]);
 
 // The targets of a component: kind `component`, ID equal to the component or a variant `ID--...` (R13.52).
@@ -58,24 +59,21 @@ export function reportTarget(report, entry, match) {
 	return { targetId: id, ...(idTruncated ? { idTruncated } : {}), ...match, class: targetClass(report, entry), viewports, artifacts, checks, contracts: targetContracts(entry) };
 }
 
-// R10.64 item 2: the class of one `behavior.<name>` contract over the targets of a component in one report. The worst
-// class of its findings; else the class of the behavior artifact of the viewports whose scope lists it. `undefined`
-// when no target lists the contract.
+// R10.64 item 2: the class of one `behavior.<name>` contract over the targets of a component in one report, by the
+// shared classifier (R11.6): on each viewport whose behavior scope lists the contract, the class of the behavior
+// artifact with the findings of that check only (state first, executed checks, oracle judge). The worst class wins.
+// `undefined` when no target lists the contract.
 export function contractClass(report, entries, name) {
 	const checkId = `${BEHAVIOR_PREFIX}${name}`;
 	const classes = [];
-	let state = null;
-	for (const entry of entries) {
-		const rows = entry.viewports.filter((row) => (row.artifacts?.behavior?.scope?.checks ?? []).includes(checkId));
-		if (!rows.length) continue;
-		const found = findingsFor(report, entry.id, { artifact: 'behavior' }).filter((finding) => finding.checkId === checkId);
-		classes.push(...found.map((finding) => findingClass(report, entry, finding)));
-		const cell = typeCell(report, { ...entry, viewports: rows }, 'behavior');
-		if (!found.length) classes.push(cell.state === 'complete' ? 'match' : null);
-		if (cell.state !== 'complete') state = state ?? cell.state;
+	const states = [];
+	for (const entry of entries) for (const row of entry.viewports) {
+		if (!(row.artifacts?.behavior?.scope?.checks ?? []).includes(checkId)) continue;
+		classes.push(artifactClass(report, entry, row.id, 'behavior', checkId));
+		states.push(artifactState(entry, row.id, 'behavior'));
 	}
 	if (!classes.length) return undefined;
-	return { class: worst(classes), state: state ?? 'complete' };
+	return { class: worst(classes), state: STATE_ORDER.find((state) => states.includes(state)) ?? 'complete' };
 }
 
 // R10.66: a run strip. One mark for each report of the history, oldest at the left. `markOf(report)` gives the class

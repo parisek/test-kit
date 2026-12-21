@@ -2,9 +2,9 @@
 // src/report/component.js and src/report/atlas.js, which `tests --component` and `query --components` use too (R11.6).
 // Report data is untrusted: the views put every value in as text, and every link comes from buildRoute.
 import { lastFinished, timeFacts } from '../../../src/report/atlas.js';
-import { targetClass } from '../../../src/report/classify.js';
+import { targetClass, targetState } from '../../../src/report/classify.js';
 import {
-	componentClass, componentEntries, componentSetUp, componentTests, componentTypeClass, contractClass, inMap, mapRows, mapSides,
+	componentEntries, componentSetUp, componentTests, componentTypeClass, contractClass, inMap, mapRows, mapSides,
 	runStrip, stripChanges, stripSentence, usedOn,
 } from '../../../src/report/component.js';
 import { buildRoute } from './route.js';
@@ -35,7 +35,6 @@ function strip(history, markOf, entryOf, kind = null) {
 	return { marks, sentence: stripSentence(marks), changes: stripChanges(marks) };
 }
 
-const firstTarget = (component) => (report) => componentEntries(report, component)[0]?.entry ?? null;
 const typeTarget = (component, kind) => (report) => componentEntries(report, component).map(({ entry }) => entry)
 	.find((entry) => entry.viewports.some((row) => row.artifacts?.[kind]) || entry.artifacts?.[kind]) ?? null;
 // The entry of a contract mark: the first target whose behavior scope lists the contract.
@@ -70,7 +69,7 @@ export function componentView(history, component, { sort = 'type' } = {}) {
 		const time = timeFacts(history, at, entry.id);
 		const value = targetClass(report, entry);
 		return {
-			targetId: entry.id, byPrefix: Boolean(match.byPrefix), view: cellView({ class: value, state: 'complete' }),
+			targetId: entry.id, byPrefix: Boolean(match.byPrefix), view: cellView({ class: value, state: targetState(entry) }),
 			href: evidenceHref(reportId, entry), time, timeText: timeText(time),
 			strip: strip(history, (other) => {
 				const item = other.entries.find((candidate) => candidate.id === entry.id);
@@ -105,8 +104,7 @@ export function componentView(history, component, { sort = 'type' } = {}) {
 	}) : null;
 	return {
 		reportId, generated: report.meta.generated, component,
-		view: cellView({ class: found.length ? componentClass(report, component) : null, state: 'complete' }),
-		targets, strip: strip(history, (other) => componentClass(other, component), firstTarget(component)),
+		targets,
 		setUp: { ...setUp, labels: setUp.artifacts.map((kind) => TYPE_LABEL[kind] ?? kind) }, tests, where,
 	};
 }

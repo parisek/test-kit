@@ -63,6 +63,7 @@ const timeOf = (reportId) => {
 							<span v-else class="tk-record">{{ target.targetId }}</span>
 							<span v-if="target.byPrefix" class="tk-muted" title="matched by the prefix ID--; it can be a variant or another component"> by prefix</span>
 							<span class="tk-verdict" :data-status="target.view.status"><span class="tk-dot" aria-hidden="true"></span>{{ target.view.word }}</span>
+							<span v-if="target.view.incomplete" class="tk-incomplete" :title="target.view.incomplete">incomplete</span>
 							<span class="tk-record tk-muted" :title="target.time.ms === null ? undefined : 'measured on the machine of each run'" data-time>{{ target.timeText }}</span>
 							<span v-if="target.time.slower" class="tk-slower">slower than usual</span>
 						</div>
@@ -116,7 +117,7 @@ const timeOf = (reportId) => {
 				<template v-else>
 					<p class="tk-muted">Measured in the server HTML. A component that only script adds after the load is not listed.</p>
 					<section v-for="side in view.where" :key="side.key" :data-side="side.key">
-						<h2>{{ side.label }}: {{ side.targets }} {{ side.targets === 1 ? 'page' : 'pages' }}</h2>
+						<h2>{{ side.label }}: {{ side.unmeasured.length ? 'at least ' : '' }}{{ side.targets }} {{ side.targets === 1 ? 'page' : 'pages' }}</h2>
 						<ul v-if="side.used.length" class="tk-plain-list">
 							<li v-for="item in side.used" :key="`${item.targetId}-${item.viewportId}`">
 								<a v-if="item.href" :href="item.href" class="tk-record">{{ item.targetId }}</a>

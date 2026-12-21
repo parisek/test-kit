@@ -37,7 +37,6 @@ describe('Component model (R10.64, R10.66, R10.67)', () => {
 			item(1, report({ entries: [card(), wide] })),
 		];
 		const view = componentView(history, 'card');
-		expect(view.view.word).toBe('unexplained');
 		expect(view.targets.map((target) => [target.targetId, target.byPrefix, target.view.word, target.href])).toEqual([
 			['card', false, 'unexplained', `#r-${ID(4)}/evidence/card/desktop`],
 			['card--wide', true, 'match', `#r-${ID(4)}/evidence/card--wide/desktop`],
