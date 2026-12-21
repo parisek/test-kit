@@ -4,6 +4,7 @@ import { adaptReport } from '../../../src/report/model.js';
 import { parseIndex } from './index-list.js';
 import { readProgress } from './progress.js';
 import { NAV_OF, NOTICES, parseRoute } from './route.js';
+import { readShortcuts, writeShortcuts } from './keys.js';
 import { nextTheme, readTheme, writeTheme } from './theme.js';
 
 // The navigation item of a hash (R10.22). Every hash names one: an unknown hash opens the nearest
@@ -15,7 +16,8 @@ export function screenOf(hash, options) {
 export function createViewer({ storage, hash = '', adjacent = false } = {}) {
 	const route = parseRoute(hash, { adjacent });
 	const state = reactive({
-		theme: readTheme(storage), adjacent, hash, route, screen: NAV_OF[route.screen] ?? null,
+		// PRODUCT.md, WCAG 2.1.4: the single-key shortcuts can be turned off; the choice is a view setting.
+		theme: readTheme(storage), shortcuts: readShortcuts(storage), adjacent, hash, route, screen: NAV_OF[route.screen] ?? null,
 		// R10.23: 'loading', then 'report' (adjacent report.json), 'index', 'none' (No data) or 'error'.
 		source: 'loading', sourceError: null, refreshError: null, index: null, report: null,
 		// R10.24: the progress of the runs the viewer follows, by run id: { status: 'loading' | 'ready' | 'none',
@@ -34,6 +36,9 @@ export function createViewer({ storage, hash = '', adjacent = false } = {}) {
 		if (action === 'theme') {
 			state.theme = nextTheme(state.theme);
 			writeTheme(storage, state.theme);
+		} else if (action === 'shortcuts') {
+			state.shortcuts = value === true;
+			writeShortcuts(storage, state.shortcuts);
 		} else if (action === 'hash') {
 			setRoute(value);
 		} else if (action === 'refresh') {

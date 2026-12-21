@@ -29,10 +29,32 @@
 .tk-path ol { display: flex; flex-wrap: wrap; gap: 16px 8px; margin: 0; padding: 0; list-style: none; }
 .tk-path li { min-width: 0; overflow-wrap: anywhere; color: var(--ui-muted); }
 .tk-path a { position: relative; display: inline-flex; align-items: center; min-height: 2rem; color: var(--ui-text); }
-.tk-end { margin-left: auto; display: flex; align-items: center; gap: 8px; }
+/* 16 px between the header controls: two 2rem controls keep their 2.75rem hit areas apart (R10.28). */
+.tk-end { margin-left: auto; display: flex; align-items: center; gap: 16px; }
 .tk-icon-button { display: inline-grid; place-items: center; width: 2rem; height: 2rem; border: 1px solid var(--ui-control-border); border-radius: 0.25rem; background: var(--ui-surface); color: var(--ui-text); }
 .tk-tooltip { border: 1px solid var(--ui-border); border-radius: 0.25rem; background: var(--ui-surface); color: var(--ui-text); padding: 4px 8px; font-size: 0.8125rem; }
 .tk-main { padding: 24px 16px; min-width: 0; }
+/* Finished run (R10.43) and the decision card (DESIGN.md, Decisions): flat, a 1px border, no shadow. */
+.tk-sentence { margin: 0 0 8px; font-size: 1rem; font-weight: 500; max-width: 75ch; }
+.tk-finished h2 { margin: 24px 0 8px; font-size: 0.9375rem; }
+.tk-cards { display: grid; gap: 16px; margin: 0; padding: 0; list-style: none; grid-template-columns: repeat(auto-fill, minmax(min(100%, 18rem), 1fr)); }
+.tk-card { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; height: 100%; padding: 16px; border: 1px solid var(--ui-border); border-radius: 0.25rem; background: var(--ui-surface); min-width: 0; overflow-wrap: anywhere; }
+.tk-card h3 { margin: 0; font-size: 0.9375rem; }
+.tk-card p { margin: 0; }
+.tk-card[aria-current=true] { border-color: var(--ui-text); }
+.tk-card .tk-filter { display: inline-flex; align-items: center; text-decoration: none; }
+.tk-class { display: inline-flex; align-items: center; gap: 4px; }
+.tk-list { margin: 0; padding: 0; list-style: none; }
+.tk-list li { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: baseline; padding: 8px 0; border-bottom: 1px solid var(--ui-border); overflow-wrap: anywhere; }
+.tk-list a { position: relative; display: inline-flex; align-items: center; min-height: 2rem; color: var(--ui-text); }
+/* The key help (PRODUCT.md, WCAG 2.1.4): a dialog with a border and the surface color (DESIGN.md, Elevation). */
+.tk-overlay { position: fixed; inset: 0; background: var(--ui-text); opacity: 0.2; }
+.tk-dialog { position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%); width: min(32rem, calc(100vw - 32px)); max-height: calc(100vh - 32px); overflow: auto; display: flex; flex-direction: column; align-items: flex-start; gap: 16px; padding: 24px; border: 1px solid var(--ui-border); border-radius: 0.25rem; background: var(--ui-surface); color: var(--ui-text); }
+.tk-dialog-title { margin: 0; font-size: 1rem; }
+.tk-dialog p { margin: 0; }
+.tk-keys { display: grid; grid-template-columns: max-content 1fr; gap: 8px 16px; margin: 0; font-size: 0.8125rem; }
+.tk-keys dd { margin: 0; }
+.tk-keys kbd { padding: 0 4px; border: 1px solid var(--ui-control-border); border-radius: 0.25rem; }
 .tk-notice { margin: 0 0 16px; padding: 8px 16px; border: 1px solid var(--ui-border); border-radius: 0.25rem; background: var(--ui-surface); font-size: 0.8125rem; max-width: 75ch; }
 .tk-skeleton { height: 2rem; margin: 0 0 8px; border-radius: 0.25rem; background: var(--ui-border); }
 .tk-runs h1 { font-size: 1.875rem; font-weight: 600; line-height: 1.2; margin: 0 0 16px; }
@@ -107,10 +129,10 @@
 
 /* R10.28, PRODUCT.md: every control has a 2.75rem touch area on a coarse pointer. */
 /* As in 1.x: the visible size stays, a transparent ::after gives the hit area. */
-.tk-nav a, .tk-icon-button, .tk-filter, .tk-row-title, .tk-chip, .tk-tab, .tk-toggle { position: relative; }
+.tk-nav a, .tk-icon-button, .tk-filter, .tk-row-title, .tk-chip, .tk-tab, .tk-toggle, .tk-list a { position: relative; }
 @media (pointer: coarse) {
 	.tk-slider input[type=range] { height: 2.75rem; }
-	.tk-nav a::after, .tk-icon-button::after, .tk-filter::after, a.tk-row-title::after, .tk-chip::after, .tk-path a::after, .tk-tab::after, .tk-toggle::after { content: ""; position: absolute; left: 50%; top: 50%; width: max(100%, 2.75rem); height: max(100%, 2.75rem); transform: translate(-50%, -50%); }
+	.tk-nav a::after, .tk-icon-button::after, .tk-filter::after, a.tk-row-title::after, .tk-chip::after, .tk-path a::after, .tk-tab::after, .tk-toggle::after, .tk-list a::after { content: ""; position: absolute; left: 50%; top: 50%; width: max(100%, 2.75rem); height: max(100%, 2.75rem); transform: translate(-50%, -50%); }
 	/* The bottom border of a tab sits outside its padding box: the hit area moves down by half of it to stay centered. */
 	.tk-tab::after { top: calc(50% + 1px); }
 }

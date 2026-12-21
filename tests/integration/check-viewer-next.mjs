@@ -111,7 +111,7 @@ try {
 	for (const [width, height] of [[768, 1024], [390, 800]]) {
 		const touch = await browser.newContext({ viewport: { width, height }, hasTouch: true, isMobile: true });
 		const tablet = await touch.newPage();
-	for (const hash of ['', '#run/run13', '#r-rep12/evidence/home/desktop/screenshot', '#r-rep12/evidence/home/desktop/screenshot?mode=slider', '#r-rep12/evidence/home/desktop/screenshot?mode=blink']) {
+	for (const hash of ['', '#run/run13', '#r-rep12', '#r-rep12/evidence/home/desktop/screenshot', '#r-rep12/evidence/home/desktop/screenshot?mode=slider', '#r-rep12/evidence/home/desktop/screenshot?mode=blink']) {
 		await tablet.goto(`${url}store/${hash}`);
 		await tablet.waitForSelector(hash ? '[data-path] a' : '[data-screen=runs]');
 		await tablet.waitForSelector('[data-run-chip]');
@@ -202,6 +202,26 @@ try {
 		assert.deepEqual(await page.evaluate(() => window.__violations), [], `no CSP violation on Evidence at ${width} px`);
 		await page.close();
 	}
+	// R10.43, R10.29: the Finished run with its cards, the keys j and k, and the key help that turns them off.
+	for (const width of [390, 1440]) {
+		const page = await browser.newPage({ viewport: { width, height: 800 } });
+		await page.addInitScript(() => { window.__violations = []; document.addEventListener('securitypolicyviolation', (event) => window.__violations.push(event.violatedDirective)); });
+		await page.goto(`${url}store/#r-rep12`);
+		await page.waitForSelector('[data-run-sentence]');
+		assert.equal(await page.locator('[data-card]').count(), 2, 'the v4 fixture has two scopes to decide');
+		await page.keyboard.press('j');
+		assert.equal(await page.evaluate(() => document.activeElement?.hasAttribute('data-card')), true, 'j focuses the first card (R10.29)');
+		await page.locator('[data-key-help-open]').click();
+		await page.waitForSelector('[data-key-help]');
+		assert.ok(await page.locator('[data-key-help] [data-shortcuts] input').isChecked(), 'the shortcuts are on by default');
+		await page.locator('[data-key-help] [data-shortcuts] input').uncheck();
+		await page.locator('[data-key-help-close]').click();
+		assert.equal(await page.evaluate(() => window.localStorage.getItem('test-kit-shortcuts')), 'off', 'the key help turns the shortcuts off (WCAG 2.1.4)');
+		const scroll = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+		assert.ok(scroll <= 0, `no horizontal page scroll on Finished run at ${width} px, got ${scroll}`);
+		assert.deepEqual(await page.evaluate(() => window.__violations), [], `no CSP violation on Finished run and the key help at ${width} px`);
+		await page.close();
+	}
 	// R10.26: an unknown hash opens the nearest valid level with a notice and marks its navigation item.
 	const linked = await browser.newPage({ viewport: { width: 1440, height: 800 } });
 	await linked.goto(`${url}store/#bogus`);
@@ -211,7 +231,7 @@ try {
 	await linked.waitForSelector('[data-notice]', { state: 'detached' });
 	assert.equal(await linked.locator('nav a[aria-current=page]').textContent(), 'Tests', 'a page link marks Tests (R10.22)');
 	await linked.close();
-	console.log('viewer-next: CSP clean, tooltip and theme work, bottom bar at 390 px, 44 px touch targets at 768 and 390 px, hash router notice, Runs from index.json, run chip, header path and Run review, thumbnails, Evidence with screenshots, modes, zoom, marks and sync scroll, no horizontal scroll');
+	console.log('viewer-next: CSP clean, tooltip and theme work, bottom bar at 390 px, 44 px touch targets at 768 and 390 px, hash router notice, Runs from index.json, run chip, header path and Run review, thumbnails, Evidence with screenshots, modes, zoom, marks and sync scroll, Finished run with keys and key help, no horizontal scroll');
 } finally {
 	await browser.close();
 	server.close();

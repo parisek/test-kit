@@ -1,0 +1,102 @@
+// Pure facts of the Finished run (R10.43, R4.4): the items of a report by class, the run sentence, the delta line
+// and "fixed since". An item is one scope of the report, as in the delta of R9.22: a target, a viewport (null for
+// an artifact at target scope, R9.9) and an artifact. Report data is untrusted: the view shows these values as text.
+import { artifactClass, artifactState, findingsFor } from '../../../src/report/classify.js';
+import { ARTIFACT_LABELS } from './header-path.js';
+import { formatRatio } from './runs-model.js';
+
+// The words of a scope that has no class because it is not complete (R10.27, principle 1).
+const STATE_WORDS = { failed: 'capture failed', missing: 'missing', incompatible: 'not comparable' };
+// The status words of a delta item (R9.22) on a card: the change against the previous run (DESIGN.md, Decision card).
+const STATUS_WORDS = { new: 'new', changed: 'changed', open: 'still open' };
+
+export const typeLabel = (artifact) => ARTIFACT_LABELS[artifact] ?? artifact;
+
+function scopesOf(target) {
+	const scopes = [];
+	for (const row of target.viewports ?? []) {
+		for (const artifact of Object.keys(row.artifacts ?? {})) scopes.push({ viewportId: row.id, artifact, row });
+	}
+	for (const artifact of Object.keys(target.artifacts ?? {})) scopes.push({ viewportId: null, artifact, row: null });
+	return scopes;
+}
+
+// What changed, in one short phrase: the pixel ratio of a screenshot, else the count of findings of the scope.
+function changeOf(report, target, scope) {
+	if (scope.artifact === 'screenshot' && typeof scope.row?.ratio === 'number') return `pixel difference ${formatRatio(scope.row.ratio)}`;
+	const count = findingsFor(report, target.id, { viewportId: scope.viewportId, artifact: scope.artifact }).length;
+	return count ? `${count} ${count === 1 ? 'finding' : 'findings'}` : null;
+}
+
+/**
+ * The scopes of a report by class: `toDecide` (unexplained), `explained`, `notMeasured` (a scope that is not
+ * complete: never "fixed" and never "match", principle 1) and the counts of the scopes that are not listed
+ * (`match`, `oracle`, `unclassified`). Report order inside each list.
+ */
+export function runItems(report) {
+	const result = { toDecide: [], explained: [], notMeasured: [], match: 0, oracle: 0, unclassified: 0 };
+	for (const target of report?.entries ?? []) {
+		for (const scope of scopesOf(target)) {
+			const state = artifactState(target, scope.viewportId, scope.artifact);
+			const item = { targetId: target.id, title: target.title ?? target.id, viewportId: scope.viewportId, artifact: scope.artifact, state };
+			if (state !== 'complete') { result.notMeasured.push({ ...item, cls: null, word: STATE_WORDS[state] ?? 'not measured' }); continue; }
+			const cls = artifactClass(report, target, scope.viewportId, scope.artifact);
+			if (cls === 'unexplained') result.toDecide.push({ ...item, cls, change: changeOf(report, target, scope) });
+			else if (cls === 'explained') result.explained.push({ ...item, cls, change: changeOf(report, target, scope) });
+			else if (cls === 'match' || cls === 'oracle') result[cls] += 1;
+			else result.unclassified += 1;
+		}
+	}
+	return result;
+}
+
+/**
+ * The run sentence of a finished run (DESIGN.md, Run sentence): the counts that need a look first. A report exists,
+ * so the run has ended; "No differences" shows only when no scope is unexplained, explained, not measured or unclassified.
+ */
+export function runSentence(items) {
+	const parts = [
+		[items.toDecide.length, 'unexplained'], [items.explained.length, 'explained'], [items.notMeasured.length, 'not measured'],
+		[items.oracle, 'judged by an oracle'], [items.unclassified, 'unclassified'],
+	].filter(([count]) => count > 0).map(([count, word]) => `${count} ${word}`);
+	if (parts.length) return parts.join(' · ');
+	return items.match ? `No differences · ${items.match} match` : 'The report holds no result';
+}
+
+/**
+ * The delta line (R9.22, R10.43): only for a `complete` delta. `fixed` names the new baseline when run A changed.
+ * Returns null without a delta, and a sentence that says why for an `incompatible` one.
+ */
+export function deltaLine(delta, time = (iso) => iso) {
+	if (!delta || typeof delta !== 'object') return null;
+	const since = typeof delta.since?.generated === 'string' ? `vs ${time(delta.since.generated)}` : 'vs the previous run';
+	if (delta.state !== 'complete' || !delta.counts) return 'No change against the previous run: the two runs do not compare.';
+	const c = delta.counts;
+	const n = (value) => (Number.isInteger(value) && value > 0 ? value : 0);
+	const parts = [
+		[n(c.fixed), delta.baselineChanged ? 'fixed (new baseline)' : 'fixed'], [n(c.new), 'new'], [n(c.changed), 'changed'],
+		[n(c.open), 'still open'], [n(c.unmeasured), 'not measured'],
+	].filter(([count]) => count > 0).map(([count, word]) => `${count} ${word}`);
+	return `${since}: ${parts.length ? parts.join(' · ') : 'no change'}`;
+}
+
+const sameScope = (a, b) => a.targetId === b.targetId && (a.viewportId ?? null) === (b.viewportId ?? null) && a.artifact === b.artifact;
+const deltaItems = (delta) => (delta?.state === 'complete' && Array.isArray(delta.items) ? delta.items.filter((item) => item && typeof item === 'object') : []);
+
+// The change of an item against the previous run, or null when the delta does not name it.
+export function changeWord(delta, item) {
+	const found = deltaItems(delta).find((entry) => sameScope(entry, item));
+	return found ? STATUS_WORDS[found.status] ?? null : null;
+}
+
+// "Fixed since": the delta items with status `fixed`, each with the new-baseline flag (R9.22). `omitted` counts the
+// items the report cut (`itemsOmitted`), so the list says how many it does not show.
+export function fixedSince(delta) {
+	const items = deltaItems(delta).filter((item) => item.status === 'fixed' && typeof item.targetId === 'string')
+		.map((item) => ({ targetId: item.targetId, viewportId: typeof item.viewportId === 'string' ? item.viewportId : null, artifact: typeof item.artifact === 'string' ? item.artifact : null, baselineChanged: delta.baselineChanged === true }));
+	const omitted = Number.isInteger(delta?.itemsOmitted) && delta.itemsOmitted > 0 ? delta.itemsOmitted : 0;
+	return { items, omitted };
+}
+
+// The place of an item in words: "desktop · Visual", or "whole item · Lint" for a scope at target scope.
+export const placeText = (item) => `${item.viewportId ?? 'whole item'} · ${typeLabel(item.artifact)}`;

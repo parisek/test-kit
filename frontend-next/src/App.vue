@@ -2,9 +2,11 @@
 // Wave 2.0-1 Shell (#574): the header (R10.22), the hash router (R10.26), the sources (R10.23), the states
 // (R10.27) and Runs (R10.25). The other screens follow in the next pull requests; until then they show
 // the state "not built yet". Every state change goes through the action list of state/viewer.js (R10.7).
-import { computed, onBeforeUnmount, onMounted, watch, watchEffect } from 'vue';
+import { computed, onBeforeUnmount, onMounted, provide, watch, watchEffect } from 'vue';
 import IconTooltip from './components/ui/IconTooltip.vue';
 import EvidenceView from './components/EvidenceView.vue';
+import FinishedRun from './components/FinishedRun.vue';
+import KeyHelp from './components/KeyHelp.vue';
 import RunReview from './components/RunReview.vue';
 import RunsView from './components/RunsView.vue';
 import { artifactIndex } from '../../src/report/classify.js';
@@ -25,6 +27,8 @@ const storage = (() => {
 })();
 const { state, dispatch } = createViewer({ storage, hash: window.location.hash });
 const onHash = () => dispatch('hash', window.location.hash);
+// PRODUCT.md, WCAG 2.1.4: every single-key shortcut reads this view setting.
+provide('shortcuts', computed(() => state.shortcuts));
 
 const get = async (path) => {
 	const response = await fetch(path, { cache: 'no-store' });
@@ -95,7 +99,7 @@ const nav = computed(() => [
 const reportKey = computed(() => (state.adjacent ? '' : state.route.reportId));
 const reportSource = computed(() => new URL(state.adjacent ? 'report.json' : `reports/${state.route.reportId}/report.json`, window.location.href).href);
 watch(() => [state.route.screen, state.route.reportId, state.index], async () => {
-	if (state.adjacent || state.route.screen !== 'evidence' || !state.index) return;
+	if (state.adjacent || !['report', 'evidence'].includes(state.route.screen) || !state.index) return;
 	const id = state.route.reportId;
 	if (!state.index.reports.some((row) => row.id === id && row.available)) { dispatch('report-gone', id); return; }
 	// A failed read is read again with the next index read (every 30 seconds while visible).
@@ -134,6 +138,7 @@ const view = computed(() => {
 	if (state.source === 'none') return 'no-data';
 	if (state.route.screen === 'run' && state.index && state.route.runId) return 'run';
 	if (state.route.screen === 'evidence' && (state.index || state.adjacent)) return 'evidence';
+	if (state.route.screen === 'report' && (state.index || state.adjacent)) return 'report';
 	if (state.route.screen === 'runs' && state.index) {
 		return state.index.reports.length || state.index.runs.length || state.index.skipped ? 'runs' : 'empty';
 	}
@@ -154,6 +159,7 @@ const view = computed(() => {
 		</nav>
 		<div class="tk-end">
 			<a v-if="chip" class="tk-chip" :href="`#run/${chip.id}`" data-run-chip :title="chip.progress.startedAt">{{ chipText(chip.progress, clockTime) }}</a>
+			<KeyHelp :on="state.shortcuts" @change="(on) => dispatch('shortcuts', on)" />
 			<IconTooltip :text="themeLabel">
 				<button type="button" class="tk-icon-button" :aria-label="themeLabel" data-theme-toggle @click="dispatch('theme')">
 					<span aria-hidden="true">{{ state.theme === 'dark' ? '☀' : '◐' }}</span>
@@ -183,6 +189,7 @@ const view = computed(() => {
 		</section>
 		<RunsView v-else-if="view === 'runs'" :index="state.index" :read-report="readReport" :running="running" />
 		<EvidenceView v-else-if="view === 'evidence'" :route="state.route" :entry="state.reports[reportKey] ?? null" :source="reportSource" :adjacent="state.adjacent" @gone="(notice) => dispatch('evidence-gone', notice)" />
+		<FinishedRun v-else-if="view === 'report'" :route="state.route" :entry="state.reports[reportKey] ?? null" :adjacent="state.adjacent" />
 		<RunReview v-else-if="view === 'run'" :key="state.route.runId" :run-id="state.route.runId" :entry="state.progress[state.route.runId] ?? null" :report-id="state.runReport[state.route.runId] ?? null" />
 		<section v-else class="tk-state" data-state="not-built">
 			<h1>Not built yet</h1>

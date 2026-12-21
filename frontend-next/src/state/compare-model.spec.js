@@ -41,10 +41,11 @@ describe('compare model (R10.31)', () => {
 	it('reads the key s only without a modifier and outside form controls and frames (R10.31)', () => {
 		const div = { tagName: 'DIV' };
 		expect(isSyncKey({ key: 's', target: div })).toBe(true);
-		expect(isSyncKey({ key: 'S', target: div })).toBe(false);
+		expect(isSyncKey({ key: 'S', target: div }), 'Caps Lock').toBe(true);
+		expect(isSyncKey({ key: 'S', target: div, shiftKey: true })).toBe(false);
 		expect(isSyncKey({ key: 's', target: div, ctrlKey: true })).toBe(false);
 		expect(isSyncKey({ key: 's', target: div, repeat: true })).toBe(false);
-		for (const tagName of ['INPUT', 'SELECT', 'TEXTAREA', 'IFRAME']) expect(isSyncKey({ key: 's', target: { tagName } })).toBe(false);
+		for (const tagName of ['INPUT', 'SELECT', 'TEXTAREA', 'BUTTON', 'IFRAME']) expect(isSyncKey({ key: 's', target: { tagName } })).toBe(false);
 		expect(isSyncKey({ key: 's', target: { tagName: 'DIV', isContentEditable: true } })).toBe(false);
 	});
 });

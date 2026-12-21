@@ -1,0 +1,57 @@
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { describe, expect, it } from 'vitest';
+import { adaptReport } from '../../../src/report/model.js';
+import { changeWord, deltaLine, fixedSince, placeText, runItems, runSentence } from './decide-model.js';
+
+const raw = JSON.parse(readFileSync(resolve(process.cwd(), '../tests/fixtures/reports/v4.json'), 'utf8'));
+const report = adaptReport(raw);
+const time = (iso) => `T(${iso})`;
+
+describe('Finished run model (R10.43)', () => {
+	it('sorts the scopes of a report by class, in report order', () => {
+		const items = runItems(report);
+		expect(items.toDecide.map((item) => [item.targetId, item.viewportId, item.artifact, item.change])).toEqual([
+			['home', 'desktop', 'screenshot', 'pixel difference 0.5%'],
+			['home', 'desktop', 'content', '1 finding'],
+		]);
+		expect([items.explained, items.match]).toEqual([[], 0]);
+		// The fixture has no lint result for the target: a scope at target scope that was not measured.
+		expect(items.notMeasured).toEqual([expect.objectContaining({ targetId: 'home', viewportId: null, artifact: 'lint', word: 'missing' })]);
+		expect(runSentence(items)).toBe('2 unexplained · 1 not measured');
+	});
+	it('lists a scope that is not complete as not measured, never as match (principle 1)', () => {
+		const target = { id: 'about', title: 'About', viewports: [{ id: 'desktop', state: 'failed', artifacts: { screenshot: { state: 'failed' } } }] };
+		const items = runItems({ ...report, entries: [...report.entries, target] });
+		expect(items.notMeasured.slice(1)).toEqual([expect.objectContaining({ targetId: 'about', viewportId: 'desktop', artifact: 'screenshot', word: 'capture failed', cls: null })]);
+		expect(runSentence(items)).toBe('2 unexplained · 2 not measured');
+	});
+	it('says "No differences" only when every scope matches', () => {
+		expect(runSentence({ toDecide: [], explained: [], notMeasured: [], match: 4, oracle: 0, unclassified: 0 })).toBe('No differences · 4 match');
+		expect(runSentence({ toDecide: [], explained: [], notMeasured: [], match: 4, oracle: 0, unclassified: 1 })).toBe('1 unclassified');
+		expect(runSentence({ toDecide: [], explained: [], notMeasured: [], match: 0, oracle: 0, unclassified: 0 })).toBe('The report holds no result');
+	});
+	it('writes the delta line only for a complete delta, with the new baseline next to fixed (R9.22)', () => {
+		expect(deltaLine(report.delta, time)).toBe('vs T(2026-12-01T10:05:00.000Z): 1 new');
+		const counts = { fixed: 2, new: 0, changed: 1, open: 1, unmeasured: 1, explained: 0, unchanged: 0, added: 0, gone: 0, skipped: 0 };
+		expect(deltaLine({ ...report.delta, counts, baselineChanged: true }, time)).toBe('vs T(2026-12-01T10:05:00.000Z): 2 fixed (new baseline) · 1 changed · 1 still open · 1 not measured');
+		expect(deltaLine({ ...report.delta, counts: { ...counts, fixed: 0, changed: 0, open: 0, unmeasured: 0 } }, time)).toMatch(/: no change$/);
+		expect(deltaLine({ state: 'incompatible', counts: null }, time)).toBe('No change against the previous run: the two runs do not compare.');
+		expect(deltaLine(undefined, time)).toBeNull();
+	});
+	it('names the change of a card against the previous run', () => {
+		expect(changeWord(report.delta, { targetId: 'home', viewportId: 'desktop', artifact: 'screenshot' })).toBe('new');
+		expect(changeWord(report.delta, { targetId: 'home', viewportId: 'desktop', artifact: 'content' })).toBeNull();
+		expect(changeWord({ ...report.delta, state: 'incompatible' }, { targetId: 'home', viewportId: 'desktop', artifact: 'screenshot' })).toBeNull();
+	});
+	it('lists fixed items with the baseline flag and counts the items the report cut', () => {
+		const delta = { ...report.delta, baselineChanged: true, itemsOmitted: 3, items: [{ status: 'fixed', targetId: 'home', viewportId: 'desktop', artifact: 'screenshot' }, { status: 'new', targetId: 'x' }, null, { status: 'fixed', targetId: 7 }] };
+		expect(fixedSince(delta)).toEqual({ items: [{ targetId: 'home', viewportId: 'desktop', artifact: 'screenshot', baselineChanged: true }], omitted: 3 });
+		expect(fixedSince(null)).toEqual({ items: [], omitted: 0 });
+		expect(fixedSince({ ...delta, state: 'incompatible' }).items).toEqual([]);
+	});
+	it('names the place of an item, also at target scope', () => {
+		expect(placeText({ viewportId: 'desktop', artifact: 'screenshot' })).toBe('desktop · Visual');
+		expect(placeText({ viewportId: null, artifact: 'lint' })).toBe('whole item · lint');
+	});
+});

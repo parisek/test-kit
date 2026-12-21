@@ -109,8 +109,93 @@ describe('sources and states (R10.23, R10.27)', () => {
 		expect(wrapper.findAll('nav[aria-label=Main] a').map((a) => a.text())).toEqual(['Live']);
 		// The header path starts at that run (docs/viewer-workflow.md); report.json holds no valid time here.
 		expect(wrapper.findAll('[data-path] a').map((a) => a.text())).toEqual(['Run']);
-		expect(wrapper.find('[data-state=not-built]').exists()).toBe(true);
+		// The report fails validation: the Finished run says so (R10.27).
+		expect(wrapper.find('[data-screen=report] [data-state=error]').exists()).toBe(true);
 		wrapper.unmount();
+	});
+});
+
+describe('Finished run and keys (R10.43, R10.29)', () => {
+	const files = (report = V4) => ({ 'index.json': INDEX, 'reports/rep2/report.json': report });
+	it('shows the run sentence, the delta line, the cards to decide and the scopes not measured', async () => {
+		serve(files());
+		const wrapper = await open('#r-rep2');
+		expect(wrapper.find('[data-screen=report] h1').text()).toBe(V4.meta.title);
+		expect(wrapper.find('[data-run-sentence]').text()).toBe('2 unexplained · 1 not measured');
+		expect(wrapper.find('[data-delta]').text()).toMatch(/^vs .+: 1 new$/);
+		const cards = wrapper.findAll('[data-card]');
+		expect(cards.map((card) => card.find('.tk-record').text())).toEqual(['desktop · Visual · unexplained', 'desktop · Content · unexplained']);
+		expect(cards[0].find('[data-change]').text()).toBe('pixel difference 0.5% · new');
+		expect(cards[0].find('[data-open-evidence]').attributes('href')).toBe('#r-rep2/evidence/home/desktop/screenshot');
+		expect(wrapper.find('[data-position]').text()).toBe('1 of 2 to decide · keys j and k');
+		expect(wrapper.find('[data-not-measured]').text()).toContain('whole item · lint');
+		expect(wrapper.find('[data-not-measured] a').attributes('href')).toBe('#r-rep2/evidence/home');
+		expect(wrapper.find('[data-folded]').exists()).toBe(false);
+		expect(wrapper.find('[data-later]').text()).toContain('Not built yet on this screen');
+		wrapper.unmount();
+	});
+	it('lists fixed items with the baseline flag and folds the matching scopes', async () => {
+		const report = structuredClone(V4);
+		report.delta.baselineChanged = true;
+		report.delta.counts.fixed = 1;
+		report.delta.items.push({ status: 'fixed', targetId: 'home', viewportId: 'desktop', artifact: 'html', stateA: 'complete', stateB: 'complete', classA: 'unexplained', classB: 'match' });
+		report.findings = [];
+		serve(files(report));
+		const wrapper = await open('#r-rep2');
+		expect(wrapper.find('[data-none-to-decide]').exists()).toBe(true);
+		expect(wrapper.find('[data-folded]').text()).toBe('2 scopes match and are not listed. Tests will show them by component.');
+		expect(wrapper.find('[data-fixed]').text()).toContain('Home · desktop · HTML');
+		expect(wrapper.find('[data-fixed]').text()).toContain('the baseline changed: run A is new');
+		expect(wrapper.find('[data-delta]').text()).toContain('1 fixed (new baseline)');
+		wrapper.unmount();
+	});
+	it('moves the focus between the cards with j and k, and never from a form control', async () => {
+		serve(files());
+		const wrapper = await open('#r-rep2');
+		const cards = wrapper.findAll('[data-card]');
+		const key = (k, target = document.body) => target.dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true }));
+		key('j');
+		await flushPromises();
+		expect(document.activeElement).toBe(cards[0].element);
+		key('j', document.activeElement);
+		await flushPromises();
+		expect(document.activeElement).toBe(cards[1].element);
+		expect(wrapper.find('[data-position]').text()).toMatch(/^2 of 2 to decide/);
+		expect(cards[1].attributes('aria-current')).toBe('true');
+		key('j', document.activeElement);
+		await flushPromises();
+		expect(document.activeElement, 'j stops at the last card').toBe(cards[1].element);
+		key('K', document.activeElement);
+		await flushPromises();
+		expect(document.activeElement, 'Caps Lock K').toBe(cards[0].element);
+		const input = document.createElement('input');
+		document.body.append(input);
+		input.focus();
+		key('j', input);
+		await flushPromises();
+		expect(document.activeElement).toBe(input);
+		input.remove();
+		wrapper.unmount();
+	});
+	it('turns the single-key shortcuts off in the key help, and keeps the choice (WCAG 2.1.4)', async () => {
+		serve(files());
+		const wrapper = await open('#r-rep2');
+		await wrapper.find('[data-key-help-open]').trigger('click');
+		await flushPromises();
+		const help = document.querySelector('[data-key-help]');
+		expect([...help.querySelectorAll('dt kbd')].map((kbd) => kbd.textContent)).toEqual(['j', 'k', 's']);
+		const box = help.querySelector('[data-shortcuts] input');
+		expect(box.checked).toBe(true);
+		box.checked = false;
+		box.dispatchEvent(new Event('change'));
+		await flushPromises();
+		expect(window.localStorage.getItem('test-kit-shortcuts')).toBe('off');
+		expect(wrapper.find('[data-position]').text()).toBe('1 of 2 to decide');
+		document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'j', bubbles: true }));
+		await flushPromises();
+		expect(document.activeElement?.hasAttribute('data-card')).toBe(false);
+		wrapper.unmount();
+		window.localStorage.removeItem('test-kit-shortcuts');
 	});
 });
 

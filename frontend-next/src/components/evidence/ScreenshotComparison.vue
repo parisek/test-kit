@@ -4,13 +4,15 @@
 // the size; "Measured" gives the ratio against its limit and the page height change. The image URLs stay on the page
 // origin and inside the report folder (R10.6). Report data is untrusted: marks are placed with numbers only, and text
 // goes in as text nodes.
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import { computed, inject, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { sameOriginUrl } from '../../../../src/report/safe.js';
 import { sizeMismatchText } from '../../../../src/report/size.js';
 import { BLINK_MS, ZOOMS, canvasOf, isSyncKey, regionBox, regionText, regionsLeftOut, regionsOf, sameSize, syncedScroll, zoomWidth } from '../../state/compare-model.js';
 import { heightChange, reportSizes, sizeText } from '../../state/evidence-model.js';
 import { formatRatio } from '../../state/runs-model.js';
 
+// The key help can turn the single-key shortcuts off (PRODUCT.md, WCAG 2.1.4). Without a provider they are on.
+const shortcuts = inject('shortcuts', ref(true));
 const props = defineProps({
 	screenshot: { type: Object, default: null }, source: { type: String, required: true }, item: { type: String, required: true },
 	viewportId: { type: String, required: true }, sides: { type: Object, required: true }, limit: { type: Number, default: null },
@@ -98,7 +100,7 @@ onBeforeUnmount(() => { stopTimer(); media?.removeEventListener?.('change', read
 const sync = ref(true);
 // R10.31 key s, only while the focus is inside the comparison (WCAG 2.1.4).
 const syncKey = (event) => {
-	if (view.value !== 'side-by-side' || !isSyncKey(event)) return;
+	if (view.value !== 'side-by-side' || !shortcuts.value || !isSyncKey(event)) return;
 	event.preventDefault();
 	sync.value = !sync.value;
 };
@@ -135,7 +137,7 @@ const scrolled = (id) => {
 				<button v-for="entry in ZOOMS" :key="entry.id" type="button" class="tk-filter" :aria-pressed="zoomed === entry.id ? 'true' : 'false'" :disabled="!sizes && entry.id !== 'fit'" :data-zoom-level="entry.id" @click="zoom = entry.id">{{ entry.label }}</button>
 			</div>
 			<label v-if="regions.length" class="tk-toggle" data-mark><input v-model="marking" type="checkbox"> Mark changed areas</label>
-			<label v-if="view === 'side-by-side'" class="tk-toggle" data-sync><input v-model="sync" type="checkbox" aria-keyshortcuts="s"> Sync scroll <kbd class="tk-record">s</kbd></label>
+			<label v-if="view === 'side-by-side'" class="tk-toggle" data-sync><input v-model="sync" type="checkbox" :aria-keyshortcuts="shortcuts ? 's' : undefined"> Sync scroll <kbd v-if="shortcuts" class="tk-record">s</kbd></label>
 		</div>
 		<p v-if="!sizes" class="tk-muted" data-zoom-note>Zoom 100 % and 200 % need the image size, and this report does not record it. Fit shows the images.</p>
 		<p v-if="fallback" class="tk-notice" role="status" data-mode-fallback>{{ fallback }}</p>
