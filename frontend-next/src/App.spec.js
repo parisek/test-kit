@@ -121,7 +121,7 @@ describe('Finished run and keys (R10.43, R10.29)', () => {
 		serve(files());
 		const wrapper = await open('#r-rep2');
 		expect(wrapper.find('[data-screen=report] h1').text()).toBe(V4.meta.title);
-		expect(wrapper.find('[data-run-sentence]').text()).toBe('2 unexplained · 1 not measured');
+		expect(wrapper.find('[data-run-sentence]').text()).toBe('2 unexplained results in 1 item · 1 result not measured in 1 item');
 		expect(wrapper.find('[data-delta]').text()).toMatch(/^vs .+: 1 new$/);
 		const cards = wrapper.findAll('[data-card]');
 		expect(cards.map((card) => card.find('.tk-record').text())).toEqual(['desktop · Visual', 'desktop · Content']);

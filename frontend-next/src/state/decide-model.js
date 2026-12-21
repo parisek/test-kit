@@ -57,16 +57,23 @@ export function runItems(report) {
 }
 
 /**
- * The run sentence of a finished run (DESIGN.md, Run sentence): the counts that need a look first. A report exists,
- * so the run has ended; "No differences" shows only when no scope is unexplained, explained, not measured or unclassified.
+ * The run sentence of a finished run (DESIGN.md, Run sentence): the counts that need a look first. It counts results,
+ * one evidence type of one cell, the unit of the cards and of the delta (R9.22), and names the items they are in, so it
+ * reads against the per-item counts of Runs. A report exists, so the run has ended; "No differences" shows only when no
+ * result is unexplained, explained, not measured or unclassified.
  */
 export function runSentence(items) {
+	const plural = (count, word) => `${count} ${word}${count === 1 ? '' : 's'}`;
+	const inItems = (list) => ` in ${plural(new Set(list.map((item) => item.targetId)).size, 'item')}`;
 	const parts = [
-		[items.toDecide.length, 'unexplained'], [items.explained.length, 'explained'], [items.notMeasured.length, 'not measured'],
-		[items.oracle, 'judged by an oracle'], [items.unclassified, 'unclassified'],
-	].filter(([count]) => count > 0).map(([count, word]) => `${count} ${word}`);
+		items.toDecide.length ? `${plural(items.toDecide.length, 'unexplained result')}${inItems(items.toDecide)}` : null,
+		items.explained.length ? `${plural(items.explained.length, 'explained result')}${inItems(items.explained)}` : null,
+		items.notMeasured.length ? `${plural(items.notMeasured.length, 'result')} not measured${inItems(items.notMeasured)}` : null,
+		items.oracle ? `${plural(items.oracle, 'result')} judged by an oracle` : null,
+		items.unclassified ? `${plural(items.unclassified, 'unclassified result')}` : null,
+	].filter(Boolean);
 	if (parts.length) return parts.join(' · ');
-	return items.match ? `No differences · ${items.match} match` : 'The report holds no result';
+	return items.match ? `No differences · ${plural(items.match, 'result')} match` : 'The report holds no result';
 }
 
 /**
@@ -74,9 +81,14 @@ export function runSentence(items) {
  * "new baseline" next to "fixed" when run A changed. An `incompatible` delta never reads as "no change" (R9.20):
  * the line says that there is no delta. Returns null without a delta.
  */
+// Why an `incompatible` delta has no counts (R9.22): no report A, or a report A that does not compare.
+export const noDelta = (delta) => (delta?.since && delta.since.reportId === null && delta.since.generated === null
+	? 'No delta: there is no previous run to compare with.'
+	: 'No delta: the previous run does not compare with this run.');
+
 export function deltaLine(delta, time = (iso) => iso) {
 	if (!delta || typeof delta !== 'object') return null;
-	if (delta.state !== 'complete' || !delta.counts) return 'No delta: the previous run is missing or does not compare with this run.';
+	if (delta.state !== 'complete' || !delta.counts) return noDelta(delta);
 	const since = typeof delta.since?.generated === 'string' ? `vs ${time(delta.since.generated)}` : 'vs the previous run';
 	const c = delta.counts;
 	const n = (value) => (Number.isInteger(value) && value > 0 ? value : 0);

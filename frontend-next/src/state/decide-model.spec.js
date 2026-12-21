@@ -19,13 +19,13 @@ describe('Finished run model (R10.43)', () => {
 		expect([items.explained, items.match, items.matchCells]).toEqual([[], 0, 0]);
 		// The fixture has no lint result for the target: a scope at target scope that was not measured.
 		expect(items.notMeasured).toEqual([expect.objectContaining({ targetId: 'home', viewportId: null, artifact: 'lint', word: 'missing' })]);
-		expect(runSentence(items)).toBe('2 unexplained · 1 not measured');
+		expect(runSentence(items)).toBe('2 unexplained results in 1 item · 1 result not measured in 1 item');
 	});
 	it('lists a scope that is not complete as not measured, never as match (principle 1)', () => {
 		const target = { id: 'about', title: 'About', viewports: [{ id: 'desktop', state: 'failed', artifacts: { screenshot: { state: 'failed' } } }] };
 		const items = runItems({ ...report, entries: [...report.entries, target] });
 		expect(items.notMeasured.slice(1)).toEqual([expect.objectContaining({ targetId: 'about', viewportId: 'desktop', artifact: 'screenshot', word: 'capture failed', cls: null })]);
-		expect(runSentence(items)).toBe('2 unexplained · 2 not measured');
+		expect(runSentence(items)).toBe('2 unexplained results in 1 item · 2 results not measured in 2 items');
 	});
 	it('reads a legacy row without artifacts as one screenshot scope, never as no result', () => {
 		const legacy = { id: 'old', title: 'Old', viewports: [{ id: 'desktop', ratio: 4 }, { id: 'mobile', state: 'failed', artifacts: {} }] };
@@ -34,8 +34,8 @@ describe('Finished run model (R10.43)', () => {
 		expect(items.notMeasured.map((item) => [item.viewportId, item.artifact])).toEqual([['mobile', 'screenshot']]);
 	});
 	it('says "No differences" only when every scope matches', () => {
-		expect(runSentence({ toDecide: [], explained: [], notMeasured: [], match: 4, oracle: 0, unclassified: 0 })).toBe('No differences · 4 match');
-		expect(runSentence({ toDecide: [], explained: [], notMeasured: [], match: 4, oracle: 0, unclassified: 1 })).toBe('1 unclassified');
+		expect(runSentence({ toDecide: [], explained: [], notMeasured: [], match: 4, oracle: 0, unclassified: 0 })).toBe('No differences · 4 results match');
+		expect(runSentence({ toDecide: [], explained: [], notMeasured: [], match: 4, oracle: 0, unclassified: 1 })).toBe('1 unclassified result');
 		expect(runSentence({ toDecide: [], explained: [], notMeasured: [], match: 0, oracle: 0, unclassified: 0 })).toBe('The report holds no result');
 	});
 	it('writes the delta line only for a complete delta, with the new baseline next to fixed (R9.22)', () => {
@@ -43,7 +43,8 @@ describe('Finished run model (R10.43)', () => {
 		const counts = { fixed: 2, new: 0, changed: 1, open: 1, unmeasured: 1, explained: 0, unchanged: 0, added: 0, gone: 0, skipped: 0 };
 		expect(deltaLine({ ...report.delta, counts, baselineChanged: true }, time)).toBe('vs T(2026-12-01T10:05:00.000Z): 2 fixed (new baseline) · 1 changed · 1 still open · 1 not measured');
 		expect(deltaLine({ ...report.delta, counts: { ...counts, fixed: 0, changed: 0, open: 0, unmeasured: 0 } }, time)).toMatch(/: no change$/);
-		expect(deltaLine({ state: 'incompatible', counts: null }, time), 'never "no change" (R9.20)').toBe('No delta: the previous run is missing or does not compare with this run.');
+		expect(deltaLine({ state: 'incompatible', counts: null, since: { reportId: 'r1', generated: 'x' } }, time), 'never "no change" (R9.20)').toBe('No delta: the previous run does not compare with this run.');
+		expect(deltaLine({ state: 'incompatible', counts: null, since: { reportId: null, generated: null } }, time)).toBe('No delta: there is no previous run to compare with.');
 		const others = { ...counts, fixed: 0, changed: 0, open: 0, unmeasured: 0, explained: 2, added: 3, gone: 4, skipped: 1 };
 		expect(deltaLine({ ...report.delta, counts: others }, time)).toBe('vs T(2026-12-01T10:05:00.000Z): 2 explained · 3 added · 4 gone · 1 not selected');
 		expect(deltaLine(undefined, time)).toBeNull();

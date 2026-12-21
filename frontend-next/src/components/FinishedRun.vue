@@ -4,7 +4,7 @@
 // Keys j and k move between the items to decide (R10.29). Report data is untrusted: only text nodes, and links
 // built by buildRoute.
 import { computed, inject, nextTick, onBeforeUnmount, onMounted, ref } from 'vue';
-import { changeWord, deltaLine, evidenceRoute, fixedSince, placeText, runItems, runSentence } from '../state/decide-model.js';
+import { changeWord, deltaLine, evidenceRoute, noDelta, fixedSince, placeText, runItems, runSentence } from '../state/decide-model.js';
 import { singleKey } from '../state/keys.js';
 import { headerLine } from '../../../src/report/scope.js';
 import { buildRoute } from '../state/route.js';
@@ -125,7 +125,7 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onKey));
 				</ul>
 				<p v-if="fixed.omitted" class="tk-muted" data-fixed-omitted>The report lists {{ fixed.omitted }} more {{ fixed.omitted === 1 ? 'change' : 'changes' }} of the delta that it does not hold in full.</p>
 			</template>
-				<p v-if="!fixed.items.length && !fixed.omitted" class="tk-muted" data-fixed-none>{{ report.delta?.state === 'complete' ? 'Fixed since: nothing.' : report.delta ? 'Fixed since: no delta, the previous run does not compare.' : 'Fixed since: no delta in this report.' }}</p>
+				<p v-if="!fixed.items.length && !fixed.omitted" class="tk-muted" data-fixed-none>{{ report.delta?.state === 'complete' ? 'Fixed since: nothing.' : report.delta ? `Fixed since: ${noDelta(report.delta).replace(/^No delta: /, 'no delta, ')}` : 'Fixed since: no delta in this report.' }}</p>
 			</aside>
 			</div>
 		</template>
