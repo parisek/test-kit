@@ -46,6 +46,24 @@ describe('the Live page (R10.17, R10.70, R10.71, R10.76)', () => {
 		wrapper.unmount();
 	});
 
+	it('writes a Live hash that arrives by a link back in its resolved form (V2)', async () => {
+		vi.stubGlobal('fetch', respond(index));
+		const wrapper = mount(LiveView, { attachTo: document.body });
+		await flushPromises();
+		const length = history.length;
+		location.hash = '#live/nope/local/production/desktop?layout=grid';
+		await new Promise((done) => setTimeout(done, 0));
+		await flushPromises();
+		expect(location.hash).toBe('#live/home/local/production/desktop?layout=swap&zoom=fit&show=a&sync=on&height=viewport');
+		expect(wrapper.find('[data-live-notice]').exists()).toBe(true);
+		location.hash = '#live';
+		await new Promise((done) => setTimeout(done, 0));
+		await flushPromises();
+		expect(location.hash).toBe('#live/home/local/production/desktop?layout=swap&zoom=fit&show=a&sync=on&height=viewport');
+		expect(history.length).toBe(length + 2);
+		wrapper.unmount();
+	});
+
 	it('accepts a scroll message only from the origin and the window of its frame', async () => {
 		vi.stubGlobal('fetch', respond(index));
 		const wrapper = mount(LiveView, { attachTo: document.body });

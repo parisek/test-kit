@@ -181,12 +181,12 @@ button.tk-tab[aria-selected=true] { color: var(--ui-text); border-bottom-color: 
 .tk-plain-list .tk-verdict, .tk-atlas th .tk-muted { margin-left: 0.5ch; }
 /* R10.70: the Live page of R10.17 in the full window width (DESIGN.md Layout). */
 .tk-live-pickers { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: end; }
-.tk-live-pickers label { display: grid; gap: 4px; font-size: 0.8125rem; font-weight: 500; color: var(--ui-muted); }
+.tk-live-pickers label { min-width: 0; overflow-wrap: anywhere; display: grid; gap: 4px; font-size: 0.8125rem; font-weight: 500; color: var(--ui-muted); }
 .tk-live-pickers select { min-height: 2rem; min-width: 0; max-width: 16rem; padding: 0 8px; border: 1px solid var(--ui-control-border); border-radius: 0.25rem; background: var(--ui-surface); color: var(--ui-text); font: inherit; font-size: 0.9375rem; }
 @media (pointer: coarse) { .tk-live-pickers select { min-height: 2.75rem; } }
 .tk-live-sentence { margin: 8px 0 0; }
 .tk-live-bar { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; margin: 16px 0 8px; font-size: 0.8125rem; }
-.tk-live-bar p { margin: 0; }
+.tk-live-bar p { margin: 0; min-width: 0; overflow-wrap: anywhere; }
 .tk-live-bar kbd { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.75rem; }
 .tk-note { margin: 8px 0; font-size: 0.8125rem; color: var(--ui-muted); max-width: 75ch; }
 .tk-live-stage { display: flex; gap: 16px; align-items: flex-start; }

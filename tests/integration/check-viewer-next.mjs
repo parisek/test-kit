@@ -63,14 +63,15 @@ const ATLAS_REPORT = (() => {
 // R10.70: /live/ serves the build with a live.json of two side servers, as `serve --live` does. Each side page sends
 // the ready message of the scroll script (R10.18 item 6), so no side reads as not answering.
 const sidePage = (name) => `<!doctype html><title>${name}</title><body style="margin:0"><div style="height:3000px">${name}</div><script>parent.postMessage({ type: 'test-kit/live-ready' }, '*');</script>`;
-const sides = await Promise.all(['local', 'production'].map(async (name) => {
+// The third side has an id of 150 characters: it must wrap, not scroll the page (R10.22).
+const sides = await Promise.all(['local', 'production', `s${'x'.repeat(149)}`].map(async (name) => {
 	const side = createServer((req, res) => { res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' }); res.end(sidePage(name)); });
 	await new Promise((ok) => side.listen(0, '127.0.0.1', ok));
 	return { name, server: side, origin: `http://127.0.0.1:${side.address().port}` };
 }));
 const LIVE = JSON.stringify({
 	sides: sides.map(({ name, origin }) => ({ id: name, origin })),
-	targets: [{ id: 'home', paths: { local: '/', production: '/start' } }],
+	targets: [{ id: 'home', paths: { local: '/', production: '/start', [sides[2].name]: '/' } }],
 	viewports: [{ id: 'desktop', width: 1440, height: 900 }, { id: 'mobile', width: 390, height: 844 }],
 });
 const LIVE_CSP = `${CSP}; frame-src ${sides.map(({ origin }) => origin).join(' ')}`;
@@ -348,6 +349,11 @@ try {
 			window.__violations = [];
 			document.addEventListener('securitypolicyviolation', (e) => window.__violations.push(`${e.violatedDirective} ${e.blockedURI}`));
 		});
+		// A long side id in swap layout wraps and leaves no sideways scroll.
+		await page.goto(`${url}live/#live/home/${sides[2].name}/local/desktop?layout=swap`);
+		await page.waitForSelector('[data-live-showing]');
+		const wide = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+		assert.ok(wide <= 0, `a 150-character side id gives no horizontal page scroll on Live at ${width} px, got ${wide}`);
 		await page.goto(`${url}live/#live/home/local/production/desktop?layout=side-by-side`);
 		await page.waitForSelector('[data-live-sentence]');
 		assert.equal(await page.locator('[data-live-sentence]').textContent(), 'live pages, not evidence · no verdict here');

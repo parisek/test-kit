@@ -141,7 +141,15 @@ watch(() => [choice.targetId, choice.sideA, choice.sideB, choice.viewportId], ()
 	clearTimeout(timers.settle);
 });
 watch(() => [choice.layout, choice.sync], () => { guard = { a: null, b: null }; clearTimeout(timers.settle); });
-const onHash = () => readHash();
+// A Live hash that arrives by a link (the header path "Live", or a link with an unknown part) is written back in its
+// resolved form, so the address names the view shown (V2).
+// A hash navigation fires popstate and then hashchange: the second event finds the hash that the page wrote and keeps
+// the view and its notice.
+const onHash = () => {
+	if (index.value?.usable && location.hash === buildLiveHash(choice)) return;
+	readHash();
+	write({ replace: true });
+};
 const onResize = () => { windowHeight.value = window.innerHeight; };
 onMounted(async () => {
 	window.addEventListener('message', onMessage);
