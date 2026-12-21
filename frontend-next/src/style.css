@@ -97,7 +97,7 @@
 .tk-stage { position: relative; max-width: none; }
 .tk-shot .tk-stage img { display: block; width: 100%; height: auto; max-width: none; }
 .tk-shot .tk-stage img.tk-over { position: absolute; top: 0; left: 0; }
-/* The split line of the Slider, in the border color with an outline for contrast on any image. */
+/* The split line of the Slider, in the active surface color with an outline for contrast on any image. */
 .tk-split { position: absolute; top: 0; bottom: 0; width: 2px; margin-left: -1px; background: var(--ui-active-surface); outline: 1px solid var(--ui-surface); pointer-events: none; }
 /* DESIGN.md "Evidence marks": border and active colors, a dashed line, a legend in words under the image. */
 .tk-area { position: absolute; border: 2px dashed var(--ui-active-surface); outline: 1px solid var(--ui-surface); pointer-events: none; }

@@ -15,6 +15,7 @@ describe('Evidence model (R10.30)', () => {
 	it('shows a viewport of the report that the item lacks as an absent cell (R10.27)', () => {
 		const wide = { ...report, meta: { ...report.meta, viewports: [...report.meta.viewports, { id: 'mobile' }] } };
 		expect(viewportRow(wide, home).at(-1)).toEqual({ id: 'mobile', cls: null, word: 'missing', present: false });
+		expect(viewportRow(wide, { id: '@project', viewports: [] }), 'an entry without viewport rows').toEqual([]);
 		expect(resolveItem(wide, { targetId: 'home', viewportId: 'mobile' })).toMatchObject({ viewportId: 'desktop', notice: 'viewport' });
 	});
 	it('reads the diagnostic and the availability of a cell as short text (R10.27)', () => {
@@ -23,11 +24,13 @@ describe('Evidence model (R10.30)', () => {
 			{ id: 'b', error: { message: 'Timeout' } },
 			{ id: 'c', error: true },
 			{ id: 'd' },
+			{ id: 'e', state: 'failed', diagnostic: 'Capture fails.', availability: { a: 'capture-error', b: 'ok' } },
 		] };
 		expect(cellFacts(target, 'a')).toEqual({ error: 'x'.repeat(2000), availability: { a: 'served', b: 'unknown' } });
 		expect(cellFacts(target, 'b')).toEqual({ error: 'Timeout', availability: null });
 		expect(cellFacts(target, 'c').error).toMatch(/no message/);
 		expect(cellFacts(target, 'd')).toEqual({ error: null, availability: null });
+		expect(cellFacts(target, 'e')).toEqual({ error: 'Capture fails.', availability: { a: 'capture-error', b: 'ok' } });
 		expect(cellFacts(target, 'zz')).toEqual({ error: null, availability: null });
 	});
 	it('counts the findings of an item that belong to no viewport', () => {

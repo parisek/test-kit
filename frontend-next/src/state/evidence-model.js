@@ -28,6 +28,8 @@ export const targetOf = (report, targetId) => report?.entries?.find((target) => 
  */
 export function viewportRow(report, target) {
 	if (!report || !target) return [];
+	// An entry with no viewport rows (the `@project` entry) has no viewport row at all, never a row of "missing" cells.
+	if (!target.viewports?.length) return [];
 	const own = new Set(target.viewports.map((row) => row.id));
 	return (report.meta?.viewports ?? []).map((row) => {
 		if (!own.has(row.id)) return { id: row.id, cls: null, word: 'missing', present: false };
@@ -39,13 +41,13 @@ export function viewportRow(report, target) {
 
 const text = (value, max = 2000) => (typeof value === 'string' && value ? value.slice(0, max) : null);
 /**
- * The facts of a cell that explain its state (R10.27): the diagnostic of a failed cell (`error`, as text or as
- * `{ message }`) and the availability of A and B. Report data is untrusted: only short strings, shown as text.
+ * The facts of a cell that explain its state (R10.27): the diagnostic of the cell (`diagnostic`, as `compareRuns`
+ * writes it; a v1 row has `error`, as text or as `{ message }`) and the availability of A and B. Report data is untrusted: only short strings, shown as text.
  */
 export function cellFacts(target, viewportId) {
 	const row = target?.viewports?.find((item) => item.id === viewportId);
 	if (!row) return { error: null, availability: null };
-	const error = text(row.error) ?? text(row.error?.message) ?? (row.error ? 'The cell failed. The report gives no message.' : null);
+	const error = text(row.diagnostic) ?? text(row.error) ?? text(row.error?.message) ?? (row.error || row.diagnostic ? 'The cell failed. The report gives no message.' : null);
 	const side = (id) => text(row.availability?.[id], 40);
 	const availability = row.availability && typeof row.availability === 'object' ? { a: side('a') ?? 'unknown', b: side('b') ?? 'unknown' } : null;
 	return { error, availability };
