@@ -67,7 +67,7 @@ describe('App frame (R10.22, R10.28)', () => {
 		const wrapper = await open('#bogus');
 		expect(wrapper.find('[data-notice]').text()).toMatch(/Runs opens instead/);
 		expect(wrapper.find('nav a[aria-current=page]').text()).toBe('Runs');
-		window.location.hash = '#component/card';
+		window.location.hash = '#page/home';
 		window.dispatchEvent(new HashChangeEvent('hashchange'));
 		await wrapper.vm.$nextTick();
 		expect(wrapper.find('[data-notice]').exists()).toBe(false);
@@ -432,6 +432,44 @@ describe('Evidence (R10.30, R10.31)', () => {
 		const wrapper = await open('#evidence/home/desktop');
 		expect(wrapper.find('[data-screen=evidence] h1').text()).toBe('Home');
 		expect(wrapper.find('[data-tab=screenshot]').attributes('href')).toBe('#evidence/home/desktop/screenshot');
+		wrapper.unmount();
+	});
+});
+
+describe('Component (R10.64, R10.67)', () => {
+	const ONE = '2026-12-18T10-00-02-000Z-1-abcdef0';
+	const index = { schemaVersion: 1, reports: [
+		{ id: ONE, path: `reports/${ONE}/report.json`, createdAt: '2026-12-18T10:00:02.000Z', kind: 'update', targets: 1, viewports: 1, summary: null },
+	], runs: [] };
+	it('opens a component of the map and shows where it is used', async () => {
+		serve({ 'index.json': index, [`reports/${ONE}/report.json`]: V4 });
+		const wrapper = await open('#component/card');
+		expect(wrapper.find('[data-screen=component]').exists()).toBe(true);
+		expect(wrapper.find('[data-no-target]').exists()).toBe(true);
+		await wrapper.find('[data-tabs]').trigger('keydown', { key: 'End' });
+		expect(wrapper.find('[data-tab=where]').attributes('aria-selected')).toBe('true');
+		expect(wrapper.find('[role=tabpanel]').attributes('aria-labelledby')).toBe('component-tab-where');
+		expect(wrapper.find('[data-side=b] a').attributes('href')).toBe('#page/home');
+		expect(wrapper.find('[data-side=a] [data-unmeasured]').text()).toContain('missing');
+		expect(wrapper.find('[data-side=a] h2').text()).toBe('Side A: not measured');
+		expect(wrapper.find('[data-side=a] [data-none-used]').text()).toContain('No measured page');
+		wrapper.unmount();
+	});
+	it('names a newer report that it could not read (R10.60)', async () => {
+		const NEWER = '2026-12-18T10-00-03-000Z-1-abcdef0';
+		const rows = [{ id: NEWER, path: null, createdAt: '2026-12-18T10:00:03.000Z', kind: 'update', targets: 1, viewports: 1, summary: null }, ...index.reports];
+		serve({ 'index.json': { ...index, reports: rows }, [`reports/${ONE}/report.json`]: V4 });
+		const wrapper = await open('#component/card');
+		expect(wrapper.findAll('[data-unread]').length).toBe(1);
+		wrapper.unmount();
+	});
+	it('opens Tests with a notice that names an unknown id', async () => {
+		serve({ 'index.json': index, [`reports/${ONE}/report.json`]: V4 });
+		const wrapper = await open('#component/nav');
+		await new Promise((resolve) => setTimeout(resolve, 0));
+		await wrapper.vm.$nextTick();
+		expect(wrapper.find('[data-screen=tests]').exists()).toBe(true);
+		expect(wrapper.find('[data-notice]').text()).toBe('The last finished run has no component “nav”. Tests opens instead.');
 		wrapper.unmount();
 	});
 });
