@@ -156,6 +156,19 @@ describe('Finished run and keys (R10.43, R10.29)', () => {
 		expect(wrapper.find('[data-delta]').text()).toContain('1 fixed (new baseline)');
 		wrapper.unmount();
 	});
+	it('shows no delta line and no "Fixed since" for an incompatible delta (R10.43)', async () => {
+		const report = structuredClone(V4);
+		report.delta = { ...report.delta, state: 'incompatible', counts: null, items: [], itemsOmitted: 0, diagnostic: 'the settings hash differs' };
+		serve(files(report));
+		const wrapper = await open('#r-rep2');
+		expect(wrapper.find('[data-run-sentence]').exists()).toBe(true);
+		expect(wrapper.find('[data-delta]').exists()).toBe(false);
+		expect(wrapper.find('[data-fixed]').exists()).toBe(false);
+		expect(wrapper.find('[data-fixed-none]').exists()).toBe(false);
+		expect(wrapper.find('[data-fixed-omitted]').exists()).toBe(false);
+		expect(wrapper.text()).not.toMatch(/no change|nothing changed/i);
+		wrapper.unmount();
+	});
 	it('moves the focus between the cards with j and k, and never from a form control', async () => {
 		serve(files());
 		const wrapper = await open('#r-rep2');
@@ -582,6 +595,67 @@ describe('Evidence (R10.30, R10.31)', () => {
 		const wrapper = await open('#evidence/home/desktop');
 		expect(wrapper.find('[data-screen=evidence] h1').text()).toBe('Home');
 		expect(wrapper.find('[data-tab=screenshot]').attributes('href')).toBe('#evidence/home/desktop/screenshot');
+		wrapper.unmount();
+	});
+});
+
+describe('Tests atlas (R10.60, R10.63)', () => {
+	const NEW = '2026-12-18T10-00-02-000Z-1-abcdef0';
+	const OLD = '2026-12-18T10-00-01-000Z-1-abcdef0';
+	const index = { schemaVersion: 1, reports: [
+		{ id: NEW, path: `reports/${NEW}/report.json`, createdAt: '2026-12-18T10:00:02.000Z', kind: 'update', targets: 1, viewports: 1, summary: null },
+		{ id: OLD, path: `reports/${OLD}/report.json`, createdAt: '2026-12-18T10:00:01.000Z', kind: 'update', targets: 1, viewports: 1, summary: null },
+	], runs: [] };
+	it('shows the rows of the last finished run and says which newer report could not be read', async () => {
+		serve({ 'index.json': index, [`reports/${OLD}/report.json`]: V4 });
+		const wrapper = await open('#tests');
+		expect(wrapper.find('[data-screen=tests]').exists()).toBe(true);
+		expect(wrapper.findAll('[data-unread]').length).toBe(1);
+		expect(wrapper.find('[data-row=home] th a').attributes('href')).toBe('#page/home');
+		expect(wrapper.find('[data-row=home] [data-cell=screenshot] a').attributes('href')).toBe(`#r-${OLD}/evidence/home/desktop/screenshot`);
+		expect(wrapper.find('[data-showing]').text()).toBe('Showing 1 of 1');
+		expect(wrapper.find('[data-not-selected]').text()).toContain('Speed');
+		wrapper.unmount();
+	});
+	it('keeps the filter in the hash and replaces the history entry', async () => {
+		serve({ 'index.json': index, [`reports/${NEW}/report.json`]: V4, [`reports/${OLD}/report.json`]: V4 });
+		const wrapper = await open('#tests');
+		const replace = vi.spyOn(window.history, 'replaceState');
+		await wrapper.find('[data-filter=differences]').trigger('click');
+		expect(replace).toHaveBeenCalledWith(null, '', '#tests?filter=differences');
+		expect(wrapper.find('[data-filter=differences]').attributes('aria-current')).toBe('true');
+		wrapper.unmount();
+	});
+	it('drops a typed search with a colon and keeps the filter and the viewport (R10.14, R10.63)', async () => {
+		serve({ 'index.json': index, [`reports/${NEW}/report.json`]: V4 });
+		const wrapper = await open('#tests?filter=differences');
+		const replace = vi.spyOn(window.history, 'replaceState');
+		await wrapper.find('[data-search]').setValue('10:30');
+		await wrapper.find('form.tk-search').trigger('submit');
+		expect(replace).toHaveBeenLastCalledWith(null, '', '#tests?filter=differences');
+		expect(wrapper.find('[data-search-dropped]').text()).toContain('colon');
+		await wrapper.find('[data-search]').setValue('home');
+		await wrapper.find('form.tk-search').trigger('submit');
+		expect(replace).toHaveBeenLastCalledWith(null, '', '#tests?filter=differences&q=home');
+		expect(wrapper.find('[data-search-dropped]').exists()).toBe(false);
+		wrapper.unmount();
+	});
+	it('says that a run is running and keeps the last finished run (R10.60)', async () => {
+		const now = new Date().toISOString();
+		const progress = { schemaVersion: 1, runId: 'run9', command: 'after', side: 'local', state: 'running', startedAt: now, updatedAt: now,
+			cells: { total: 8, done: 5, failed: 0 }, current: { targetId: 'home', viewportId: 'mobile', step: 'settle', stepStartedAt: now },
+			estimate: { remainingMs: null, basis: 'none' } };
+		const running = { ...index, runs: [{ id: 'run9', createdAt: now, path: 'runs/run9/run.json', progress: 'runs/run9/progress.json' }] };
+		serve({ 'index.json': running, 'runs/run9/progress.json': progress, [`reports/${NEW}/report.json`]: V4 });
+		const wrapper = await open('#tests');
+		expect(wrapper.find('[data-last-finished]').text()).toContain('A run is running now');
+		expect(wrapper.find('[data-row=home]').exists()).toBe(true);
+		wrapper.unmount();
+	});
+	it('shows the empty state when no report loads', async () => {
+		serve({ 'index.json': index });
+		const wrapper = await open('#tests');
+		expect(wrapper.find('[data-screen=tests] [data-state=empty]').exists()).toBe(true);
 		wrapper.unmount();
 	});
 });

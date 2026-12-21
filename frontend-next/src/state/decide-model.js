@@ -78,17 +78,13 @@ export function runSentence(items) {
 
 /**
  * The delta line (R9.22, R10.43): the counts of a `complete` delta, each status of R9.21 that has a count, with
- * "new baseline" next to "fixed" when run A changed. An `incompatible` delta never reads as "no change" (R9.20):
- * the line says that there is no delta. Returns null without a delta.
+ * "new baseline" next to "fixed" when run A changed. The line shows only for a `complete` delta (R10.43; DESIGN.md
+ * "Run sentence": only when both runs compare). An `incompatible` delta, or none, gives null: no line, and so never
+ * "no change" (R9.20).
  */
-// Why an `incompatible` delta has no counts (R9.22): no report A, or a report A that does not compare.
-export const noDelta = (delta) => (delta?.since && delta.since.reportId === null && delta.since.generated === null
-	? 'No delta: there is no previous run to compare with.'
-	: 'No delta: the previous run does not compare with this run.');
-
 export function deltaLine(delta, time = (iso) => iso) {
 	if (!delta || typeof delta !== 'object') return null;
-	if (delta.state !== 'complete' || !delta.counts) return noDelta(delta);
+	if (delta.state !== 'complete' || !delta.counts) return null;
 	const since = typeof delta.since?.generated === 'string' ? `vs ${time(delta.since.generated)}` : 'vs the previous run';
 	const c = delta.counts;
 	const n = (value) => (Number.isInteger(value) && value > 0 ? value : 0);
@@ -114,7 +110,7 @@ export function changeWord(delta, item) {
 export function fixedSince(delta) {
 	const items = deltaItems(delta).filter((item) => item.status === 'fixed' && typeof item.targetId === 'string')
 		.map((item) => ({ targetId: item.targetId, viewportId: typeof item.viewportId === 'string' ? item.viewportId : null, artifact: typeof item.artifact === 'string' ? item.artifact : null, baselineChanged: delta.baselineChanged === true }));
-	const omitted = Number.isInteger(delta?.itemsOmitted) && delta.itemsOmitted > 0 ? delta.itemsOmitted : 0;
+	const omitted = delta?.state === 'complete' && Number.isInteger(delta.itemsOmitted) && delta.itemsOmitted > 0 ? delta.itemsOmitted : 0;
 	return { items, omitted };
 }
 
