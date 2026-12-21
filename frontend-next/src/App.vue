@@ -29,6 +29,8 @@ const onHash = () => dispatch('hash', window.location.hash);
 // PRODUCT.md, WCAG 2.1.4: every single-key shortcut reads this view setting.
 provide('shortcuts', computed(() => state.shortcuts));
 provide('setShortcuts', (on) => dispatch('shortcuts', on));
+provide('collected', computed(() => state.collected));
+provide('collect', (entry) => dispatch('collect', entry));
 
 const get = async (path) => {
 	const response = await fetch(path, { cache: 'no-store' });
@@ -188,7 +190,7 @@ const view = computed(() => {
 		</section>
 		<RunsView v-else-if="view === 'runs'" :index="state.index" :read-report="readReport" :running="running" />
 		<EvidenceView v-else-if="view === 'evidence'" :route="state.route" :entry="state.reports[reportKey] ?? null" :source="reportSource" :adjacent="state.adjacent" @gone="(notice) => dispatch('evidence-gone', notice)" />
-		<FinishedRun v-else-if="view === 'report'" :key="reportKey" :route="state.route" :entry="state.reports[reportKey] ?? null" :adjacent="state.adjacent" />
+		<FinishedRun v-else-if="view === 'report'" :key="reportKey" :route="state.route" :entry="state.reports[reportKey] ?? null" :adjacent="state.adjacent" :source="reportSource" />
 		<RunReview v-else-if="view === 'run'" :key="state.route.runId" :run-id="state.route.runId" :entry="state.progress[state.route.runId] ?? null" :report-id="state.runReport[state.route.runId] ?? null" />
 		<section v-else class="tk-state" data-state="not-built">
 			<h1>Not built yet</h1>

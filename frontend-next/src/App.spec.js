@@ -128,7 +128,7 @@ describe('Finished run and keys (R10.43, R10.29)', () => {
 		expect(cards[0].find('.tk-verdict[data-status=unexplained]').text()).toBe('unexplained');
 		expect(cards[0].find('[data-change]').text()).toBe('pixel difference 0.5% · new');
 		expect(cards[0].find('[data-open-evidence]').attributes('href')).toBe('#r-rep2/evidence/home/desktop/screenshot');
-		expect(wrapper.find('[data-position]').text()).toBe('1 of 2 to decide · keys j and k');
+		expect(wrapper.find('[data-position]').text()).toBe('1 of 2 to decide · keys j and k, 1 to 4 on the card in focus');
 		expect(wrapper.find('[data-not-measured]').text()).toContain('whole item · lint');
 		expect(wrapper.find('[data-not-measured] a').attributes('href')).toBe('#r-rep2/evidence/home');
 		expect(wrapper.find('[data-folded]').exists()).toBe(false);
@@ -193,13 +193,54 @@ describe('Finished run and keys (R10.43, R10.29)', () => {
 		input.remove();
 		wrapper.unmount();
 	});
+	it('copies the action of a card with keys 1 to 4 and collects it (R10.40 to R10.42)', async () => {
+		const writes = [];
+		vi.stubGlobal('navigator', { ...navigator, clipboard: { writeText: async (text) => { writes.push(text); } } });
+		serve(files());
+		const wrapper = await open('#r-rep2');
+		const card = wrapper.findAll('[data-card]')[0];
+		expect(card.findAll('[data-group]').map((g) => g.find('.tk-decide-label').text())).toEqual(['This is OK', 'This is not OK', 'Not sure yet']);
+		expect(card.find('[data-action=known] kbd').text()).toBe('1');
+		expect(wrapper.find('[data-collected-empty]').exists()).toBe(true);
+		card.element.focus();
+		card.element.dispatchEvent(new KeyboardEvent('keydown', { key: '1', bubbles: true }));
+		await flushPromises();
+		expect(writes).toEqual([expect.stringMatching(/^test-kit record-known reports\/rep2\/report\.json --config FILE --target home --viewport desktop --artifact screenshot --cause ID --reason TEXT$/)]);
+		expect(card.find('[data-command-box] pre').text()).toBe(writes[0]);
+		expect(card.find('[data-copy-status]').text()).toBe('Copied 1 line: Known difference. Collected: 1 record-known.');
+		card.element.dispatchEvent(new KeyboardEvent('keydown', { key: '2', bubbles: true }));
+		await flushPromises();
+		expect(writes[1]).toMatch(/#r-rep2\/evidence\/home\/desktop\/screenshot$/);
+		expect(wrapper.find('[data-collected-count]').text()).toBe('1 record-known · 1 link');
+		// A key never acts on a card that is not in focus.
+		card.element.blur();
+		document.body.dispatchEvent(new KeyboardEvent('keydown', { key: '4', bubbles: true }));
+		await flushPromises();
+		expect(writes).toHaveLength(2);
+		await wrapper.find('[data-copy-all]').trigger('click');
+		await flushPromises();
+		expect(writes[2]).toBe(`${writes[0]}\n${writes[1]}`);
+		wrapper.unmount();
+	});
+	it('opens the command box when the browser refuses the copy, and says so', async () => {
+		vi.stubGlobal('navigator', { ...navigator, clipboard: { writeText: async () => { throw new Error('denied'); } } });
+		serve(files());
+		const wrapper = await open('#r-rep2');
+		const card = wrapper.findAll('[data-card]')[0];
+		await card.find('[data-action=noise]').trigger('click');
+		await flushPromises();
+		expect(card.find('[data-command-box] pre').text()).toBe('test-kit run --config FILE --target home --viewport desktop');
+		expect(card.find('[data-copy-status]').text()).toMatch(/^The browser refused the copy/);
+		expect(wrapper.find('[data-collected-count]').text()).toBe('1 re-capture');
+		wrapper.unmount();
+	});
 	it('turns the single-key shortcuts off in the key help, and keeps the choice (WCAG 2.1.4)', async () => {
 		serve(files());
 		const wrapper = await open('#r-rep2');
 		await wrapper.find('[data-key-help-open]').trigger('click');
 		await flushPromises();
 		const help = document.querySelector('[data-key-help]');
-		expect([...help.querySelectorAll('dt kbd')].map((kbd) => kbd.textContent)).toEqual(['j', 'k', 's']);
+		expect([...help.querySelectorAll('dt kbd')].map((kbd) => kbd.textContent)).toEqual(['j', 'k', '1', '2', '3', '4', 's']);
 		const box = help.querySelector('[data-shortcuts] input');
 		expect(box.checked).toBe(true);
 		box.checked = false;

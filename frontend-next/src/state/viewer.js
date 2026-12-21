@@ -26,6 +26,8 @@ export function createViewer({ storage, hash = '', adjacent = false } = {}) {
 		// R10.30: the validated reports read for a screen, by report id ('' for the adjacent report.json):
 		// { status: 'loading' | 'ready' | 'error', report, error }.
 		reports: {},
+		// R10.42: what the person copied in this page view. It lives in the memory of the page; a reload empties it.
+		collected: [],
 	});
 	const setRoute = (value) => {
 		state.hash = value;
@@ -39,6 +41,9 @@ export function createViewer({ storage, hash = '', adjacent = false } = {}) {
 		} else if (action === 'shortcuts') {
 			state.shortcuts = value === true;
 			writeShortcuts(storage, state.shortcuts);
+		} else if (action === 'collect') {
+			// At most 200 entries: the oldest leave first. The lines are the copied text, built by state/commands.js.
+			if (value && Array.isArray(value.lines) && value.lines.length) state.collected = [...state.collected, value].slice(-200);
 		} else if (action === 'hash') {
 			setRoute(value);
 		} else if (action === 'refresh') {

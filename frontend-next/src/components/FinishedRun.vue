@@ -1,18 +1,25 @@
 <script setup>
 // Finished run (R10.43, #576, step 1): the run sentence and the delta line, the items to decide (unexplained), the
 // explained items, the scopes that were not measured, the folded line of the matching scopes and "fixed since".
-// Keys j and k move between the items to decide (R10.29). Report data is untrusted: only text nodes, and links
-// built by buildRoute.
+// Keys j and k move between the items to decide (R10.29); keys 1 to 4 act on the card in focus (R10.40). Each card has
+// its decision group, and Collected sits in the context column (R10.42). Report data is untrusted: only text nodes,
+// and links built by buildRoute.
 import { computed, inject, nextTick, onBeforeUnmount, onMounted, ref } from 'vue';
 import { changeWord, deltaLine, evidenceRoute, noDelta, fixedSince, placeText, runItems, runSentence } from '../state/decide-model.js';
 import { singleKey } from '../state/keys.js';
 import { headerLine } from '../../../src/report/scope.js';
 import { buildRoute } from '../state/route.js';
 import KeyHelp from './KeyHelp.vue';
+import DecisionGroup from './DecisionGroup.vue';
+import CollectedTray from './CollectedTray.vue';
+import { collectedText, decisionGroup, linesText } from '../state/commands.js';
 import { clockTime } from '../state/time.js';
 
-const props = defineProps({ route: { type: Object, required: true }, entry: { type: Object, default: null }, adjacent: { type: Boolean, default: false } });
+const props = defineProps({ route: { type: Object, required: true }, entry: { type: Object, default: null }, adjacent: { type: Boolean, default: false }, source: { type: String, default: null } });
 const shortcuts = inject('shortcuts', ref(true));
+// R10.42: Collected lives in the memory of the page (viewer state); a reload empties it.
+const collected = inject('collected', ref([]));
+const collect = inject('collect', () => {});
 const report = computed(() => (props.entry?.status === 'ready' ? props.entry.report : null));
 const items = computed(() => (report.value ? runItems(report.value) : null));
 const sentence = computed(() => (items.value ? runSentence(items.value) : ''));
@@ -25,6 +32,37 @@ const sinceIso = computed(() => (typeof report.value?.delta?.since?.generated ==
 const titleOf = (targetId) => report.value?.entries?.find((target) => target.id === targetId)?.title ?? targetId;
 const evidence = (item) => buildRoute(evidenceRoute(item, props.route.reportId), { adjacent: props.adjacent }) ?? null;
 const keyOf = (item) => `${item.targetId}\u0000${item.viewportId ?? ''}\u0000${item.artifact}`;
+
+// R10.40, R10.41: the decision group of each card, built from the report; the page URL gives the links.
+const groups = computed(() => (items.value ? items.value.toDecide.map((item) => decisionGroup(report.value, item, {
+	source: props.source, page: window.location.href, reportId: props.route.reportId, adjacent: props.adjacent,
+})) : []));
+const open = ref({});
+const status = ref({});
+const copyText = async (text) => {
+	try {
+		await navigator.clipboard.writeText(text);
+		return true;
+	} catch {
+		return false;
+	}
+};
+// An action copies its lines and adds them to Collected. An action with "…" opens the command box; a refused copy
+// opens it too, so the person can select the text.
+const act = async (index, action) => {
+	if (!action?.lines.length) return;
+	const item = items.value.toDecide[index];
+	collect({ kind: action.kind, label: action.label, item: `${item.title} · ${placeText(item)}`, lines: action.lines });
+	const copied = await copyText(action.lines.join('\n'));
+	if (action.opensBox || !copied) open.value = { ...open.value, [index]: action.id };
+	status.value = { ...status.value, [index]: copied
+		? `Copied ${linesText(action.lines.length)}: ${action.label.replace('…', '')}. Collected: ${collectedText(collected.value)}.`
+		: 'The browser refused the copy. Select the text in the box and copy it. It is in Collected too.' };
+};
+const copyBox = async (index, action) => {
+	const copied = await copyText(action.lines.join('\n'));
+	status.value = { ...status.value, [index]: copied ? `Copied ${linesText(action.lines.length)}.` : 'The browser refused the copy. Select the text in the box and copy it.' };
+};
 
 // R10.29: the item in focus of the list to decide. j and k move the focus; the page says "1 of N to decide".
 const current = ref(0);
@@ -41,9 +79,20 @@ const onKey = (event) => {
 	// A key inside a dialog (the key help) belongs to the dialog.
 	if (!shortcuts.value || event.defaultPrevented || event.target?.closest?.('[role=dialog]')) return;
 	const key = singleKey(event);
-	if (key !== 'j' && key !== 'k') return;
+	if (key === 'j' || key === 'k') {
+		event.preventDefault();
+		move(key === 'j' ? 1 : -1);
+		return;
+	}
+	// Keys 1 to 4 act only on the card in focus (R10.29, DESIGN.md "Decision card").
+	if (!['1', '2', '3', '4'].includes(key)) return;
+	const index = cards.value.findIndex((card) => card?.contains(document.activeElement));
+	if (index < 0) return;
+	const id = groups.value[index]?.keys[key];
+	const action = groups.value[index]?.groups.flatMap((g) => g.actions).find((a) => a.id === id);
+	if (!action) return;
 	event.preventDefault();
-	move(key === 'j' ? 1 : -1);
+	act(index, action);
 };
 const focused = (index) => { current.value = index; };
 onMounted(() => document.addEventListener('keydown', onKey));
@@ -70,7 +119,7 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onKey));
 
 			<h2 id="tk-to-decide">To decide</h2>
 			<template v-if="items.toDecide.length">
-				<div class="tk-position"><p class="tk-muted" role="status" data-position>{{ current + 1 }} of {{ items.toDecide.length }} to decide<template v-if="shortcuts"> · keys j and k</template></p><KeyHelp /></div>
+				<div class="tk-position"><p class="tk-muted" role="status" data-position>{{ current + 1 }} of {{ items.toDecide.length }} to decide<template v-if="shortcuts"> · keys j and k, 1 to 4 on the card in focus</template></p><KeyHelp /></div>
 				<ol class="tk-cards" aria-labelledby="tk-to-decide" data-to-decide>
 					<li v-for="(item, i) in items.toDecide" :key="keyOf(item)">
 						<article :ref="(el) => { cards[i] = el; }" class="tk-card" tabindex="0" :aria-current="i === current ? 'true' : undefined" :aria-label="`${item.title}, ${placeText(item)}, unexplained`" data-card @focusin="focused(i)">
@@ -79,6 +128,7 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onKey));
 							<span class="tk-verdict" data-status="unexplained"><span class="tk-dot" aria-hidden="true"></span>unexplained</span>
 							<p v-if="item.change || changeWord(report.delta, item)" class="tk-muted" data-change>{{ [item.change, changeWord(report.delta, item)].filter(Boolean).join(' · ') }}</p>
 							<a v-if="evidence(item)" class="tk-filter tk-button" :href="evidence(item)" data-open-evidence>Open evidence</a>
+							<DecisionGroup :group="groups[i]" :open="open[i] ?? null" :status="status[i] ?? null" :shortcuts="shortcuts" @act="(a) => act(i, a)" @copy="(a) => copyBox(i, a)" />
 						</article>
 					</li>
 				</ol>
@@ -111,10 +161,11 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onKey));
 			<p v-if="items.matchCells" class="tk-muted" data-folded>{{ items.matchCells }} match {{ items.matchCells === 1 ? 'cell is' : 'cells are' }} not listed.{{ adjacent ? ' This report has no Tests list; the viewport row of an item on its Evidence shows them.' : ' Tests will list them by component.' }}</p>
 
 
-			<p class="tk-muted" data-later>Not built yet on this screen: the decision group of each item and Collected, the thumbnail and the cause of each card, slower than usual, Run details and Exceptions. They arrive in the next steps of the 2.0 viewer.</p>
+			<p class="tk-muted" data-later>Not built yet on this screen: the thumbnail and the cause of each card, the decision sheet at 390 px, slower than usual, Run details and Exceptions. They arrive in the next steps of the 2.0 viewer.</p>
 			</div>
 			<!-- DESIGN.md Layout: the context column (22rem at the right; under the main column below 1024px). -->
 			<aside class="tk-context" aria-label="Run context" data-context>
+				<CollectedTray :entries="collected" />
 			<template v-if="fixed.items.length || fixed.omitted">
 				<h2>Fixed since</h2>
 				<ul class="tk-list" data-fixed>

@@ -31,6 +31,6 @@ describe('Single-key shortcuts (R10.29, WCAG 2.1.4)', () => {
 		expect(readShortcuts(undefined)).toBe(true);
 	});
 	it('lists every key the viewer reads', () => {
-		expect(KEY_HELP.flatMap((item) => item.keys)).toEqual(['j', 'k', 's']);
+		expect(KEY_HELP.flatMap((item) => item.keys)).toEqual(['j', 'k', '1', '2', '3', '4', 's']);
 	});
 });

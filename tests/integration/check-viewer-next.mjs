@@ -211,6 +211,10 @@ try {
 		assert.equal(await page.locator('[data-card]').count(), 2, 'the v4 fixture has two scopes to decide');
 		await page.keyboard.press('j');
 		assert.equal(await page.evaluate(() => document.activeElement?.hasAttribute('data-card')), true, 'j focuses the first card (R10.29)');
+		// R10.40 to R10.42: key 4 on the card in focus copies the re-capture command and adds it to Collected.
+		await page.keyboard.press('4');
+		await page.waitForSelector('[data-collected-count]');
+		assert.equal(await page.locator('[data-collected-count]').textContent(), '1 re-capture', 'key 4 adds the re-capture command to Collected');
 		const [main, context] = await page.evaluate(() => ['.tk-main-column', '[data-context]'].map((sel) => document.querySelector(sel).getBoundingClientRect()).map((r) => ({ left: r.left, right: r.right, top: r.top, bottom: r.bottom })));
 		if (width >= 1024) assert.ok(context.left >= main.right, 'the context column sits at the right at 1024 px and wider (DESIGN.md)');
 		else assert.ok(context.top >= main.bottom, 'the context column sits under the main column below 1024 px (DESIGN.md)');
@@ -234,7 +238,7 @@ try {
 	await linked.waitForSelector('[data-notice]', { state: 'detached' });
 	assert.equal(await linked.locator('nav a[aria-current=page]').textContent(), 'Tests', 'a page link marks Tests (R10.22)');
 	await linked.close();
-	console.log('viewer-next: CSP clean, tooltip and theme work, bottom bar at 390 px, 44 px touch targets at 768 and 390 px, hash router notice, Runs from index.json, run chip, header path and Run review, thumbnails, Evidence with screenshots, modes, zoom, marks and sync scroll, Finished run with keys and key help, no horizontal scroll');
+	console.log('viewer-next: CSP clean, tooltip and theme work, bottom bar at 390 px, 44 px touch targets at 768 and 390 px, hash router notice, Runs from index.json, run chip, header path and Run review, thumbnails, Evidence with screenshots, modes, zoom, marks and sync scroll, Finished run with keys, decision group, Collected and key help, no horizontal scroll');
 } finally {
 	await browser.close();
 	server.close();
