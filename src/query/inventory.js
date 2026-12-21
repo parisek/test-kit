@@ -6,13 +6,13 @@ import { join, resolve } from 'node:path';
 import { resolveStore } from '../workflow/index.js';
 import { readReportFile, plainPath, MAX_REPORT_BYTES } from '../delta/store.js';
 import { CAPTURE_RUN_ID } from './durations.js';
-import { componentMatch, reportTarget } from '../report/component.js';
+import { COMPONENT_ID, componentMatch, reportTarget } from '../report/component.js';
 import { MAX_INDEX_FILE_BYTES } from '../history/limits.js';
 import { walkHistory, historyTypes, historyTimes, HISTORY_BYTES } from '../report/atlas.js';
 import { markCut, wasCut, fitLists, outputBytes, OUTPUT_BYTE_LIMIT } from './bound.js';
 
 // R11.30: a safe ID (R13.52).
-export const COMPONENT_ID = /^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/;
+export { COMPONENT_ID };
 // R11.31: the walk and the answer.
 export const MAX_FOLDERS = 200;
 export const MAX_WALK_BYTES = 64 * 1024 * 1024;

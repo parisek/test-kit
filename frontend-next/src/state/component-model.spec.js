@@ -23,6 +23,9 @@ describe('Component model (R10.64, R10.66, R10.67)', () => {
 	it('returns null without a report and missing for an id the last finished run does not hold', () => {
 		expect(componentView([{ reportId: ID(1), gap: true }], 'card')).toBeNull();
 		expect(componentView([item(1, report())], 'nav')).toEqual({ missing: true, reportId: ID(1) });
+		// R11.30: an id that is not a safe ID is missing, as `tests --component` refuses it.
+		const long = { ...card(), id: 'c'.repeat(70) };
+		expect(componentView([item(1, report({ entries: [long] }))], long.id).missing).toBe(true);
 	});
 	it('opens a component that only the map of the run lists, with no target (R10.64)', () => {
 		const view = componentView([item(1, report({ entries: [home({ a: map(['nav']), b: map(['nav']) })] }))], 'nav');

@@ -26,6 +26,16 @@ const emit = defineEmits(['missing']);
 watch(() => view.value?.missing, (missing) => { if (missing) emit('missing', props.id); }, { immediate: true });
 // R10.60: a newer report that could not be read is named above the result.
 const unread = computed(() => (ready.value ? unreadNewer(props.index, props.history.history) : []));
+// The 1.x tabs component (DESIGN.md): arrow keys, Home and End move between the tabs.
+function tabKey(event) {
+	const keys = TABS.map(([key]) => key);
+	const at = keys.indexOf(tab.value);
+	const next = { ArrowRight: at + 1, ArrowLeft: at - 1, Home: 0, End: keys.length - 1 }[event.key];
+	if (next === undefined) return;
+	event.preventDefault();
+	tab.value = keys[(next + keys.length) % keys.length];
+	event.currentTarget.querySelector(`[data-tab=${tab.value}]`)?.focus();
+}
 const timeOf = (reportId) => {
 	const at = props.index.reports.find((row) => row.id === reportId)?.createdAt;
 	return at ? clockTime(at) : null;
@@ -50,9 +60,10 @@ const timeOf = (reportId) => {
 			<p v-for="item in unread" :key="item.id" class="tk-notice" role="status" data-unread>The report of <span v-if="item.createdAt" class="tk-record" :title="item.createdAt">{{ clockTime(item.createdAt) }}</span><span v-else class="tk-record">{{ item.id }}</span> could not be read. This shows an older run.</p>
 			<p v-if="history.reportsOmitted" class="tk-notice" role="status" data-omitted>{{ history.reportsOmitted }} older {{ history.reportsOmitted === 1 ? 'report was' : 'reports were' }} not read: the history reads at most 64 MiB of reports.</p>
 			<p class="tk-muted" data-source-note>From the reports; the configuration is not loaded.</p>
-			<div class="tk-tabs" role="group" aria-label="Component view" data-tabs>
-				<button v-for="[key, label] in TABS" :key="key" type="button" class="tk-tab" :aria-current="tab === key ? 'true' : undefined" :data-tab="key" @click="tab = key">{{ label }}</button>
+			<div class="tk-tabs" role="tablist" aria-label="Component view" data-tabs @keydown="tabKey">
+				<button v-for="[key, label] in TABS" :id="`component-tab-${key}`" :key="key" type="button" role="tab" class="tk-tab" :aria-selected="tab === key ? 'true' : 'false'" aria-controls="component-panel" :tabindex="tab === key ? 0 : -1" :data-tab="key" @click="tab = key">{{ label }}</button>
 			</div>
+			<div id="component-panel" role="tabpanel" :aria-labelledby="`component-tab-${tab}`">
 
 			<template v-if="tab === 'overview'">
 				<p v-if="!view.targets.length" class="tk-muted" data-no-target>The last finished run has no target of this component. The component map of the run lists it: see Where used.</p>
@@ -132,6 +143,7 @@ const timeOf = (reportId) => {
 					</section>
 				</template>
 			</template>
+			</div>
 		</template>
 	</section>
 </template>

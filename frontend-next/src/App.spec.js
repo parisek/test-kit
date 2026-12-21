@@ -446,7 +446,9 @@ describe('Component (R10.64, R10.67)', () => {
 		const wrapper = await open('#component/card');
 		expect(wrapper.find('[data-screen=component]').exists()).toBe(true);
 		expect(wrapper.find('[data-no-target]').exists()).toBe(true);
-		await wrapper.find('[data-tab=where]').trigger('click');
+		await wrapper.find('[data-tabs]').trigger('keydown', { key: 'End' });
+		expect(wrapper.find('[data-tab=where]').attributes('aria-selected')).toBe('true');
+		expect(wrapper.find('[role=tabpanel]').attributes('aria-labelledby')).toBe('component-tab-where');
 		expect(wrapper.find('[data-side=b] a').attributes('href')).toBe('#page/home');
 		expect(wrapper.find('[data-side=a] [data-unmeasured]').text()).toContain('missing');
 		wrapper.unmount();
