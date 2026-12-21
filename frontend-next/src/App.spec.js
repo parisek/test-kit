@@ -122,6 +122,7 @@ describe('Finished run and keys (R10.43, R10.29)', () => {
 		const wrapper = await open('#r-rep2');
 		expect(wrapper.find('[data-screen=report] h1').text()).toBe(V4.meta.title);
 		expect(wrapper.find('[data-run-sentence]').text()).toBe('2 unexplained results in 1 item · 1 result not measured in 1 item');
+		expect(wrapper.findAll('[data-run-sentence] .tk-count').map((count) => count.attributes('data-status')), 'each count has its verdict color (DESIGN.md)').toEqual(['unexplained', 'incomplete']);
 		expect(wrapper.find('[data-delta]').text()).toMatch(/^vs .+: 1 new$/);
 		const cards = wrapper.findAll('[data-card]');
 		expect(cards.map((card) => card.find('.tk-record').text())).toEqual(['desktop · Visual', 'desktop · Content']);
@@ -220,9 +221,23 @@ describe('Finished run and keys (R10.43, R10.29)', () => {
 		await flushPromises();
 		expect(window.localStorage.getItem('test-kit-shortcuts')).toBe('off');
 		expect(wrapper.find('[data-position]').text()).toBe('1 of 2 to decide');
+		// Close the key help first: with the dialog open, a key never reaches the page anyway.
+		document.querySelector('[data-key-help-close]').click();
+		await flushPromises();
+		expect(document.querySelector('[data-key-help]')).toBeNull();
+		document.body.focus();
 		document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'j', bubbles: true }));
 		await flushPromises();
-		expect(document.activeElement?.hasAttribute('data-card')).toBe(false);
+		expect(document.activeElement?.hasAttribute('data-card'), 'j does nothing with the shortcuts off').toBe(false);
+		// With the shortcuts on again, the same key moves the focus: the test above can fail.
+		window.localStorage.removeItem('test-kit-shortcuts');
+		wrapper.unmount();
+		const again = await open('#r-rep2');
+		document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'j', bubbles: true }));
+		await flushPromises();
+		expect(document.activeElement?.hasAttribute('data-card')).toBe(true);
+		again.unmount();
+		return;
 		wrapper.unmount();
 		window.localStorage.removeItem('test-kit-shortcuts');
 	});

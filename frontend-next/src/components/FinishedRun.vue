@@ -4,7 +4,7 @@
 // Keys j and k move between the items to decide (R10.29). Report data is untrusted: only text nodes, and links
 // built by buildRoute.
 import { computed, inject, nextTick, onBeforeUnmount, onMounted, ref } from 'vue';
-import { changeWord, deltaLine, evidenceRoute, fixedSince, placeText, runItems, runSentence } from '../state/decide-model.js';
+import { changeWord, deltaLine, evidenceRoute, fixedSince, placeText, runItems, runSentenceParts } from '../state/decide-model.js';
 import { singleKey } from '../state/keys.js';
 import { headerLine } from '../../../src/report/scope.js';
 import { buildRoute } from '../state/route.js';
@@ -15,7 +15,8 @@ const props = defineProps({ route: { type: Object, required: true }, entry: { ty
 const shortcuts = inject('shortcuts', ref(true));
 const report = computed(() => (props.entry?.status === 'ready' ? props.entry.report : null));
 const items = computed(() => (report.value ? runItems(report.value) : null));
-const sentence = computed(() => (items.value ? runSentence(items.value) : ''));
+// DESIGN.md "Color": each count of the run sentence uses its verdict color.
+const sentence = computed(() => (items.value ? runSentenceParts(items.value) : []));
 const delta = computed(() => deltaLine(report.value?.delta, clockTime));
 const fixed = computed(() => fixedSince(report.value?.delta));
 const title = computed(() => report.value?.meta?.title ?? 'Finished run');
@@ -64,7 +65,7 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onKey));
 			<div class="tk-columns">
 			<div class="tk-main-column">
 			<h1>{{ title }}</h1>
-			<p class="tk-sentence" data-run-sentence>{{ sentence }}</p>
+			<p class="tk-sentence" data-run-sentence><template v-for="(part, i) in sentence" :key="i">{{ i ? ' · ' : '' }}<span :class="part.status ? 'tk-count' : undefined" :data-status="part.status ?? undefined">{{ part.text }}</span></template></p>
 			<p v-if="scopeText" class="tk-muted" data-scope-line>{{ scopeText }}</p>
 			<p v-if="delta" class="tk-muted" :title="sinceIso" data-delta>{{ delta }}</p>
 
@@ -123,7 +124,7 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onKey));
 						<span v-if="item.baselineChanged" class="tk-muted">the baseline changed: run A is new</span>
 					</li>
 				</ul>
-				<p v-if="fixed.omitted" class="tk-muted" data-fixed-omitted>The report lists {{ fixed.omitted }} more {{ fixed.omitted === 1 ? 'change' : 'changes' }} of the delta that it does not hold in full.</p>
+				<p v-if="fixed.omitted" class="tk-muted" data-fixed-omitted>The delta counts {{ fixed.omitted }} more fixed {{ fixed.omitted === 1 ? 'result' : 'results' }} that the report does not list.</p>
 			</template>
 				<!-- R10.43, DESIGN.md "Run sentence": "Fixed since" shows only for a complete delta (both runs compare). -->
 				<p v-if="report.delta?.state === 'complete' && !fixed.items.length && !fixed.omitted" class="tk-muted" data-fixed-none>Fixed since: nothing.</p>
