@@ -15,7 +15,7 @@ describe('Finished run model (R10.43)', () => {
 			['home', 'desktop', 'screenshot', 'pixel difference 0.5%'],
 			['home', 'desktop', 'content', '1 finding'],
 		]);
-		expect([items.explained, items.match]).toEqual([[], 0]);
+		expect([items.explained, items.match, items.matchCells]).toEqual([[], 0, 0]);
 		// The fixture has no lint result for the target: a scope at target scope that was not measured.
 		expect(items.notMeasured).toEqual([expect.objectContaining({ targetId: 'home', viewportId: null, artifact: 'lint', word: 'missing' })]);
 		expect(runSentence(items)).toBe('2 unexplained · 1 not measured');

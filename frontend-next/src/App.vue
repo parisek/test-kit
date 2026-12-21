@@ -6,7 +6,6 @@ import { computed, onBeforeUnmount, onMounted, provide, watch, watchEffect } fro
 import IconTooltip from './components/ui/IconTooltip.vue';
 import EvidenceView from './components/EvidenceView.vue';
 import FinishedRun from './components/FinishedRun.vue';
-import KeyHelp from './components/KeyHelp.vue';
 import RunReview from './components/RunReview.vue';
 import RunsView from './components/RunsView.vue';
 import { artifactIndex } from '../../src/report/classify.js';
@@ -29,6 +28,7 @@ const { state, dispatch } = createViewer({ storage, hash: window.location.hash }
 const onHash = () => dispatch('hash', window.location.hash);
 // PRODUCT.md, WCAG 2.1.4: every single-key shortcut reads this view setting.
 provide('shortcuts', computed(() => state.shortcuts));
+provide('setShortcuts', (on) => dispatch('shortcuts', on));
 
 const get = async (path) => {
 	const response = await fetch(path, { cache: 'no-store' });
@@ -159,7 +159,6 @@ const view = computed(() => {
 		</nav>
 		<div class="tk-end">
 			<a v-if="chip" class="tk-chip" :href="`#run/${chip.id}`" data-run-chip :title="chip.progress.startedAt">{{ chipText(chip.progress, clockTime) }}</a>
-			<KeyHelp :on="state.shortcuts" @change="(on) => dispatch('shortcuts', on)" />
 			<IconTooltip :text="themeLabel">
 				<button type="button" class="tk-icon-button" :aria-label="themeLabel" data-theme-toggle @click="dispatch('theme')">
 					<span aria-hidden="true">{{ state.theme === 'dark' ? '☀' : '◐' }}</span>

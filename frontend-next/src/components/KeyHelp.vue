@@ -1,19 +1,18 @@
 <script setup>
 // The key help (PRODUCT.md "Keyboard operation", R10.29): it lists every key the viewer reads and turns the single-key
-// shortcuts off (WCAG 2.1.4). A reka-ui Dialog (DESIGN.md: a dialog uses a border and the surface color, no shadow).
+// shortcuts off (WCAG 2.1.4). The button sits next to the keys it explains, on each screen that reads keys. A reka-ui Dialog (DESIGN.md: a dialog uses a border and the surface color, no shadow).
 import { DialogClose, DialogContent, DialogDescription, DialogOverlay, DialogPortal, DialogRoot, DialogTitle, DialogTrigger } from 'reka-ui';
-import IconTooltip from './ui/IconTooltip.vue';
+import { inject, ref } from 'vue';
 import { KEY_HELP } from '../state/keys.js';
 
-defineProps({ on: { type: Boolean, required: true } });
-const emit = defineEmits(['change']);
+// The setting comes from the App (PRODUCT.md: a view setting); the button sits on each screen that reads keys.
+const on = inject('shortcuts', ref(true));
+const setShortcuts = inject('setShortcuts', () => {});
 </script>
 
 <template>
 	<DialogRoot>
-		<IconTooltip text="Keys">
-			<DialogTrigger class="tk-icon-button" aria-label="Keys" data-key-help-open><span aria-hidden="true">?</span></DialogTrigger>
-		</IconTooltip>
+		<DialogTrigger class="tk-filter" data-key-help-open>Keys</DialogTrigger>
 		<DialogPortal>
 			<DialogOverlay class="tk-overlay" />
 			<DialogContent class="tk-dialog" data-key-help>
@@ -25,7 +24,7 @@ const emit = defineEmits(['change']);
 						<dd>{{ item.text }}</dd>
 					</template>
 				</dl>
-				<label class="tk-toggle" data-shortcuts><input type="checkbox" :checked="on" @change="emit('change', $event.target.checked)"> Single-key shortcuts</label>
+				<label class="tk-toggle" data-shortcuts><input type="checkbox" :checked="on" @change="setShortcuts($event.target.checked)"> Single-key shortcuts</label>
 				<p class="tk-muted">{{ on ? 'On.' : 'Off: the keys above do nothing. Every action still has its control.' }} The choice stays in this browser.</p>
 				<DialogClose class="tk-filter" data-key-help-close>Close</DialogClose>
 			</DialogContent>

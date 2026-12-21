@@ -29,8 +29,7 @@
 .tk-path ol { display: flex; flex-wrap: wrap; gap: 16px 8px; margin: 0; padding: 0; list-style: none; }
 .tk-path li { min-width: 0; overflow-wrap: anywhere; color: var(--ui-muted); }
 .tk-path a { position: relative; display: inline-flex; align-items: center; min-height: 2rem; color: var(--ui-text); }
-/* 16 px between the header controls: two 2rem controls keep their 2.75rem hit areas apart (R10.28). */
-.tk-end { margin-left: auto; display: flex; align-items: center; gap: 16px; }
+.tk-end { margin-left: auto; display: flex; align-items: center; gap: 8px; }
 .tk-icon-button { display: inline-grid; place-items: center; width: 2rem; height: 2rem; border: 1px solid var(--ui-control-border); border-radius: 0.25rem; background: var(--ui-surface); color: var(--ui-text); }
 .tk-tooltip { border: 1px solid var(--ui-border); border-radius: 0.25rem; background: var(--ui-surface); color: var(--ui-text); padding: 4px 8px; font-size: 0.8125rem; }
 .tk-main { padding: 24px 16px; min-width: 0; }
@@ -45,7 +44,8 @@
 .tk-card p { margin: 0; }
 .tk-card[aria-current=true] { border-color: var(--ui-text); }
 .tk-card .tk-filter { display: inline-flex; align-items: center; text-decoration: none; }
-.tk-class { display: inline-flex; align-items: center; gap: 4px; }
+.tk-position { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; margin: 0 0 16px; }
+.tk-position p { margin: 0; }
 .tk-list { margin: 0; padding: 0; list-style: none; }
 .tk-list li { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: baseline; padding: 8px 0; border-bottom: 1px solid var(--ui-border); overflow-wrap: anywhere; }
 .tk-list a { position: relative; display: inline-flex; align-items: center; min-height: 2rem; color: var(--ui-text); }

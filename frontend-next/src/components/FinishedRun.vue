@@ -6,7 +6,9 @@
 import { computed, inject, nextTick, onBeforeUnmount, onMounted, ref } from 'vue';
 import { changeWord, deltaLine, fixedSince, placeText, runItems, runSentence } from '../state/decide-model.js';
 import { singleKey } from '../state/keys.js';
+import { headerLine } from '../../../src/report/scope.js';
 import { buildRoute } from '../state/route.js';
+import KeyHelp from './KeyHelp.vue';
 import { clockTime } from '../state/time.js';
 
 const props = defineProps({ route: { type: Object, required: true }, entry: { type: Object, default: null }, adjacent: { type: Boolean, default: false } });
@@ -17,6 +19,9 @@ const sentence = computed(() => (items.value ? runSentence(items.value) : ''));
 const delta = computed(() => deltaLine(report.value?.delta, clockTime));
 const fixed = computed(() => fixedSince(report.value?.delta));
 const title = computed(() => report.value?.meta?.title ?? 'Finished run');
+// R10.21: the 1.x report header line (scope, noFixture, capture warnings) is the run sentence area of Finished run.
+const scopeText = computed(() => (report.value ? headerLine(report.value) : null));
+const sinceIso = computed(() => (typeof report.value?.delta?.since?.generated === 'string' ? report.value.delta.since.generated : undefined));
 const titleOf = (targetId) => report.value?.entries?.find((target) => target.id === targetId)?.title ?? targetId;
 // "Open evidence": the evidence of the scope. A scope at target scope opens the item (its check list comes later).
 const evidence = (item) => buildRoute({
@@ -61,16 +66,18 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onKey));
 		<template v-else-if="items">
 			<h1>{{ title }}</h1>
 			<p class="tk-sentence" data-run-sentence>{{ sentence }}</p>
-			<p v-if="delta" class="tk-muted" data-delta>{{ delta }}</p>
+			<p v-if="scopeText" class="tk-muted" data-scope-line>{{ scopeText }}</p>
+			<p v-if="delta" class="tk-muted" :title="sinceIso" data-delta>{{ delta }}</p>
 
 			<h2 id="tk-to-decide">To decide</h2>
 			<template v-if="items.toDecide.length">
-				<p class="tk-muted" role="status" data-position>{{ current + 1 }} of {{ items.toDecide.length }} to decide<template v-if="shortcuts"> · keys j and k</template></p>
+				<div class="tk-position"><p class="tk-muted" role="status" data-position>{{ current + 1 }} of {{ items.toDecide.length }} to decide<template v-if="shortcuts"> · keys j and k</template></p><KeyHelp /></div>
 				<ol class="tk-cards" aria-labelledby="tk-to-decide" data-to-decide>
 					<li v-for="(item, i) in items.toDecide" :key="keyOf(item)">
 						<article :ref="(el) => { cards[i] = el; }" class="tk-card" tabindex="0" :aria-current="i === current ? 'true' : undefined" :aria-label="`${item.title}, ${placeText(item)}, unexplained`" data-card @focusin="focused(i)">
 							<h3>{{ item.title }}</h3>
-							<p class="tk-record">{{ placeText(item) }} · <span class="tk-class"><span class="tk-dot" data-class="unexplained" aria-hidden="true"></span>unexplained</span></p>
+							<p class="tk-record">{{ placeText(item) }}</p>
+							<span class="tk-verdict" data-status="unexplained"><span class="tk-dot" aria-hidden="true"></span>unexplained</span>
 							<p v-if="item.change || changeWord(report.delta, item)" class="tk-muted" data-change>{{ [item.change, changeWord(report.delta, item)].filter(Boolean).join(' · ') }}</p>
 							<a v-if="evidence(item)" class="tk-filter" :href="evidence(item)" data-open-evidence>Open evidence</a>
 						</article>
@@ -84,6 +91,7 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onKey));
 				<ul class="tk-list" data-explained>
 					<li v-for="item in items.explained" :key="keyOf(item)">
 						<span>{{ item.title }} · <span class="tk-record">{{ placeText(item) }}</span></span>
+						<span class="tk-verdict" data-status="explained"><span class="tk-dot" aria-hidden="true"></span>explained</span>
 						<span v-if="item.change" class="tk-muted">{{ item.change }}</span>
 						<a v-if="evidence(item)" :href="evidence(item)">Open evidence</a>
 					</li>
@@ -101,7 +109,7 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onKey));
 				</ul>
 			</template>
 
-			<p v-if="items.match" class="tk-muted" data-folded>{{ items.match }} {{ items.match === 1 ? 'scope matches and is' : 'scopes match and are' }} not listed.<template v-if="!adjacent"> Tests will show them by component.</template></p>
+			<p v-if="items.matchCells" class="tk-muted" data-folded>{{ items.matchCells }} match {{ items.matchCells === 1 ? 'cell is' : 'cells are' }} not listed.<template v-if="!adjacent"> Tests will list them by component.</template></p>
 
 			<template v-if="fixed.items.length || fixed.omitted">
 				<h2>Fixed since</h2>
@@ -114,7 +122,7 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onKey));
 				<p v-if="fixed.omitted" class="tk-muted" data-fixed-omitted>The report lists {{ fixed.omitted }} more {{ fixed.omitted === 1 ? 'change' : 'changes' }} of the delta that it does not hold in full.</p>
 			</template>
 
-			<p class="tk-muted" data-later>Not built yet on this screen: the decision group of each item and Collected, the thumbnails of the cards, slower than usual and Exceptions. They arrive in the next steps of the 2.0 viewer.</p>
+			<p class="tk-muted" data-later>Not built yet on this screen: the decision group of each item and Collected, the thumbnails of the cards, slower than usual, Run details and Exceptions. They arrive in the next steps of the 2.0 viewer.</p>
 		</template>
 	</section>
 </template>

@@ -1,7 +1,7 @@
 // Pure facts of the Finished run (R10.43, R4.4): the items of a report by class, the run sentence, the delta line
 // and "fixed since". An item is one scope of the report, as in the delta of R9.22: a target, a viewport (null for
 // an artifact at target scope, R9.9) and an artifact. Report data is untrusted: the view shows these values as text.
-import { artifactClass, artifactState, findingsFor } from '../../../src/report/classify.js';
+import { artifactClass, artifactState, cellClass, findingsFor } from '../../../src/report/classify.js';
 import { ARTIFACT_LABELS } from './header-path.js';
 import { formatRatio } from './runs-model.js';
 
@@ -31,11 +31,13 @@ function changeOf(report, target, scope) {
 /**
  * The scopes of a report by class: `toDecide` (unexplained), `explained`, `notMeasured` (a scope that is not
  * complete: never "fixed" and never "match", principle 1) and the counts of the scopes that are not listed
- * (`match`, `oracle`, `unclassified`). Report order inside each list.
+ * (`match`, `oracle`, `unclassified`), and `matchCells`, the cells of class match. Report order inside each list.
  */
 export function runItems(report) {
-	const result = { toDecide: [], explained: [], notMeasured: [], match: 0, oracle: 0, unclassified: 0 };
+	const result = { toDecide: [], explained: [], notMeasured: [], match: 0, oracle: 0, unclassified: 0, matchCells: 0 };
 	for (const target of report?.entries ?? []) {
+		// The folded line counts cells, a target in a viewport, as DESIGN.md does ("238 match cells are not listed").
+		for (const row of target.viewports ?? []) if (cellClass(report, target, row.id) === 'match') result.matchCells += 1;
 		for (const scope of scopesOf(target)) {
 			const state = artifactState(target, scope.viewportId, scope.artifact);
 			const item = { targetId: target.id, title: target.title ?? target.id, viewportId: scope.viewportId, artifact: scope.artifact, state };
