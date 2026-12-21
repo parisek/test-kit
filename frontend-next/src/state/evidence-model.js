@@ -53,6 +53,18 @@ export function cellFacts(target, viewportId) {
 	return { error, availability };
 }
 
+/**
+ * The availability line of a cell, as 1.x shows it: only the sides that are not "ok" (exceptions first, DESIGN.md);
+ * two unmeasured sides read as one phrase. A subject report has no sides A and B, so it has no line.
+ */
+export function availabilityText(availability, subject) {
+	if (!availability || subject) return null;
+	const sides = ['a', 'b'].map((side) => [side, availability[side] ?? 'unknown']).filter(([, value]) => value !== 'ok');
+	if (!sides.length) return null;
+	if (sides.length === 2 && sides.every(([, value]) => value === 'unknown')) return 'Availability not measured';
+	return sides.map(([side, value]) => `${side.toUpperCase()}: ${value}`).join(' · ');
+}
+
 // The findings of the item that belong to no viewport (a check of the whole item, for example lint of `@project`).
 export function itemFindings(report, targetId) {
 	return (report?.findings ?? []).filter((item) => item?.targetId === targetId && !item.viewportId).length;

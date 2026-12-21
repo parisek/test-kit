@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { adaptReport } from '../../../src/report/model.js';
-import { cellFacts, evidenceTabs, heightChange, itemFindings, reportSizes, resolveItem, sideNames, sizeText, targetOf, viewportRow } from './evidence-model.js';
+import { availabilityText, cellFacts, evidenceTabs, heightChange, itemFindings, reportSizes, resolveItem, sideNames, sizeText, targetOf, viewportRow } from './evidence-model.js';
 
 const report = adaptReport(JSON.parse(readFileSync(resolve(process.cwd(), '../tests/fixtures/reports/v4.json'), 'utf8')));
 const home = targetOf(report, 'home');
@@ -32,6 +32,25 @@ describe('Evidence model (R10.30)', () => {
 		expect(cellFacts(target, 'd')).toEqual({ error: null, availability: null });
 		expect(cellFacts(target, 'e')).toEqual({ error: 'Capture fails.', availability: { a: 'capture-error', b: 'ok' } });
 		expect(cellFacts(target, 'zz')).toEqual({ error: null, availability: null });
+	});
+	it('names only the sides that are not ok, and two unmeasured sides as one phrase', () => {
+		expect(availabilityText({ a: 'ok', b: 'http-error' }, false)).toBe('B: http-error');
+		expect(availabilityText({ a: 'capture-error', b: 'unknown' }, false)).toBe('A: capture-error · B: unknown');
+		expect(availabilityText({ a: 'unknown' }, false)).toBe('Availability not measured');
+		expect(availabilityText({ a: 'ok', b: 'ok' }, false)).toBeNull();
+		expect(availabilityText({ a: 'http-error', b: 'ok' }, true)).toBeNull();
+		expect(availabilityText(null, false)).toBeNull();
+	});
+	it('reads a complete cell with no class as unclassified (DESIGN.md)', () => {
+		const target = { id: 'status-only', viewports: [{ id: 'desktop', state: 'complete', artifacts: { status: { state: 'complete' } } }] };
+		const plain = { ...report, findings: [], entries: [target] };
+		expect(viewportRow(plain, target)).toEqual([{ id: 'desktop', cls: null, word: 'unclassified', present: true }]);
+	});
+	it('shows the finding notice and the place notice of one link together (principle 9)', () => {
+		const result = resolveItem(report, { targetId: 'home', viewportId: 'mobile', findingId: 'gone' });
+		expect(result.notices).toEqual(['finding', 'viewport']);
+		expect(result.notice).toBe('finding');
+		expect(resolveItem(report, { targetId: 'ghost' }).notices).toEqual(['item']);
 	});
 	it('counts the findings of an item that belong to no viewport', () => {
 		const findings = [{ targetId: 'home' }, { targetId: 'home', viewportId: 'desktop' }, { targetId: 'other' }, null];

@@ -4,13 +4,15 @@
 // the size; "Measured" gives the ratio against its limit and the page height change. The image URLs stay on the page
 // origin and inside the report folder (R10.6). Report data is untrusted: marks are placed with numbers only, and text
 // goes in as text nodes.
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import { computed, onBeforeUnmount, onMounted, ref, useId, watch } from 'vue';
 import { sameOriginUrl } from '../../../../src/report/safe.js';
 import { sizeMismatchText } from '../../../../src/report/size.js';
 import { BLINK_MS, ZOOMS, canvasOf, isSyncKey, regionBox, regionText, regionsLeftOut, regionsOf, sameSize, syncedScroll, zoomWidth } from '../../state/compare-model.js';
 import { heightChange, reportSizes, sizeText } from '../../state/evidence-model.js';
 import { formatRatio } from '../../state/runs-model.js';
 
+// One id per comparison, so two comparisons on a page never share the label link of the Slider.
+const splitId = useId();
 const props = defineProps({
 	screenshot: { type: Object, default: null }, source: { type: String, required: true }, item: { type: String, required: true },
 	viewportId: { type: String, required: true }, sides: { type: Object, required: true }, limit: { type: Number, default: null },
@@ -157,7 +159,7 @@ const scrolled = (id) => {
 
 		<figure v-else-if="view === 'slider'" class="tk-shot" data-side="slider">
 			<figcaption>Left of the line: {{ label('b') }} · right of it: {{ label('a') }}</figcaption>
-			<div class="tk-slider" data-slider><label for="tk-split">Split between B and A</label> <input id="tk-split" v-model.number="split" type="range" min="0" max="100" step="1" :aria-valuetext="`B ${split} %, A ${100 - split} %`"> <span class="tk-record" aria-hidden="true">B {{ split }} %</span></div>
+			<div class="tk-slider" data-slider><label :for="splitId">Split between B and A</label> <input :id="splitId" v-model.number="split" type="range" min="0" max="100" step="1" :aria-valuetext="`B ${split} %, A ${100 - split} %`"> <span class="tk-record" aria-hidden="true">B {{ split }} %</span></div>
 			<div class="tk-frame" role="region" tabindex="0" aria-label="Slider, scrollable">
 				<div class="tk-stage" :style="{ width: widthOf('a') }">
 					<img key="a" :src="urls.a" :alt="alt('a')" decoding="async" @error="broken('a', $event)">

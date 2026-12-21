@@ -3,7 +3,7 @@
 // of the selected type. Report data is untrusted: only text nodes, and links built by buildRoute from the route.
 import { computed, watch } from 'vue';
 import { artifactIndex } from '../../../src/report/classify.js';
-import { EVIDENCE_NOTICES, EVIDENCE_TYPES, cellFacts, evidenceTabsWithClass, itemFindings, resolveItem, sideNames, viewportRow } from '../state/evidence-model.js';
+import { EVIDENCE_NOTICES, EVIDENCE_TYPES, availabilityText, cellFacts, evidenceTabsWithClass, itemFindings, resolveItem, sideNames, viewportRow } from '../state/evidence-model.js';
 import { MODE_LIST } from '../state/compare-model.js';
 import { buildRoute } from '../state/route.js';
 import ScreenshotComparison from './evidence/ScreenshotComparison.vue';
@@ -20,7 +20,7 @@ const sides = computed(() => sideNames(report.value));
 // R10.27: why a cell has its state: the diagnostic of a failed cell and the availability of A and B.
 const facts = computed(() => (item.value?.target ? cellFacts(item.value.target, item.value.viewportId) : { error: null, availability: null }));
 // A subject report (one run) has no B side to name (as in 1.x).
-const pairSides = computed(() => (report.value?.subject ? [] : ['a', 'b']));
+const availability = computed(() => availabilityText(facts.value.availability, Boolean(report.value?.subject)));
 const itemOnly = computed(() => (item.value?.target ? itemFindings(report.value, item.value.target.id) : 0));
 const link = (viewportId, artifact, mode = null) => buildRoute({ screen: 'evidence', reportId: props.route.reportId, targetId: item.value.target.id, viewportId, artifact, mode }, { adjacent: props.adjacent }) ?? '#';
 // R10.31: each mode is a link, so the hash holds it (R10.26) and a shared link opens the same mode.
@@ -53,7 +53,7 @@ const label = (id) => EVIDENCE_TYPES.find((type) => type.id === id)?.label ?? id
 					<span v-else class="tk-filter tk-filter-static" :data-viewport="cell.id" data-absent><span class="tk-verdict" data-status="none"><span class="tk-dot" aria-hidden="true"></span>{{ cell.id }} · {{ cell.word }}</span></span>
 				</template>
 			</nav>
-			<p v-if="facts.availability && pairSides.length" class="tk-record tk-muted" data-availability>{{ pairSides.map((side) => `${side.toUpperCase()}: ${facts.availability[side]}`).join(' · ') }}</p>
+			<p v-if="availability" class="tk-record tk-muted" data-availability>{{ availability }}</p>
 			<p v-if="facts.error" class="tk-notice" role="status" data-cell-error>{{ facts.error }}</p>
 			<nav v-if="tabs.length" class="tk-tabs" aria-label="Evidence type" data-tabs>
 				<a v-for="tab in tabs" :key="tab.id" :href="link(item.viewportId, tab.id)" class="tk-tab" :aria-current="tab.id === item.artifact ? 'true' : undefined" :data-tab="tab.id">{{ tab.label }}<span v-if="tab.word" class="tk-verdict" :data-status="tab.cls ?? 'none'">&nbsp;·&nbsp;<span class="tk-dot" aria-hidden="true"></span>{{ tab.word }}</span></a>

@@ -341,6 +341,24 @@ describe('Evidence (R10.30, R10.31)', () => {
 		expect(wrapper.findAll('[data-path] a').map((a) => a.text())).toEqual([expect.stringMatching(/^Run /), 'home · desktop · Visual']);
 		wrapper.unmount();
 	});
+	it('shows an absent viewport, the cell facts and the findings of the whole item as text (R10.27)', async () => {
+		const report = structuredClone(V4);
+		report.meta.viewports.push({ id: 'mobile', width: 390, height: 800 });
+		const cell = report.entries.find((entry) => entry.id === 'home').viewports[0];
+		cell.availability = { a: 'ok', b: 'http-error' };
+		cell.diagnostic = '<b>B answers 500.</b>';
+		report.findings.push({ ...report.findings.find((item) => item.targetId === 'home'), id: 'home-whole', viewportId: undefined });
+		serve({ 'index.json': INDEX, 'reports/rep2/report.json': report });
+		const wrapper = await open('#r-rep2/evidence/home/desktop/screenshot');
+		const absent = wrapper.find('[data-absent]');
+		expect(absent.text()).toBe('mobile · missing');
+		expect(absent.element.tagName).toBe('SPAN');
+		expect(wrapper.find('[data-availability]').text()).toBe('B: http-error');
+		expect(wrapper.find('[data-cell-error]').text()).toBe('<b>B answers 500.</b>');
+		expect(wrapper.find('[data-cell-error] b').exists()).toBe(false);
+		expect(wrapper.find('[data-item-findings]').text()).toMatch(/^The report has 1 finding of the whole item/);
+		wrapper.unmount();
+	});
 	it('opens the worst item of the report for an evidence link without an item (R10.14)', async () => {
 		serve(files());
 		const wrapper = await open('#r-rep2/evidence');
