@@ -358,6 +358,15 @@ try {
 		await page.waitForSelector('[data-live-showing]');
 		const wide = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
 		assert.ok(wide <= 0, `a 150-character side id gives no horizontal page scroll on Live at ${width} px, got ${wide}`);
+		// Side by side at fit, a long side id wraps in its caption: both panes fit, the stage does not scroll (R10.17 item 3).
+		await page.goto(`${url}live/#live/home/${sides[2].name}/local/desktop?layout=side-by-side`);
+		await page.waitForSelector('[data-live-scale]');
+		const stageOver = await page.locator('.tk-live-stage').evaluate((stage) => stage.scrollWidth - stage.clientWidth);
+		assert.ok(stageOver <= 0, `side by side at fit with a long side id fits the stage at ${width} px, got ${stageOver}`);
+		// As in 1.x, a frame is white behind a side page, also in the dark theme.
+		await page.evaluate(() => document.documentElement.classList.add('dark'));
+		assert.equal(await page.locator('.tk-live-frame').first().evaluate((frame) => getComputedStyle(frame).backgroundColor), 'rgb(255, 255, 255)', `the Live frame is white in the dark theme at ${width} px`);
+		await page.evaluate(() => document.documentElement.classList.remove('dark'));
 		// At zoom 100 % the stage is wider than the window: it scrolls in its own box, not the page (R10.22).
 		for (const layout of ['swap', 'side-by-side']) {
 			await page.goto(`${url}live/#live/home/local/production/desktop?layout=${layout}&zoom=100`);

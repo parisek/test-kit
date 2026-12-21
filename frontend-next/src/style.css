@@ -185,19 +185,20 @@ button.tk-tab[aria-selected=true] { color: var(--ui-text); border-bottom-color: 
 .tk-live-pickers select { min-height: 2rem; min-width: 0; max-width: 16rem; padding: 0 8px; border: 1px solid var(--ui-control-border); border-radius: 0.25rem; background: var(--ui-surface); color: var(--ui-text); font: inherit; font-size: 0.9375rem; }
 @media (pointer: coarse) { .tk-live-pickers select { min-height: 2.75rem; } }
 .tk-live-sentence { margin: 8px 0 0; }
-.tk-live-bar { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; margin: 16px 0 8px; font-size: 0.8125rem; }
+.tk-live-bar { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; margin: 16px 0 8px; font-size: 0.8125rem; font-weight: 500; }
 .tk-live-bar p { margin: 0; min-width: 0; overflow-wrap: anywhere; }
 .tk-live-bar kbd { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.75rem; }
-.tk-note { margin: 8px 0; font-size: 0.8125rem; color: var(--ui-muted); max-width: 75ch; }
+.tk-note { margin: 8px 0; font-size: 0.8125rem; font-weight: 500; color: var(--ui-muted); max-width: 75ch; }
 /* As in 1.x: a stage wider than the window scrolls inside its own box, never the page (R10.22). */
 .tk-live-stage { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; min-width: 0; max-width: 100%; overflow-x: auto; align-items: start; }
 /* Side by side, each column takes the width of its box, so a box wider than half the stage never lies under the other. */
 .tk-live-stage[data-layout="side-by-side"] { grid-template-columns: max-content max-content; }
 .tk-live-pane { margin: 0; min-width: 0; }
 .tk-live-pane[hidden] { display: none; }
-.tk-live-pane figcaption { margin-bottom: 4px; font-size: 0.8125rem; font-weight: 500; color: var(--ui-muted); overflow-wrap: anywhere; }
+.tk-live-pane figcaption { width: 0; min-width: 100%; margin-bottom: 4px; font-size: 0.8125rem; font-weight: 500; color: var(--ui-muted); overflow-wrap: anywhere; }
 .tk-live-box { overflow: hidden; border: 1px solid var(--ui-border); background: var(--ui-surface); }
-.tk-live-frame { display: block; border: 0; transform-origin: 0 0; background: var(--ui-surface); }
+.tk-live-frame { display: block; border: 0; transform-origin: 0 0; background: #fff; }
+/* As in 1.x: a side page without its own background shows on white, also in the dark theme (R10.70). */
 .tk-live-measure { margin-top: 24px; max-width: 75ch; }
 .tk-live-measure h2 { font-size: 1.125rem; font-weight: 600; margin: 0 0 8px; }
 .tk-live-measure p { font-size: 0.9375rem; }
