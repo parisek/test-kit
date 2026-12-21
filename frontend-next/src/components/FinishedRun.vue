@@ -78,7 +78,7 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onKey));
 							<p class="tk-record">{{ placeText(item) }}</p>
 							<span class="tk-verdict" data-status="unexplained"><span class="tk-dot" aria-hidden="true"></span>unexplained</span>
 							<p v-if="item.change || changeWord(report.delta, item)" class="tk-muted" data-change>{{ [item.change, changeWord(report.delta, item)].filter(Boolean).join(' · ') }}</p>
-							<a v-if="evidence(item)" class="tk-filter" :href="evidence(item)" data-open-evidence>Open evidence</a>
+							<a v-if="evidence(item)" class="tk-filter tk-button" :href="evidence(item)" data-open-evidence>Open evidence</a>
 						</article>
 					</li>
 				</ol>

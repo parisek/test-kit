@@ -12,7 +12,7 @@ const setShortcuts = inject('setShortcuts', () => {});
 
 <template>
 	<DialogRoot>
-		<DialogTrigger class="tk-filter" data-key-help-open>Keys</DialogTrigger>
+		<DialogTrigger class="tk-filter tk-button" data-key-help-open>Keys</DialogTrigger>
 		<DialogPortal>
 			<DialogOverlay class="tk-overlay" />
 			<DialogContent class="tk-dialog" data-key-help>
@@ -26,7 +26,7 @@ const setShortcuts = inject('setShortcuts', () => {});
 				</dl>
 				<label class="tk-toggle" data-shortcuts><input type="checkbox" :checked="on" @change="setShortcuts($event.target.checked)"> Single-key shortcuts</label>
 				<p class="tk-muted">{{ on ? 'On.' : 'Off: the keys above do nothing. Every action still has its control.' }} The choice stays in this browser.</p>
-				<DialogClose class="tk-filter" data-key-help-close>Close</DialogClose>
+				<DialogClose class="tk-filter tk-button" data-key-help-close>Close</DialogClose>
 			</DialogContent>
 		</DialogPortal>
 	</DialogRoot>
