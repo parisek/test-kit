@@ -42,8 +42,9 @@ export function createViewer({ storage, hash = '', adjacent = false } = {}) {
 			state.shortcuts = value === true;
 			writeShortcuts(storage, state.shortcuts);
 		} else if (action === 'collect') {
-			// At most 200 entries: the oldest leave first. The lines are the copied text, built by state/commands.js.
-			if (value && Array.isArray(value.lines) && value.lines.length) state.collected = [...state.collected, value].slice(-200);
+			// Collected keeps every entry until a reload: no entry leaves without a word. The lines are the copied text,
+			// built by state/commands.js.
+			if (value && Array.isArray(value.lines) && value.lines.length) state.collected = [...state.collected, value];
 		} else if (action === 'hash') {
 			setRoute(value);
 		} else if (action === 'refresh') {

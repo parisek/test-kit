@@ -199,21 +199,27 @@ describe('Finished run and keys (R10.43, R10.29)', () => {
 		serve(files());
 		const wrapper = await open('#r-rep2');
 		const card = wrapper.findAll('[data-card]')[0];
-		expect(card.findAll('[data-group]').map((g) => g.find('.tk-decide-label').text())).toEqual(['This is OK', 'This is not OK', 'Not sure yet']);
-		expect(card.find('[data-action=known] kbd').text()).toBe('1');
+		// DESIGN.md "Layout": the context column holds the decision group of the card in focus, not each card.
+		expect(card.find('[data-decision-group]').exists()).toBe(false);
+		const panel = wrapper.find('[data-context] [data-decisions]');
+		expect(panel.find('[data-decide-item]').text()).toContain('desktop');
+		expect(panel.findAll('[data-group]').map((g) => g.find('.tk-decide-label').text())).toEqual(['This is OK', 'This is not OK', 'Not sure yet']);
+		expect(panel.find('[data-action=known] kbd').text()).toBe('1');
 		expect(wrapper.find('[data-collected-empty]').exists()).toBe(true);
 		card.element.focus();
 		card.element.dispatchEvent(new KeyboardEvent('keydown', { key: '1', bubbles: true }));
 		await flushPromises();
 		expect(writes).toEqual([expect.stringMatching(/^test-kit record-known reports\/rep2\/report\.json --config FILE --target home --viewport desktop --artifact screenshot --cause ID --reason TEXT$/)]);
-		expect(card.find('[data-command-box] pre').text()).toBe(writes[0]);
-		expect(card.find('[data-copy-status]').text()).toBe('Copied 1 line: Known difference. Collected: 1 record-known.');
-		card.element.dispatchEvent(new KeyboardEvent('keydown', { key: '2', bubbles: true }));
+		expect(panel.find('[data-command-box] pre').text()).toBe(writes[0]);
+		expect(panel.find('[data-copy-status]').text()).toBe('Copied 1 line: Known difference. Collected: 1 record-known.');
+		// A key inside the decision group of the context column acts on the card in focus too.
+		panel.find('[data-command-box] pre').element.focus();
+		panel.find('[data-command-box] pre').element.dispatchEvent(new KeyboardEvent('keydown', { key: '2', bubbles: true }));
 		await flushPromises();
 		expect(writes[1]).toMatch(/#r-rep2\/evidence\/home\/desktop\/screenshot$/);
 		expect(wrapper.find('[data-collected-count]').text()).toBe('1 record-known · 1 link');
 		// A key never acts on a card that is not in focus.
-		card.element.blur();
+		document.activeElement.blur();
 		document.body.dispatchEvent(new KeyboardEvent('keydown', { key: '4', bubbles: true }));
 		await flushPromises();
 		expect(writes).toHaveLength(2);
@@ -226,11 +232,11 @@ describe('Finished run and keys (R10.43, R10.29)', () => {
 		vi.stubGlobal('navigator', { ...navigator, clipboard: { writeText: async () => { throw new Error('denied'); } } });
 		serve(files());
 		const wrapper = await open('#r-rep2');
-		const card = wrapper.findAll('[data-card]')[0];
-		await card.find('[data-action=noise]').trigger('click');
+		const panel = wrapper.find('[data-decisions]');
+		await panel.find('[data-action=noise]').trigger('click');
 		await flushPromises();
-		expect(card.find('[data-command-box] pre').text()).toBe('test-kit run --config FILE --target home --viewport desktop');
-		expect(card.find('[data-copy-status]').text()).toMatch(/^The browser refused the copy/);
+		expect(panel.find('[data-command-box] pre').text()).toBe('test-kit run --config FILE --target home --viewport desktop');
+		expect(panel.find('[data-copy-status]').text()).toMatch(/^The browser refused the copy/);
 		expect(wrapper.find('[data-collected-count]').text()).toBe('1 re-capture');
 		wrapper.unmount();
 	});

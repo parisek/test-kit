@@ -1,8 +1,8 @@
 <script setup>
 // Finished run (R10.43, #576, step 1): the run sentence and the delta line, the items to decide (unexplained), the
 // explained items, the scopes that were not measured, the folded line of the matching scopes and "fixed since".
-// Keys j and k move between the items to decide (R10.29); keys 1 to 4 act on the card in focus (R10.40). Each card has
-// its decision group, and Collected sits in the context column (R10.42). Report data is untrusted: only text nodes,
+// Keys j and k move between the items to decide (R10.29); keys 1 to 4 act on the card in focus (R10.40). The context
+// column holds the decision group of the card in focus and Collected (DESIGN.md "Layout", R10.42). Report data is untrusted: only text nodes,
 // and links built by buildRoute.
 import { computed, inject, nextTick, onBeforeUnmount, onMounted, ref } from 'vue';
 import { changeWord, deltaLine, evidenceRoute, noDelta, fixedSince, placeText, runItems, runSentence } from '../state/decide-model.js';
@@ -33,7 +33,7 @@ const titleOf = (targetId) => report.value?.entries?.find((target) => target.id 
 const evidence = (item) => buildRoute(evidenceRoute(item, props.route.reportId), { adjacent: props.adjacent }) ?? null;
 const keyOf = (item) => `${item.targetId}\u0000${item.viewportId ?? ''}\u0000${item.artifact}`;
 
-// R10.40, R10.41: the decision group of each card, built from the report; the page URL gives the links.
+// R10.40, R10.41: the decision group of each item to decide, built from the report; the page URL gives the links.
 const groups = computed(() => (items.value ? items.value.toDecide.map((item) => decisionGroup(report.value, item, {
 	source: props.source, page: window.location.href, reportId: props.route.reportId, adjacent: props.adjacent,
 })) : []));
@@ -67,6 +67,8 @@ const copyBox = async (index, action) => {
 // R10.29: the item in focus of the list to decide. j and k move the focus; the page says "1 of N to decide".
 const current = ref(0);
 const cards = ref([]);
+const decisions = ref(null);
+const focusItem = computed(() => items.value?.toDecide[current.value] ?? null);
 const move = async (step) => {
 	const count = items.value?.toDecide.length ?? 0;
 	if (!count) return;
@@ -86,7 +88,9 @@ const onKey = (event) => {
 	}
 	// Keys 1 to 4 act only on the card in focus (R10.29, DESIGN.md "Decision card").
 	if (!['1', '2', '3', '4'].includes(key)) return;
-	const index = cards.value.findIndex((card) => card?.contains(document.activeElement));
+	// The card in focus, or the decision group of the card in focus in the context column.
+	let index = cards.value.findIndex((card) => card?.contains(document.activeElement));
+	if (index < 0 && decisions.value?.contains(document.activeElement)) index = current.value;
 	if (index < 0) return;
 	const id = groups.value[index]?.keys[key];
 	const action = groups.value[index]?.groups.flatMap((g) => g.actions).find((a) => a.id === id);
@@ -128,7 +132,6 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onKey));
 							<span class="tk-verdict" data-status="unexplained"><span class="tk-dot" aria-hidden="true"></span>unexplained</span>
 							<p v-if="item.change || changeWord(report.delta, item)" class="tk-muted" data-change>{{ [item.change, changeWord(report.delta, item)].filter(Boolean).join(' · ') }}</p>
 							<a v-if="evidence(item)" class="tk-filter tk-button" :href="evidence(item)" data-open-evidence>Open evidence</a>
-							<DecisionGroup :group="groups[i]" :open="open[i] ?? null" :status="status[i] ?? null" :shortcuts="shortcuts" @act="(a) => act(i, a)" @copy="(a) => copyBox(i, a)" />
 						</article>
 					</li>
 				</ol>
@@ -165,6 +168,11 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onKey));
 			</div>
 			<!-- DESIGN.md Layout: the context column (22rem at the right; under the main column below 1024px). -->
 			<aside class="tk-context" aria-label="Run context" data-context>
+				<section v-if="focusItem && groups[current]" ref="decisions" class="tk-decisions" aria-labelledby="tk-decide-focus" data-decisions>
+					<h2 id="tk-decide-focus">Decide</h2>
+					<p class="tk-muted" data-decide-item>{{ focusItem.title }} · <span class="tk-record">{{ placeText(focusItem) }}</span></p>
+					<DecisionGroup :key="current" :group="groups[current]" :open="open[current] ?? null" :status="status[current] ?? null" :shortcuts="shortcuts" @act="(a) => act(current, a)" @copy="(a) => copyBox(current, a)" />
+				</section>
 				<CollectedTray :entries="collected" />
 			<template v-if="fixed.items.length || fixed.omitted">
 				<h2>Fixed since</h2>

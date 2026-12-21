@@ -68,6 +68,17 @@ describe('Decision group (R10.40, R10.41)', () => {
 		expect(itemLink(shot, { adjacent: true, page: 'http://127.0.0.1:3000/out/#evidence' })).toBe('http://127.0.0.1:3000/out/#evidence/home/desktop/screenshot');
 		expect(itemLink({ targetId: 'a/b', viewportId: 'desktop', artifact: 'screenshot' }, { reportId: 'rep2', page: PAGE })).toBeNull();
 	});
+	it('gives a link that is safe to paste into a shell, or none', () => {
+		const page = 'http://127.0.0.1:3000/out/';
+		expect(itemLink(shot, { adjacent: true, page: `${page}?x=$(touch%20y);z#r-1` })).toBe(`${page}#evidence/home/desktop/screenshot`);
+		expect(itemLink(shot, { adjacent: true, page: `${page}?q='\`id\`'` })).toBe(`${page}#evidence/home/desktop/screenshot`);
+		expect(itemLink(shot, { adjacent: true, page: 'http://127.0.0.1:3000/a$(id)/' })).toBeNull();
+		expect(itemLink(shot, { adjacent: true, page: "http://127.0.0.1:3000/a'b/" })).toBeNull();
+		expect(itemLink(shot, { adjacent: true, page: 'file:///tmp/out/index.html' })).toBeNull();
+		expect(itemLink(shot, { adjacent: true, page: 'not a url' })).toBeNull();
+		expect(itemLink({ ...shot, targetId: "it's" }, { adjacent: true, page })).toBeNull();
+		for (const viewport of ['a(b)', 'a*b', 'a!b']) expect(itemLink({ ...shot, viewportId: viewport }, { adjacent: true, page })).toBeNull();
+	});
 	it('counts lines and the Collected tray by kind', () => {
 		expect([linesText(1), linesText(3)]).toEqual(['1 line', '3 lines']);
 		expect(collectedText([{ kind: 'record-known', lines: ['a'] }, { kind: 'link', lines: ['b'] }, { kind: 'link', lines: ['c'] }])).toBe('1 record-known · 2 link');

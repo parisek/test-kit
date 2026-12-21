@@ -32,11 +32,24 @@ export function reportArgument(source, page) {
 	}
 }
 
-// The page URL without its hash, plus the hash of the evidence of the item.
+// A link goes into a text that a person can paste into a shell. So it holds only these characters: no quote, space,
+// semicolon, dollar, backtick, parenthesis, star or exclamation mark.
+const LINK_SAFE = /^https?:\/\/[A-Za-z0-9.:[\]-]+\/[A-Za-z0-9._~/%-]*#[A-Za-z0-9._~/%=&?:@-]*$/;
+
+// The origin and the path of the page (no query, no hash), plus the hash of the evidence of the item. A page that is not
+// http or https, or a link with any other character, gives no link.
 export function itemLink(item, { reportId = null, adjacent = false, page = '' } = {}) {
 	const hash = buildRoute(evidenceRoute(item, reportId), { adjacent });
 	if (hash === null || typeof page !== 'string') return null;
-	return `${page.split('#')[0]}${hash || '#'}`;
+	let url;
+	try {
+		url = new URL(page);
+	} catch {
+		return null;
+	}
+	if (url.protocol !== 'http:' && url.protocol !== 'https:') return null;
+	const link = `${url.origin}${url.pathname}${hash || '#'}`;
+	return LINK_SAFE.test(link) ? link : null;
 }
 
 const action = (id, label, kind, lines, reason, opensBox = false) => ({ id, label, kind, lines, reason: lines.length ? null : reason, opensBox });

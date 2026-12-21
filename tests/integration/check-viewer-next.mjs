@@ -215,6 +215,12 @@ try {
 		await page.keyboard.press('4');
 		await page.waitForSelector('[data-collected-count]');
 		assert.equal(await page.locator('[data-collected-count]').textContent(), '1 re-capture', 'key 4 adds the re-capture command to Collected');
+		// DESIGN.md "Layout": the decision group of the card in focus sits in the context column; j moves it to the next card.
+		assert.equal(await page.locator('[data-context] [data-decisions]').count(), 1, 'the context column holds the decision group of the card in focus');
+		const firstItem = await page.locator('[data-decide-item]').textContent();
+		await page.keyboard.press('j');
+		assert.notEqual(await page.locator('[data-decide-item]').textContent(), firstItem, 'j moves the decision group to the next card');
+		await page.keyboard.press('k');
 		const [main, context] = await page.evaluate(() => ['.tk-main-column', '[data-context]'].map((sel) => document.querySelector(sel).getBoundingClientRect()).map((r) => ({ left: r.left, right: r.right, top: r.top, bottom: r.bottom })));
 		if (width >= 1024) assert.ok(context.left >= main.right, 'the context column sits at the right at 1024 px and wider (DESIGN.md)');
 		else assert.ok(context.top >= main.bottom, 'the context column sits under the main column below 1024 px (DESIGN.md)');
