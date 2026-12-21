@@ -150,7 +150,7 @@ button.tk-tab { background: none; border: 0; border-bottom: 2px solid transparen
 button.tk-tab[aria-selected=true] { color: var(--ui-text); border-bottom-color: currentColor; }
 .tk-targets, .tk-plain-list { list-style: none; margin: 0 0 16px; padding: 0; }
 .tk-targets > li { padding: 8px 0; border-bottom: 1px solid var(--ui-border); min-width: 0; }
-.tk-component h1 .tk-record { font-size: inherit; }
+.tk-component h1 .tk-record { font-size: inherit; font-weight: inherit; }
 .tk-target-line { font-size: 0.9375rem; display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; min-width: 0; overflow-wrap: anywhere; }
 .tk-plain-list li { padding: 4px 0; overflow-wrap: anywhere; }
 .tk-facts { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 4px 16px; margin: 0 0 8px; font-size: 0.9375rem; }

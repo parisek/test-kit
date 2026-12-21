@@ -451,6 +451,8 @@ describe('Component (R10.64, R10.67)', () => {
 		expect(wrapper.find('[role=tabpanel]').attributes('aria-labelledby')).toBe('component-tab-where');
 		expect(wrapper.find('[data-side=b] a').attributes('href')).toBe('#page/home');
 		expect(wrapper.find('[data-side=a] [data-unmeasured]').text()).toContain('missing');
+		expect(wrapper.find('[data-side=a] h2').text()).toBe('Side A: not measured');
+		expect(wrapper.find('[data-side=a] [data-none-used]').text()).toContain('No measured page');
 		wrapper.unmount();
 	});
 	it('names a newer report that it could not read (R10.60)', async () => {

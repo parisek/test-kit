@@ -130,7 +130,7 @@ const timeOf = (reportId) => {
 				<template v-else>
 					<p class="tk-muted">Measured in the server HTML. A component that only script adds after the load is not listed.</p>
 					<section v-for="side in view.where" :key="side.key" :data-side="side.key">
-						<h2>{{ side.label }}: {{ side.unmeasured.length ? 'at least ' : '' }}{{ side.targets }} {{ side.targets === 1 ? 'page' : 'pages' }}</h2>
+						<h2>{{ side.label }}: <template v-if="side.unmeasured.length && !side.targets">not measured</template><template v-else>{{ side.unmeasured.length ? 'at least ' : '' }}{{ side.targets }} {{ side.targets === 1 ? 'page' : 'pages' }}</template></h2>
 						<ul v-if="side.used.length" class="tk-plain-list">
 							<li v-for="item in side.used" :key="`${item.targetId}-${item.viewportId}`">
 								<a v-if="item.href" :href="item.href" class="tk-record">{{ item.targetId }}</a>
@@ -138,7 +138,7 @@ const timeOf = (reportId) => {
 								<span class="tk-muted"> · {{ item.viewportId }} · {{ item.count }}×</span>
 							</li>
 						</ul>
-						<p v-else class="tk-muted">No page of this side lists the component.</p>
+						<p v-else class="tk-muted" data-none-used>{{ side.unmeasured.length ? 'No measured page of this side lists the component. The pages that are not measured can use it.' : 'No page of this side lists the component.' }}</p>
 						<p v-if="side.unmeasured.length" class="tk-muted" data-unmeasured>Not measured ({{ side.unmeasured.length }}): <template v-for="(item, i) in side.unmeasured" :key="`${item.targetId}-${item.viewportId}`"><span class="tk-record">{{ item.targetId }} · {{ item.viewportId }}</span> ({{ item.state ?? 'no map' }}{{ item.omitted ? `, ${item.omitted} cut` : '' }}){{ i < side.unmeasured.length - 1 ? ', ' : '' }}</template></p>
 					</section>
 				</template>

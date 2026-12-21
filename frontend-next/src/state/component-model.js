@@ -4,7 +4,7 @@
 import { lastFinished, timeFacts } from '../../../src/report/atlas.js';
 import { targetClass, targetState } from '../../../src/report/classify.js';
 import {
-	COMPONENT_ID, componentEntries, componentSetUp, componentTests, componentTypeClass, contractClass, inMap, mapRows, mapSides,
+	COMPONENT_ID, MAP_COMPONENT_ID, componentEntries, componentSetUp, componentTests, componentTypeClass, contractClass, inMap, mapRows, mapSides,
 	runStrip, stripChanges, stripSentence, usedOn,
 } from '../../../src/report/component.js';
 import { buildRoute } from './route.js';
@@ -62,9 +62,10 @@ export function componentView(history, component, { sort = 'type' } = {}) {
 	const at = lastFinished(history);
 	if (at < 0) return null;
 	const { reportId, report } = history[at];
-	// R10.64, R11.30: the id is a safe ID, as `tests --component` takes it.
+	// R10.64: the targets need a safe ID, as `tests --component` takes it (R11.30); a component of the map has the ID
+	// form of R6.51, as `query --components --component` takes it.
 	const found = COMPONENT_ID.test(component) ? componentEntries(report, component) : [];
-	if (!found.length && !(COMPONENT_ID.test(component) && inMap(report, component))) return { missing: true, reportId };
+	if (!found.length && !(MAP_COMPONENT_ID.test(component) && inMap(report, component))) return { missing: true, reportId };
 	const entries = found.map(({ entry }) => entry);
 	const targets = found.map(({ entry, match }) => {
 		const time = timeFacts(history, at, entry.id);

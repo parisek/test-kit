@@ -13,6 +13,8 @@ const worst = (classes) => classes.reduce((best, item) => (rank(item) < rank(bes
 
 // R11.30: a component ID is a safe ID (R13.52).
 export const COMPONENT_ID = /^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/;
+// R6.51: a component ID of the map.
+export const MAP_COMPONENT_ID = /^[A-Za-z0-9_-]{1,64}$/;
 
 // The targets of a component: kind `component`, ID equal to the component or a variant `ID--...` (R13.52).
 // A prefix match can be a variant or another component whose ID holds `--`, so it says so.

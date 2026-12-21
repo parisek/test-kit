@@ -70,6 +70,11 @@ describe('Component model (R10.64, R10.66, R10.67)', () => {
 		expect(componentView(history, 'card', { sort: 'unstable' }).tests[0].id).toBe('content');
 		expect(view.setUp).toMatchObject({ artifacts: ['screenshot', 'content', 'behavior'], checks: ['lang', 'text-difference'], contracts: ['card'], labels: ['Visual', 'Content', 'Behavior'] });
 	});
+	it('opens a map-only id of the R6.51 form and never says "not used" for an unmeasured side (R6.52)', () => {
+		const failed = { state: 'failed', items: [] };
+		const view = componentView([item(1, report({ entries: [home({ a: failed, b: map(['_x']) })] }))], '_x');
+		expect(view.where.find((side) => side.key === 'a')).toMatchObject({ targets: 0, used: [], unmeasured: [{ targetId: 'home', state: 'failed' }] });
+	});
 	it('says that a report has no component map (R10.64 item 3)', () => {
 		expect(componentView([item(1, report())], 'card').where).toBeNull();
 	});
