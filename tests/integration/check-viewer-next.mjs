@@ -349,6 +349,10 @@ try {
 			window.__violations = [];
 			document.addEventListener('securitypolicyviolation', (e) => window.__violations.push(`${e.violatedDirective} ${e.blockedURI}`));
 		});
+		// Without /live.json: the state "Live without the proxy" with its heading in the Heading style (DESIGN.md).
+		await page.goto(`${url}#live`);
+		await page.waitForSelector('[data-state=live-off] h2');
+		assert.deepEqual(await page.locator('[data-state=live-off] h2').evaluate((h) => [getComputedStyle(h).fontSize, getComputedStyle(h).fontWeight]), ['18px', '600'], `the Live state heading uses the Heading style at ${width} px`);
 		// A long side id in swap layout wraps and leaves no sideways scroll.
 		await page.goto(`${url}live/#live/home/${sides[2].name}/local/desktop?layout=swap`);
 		await page.waitForSelector('[data-live-showing]');
