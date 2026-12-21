@@ -146,6 +146,13 @@ describe('the Live page (R10.17, R10.70, R10.71, R10.76)', () => {
 		expect(wrapper.find('[data-live-panel]').isVisible()).toBe(false);
 		expect(toggle.attributes('aria-expanded')).toBe('false');
 		expect(window.localStorage.getItem('test-kit-sidebar')).toBe('hidden');
+		// `[` with the focus on a link inside the panel gives the focus to the toggle.
+		await toggle.trigger('click');
+		panel.find('a').element.focus();
+		document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: '[', bubbles: true }));
+		await flushPromises();
+		expect(wrapper.find('[data-live-panel]').isVisible()).toBe(false);
+		expect(document.activeElement).toBe(toggle.element);
 		// The toggle stays in place, so the focus stays on it after a click.
 		toggle.element.focus();
 		await toggle.trigger('click');
@@ -153,6 +160,22 @@ describe('the Live page (R10.17, R10.70, R10.71, R10.76)', () => {
 		expect(document.activeElement).toBe(toggle.element);
 		expect(window.localStorage.getItem('test-kit-sidebar')).toBe('visible');
 		wrapper.unmount();
+	});
+
+	it('starts with the panel hidden at a narrow width when no choice is stored', async () => {
+		vi.stubGlobal('fetch', respond(index));
+		vi.stubGlobal('matchMedia', (query) => ({ matches: query === '(max-width: 47.99rem)' }));
+		window.localStorage.removeItem('test-kit-sidebar');
+		const wrapper = mount(LiveView, { props: { history: { status: 'ready', history: [{ reportId: RID, report: v4() }] } }, attachTo: document.body });
+		await flushPromises();
+		expect(wrapper.find('[data-live-panel]').isVisible()).toBe(false);
+		window.localStorage.setItem('test-kit-sidebar', 'visible');
+		const stored = mount(LiveView, { props: { history: { status: 'ready', history: [] } }, attachTo: document.body });
+		await flushPromises();
+		expect(stored.find('[data-live-panel]').isVisible()).toBe(true);
+		wrapper.unmount();
+		stored.unmount();
+		window.localStorage.removeItem('test-kit-sidebar');
 	});
 
 	it('states no comparison while the data is still read (R10.27)', async () => {
@@ -221,16 +244,55 @@ describe('the Live page (R10.17, R10.70, R10.71, R10.76)', () => {
 		wrapper.unmount();
 	});
 
-	it('says that the scroll does not sync when a frame does not answer the script (#468)', async () => {
+	it('shows "Side did not answer" 10 s after load without a ready message, keeps the frame and retries (R10.74)', async () => {
 		vi.useFakeTimers();
 		history.replaceState(null, '', '/#live/home/local/production/desktop?layout=side-by-side&zoom=fit&show=a');
-		vi.stubGlobal('fetch', respond(index));
+		vi.stubGlobal('fetch', respond({ ...index, sides: [...index.sides, { id: 'staging', origin: 'http://127.0.0.1:4103' }], targets: [{ id: 'home', paths: { local: '/', production: '/start', staging: '/' } }] }));
 		const wrapper = mount(LiveView, { attachTo: document.body });
 		await flushPromises();
-		for (const frame of wrapper.findAll('iframe')) await frame.trigger('load');
-		vi.advanceTimersByTime(2100);
+		const [frameA, frameB] = wrapper.findAll('iframe');
+		// Side A says it is ready before its load: that counts.
+		window.dispatchEvent(new MessageEvent('message', { origin: 'http://127.0.0.1:4101', source: frameA.element.contentWindow, data: { type: 'test-kit/live-ready' } }));
+		await frameA.trigger('load');
+		await frameB.trigger('load');
+		vi.advanceTimersByTime(9900);
 		await flushPromises();
-		expect(wrapper.find('.tk-note').text()).toContain('the scroll does not sync');
+		expect(wrapper.find('[data-live-unreachable]').exists()).toBe(false);
+		vi.advanceTimersByTime(200);
+		await flushPromises();
+		expect(wrapper.find('[data-live-unreachable=a]').exists()).toBe(false);
+		const state = wrapper.find('[data-live-unreachable=b]');
+		expect(state.text()).toContain('Side did not answer');
+		expect(state.text()).toContain('production · http://127.0.0.1:4102');
+		expect(state.text()).toContain('The side did not answer, or its page blocks the scroll script (a policy, a compressed body or a page that is not HTML).');
+		// The frame stays visible beside the state; the old scroll notice of R10.17 is not shown.
+		expect(wrapper.findAll('iframe')).toHaveLength(2);
+		expect(wrapper.text()).not.toContain('does not sync');
+		// Retry loads that frame again with the same src: a new frame element, no other request.
+		const calls = fetch.mock.calls.length;
+		await state.find('button').trigger('click');
+		const again = wrapper.findAll('iframe')[1];
+		expect(again.element).not.toBe(frameB.element);
+		expect(again.attributes('src')).toBe('http://127.0.0.1:4102/start');
+		expect(fetch.mock.calls.length).toBe(calls);
+		expect(wrapper.find('[data-live-unreachable=b]').exists()).toBe(false);
+		// A later ready message of that frame removes the state.
+		await again.trigger('load');
+		vi.advanceTimersByTime(10100);
+		await flushPromises();
+		expect(wrapper.find('[data-live-unreachable=b]').exists()).toBe(true);
+		window.dispatchEvent(new MessageEvent('message', { origin: 'http://127.0.0.1:4102', source: again.element.contentWindow, data: { type: 'test-kit/live-ready' } }));
+		await flushPromises();
+		expect(wrapper.find('[data-live-unreachable=b]').exists()).toBe(false);
+		// A change of side B keeps the ready state of the frame of side A, which stays (a new frame of B starts again).
+		// Side A loads again (a navigation inside its frame) and answers; then side B changes.
+		await frameA.trigger('load');
+		window.dispatchEvent(new MessageEvent('message', { origin: 'http://127.0.0.1:4101', source: frameA.element.contentWindow, data: { type: 'test-kit/live-ready' } }));
+		await wrapper.findAll('.tk-live-pickers select')[2].setValue('staging');
+		await flushPromises();
+		vi.advanceTimersByTime(10100);
+		await flushPromises();
+		expect(wrapper.find('[data-live-unreachable=a]').exists()).toBe(false);
 		wrapper.unmount();
 		vi.useRealTimers();
 	});

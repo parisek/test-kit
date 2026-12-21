@@ -3,6 +3,7 @@
 // of the selected type. Report data is untrusted: only text nodes, and links built by buildRoute from the route.
 import { computed, watch } from 'vue';
 import { artifactIndex } from '../../../src/report/classify.js';
+import { liveLinkOf } from '../state/live-link.js';
 import { EVIDENCE_NOTICES, EVIDENCE_TYPES, evidenceTabsWithClass, resolveItem, sideNames, viewportRow } from '../state/evidence-model.js';
 import { MODE_LIST } from '../state/compare-model.js';
 import { buildRoute } from '../state/route.js';
@@ -17,6 +18,8 @@ watch(item, (value) => { if (value?.missing) emit('gone', EVIDENCE_NOTICES[value
 const row = computed(() => (item.value?.target ? viewportRow(report.value, item.value.target) : []));
 const tabs = computed(() => (item.value?.target ? evidenceTabsWithClass(report.value, item.value.target, item.value.viewportId) : []));
 const sides = computed(() => sideNames(report.value));
+// R10.75: "Open in Live" for the shown cell, built from ids of the report.
+const liveHref = computed(() => (item.value?.target ? liveLinkOf(report.value, item.value.target.id, item.value.viewportId) : null));
 const link = (viewportId, artifact, mode = null) => buildRoute({ screen: 'evidence', reportId: props.route.reportId, targetId: item.value.target.id, viewportId, artifact, mode }, { adjacent: props.adjacent }) ?? '#';
 // R10.31: each mode is a link, so the hash holds it (R10.26) and a shared link opens the same mode.
 const modes = computed(() => (item.value?.artifact === 'screenshot' ? MODE_LIST.map((mode) => ({ ...mode, href: link(item.value.viewportId, 'screenshot', mode.id === 'side-by-side' ? null : mode.id) })) : []));
@@ -39,6 +42,7 @@ const label = (id) => EVIDENCE_TYPES.find((type) => type.id === id)?.label ?? id
 			<p v-if="item.notice" class="tk-notice" role="status" data-notice>{{ EVIDENCE_NOTICES[item.notice] }}</p>
 			<h1>{{ title }}</h1>
 			<p v-if="item.target.path" class="tk-record tk-muted">{{ item.target.path }}</p>
+			<p v-if="liveHref" class="tk-open-live"><a :href="liveHref" data-open-live>Open in Live</a></p>
 			<nav class="tk-viewports" aria-label="Viewports" data-viewports>
 				<a v-for="cell in row" :key="cell.id" :href="link(cell.id, item.artifact)" class="tk-filter" :aria-current="cell.id === item.viewportId ? 'true' : undefined" :data-viewport="cell.id">
 					<span class="tk-verdict" :data-status="cell.cls ?? 'none'"><span class="tk-dot" aria-hidden="true"></span>{{ cell.id }} · {{ cell.word }}</span>

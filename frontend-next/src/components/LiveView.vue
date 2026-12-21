@@ -29,13 +29,27 @@ const setFrame = (side) => (element) => { frames[side] = element; };
 const ratio = reactive({ a: 0, b: 0 });
 const ready = reactive({ a: false, b: false });
 const blocked = reactive({ a: false, b: false });
+// R10.74: Retry loads the frame of a side again with the same `src` (a new key makes a new frame).
+const retries = reactive({ a: 0, b: 0 });
+const ANSWER_MS = 10000;
 const copied = ref('');
 // R10.72: the `[` key shows or hides the components panel; the choice is the view setting of the 1.x side list
 // (storage key `test-kit-sidebar`, R10.28). Storage is optional (R10.9).
 const PANEL_KEY = 'test-kit-sidebar';
-const readPanel = () => { try { return window.localStorage.getItem(PANEL_KEY) !== 'hidden'; } catch { return true; } };
+// With no stored choice the panel starts hidden below 48rem, as the 1.x side list on a phone, so the frames stay in
+// the first screen.
+const narrow = () => typeof window.matchMedia === 'function' && window.matchMedia('(max-width: 47.99rem)').matches;
+const readPanel = () => {
+	let stored = null;
+	try { stored = window.localStorage.getItem(PANEL_KEY); } catch { /* Storage is optional (R10.9). */ }
+	return stored === null ? !narrow() : stored !== 'hidden';
+};
 const panelShown = ref(readPanel());
+const panelToggle = ref(null);
+const panelBox = ref(null);
 function togglePanel() {
+	// A panel that hides with the focus inside it gives the focus to its toggle.
+	if (panelShown.value && panelBox.value?.contains(document.activeElement)) panelToggle.value?.focus();
 	panelShown.value = !panelShown.value;
 	try { window.localStorage.setItem(PANEL_KEY, panelShown.value ? 'visible' : 'hidden'); } catch { /* Storage is optional (R10.9). */ }
 }
@@ -63,7 +77,6 @@ const factor = computed(() => (viewport.value ? scaleFactor(choice.zoom, pane.va
 const percent = computed(() => Math.round(factor.value * 100));
 const command = computed(() => measureCommand(choice));
 const syncing = computed(() => choice.layout === 'side-by-side' && choice.sync === 'on');
-const scrollBlocked = computed(() => (choice.layout === 'swap' || syncing.value) && (blocked.a || blocked.b));
 // R10.17 item 3 (#469): `window` makes the frame as tall as the window allows at this scale.
 const height = computed(() => (viewport.value ? frameHeight(choice.height, viewport.value.height, windowHeight.value, factor.value) : 0));
 const frameStyle = computed(() => (viewport.value ? { width: `${viewport.value.width}px`, height: `${height.value}px`, transform: `scale(${factor.value})` } : {}));
@@ -137,9 +150,17 @@ function scheduleSettle() {
 	}, Math.max(0, Math.min(...ends) - performance.now()) + 1);
 }
 // A page whose policy blocks the scroll script never says it is ready.
+// R10.74: a side whose frame fired `load` and sent no ready message within 10 seconds shows "Side did not answer".
+// A ready message that came before the `load` counts; a later one removes the state.
+function retry(side) {
+	clearTimeout(timers[side]);
+	ready[side] = false;
+	blocked[side] = false;
+	retries[side] += 1;
+}
 function loaded(side) {
 	clearTimeout(timers[side]);
-	timers[side] = setTimeout(() => { if (!ready[side]) blocked[side] = true; }, 2000);
+	timers[side] = setTimeout(() => { if (!ready[side]) blocked[side] = true; }, ANSWER_MS);
 }
 // R10.17 item 2: the space bar swaps only outside a form control, a link and a frame.
 function onKey(event) {
@@ -163,8 +184,14 @@ async function copy() {
 		copied.value = 'Copy is not available. Select the text and copy it.';
 	}
 }
+// A side whose frame stays (same src and viewport) keeps its ready state: only a new frame starts again (R10.74).
+for (const side of ['a', 'b']) {
+	watch(() => `${sources.value[side]} ${choice.viewportId}`, () => {
+		clearTimeout(timers[side]);
+		ready[side] = false; blocked[side] = false; ratio[side] = 0;
+	});
+}
 watch(() => [choice.targetId, choice.sideA, choice.sideB, choice.viewportId], () => {
-	for (const side of ['a', 'b']) { ready[side] = false; blocked[side] = false; ratio[side] = 0; }
 	guard = { a: null, b: null };
 	clearTimeout(timers.settle);
 });
@@ -253,13 +280,12 @@ watch(stage, (element) => {
 				<p v-if="choice.layout === 'swap'" data-live-showing>Showing side {{ choice.show === 'a' ? 'A' : 'B' }}: {{ choice.show === 'a' ? choice.sideA : choice.sideB }}</p>
 				<button v-if="choice.layout === 'swap'" type="button" class="tk-filter" @click="swap">Swap sides <kbd>Space</kbd></button>
 			</div>
-			<p v-if="scrollBlocked" class="tk-note" data-live-blocked>The page does not answer the scroll script (its policy blocks it, or it left the side), so {{ choice.layout === 'swap' ? 'a swap does not carry the scroll position' : 'the scroll does not sync' }}.</p>
 			<p v-if="choice.height === 'window' && viewport && height > viewport.height" class="tk-note">The frame is {{ height }} px tall, not {{ viewport.height }} px. Elements sized by the viewport height (<code>100vh</code>) grow with it.</p>
 			<p v-if="!targets.length" class="tk-note">No target has a path on both picked sides.</p>
 			<!-- One toggle that stays in place, as the 1.x side list toggle: the focus stays on it (DESIGN.md "Kept from 1.x"). -->
-			<button type="button" class="tk-filter tk-live-panel-toggle" aria-keyshortcuts="[" aria-controls="live-panel" :aria-expanded="panelShown ? 'true' : 'false'" data-live-panel-toggle @click="togglePanel">{{ panelShown ? 'Hide components' : 'Show components' }} <kbd>[</kbd></button>
+			<button ref="panelToggle" type="button" class="tk-filter tk-live-panel-toggle" aria-keyshortcuts="[" aria-controls="live-panel" :aria-expanded="panelShown ? 'true' : 'false'" data-live-panel-toggle @click="togglePanel">{{ panelShown ? 'Hide components' : 'Show components' }} <kbd>[</kbd></button>
 			<div class="tk-live-body" :data-panel="panelShown ? 'shown' : 'hidden'">
-			<aside v-show="panelShown" id="live-panel" class="tk-live-panel" aria-labelledby="live-panel-title" data-live-panel>
+			<aside v-show="panelShown" ref="panelBox" id="live-panel" class="tk-live-panel" aria-labelledby="live-panel-title" data-live-panel>
 				<h2 id="live-panel-title">Components</h2>
 				<p v-if="historyLoading" class="tk-note">Reading the reports.</p>
 				<p v-else-if="!panel" class="tk-note">no comparison of this page yet</p>
@@ -281,8 +307,14 @@ watch(stage, (element) => {
 			<div ref="stage" class="tk-live-stage" :data-layout="choice.layout">
 				<figure v-for="side in ['a', 'b']" :key="side" class="tk-live-pane" :hidden="choice.layout === 'swap' && choice.show !== side">
 					<figcaption>Side {{ side === 'a' ? 'A' : 'B' }}: {{ side === 'a' ? choice.sideA : choice.sideB }}</figcaption>
+					<div v-if="blocked[side]" class="tk-live-state" role="status" :data-live-unreachable="side">
+						<h3>Side did not answer</h3>
+						<p><span class="tk-record">{{ side === 'a' ? choice.sideA : choice.sideB }}</span> · <span class="tk-record">{{ origins[side] }}</span></p>
+						<p>The side did not answer, or its page blocks the scroll script (a policy, a compressed body or a page that is not HTML).</p>
+						<button type="button" class="tk-filter" @click="retry(side)">Retry</button>
+					</div>
 					<div class="tk-live-box" :style="boxStyle">
-						<iframe v-if="sources[side]" :ref="setFrame(side)" :key="sources[side] + choice.viewportId" class="tk-live-frame" :style="frameStyle" :src="sources[side]" :title="`Side ${side === 'a' ? 'A' : 'B'}: ${side === 'a' ? choice.sideA : choice.sideB}`" sandbox="allow-scripts allow-same-origin allow-popups" referrerpolicy="no-referrer" @load="loaded(side)"></iframe>
+						<iframe v-if="sources[side]" :ref="setFrame(side)" :key="`${sources[side]} ${choice.viewportId} ${retries[side]}`" class="tk-live-frame" :style="frameStyle" :src="sources[side]" :title="`Side ${side === 'a' ? 'A' : 'B'}: ${side === 'a' ? choice.sideA : choice.sideB}`" sandbox="allow-scripts allow-same-origin allow-popups" referrerpolicy="no-referrer" @load="loaded(side)"></iframe>
 					</div>
 				</figure>
 			</div>

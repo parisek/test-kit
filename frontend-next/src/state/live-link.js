@@ -201,3 +201,17 @@ export function syncSettle(guard, ratios, now) {
 	}
 	return { guard: next, post };
 }
+
+// R10.75: "Open in Live" of Evidence and Page. The Live link of one cell of a report: side A is the side of the run
+// of `pair.aRunId`, side B the side of the run of `pair.bRunId`. When the two are the same side (a pair of `before`
+// and `after`), or the report is a subject report, side B is left out and the Live page takes the first side that is
+// not side A (R10.17 item 5). The Live page checks each part against /live.json; a design side has no proxy there
+// (R5.5), so it shows a notice and takes the first valid value. Returns null when an id fails `validId`.
+export function liveLinkOf(report, targetId, viewportId) {
+	const sideOf = (runId) => (typeof runId === 'string' ? report?.runs?.find((run) => run.id === runId)?.side ?? null : null);
+	const sideA = report?.pair ? sideOf(report.pair.aRunId) : sideOf(report?.subject?.runId);
+	const sideB = report?.pair ? sideOf(report.pair.bRunId) : null;
+	if (![targetId, sideA, viewportId].every(validId)) return null;
+	const b = sideB !== null && validId(sideB) && sideB !== sideA ? encodeURIComponent(sideB) : '';
+	return `#live/${encodeURIComponent(targetId)}/${encodeURIComponent(sideA)}/${b}/${encodeURIComponent(viewportId)}`;
+}

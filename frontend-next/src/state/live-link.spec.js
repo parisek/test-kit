@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { WINDOW_MARGIN, frameHeight, SYNC_HOLD_MS, SYNC_MAX_MS, SYNC_SETTLE_MS, buildLiveHash, syncSettle, syncStep, frameSource, isLiveHash, measureCommand, parseLiveHash, readLiveIndex, resolveLive, scaleFactor, targetsFor, validRatio } from './live-link.js';
+import { liveLinkOf, WINDOW_MARGIN, frameHeight, SYNC_HOLD_MS, SYNC_MAX_MS, SYNC_SETTLE_MS, buildLiveHash, syncSettle, syncStep, frameSource, isLiveHash, measureCommand, parseLiveHash, readLiveIndex, resolveLive, scaleFactor, targetsFor, validRatio } from './live-link.js';
 
 const raw = {
 	sides: [{ id: 'local', origin: 'http://127.0.0.1:4101' }, { id: 'production', origin: 'http://127.0.0.1:4102' }, { id: 'staging', origin: 'http://127.0.0.1:4103' }],
@@ -178,5 +178,30 @@ describe('the frame height (R10.17 item 3, #469)', () => {
 		expect(frameHeight('window', 900, 1248 + WINDOW_MARGIN - WINDOW_MARGIN, 1)).toBe(1200);
 		expect(frameHeight('window', 900, 600, 1)).toBe(900);
 		expect(frameHeight('window', 900, 100000, 0.01)).toBe(20000);
+	});
+});
+
+describe('the Live link of a report cell (R10.75)', () => {
+	const runs = [{ id: 'r1', side: 'production' }, { id: 'r2', side: 'local' }];
+	it('takes side A and side B from the runs of the pair', () => {
+		const report = { runs, pair: { aRunId: 'r1', bRunId: 'r2' } };
+		expect(liveLinkOf(report, 'home', 'desktop')).toBe('#live/home/production/local/desktop');
+		const link = liveLinkOf(report, 'home', 'desktop');
+		const parsed = parseLiveHash(link);
+		expect([parsed.targetId, parsed.sideA, parsed.sideB, parsed.viewportId]).toEqual(['home', 'production', 'local', 'desktop']);
+	});
+	it('leaves out side B for a pair on one side and for a subject report', () => {
+		const one = { runs: [{ id: 'r1', side: 'local' }, { id: 'r2', side: 'local' }], pair: { aRunId: 'r1', bRunId: 'r2' } };
+		expect(liveLinkOf(one, 'home', 'desktop')).toBe('#live/home/local//desktop');
+		// The Live page takes the first side that is not side A (R10.17 item 5).
+		expect(resolveLive(parseLiveHash('#live/home/local//desktop'), index)).toMatchObject({ sideA: 'local', sideB: 'production', notice: null });
+		expect(liveLinkOf({ runs, subject: { runId: 'r2' } }, 'home', 'desktop')).toBe('#live/home/local//desktop');
+	});
+	it('gives no link for an id that fails validId or a run with no side', () => {
+		const report = { runs, pair: { aRunId: 'r1', bRunId: 'r2' } };
+		expect(liveLinkOf(report, 'a b', 'desktop')).toBe(null);
+		expect(liveLinkOf(report, 'home', '../x')).toBe(null);
+		expect(liveLinkOf({ runs, pair: { aRunId: 'nope', bRunId: 'r2' } }, 'home', 'desktop')).toBe(null);
+		expect(liveLinkOf({ runs: [{ id: 'r1', side: 'http://x' }, { id: 'r2', side: 'local' }], pair: { aRunId: 'r1', bRunId: 'r2' } }, 'home', 'desktop')).toBe(null);
 	});
 });
