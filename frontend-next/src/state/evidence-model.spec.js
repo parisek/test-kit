@@ -27,9 +27,10 @@ describe('Evidence model (R10.30)', () => {
 			{ id: 'e', state: 'failed', diagnostic: 'Capture fails.', availability: { a: 'capture-error', b: 'ok' } },
 		] };
 		expect(cellFacts(target, 'a')).toEqual({ error: 'x'.repeat(2000), availability: { a: 'served', b: 'unknown' } });
-		expect(cellFacts(target, 'b')).toEqual({ error: 'Timeout', availability: null });
+		expect(cellFacts(target, 'b')).toEqual({ error: 'Timeout', availability: { a: 'unknown', b: 'unknown' } });
+		expect(availabilityText(cellFacts(target, 'b').availability, false), 'no availability object reads as 1.x does').toBe('Availability not measured');
 		expect(cellFacts(target, 'c').error).toMatch(/no message/);
-		expect(cellFacts(target, 'd')).toEqual({ error: null, availability: null });
+		expect(cellFacts(target, 'd')).toEqual({ error: null, availability: { a: 'unknown', b: 'unknown' } });
 		expect(cellFacts(target, 'e')).toEqual({ error: 'Capture fails.', availability: { a: 'capture-error', b: 'ok' } });
 		expect(cellFacts(target, 'zz')).toEqual({ error: null, availability: null });
 	});
@@ -63,14 +64,14 @@ describe('Evidence model (R10.30)', () => {
 			null,
 		];
 		const list = checkList({ findings, checks, causes: [] }, 'home', 'desktop');
-		expect(list.map((item) => item.key)).toEqual(['l1', 'l2']);
+		expect(list.map((item) => item.key)).toEqual(['l1\u00000', 'l2\u00001']);
 		expect(list[0].message).toHaveLength(501);
 		expect(list[0]).toMatchObject({ check: 'Lint (lint)', where: 'whole item', place: 'a.js:3:2', explained: false, word: 'unexplained' });
 		expect(list[1]).toMatchObject({ where: 'desktop', place: 'h2', message: 'lint reports a finding.' });
 		expect(checkList(null, 'home')).toEqual([]);
 		// A finding outside the evidence types that is not absolute lists too: no finding disappears (principle 1).
 		const relative = checkList({ findings: [{ id: 'r1', targetId: 'home', artifact: 'lint' }], causes: [] }, 'home', 'desktop');
-		expect(relative).toMatchObject([{ key: 'r1', word: 'unexplained', check: null }]);
+		expect(relative).toMatchObject([{ key: 'r1\u00000', word: 'unexplained', check: null }]);
 	});
 	it('says "explained · allowlist entry" for an allowlisted absolute finding, and lists the allowlist entries (R9.12)', () => {
 		const HASH = `sha256:${'a'.repeat(64)}`;
@@ -81,7 +82,7 @@ describe('Evidence model (R10.30)', () => {
 			allowlist: [{ checkId: 'lint', targetId: 'home', fingerprint: HASH, reason: '<b>Legacy file.</b>', owner: 'team-a', status: 'active', expires: '2027-06-30' }],
 		};
 		expect(checkList(report, 'home', 'desktop')[0]).toMatchObject({ explained: true, word: 'explained · allowlist entry' });
-		expect(allowlistRows(report, 'home')).toEqual([expect.objectContaining({ check: 'Lint (lint)', status: 'active', reason: '<b>Legacy file.</b>', owner: 'team-a', expires: '2027-06-30', print: HASH.slice(0, 19) })]);
+		expect(allowlistRows(report, 'home')).toEqual([expect.objectContaining({ title: 'Lint', checkId: 'lint', status: 'active', reason: '<b>Legacy file.</b>', owner: 'team-a', expires: '2027-06-30', print: HASH.slice(0, 19) })]);
 		expect(allowlistRows(report, 'other')).toEqual([]);
 		expect(checkList({ ...report, allowlist: [] }, 'home', 'desktop')[0].word).toBe('unexplained');
 	});

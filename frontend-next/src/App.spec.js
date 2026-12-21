@@ -351,6 +351,8 @@ describe('Evidence (R10.30, R10.31)', () => {
 		cell.artifacts.content.diff = { ...cell.artifacts.content.diff, checks: 0 };
 		// R10.30: a finding of an absolute check outside the evidence types (here a11y) shows in the check list, as text.
 		report.findings.push({ id: 'home-a11y', targetId: 'home', viewportId: 'desktop', artifact: 'a11y', checkId: 'heading-outline', runId: report.runs[1].id, layer: 'package', severity: 'warning', message: '<i>No label</i>', location: { selector: 'input#q' } });
+		// R9.12: the allowlist entries of the item list in Checks, with the check id in the record style. Text only.
+		report.allowlist = [{ checkId: 'heading-outline', targetId: 'home', fingerprint: `sha256:${'b'.repeat(64)}`, reason: '<b>Legacy page.</b>', owner: 'team-a', status: 'active' }];
 		serve({ 'index.json': INDEX, 'reports/rep2/report.json': report });
 		const wrapper = await open('#r-rep2/evidence/home/desktop/screenshot');
 		const absent = wrapper.find('[data-absent]');
@@ -362,6 +364,11 @@ describe('Evidence (R10.30, R10.31)', () => {
 		expect(wrapper.find('[data-cell-error] b').exists()).toBe(false);
 		const listed = wrapper.findAll('[data-check-list] [data-check-finding]').map((row) => row.findAll(':scope > span').map((part) => part.text()));
 		expect(listed).toEqual([['<i>No label</i>', 'Heading outline (heading-outline) · desktop · input#q', 'unexplained']]);
+		const entry = wrapper.find('[data-allowlist] [data-allowlist-entry]');
+		expect(entry.exists(), 'the allowlist group renders').toBe(true);
+		expect(entry.find('.tk-record').text()).toBe('heading-outline');
+		expect(entry.text()).toContain('Reason: <b>Legacy page.</b> Owner: team-a.');
+		expect(entry.find('b').exists()).toBe(false);
 		expect(wrapper.find('[data-check-list] i').exists()).toBe(false);
 		wrapper.unmount();
 	});

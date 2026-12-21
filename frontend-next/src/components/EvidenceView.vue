@@ -74,7 +74,7 @@ const label = (id) => EVIDENCE_TYPES.find((type) => type.id === id)?.label ?? id
 					<h3 class="tk-checks-label">Allowlist · {{ allowed.length }}</h3>
 					<ul class="tk-check-rows" aria-label="Allowlist" data-allowlist>
 						<li v-for="entry in allowed" :key="entry.key" data-allowlist-entry>
-							<span>{{ entry.check }}</span>
+							<span>{{ entry.title }} <span class="tk-record tk-muted">{{ entry.checkId }}</span></span>
 							<span class="tk-record tk-muted">{{ entry.status }}</span>
 							<span class="tk-muted">Reason: {{ entry.reason }} Owner: {{ entry.owner }}.<template v-if="entry.expires"> Expires: {{ entry.expires }}.</template></span>
 							<span v-if="entry.diagnostic" class="tk-muted">{{ entry.diagnostic }}</span>

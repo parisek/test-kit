@@ -52,7 +52,8 @@ export function cellFacts(target, viewportId) {
 	if (!row) return { error: null, availability: null };
 	const error = text(row.diagnostic) ?? text(row.error) ?? text(row.error?.message) ?? (row.error || row.diagnostic ? 'The cell failed. The report gives no message.' : null);
 	const side = (id) => text(row.availability?.[id], 40);
-	const availability = row.availability && typeof row.availability === 'object' ? { a: side('a') ?? 'unknown', b: side('b') ?? 'unknown' } : null;
+	// A row without an availability object reads as unknown on both sides, as 1.x does: "Availability not measured".
+	const availability = { a: side('a') ?? 'unknown', b: side('b') ?? 'unknown' };
 	return { error, availability };
 }
 
@@ -92,7 +93,7 @@ export function checkList(report, targetId, viewportId = null) {
 			const explained = findingIsExplained(report, finding);
 			const absolute = findingBasis(report, finding) === 'absolute';
 			return {
-				key: typeof finding.id === 'string' ? finding.id : `finding-${index}`,
+				key: `${typeof finding.id === 'string' ? finding.id : 'finding'}\u0000${index}`,
 				message: cap(finding.message ?? finding.title, 500) ?? `${cap(finding.artifact, 40) ?? 'A check'} reports a finding.`,
 				check: typeof finding.checkId === 'string' ? cap(typeof entry?.title === 'string' ? `${entry.title} (${finding.checkId})` : finding.checkId, 120) : null,
 				where: finding.viewportId == null ? 'whole item' : cap(finding.viewportId, 40),
@@ -223,7 +224,9 @@ export function allowlistRows(report, targetId) {
 		const catalog = isPlain(report.checks) && isPlain(report.checks[entry.checkId]) ? report.checks[entry.checkId] : null;
 		return {
 			key: `${entry.checkId}\u0000${entry.fingerprint}\u0000${index}`,
-			check: cap(typeof catalog?.title === 'string' ? `${catalog.title} (${entry.checkId})` : entry.checkId, 120),
+			// DESIGN.md (1.x allowlist list, meaning unchanged): the check title, and its id in the record style.
+			title: cap(typeof catalog?.title === 'string' ? catalog.title : entry.checkId, 120),
+			checkId: cap(entry.checkId, 120),
 			status: cap(entry.status, 40),
 			reason: cap(entry.reason, 500),
 			owner: cap(entry.owner, 120),
