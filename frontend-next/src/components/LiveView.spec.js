@@ -90,6 +90,25 @@ describe('the Live page (R10.17, R10.70, R10.71, R10.76)', () => {
 		await flushPromises();
 		expect(event.defaultPrevented).toBe(false);
 		expect(location.hash).toBe('#live/home/local/production/desktop?layout=side-by-side');
+		// A Live link that arrives later, and Back, keep their hash too.
+		location.hash = '#live/card/local/staging/mobile?layout=swap';
+		await new Promise((done) => setTimeout(done, 0));
+		expect(location.hash).toBe('#live/card/local/staging/mobile?layout=swap');
+		history.back();
+		await new Promise((done) => setTimeout(done, 20));
+		expect(location.hash).toBe('#live/home/local/production/desktop?layout=side-by-side');
+		wrapper.unmount();
+	});
+
+	it('keeps a Live link that arrives while /live.json still loads (V2)', async () => {
+		let answer;
+		vi.stubGlobal('fetch', vi.fn(() => new Promise((done) => { answer = done; })));
+		const wrapper = mount(LiveView, { attachTo: document.body });
+		location.hash = '#live/card/local/staging/mobile?layout=swap';
+		await new Promise((done) => setTimeout(done, 0));
+		expect(location.hash).toBe('#live/card/local/staging/mobile?layout=swap');
+		answer({ ok: false, headers: { get: () => 'text/plain' } });
+		await flushPromises();
 		wrapper.unmount();
 	});
 

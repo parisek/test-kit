@@ -148,8 +148,9 @@ watch(() => [choice.layout, choice.sync], () => { guard = { a: null, b: null }; 
 // the view and its notice.
 // A hash of another screen is left alone: the App leaves the Live page on its hashchange (R10.26).
 const onHash = () => {
-	if (!isLiveHash(location.hash)) return;
-	if (index.value?.usable && location.hash === buildLiveHash(choice)) return;
+	// Without a usable /live.json (proxy off, still loading, unusable) the link stays as it came (V2).
+	if (!isLiveHash(location.hash) || !index.value?.usable) return;
+	if (location.hash === buildLiveHash(choice)) return;
 	readHash();
 	write({ replace: true });
 };

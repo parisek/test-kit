@@ -360,6 +360,12 @@ try {
 			await page.waitForSelector('[data-live-scale]');
 			const over = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
 			assert.ok(over <= 0, `zoom 100 % ${layout} gives no horizontal page scroll on Live at ${width} px, got ${over}`);
+			// Side by side, no point of box A lies under pane B (both scroll in the stage).
+			const covered = await page.evaluate(() => {
+				const [a, b] = [...document.querySelectorAll('.tk-live-box')].map((box) => box.getBoundingClientRect());
+				return a && b && !b.width ? 0 : Math.max(0, a.right - b.left);
+			});
+			assert.equal(covered, 0, `box A is not under box B at zoom 100 % ${layout} at ${width} px`);
 		}
 		await page.goto(`${url}live/#live/home/local/production/desktop?layout=side-by-side`);
 		await page.waitForSelector('[data-live-sentence]');
