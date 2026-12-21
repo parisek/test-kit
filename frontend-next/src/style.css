@@ -166,7 +166,10 @@ button.tk-tab { background: none; border: 0; border-bottom: 2px solid transparen
 .tk-strip-mark[data-mark=gap], .tk-strip-mark[data-mark=absent] { background: transparent; border: 1px dashed var(--ui-border); }
 .tk-strip-mark[data-mark=absent] { background-image: repeating-linear-gradient(135deg, var(--ui-border) 0 1px, transparent 1px 4px); }
 @media (pointer: coarse) {
-	.tk-strip { gap: 4px; }
-	.tk-strip-mark { width: 1.75rem; height: 2.75rem; }
-	.tk-target-line > a, .tk-plain-list a { display: inline-flex; align-items: center; min-height: 2.75rem; }
+	/* Each mark is a 2.75rem hit area in both directions; the strip wraps at 390 px. */
+	.tk-strip { flex-wrap: wrap; gap: 0; }
+	.tk-strip li { width: 2.75rem; height: 2.75rem; justify-content: center; }
+	.tk-strip-mark { width: 1rem; height: 2.75rem; }
+	a.tk-strip-mark::after { content: ""; position: absolute; top: 0; bottom: 0; left: -0.875rem; right: -0.875rem; }
+	.tk-target-line > a, .tk-plain-list a { display: inline-flex; align-items: center; min-height: 2.75rem; min-width: 2.75rem; }
 }

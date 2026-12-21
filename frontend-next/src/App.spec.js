@@ -451,6 +451,14 @@ describe('Component (R10.64, R10.67)', () => {
 		expect(wrapper.find('[data-side=a] [data-unmeasured]').text()).toContain('missing');
 		wrapper.unmount();
 	});
+	it('names a newer report that it could not read (R10.60)', async () => {
+		const NEWER = '2026-12-18T10-00-03-000Z-1-abcdef0';
+		const rows = [{ id: NEWER, path: null, createdAt: '2026-12-18T10:00:03.000Z', kind: 'update', targets: 1, viewports: 1, summary: null }, ...index.reports];
+		serve({ 'index.json': { ...index, reports: rows }, [`reports/${ONE}/report.json`]: V4 });
+		const wrapper = await open('#component/card');
+		expect(wrapper.findAll('[data-unread]').length).toBe(1);
+		wrapper.unmount();
+	});
 	it('opens Tests with a notice that names an unknown id', async () => {
 		serve({ 'index.json': index, [`reports/${ONE}/report.json`]: V4 });
 		const wrapper = await open('#component/nav');

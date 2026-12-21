@@ -115,7 +115,7 @@ watch(() => [state.route.screen, state.route.reportId, state.index], async () =>
 // R10.60: the history walk of the test screens. It reads at most 10 report files, only while a test screen shows,
 // and keeps each read report in the memory of the page. A new index.json reads it again.
 const historyCache = new Map();
-const HISTORY_SCREENS = ['tests', 'component', 'page'];
+const HISTORY_SCREENS = ['tests', 'component'];
 const historyKey = computed(() => (state.index ? historyKeyOf(state.index) : null));
 watch(() => [state.route.screen, historyKey.value], async ([screen, key]) => {
 	if (!HISTORY_SCREENS.includes(screen) || !state.index || state.adjacent || key === null) return;

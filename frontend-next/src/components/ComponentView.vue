@@ -5,6 +5,7 @@
 import { computed, ref, watch } from 'vue';
 import { clockTime } from '../state/time.js';
 import { SORTS, componentView } from '../state/component-model.js';
+import { unreadNewer } from '../state/tests-model.js';
 import RunStrip from './RunStrip.vue';
 
 // `history` is the state of the walk (state/viewer.js). `running` says that a run is running now (R10.24).
@@ -23,6 +24,8 @@ const view = computed(() => (ready.value ? componentView(props.history.history, 
 // R10.67: an id that the last finished run does not hold opens Tests with a notice.
 const emit = defineEmits(['missing']);
 watch(() => view.value?.missing, (missing) => { if (missing) emit('missing', props.id); }, { immediate: true });
+// R10.60: a newer report that could not be read is named above the result.
+const unread = computed(() => (ready.value ? unreadNewer(props.index, props.history.history) : []));
 const timeOf = (reportId) => {
 	const at = props.index.reports.find((row) => row.id === reportId)?.createdAt;
 	return at ? clockTime(at) : null;
@@ -44,6 +47,7 @@ const timeOf = (reportId) => {
 		<section v-else-if="view.missing" class="tk-state" data-state="loading" aria-busy="true"><span class="sr-only">Loading</span></section>
 		<template v-else>
 			<p class="tk-muted tk-lead" data-last-finished>Results of the last finished run (<span class="tk-record" :title="view.generated">{{ clockTime(view.generated) }}</span>).<template v-if="running"> A run is running now: this shows the last finished run.</template></p>
+			<p v-for="item in unread" :key="item.id" class="tk-notice" role="status" data-unread>The report of <span v-if="item.createdAt" class="tk-record" :title="item.createdAt">{{ clockTime(item.createdAt) }}</span><span v-else class="tk-record">{{ item.id }}</span> could not be read. This shows an older run.</p>
 			<p v-if="history.reportsOmitted" class="tk-notice" role="status" data-omitted>{{ history.reportsOmitted }} older {{ history.reportsOmitted === 1 ? 'report was' : 'reports were' }} not read: the history reads at most 64 MiB of reports.</p>
 			<p class="tk-muted" data-source-note>From the reports; the configuration is not loaded.</p>
 			<div class="tk-tabs" role="group" aria-label="Component view" data-tabs>
@@ -65,6 +69,7 @@ const timeOf = (reportId) => {
 						<RunStrip :strip="target.strip" :time-of="timeOf" :label="`Run strip of ${target.targetId}`" />
 					</li>
 				</ul>
+				<p v-if="view.targets.length" class="tk-muted" data-time-note>Time is measured on the machine of each run. Slower than usual is a change of time, never a verdict.</p>
 				<h2>What is set up</h2>
 				<dl class="tk-facts" data-set-up>
 					<dt>Test types</dt><dd>{{ view.setUp.labels.length ? view.setUp.labels.join(', ') : 'none in this run' }}</dd>
@@ -77,6 +82,9 @@ const timeOf = (reportId) => {
 			<template v-else-if="tab === 'tests'">
 				<p v-if="!view.tests.length" class="tk-muted" data-no-tests>The last finished run has no test of this component.</p>
 				<template v-else>
+					<ul v-if="view.targets.length" class="tk-plain-list" data-target-times>
+						<li v-for="target in view.targets" :key="target.targetId"><span class="tk-record">{{ target.targetId }}</span> <span class="tk-record tk-muted">{{ target.timeText }}</span><span v-if="target.time.slower" class="tk-slower"> slower than usual</span></li>
+					</ul>
 					<div class="tk-filters" role="group" aria-label="Sort">
 						<button v-for="[key, label] in SORTS" :key="key" type="button" class="tk-filter" :aria-pressed="sort === key ? 'true' : 'false'" :data-sort="key" @click="sort = key">{{ label }}</button>
 					</div>
@@ -99,7 +107,7 @@ const timeOf = (reportId) => {
 							</tbody>
 						</table>
 					</div>
-					<p class="tk-muted" data-time-note>A report holds a time for each target, not for each test type: Overview shows the time of each target. Time is measured on the machine of each run.</p>
+					<p class="tk-muted" data-time-note>A report holds a time for each target, not for each test type, so the time shows once for each target above the list. Time is measured on the machine of each run. Slower than usual is a change of time, never a verdict.</p>
 				</template>
 			</template>
 

@@ -266,15 +266,17 @@ try {
 		await page.waitForSelector('[data-targets]');
 		assert.equal(await page.locator('[data-target=card] [data-strip] a').count(), 2, 'a mark of a report that holds the target is a link (R10.66)');
 		assert.equal(await page.locator('[data-target=card] [data-strip] [data-mark=gap]').count(), 1, 'the unread newest report is a gap mark (R10.66)');
+		assert.equal(await page.locator('[data-unread]').count(), 1, 'Component names the newer report that it could not read (R10.60)');
 		const checkPage = async (name) => {
 			const scroll = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
 			assert.ok(scroll <= 0, `no horizontal page scroll on Component ${name} at ${width} px, got ${scroll}`);
 			if (width === 390) {
 				const missed = await page.evaluate(() => [...document.querySelectorAll('nav a, button, main a, header a')].filter((el) => {
-					el.scrollIntoView({ block: 'center' });
+					// A strip in the scrolled test list: bring the mark to the centre of its box too.
+					el.scrollIntoView({ block: 'center', inline: 'center' });
 					const r = el.getBoundingClientRect();
 					const cx = r.left + r.width / 2, cy = r.top + r.height / 2;
-					return [[cx, cy - 21], [cx, cy + 21]].map(([x, y]) => document.elementFromPoint(x, y)).some((hit) => !el.contains(hit));
+					return [[cx, cy - 21], [cx, cy + 21], [cx - 21, cy], [cx + 21, cy]].map(([x, y]) => document.elementFromPoint(x, y)).some((hit) => !el.contains(hit));
 				}).map((el) => el.textContent.trim().slice(0, 30) || el.getAttribute('title') || el.tagName));
 				assert.deepEqual(missed, [], `every control of Component ${name} has a 44 px hit area on a coarse pointer at 390 px (R10.28)`);
 			}

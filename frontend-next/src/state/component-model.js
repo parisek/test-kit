@@ -38,6 +38,9 @@ function strip(history, markOf, entryOf, kind = null) {
 const firstTarget = (component) => (report) => componentEntries(report, component)[0]?.entry ?? null;
 const typeTarget = (component, kind) => (report) => componentEntries(report, component).map(({ entry }) => entry)
 	.find((entry) => entry.viewports.some((row) => row.artifacts?.[kind]) || entry.artifacts?.[kind]) ?? null;
+// The entry of a contract mark: the first target whose behavior scope lists the contract.
+const contractTarget = (component, checkId) => (report) => componentEntries(report, component).map(({ entry }) => entry)
+	.find((entry) => entry.viewports.some((row) => (row.artifacts?.behavior?.scope?.checks ?? []).includes(checkId))) ?? null;
 
 // R10.64 item 2: the checks of one type that the scope of the targets lists, with the catalog title where the report
 // names one (R8.10). A behavior contract row names its own check.
@@ -85,7 +88,7 @@ export function componentView(history, component, { sort = 'type' } = {}) {
 			...row, label: row.contract ? row.label : TYPE_LABEL[row.kind] ?? row.kind,
 			checks: row.contract ? [row.title ?? row.id] : checksOf(report, entries, row.kind),
 			view: cellView({ class: row.class, state: row.state }),
-			strip: strip(history, markOf, typeTarget(component, row.kind), row.kind),
+			strip: strip(history, markOf, row.contract ? contractTarget(component, row.id) : typeTarget(component, row.kind), row.kind),
 		};
 	});
 	if (sort === 'unstable') tests.sort((x, y) => y.strip.changes - x.strip.changes);
