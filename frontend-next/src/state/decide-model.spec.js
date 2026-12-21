@@ -36,7 +36,9 @@ describe('Finished run model (R10.43)', () => {
 		const counts = { fixed: 2, new: 0, changed: 1, open: 1, unmeasured: 1, explained: 0, unchanged: 0, added: 0, gone: 0, skipped: 0 };
 		expect(deltaLine({ ...report.delta, counts, baselineChanged: true }, time)).toBe('vs T(2026-12-01T10:05:00.000Z): 2 fixed (new baseline) · 1 changed · 1 still open · 1 not measured');
 		expect(deltaLine({ ...report.delta, counts: { ...counts, fixed: 0, changed: 0, open: 0, unmeasured: 0 } }, time)).toMatch(/: no change$/);
-		expect(deltaLine({ state: 'incompatible', counts: null }, time)).toBe('No change against the previous run: the two runs do not compare.');
+		expect(deltaLine({ state: 'incompatible', counts: null }, time), 'never "no change" (R9.20)').toBe('No delta: the previous run is missing or does not compare with this run.');
+		const others = { ...counts, fixed: 0, changed: 0, open: 0, unmeasured: 0, explained: 2, added: 3, gone: 4, skipped: 1 };
+		expect(deltaLine({ ...report.delta, counts: others }, time)).toBe('vs T(2026-12-01T10:05:00.000Z): 2 explained · 3 added · 4 gone · 1 not selected');
 		expect(deltaLine(undefined, time)).toBeNull();
 	});
 	it('names the change of a card against the previous run', () => {
@@ -53,5 +55,6 @@ describe('Finished run model (R10.43)', () => {
 	it('names the place of an item, also at target scope', () => {
 		expect(placeText({ viewportId: 'desktop', artifact: 'screenshot' })).toBe('desktop · Visual');
 		expect(placeText({ viewportId: null, artifact: 'lint' })).toBe('whole item · lint');
+		expect(placeText({ viewportId: 'desktop', artifact: null })).toBe('desktop');
 	});
 });

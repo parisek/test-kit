@@ -35,8 +35,10 @@
 .tk-tooltip { border: 1px solid var(--ui-border); border-radius: 0.25rem; background: var(--ui-surface); color: var(--ui-text); padding: 4px 8px; font-size: 0.8125rem; }
 .tk-main { padding: 24px 16px; min-width: 0; }
 /* Finished run (R10.43) and the decision card (DESIGN.md, Decisions): flat, a 1px border, no shadow. */
-.tk-sentence { margin: 0 0 8px; font-size: 1rem; font-weight: 500; max-width: 75ch; }
-.tk-finished h2 { margin: 24px 0 8px; font-size: 0.9375rem; }
+.tk-finished h1 { font-size: 1.875rem; font-weight: 600; line-height: 1.2; margin: 0 0 8px; overflow-wrap: anywhere; }
+/* DESIGN.md Typography: the run sentence is Body, the headings are Heading. */
+.tk-sentence { margin: 0 0 8px; font-size: 0.9375rem; max-width: 75ch; }
+.tk-finished h2 { margin: 24px 0 8px; font-size: 1.125rem; font-weight: 600; line-height: 1.3; }
 .tk-cards { display: grid; gap: 16px; margin: 0; padding: 0; list-style: none; grid-template-columns: repeat(auto-fill, minmax(min(100%, 18rem), 1fr)); }
 .tk-card { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; height: 100%; padding: 16px; border: 1px solid var(--ui-border); border-radius: 0.25rem; background: var(--ui-surface); min-width: 0; overflow-wrap: anywhere; }
 .tk-card h3 { margin: 0; font-size: 0.9375rem; }
@@ -50,7 +52,7 @@
 /* The key help (PRODUCT.md, WCAG 2.1.4): a dialog with a border and the surface color (DESIGN.md, Elevation). */
 .tk-overlay { position: fixed; inset: 0; background: var(--ui-text); opacity: 0.2; }
 .tk-dialog { position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%); width: min(32rem, calc(100vw - 32px)); max-height: calc(100vh - 32px); overflow: auto; display: flex; flex-direction: column; align-items: flex-start; gap: 16px; padding: 24px; border: 1px solid var(--ui-border); border-radius: 0.25rem; background: var(--ui-surface); color: var(--ui-text); }
-.tk-dialog-title { margin: 0; font-size: 1rem; }
+.tk-dialog-title { margin: 0; font-size: 1.125rem; font-weight: 600; }
 .tk-dialog p { margin: 0; }
 .tk-keys { display: grid; grid-template-columns: max-content 1fr; gap: 8px 16px; margin: 0; font-size: 0.8125rem; }
 .tk-keys dd { margin: 0; }

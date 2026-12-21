@@ -64,18 +64,20 @@ export function runSentence(items) {
 }
 
 /**
- * The delta line (R9.22, R10.43): only for a `complete` delta. `fixed` names the new baseline when run A changed.
- * Returns null without a delta, and a sentence that says why for an `incompatible` one.
+ * The delta line (R9.22, R10.43): the counts of a `complete` delta, each status of R9.21 that has a count, with
+ * "new baseline" next to "fixed" when run A changed. An `incompatible` delta never reads as "no change" (R9.20):
+ * the line says that there is no delta. Returns null without a delta.
  */
 export function deltaLine(delta, time = (iso) => iso) {
 	if (!delta || typeof delta !== 'object') return null;
+	if (delta.state !== 'complete' || !delta.counts) return 'No delta: the previous run is missing or does not compare with this run.';
 	const since = typeof delta.since?.generated === 'string' ? `vs ${time(delta.since.generated)}` : 'vs the previous run';
-	if (delta.state !== 'complete' || !delta.counts) return 'No change against the previous run: the two runs do not compare.';
 	const c = delta.counts;
 	const n = (value) => (Number.isInteger(value) && value > 0 ? value : 0);
 	const parts = [
 		[n(c.fixed), delta.baselineChanged ? 'fixed (new baseline)' : 'fixed'], [n(c.new), 'new'], [n(c.changed), 'changed'],
-		[n(c.open), 'still open'], [n(c.unmeasured), 'not measured'],
+		[n(c.open), 'still open'], [n(c.explained), 'explained'], [n(c.unmeasured), 'not measured'],
+		[n(c.added), 'added'], [n(c.gone), 'gone'], [n(c.skipped), 'not selected'],
 	].filter(([count]) => count > 0).map(([count, word]) => `${count} ${word}`);
 	return `${since}: ${parts.length ? parts.join(' · ') : 'no change'}`;
 }
@@ -99,4 +101,4 @@ export function fixedSince(delta) {
 }
 
 // The place of an item in words: "desktop · Visual", or "whole item · Lint" for a scope at target scope.
-export const placeText = (item) => `${item.viewportId ?? 'whole item'} · ${typeLabel(item.artifact)}`;
+export const placeText = (item) => [item.viewportId ?? 'whole item', item.artifact ? typeLabel(item.artifact) : null].filter(Boolean).join(' · ');
