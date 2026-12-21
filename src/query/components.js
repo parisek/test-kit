@@ -4,6 +4,7 @@ import { dirname, basename, resolve } from 'node:path';
 import { adaptReport } from '../report/model.js';
 import { readSidecar } from '../artifacts/compare.js';
 import { markCut, wasCut, fitLists } from './bound.js';
+import { mapRows, mapSides, usedOn } from '../report/component.js';
 
 const COMPONENT_ID = /^[A-Za-z0-9_-]{1,64}$/;
 const MAX_IDS = 500;
@@ -13,10 +14,6 @@ const NEXT = 'Set components.classPrefix in the configuration, then run diff or 
 // An ID of the report, cut for the answer (R11.2).
 const named = (targetId, viewportId) => ({ targetId: markCut(targetId), viewportId: markCut(viewportId), ...(wasCut(targetId) || wasCut(viewportId) ? { idTruncated: true } : {}) });
 
-// A side is measured when its map is complete and its list was not cut (R6.52).
-const omittedOf = (side) => side?.omitted ?? 0;
-const measured = (side) => side?.state === 'complete' && omittedOf(side) === 0;
-
 function copySide(side) {
 	if (!side) return null;
 	return { state: side.state, items: side.items.map(({ id, count }) => ({ id, count })), ...(side.omitted ? { omitted: side.omitted } : {}), ...(side.diagnostic ? { diagnostic: side.diagnostic.slice(0, 500) } : {}) };
@@ -24,10 +21,7 @@ function copySide(side) {
 
 // The cells whose map does not count as "not used": not complete, cut, or with no capture entry (R6.52).
 function unmeasuredOf(rows, key, maxTargets) {
-	const all = rows.filter((row) => !measured(row.components[key])).map((row) => {
-		const side = row.components[key];
-		return { ...named(row.targetId, row.viewportId), state: side?.state ?? null, ...(omittedOf(side) ? { omitted: omittedOf(side) } : {}) };
-	});
+	const all = usedOn(rows, key, null).unmeasured.map(({ targetId, viewportId, state, omitted }) => ({ ...named(targetId, viewportId), state, ...(omitted ? { omitted } : {}) }));
 	return { unmeasured: all.slice(0, maxTargets), unmeasuredOmitted: Math.max(0, all.length - maxTargets), lowerBound: all.length > 0 };
 }
 
@@ -36,11 +30,8 @@ export async function queryComponents(reportPath, { target, component, maxTarget
 	if (component !== undefined && (typeof component !== 'string' || !COMPONENT_ID.test(component))) throw new Error('A component ID is 1 to 64 letters, digits, _ and -.');
 	const path = resolve(reportPath);
 	const report = adaptReport(JSON.parse(await readSidecar(dirname(path), basename(path), 16_000_000)));
-	const keys = report.subject !== undefined && report.pair === undefined ? ['b'] : ['a', 'b'];
-	const rows = [];
-	for (const entry of report.entries) for (const row of entry.viewports) {
-		if (row.components) rows.push({ targetId: entry.id, viewportId: row.id, components: row.components });
-	}
+	const keys = mapSides(report);
+	const rows = mapRows(report);
 	// A report without the map: the configuration key is not set (R6.50).
 	if (!rows.length) return { components: null, next: NEXT };
 	let scoped = rows;
@@ -64,16 +55,9 @@ export async function queryComponents(reportPath, { target, component, maxTarget
 	if (component !== undefined) {
 		// Where used: the cells whose map lists the component, on each side.
 		for (const key of keys) {
-			const used = [];
-			const targets = new Set();
-			for (const row of scoped) {
-				const side = row.components[key];
-				const item = side?.state === 'complete' ? side.items.find((entry) => entry.id === component) : undefined;
-				if (!item) continue;
-				targets.add(row.targetId);
-				used.push({ ...named(row.targetId, row.viewportId), count: item.count });
-			}
-			sides[key] = { targets: targets.size, cells: used.length, used: used.slice(0, maxTargets), usedOmitted: Math.max(0, used.length - maxTargets), ...unmeasuredOf(scoped, key, maxTargets) };
+			const { targets, used: cells } = usedOn(scoped, key, component);
+			const used = cells.map(({ targetId, viewportId, count }) => ({ ...named(targetId, viewportId), count }));
+			sides[key] = { targets, cells: used.length, used: used.slice(0, maxTargets), usedOmitted: Math.max(0, used.length - maxTargets), ...unmeasuredOf(scoped, key, maxTargets) };
 		}
 		const result = { component, ...(target !== undefined ? { target: markCut(target) } : {}), ...sides, note: COMPONENTS_NOTE };
 		const lists = () => keys.flatMap((key) => [{ owner: result[key], key: 'used', counter: 'usedOmitted' }, { owner: result[key], key: 'unmeasured', counter: 'unmeasuredOmitted' }]);

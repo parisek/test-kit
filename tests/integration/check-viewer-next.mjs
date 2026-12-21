@@ -53,6 +53,13 @@ const ATLAS_INDEX = JSON.stringify({
 	reports: ATLAS_IDS.map((id, i) => ({ id, path: i === 0 ? null : `reports/${id}/report.json`, createdAt: `2026-12-18T10:00:0${3 - i}.000Z`, kind: 'update', targets: 1, viewports: 1, summary: null })),
 	runs: [],
 });
+// R10.64: the atlas store holds one component target too, a copy of the home entry, so Component has a target and a strip.
+const ATLAS_REPORT = (() => {
+	const report = JSON.parse(REPORT);
+	const home = report.entries.find((entry) => entry.id === 'home');
+	report.entries.unshift({ ...structuredClone(home), id: 'card', kind: 'component', title: 'Card' });
+	return JSON.stringify(report);
+})();
 const server = createServer(async (req, res) => {
 	let path = decodeURIComponent(new URL(req.url, 'http://127.0.0.1').pathname);
 	if (path === '/atlas/index.json') {
@@ -61,7 +68,7 @@ const server = createServer(async (req, res) => {
 	}
 	if (ATLAS_IDS.slice(1).some((id) => path === `/atlas/reports/${id}/report.json`)) {
 		res.writeHead(200, { 'Content-Type': 'application/json', 'Content-Security-Policy': CSP });
-		return res.end(REPORT);
+		return res.end(ATLAS_REPORT);
 	}
 	if (path.startsWith('/atlas/')) path = path.slice('/atlas'.length);
 	if (path === '/store/index.json') {
@@ -280,6 +287,45 @@ try {
 		}
 		await page.close();
 	}
+	// R10.64, R10.66: Component with its run strip and tabs, under the CSP, without sideways scroll, with 44 px hit
+	// areas on a coarse pointer at 390 px. An unknown id opens Tests with a notice (R10.67).
+	for (const width of [390, 1440]) {
+		const page = await browser.newPage({ viewport: { width, height: 800 }, hasTouch: width === 390, isMobile: width === 390 });
+		await page.addInitScript(() => {
+			window.__violations = [];
+			document.addEventListener('securitypolicyviolation', (e) => window.__violations.push(`${e.violatedDirective} ${e.blockedURI}`));
+		});
+		await page.goto(`${url}atlas/#component/card`);
+		await page.waitForSelector('[data-targets]');
+		assert.equal(await page.locator('[data-target=card] [data-strip] a').count(), 2, 'a mark of a report that holds the target is a link (R10.66)');
+		assert.equal(await page.locator('[data-target=card] [data-strip] [data-mark=gap]').count(), 1, 'the unread newest report is a gap mark (R10.66)');
+		assert.equal(await page.locator('[data-unread]').count(), 1, 'Component names the newer report that it could not read (R10.60)');
+		const checkPage = async (name) => {
+			const scroll = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+			assert.ok(scroll <= 0, `no horizontal page scroll on Component ${name} at ${width} px, got ${scroll}`);
+			if (width === 390) {
+				const missed = await page.evaluate(() => [...document.querySelectorAll('nav a, button, main a, header a')].filter((el) => {
+					// A strip in the scrolled test list: bring the mark to the centre of its box too.
+					el.scrollIntoView({ block: 'center', inline: 'center' });
+					const r = el.getBoundingClientRect();
+					const cx = r.left + r.width / 2, cy = r.top + r.height / 2;
+					return [[cx, cy - 21], [cx, cy + 21], [cx - 21, cy], [cx + 21, cy]].map(([x, y]) => document.elementFromPoint(x, y)).some((hit) => !el.contains(hit));
+				}).map((el) => el.textContent.trim().slice(0, 30) || el.getAttribute('title') || el.tagName));
+				assert.deepEqual(missed, [], `every control of Component ${name} has a 44 px hit area on a coarse pointer at 390 px (R10.28)`);
+			}
+		};
+		await checkPage('Overview');
+		await page.click('[data-tab=tests]');
+		await page.waitForSelector('[data-test-list]');
+		await checkPage('Tests');
+		await page.click('[data-tab=where]');
+		await checkPage('Where used');
+		assert.deepEqual(await page.evaluate(() => window.__violations), [], `no CSP violation on Component at ${width} px`);
+		await page.evaluate(() => { window.location.hash = '#component/nav-unknown'; });
+		await page.waitForSelector('[data-screen=tests]');
+		assert.match(await page.locator('[data-notice]').textContent(), /no component “nav-unknown”/, 'an unknown id opens Tests with a notice (R10.67)');
+		await page.close();
+	}
 	// R10.26: an unknown hash opens the nearest valid level with a notice and marks its navigation item.
 	const linked = await browser.newPage({ viewport: { width: 1440, height: 800 } });
 	await linked.goto(`${url}store/#bogus`);
@@ -289,7 +335,7 @@ try {
 	await linked.waitForSelector('[data-notice]', { state: 'detached' });
 	assert.equal(await linked.locator('nav a[aria-current=page]').textContent(), 'Tests', 'a page link marks Tests (R10.22)');
 	await linked.close();
-	console.log('viewer-next: CSP clean, tooltip and theme work, bottom bar at 390 px, 44 px touch targets at 768 and 390 px, hash router notice, Runs from index.json, run chip, header path and Run review, thumbnails, Evidence with screenshots, modes, zoom, marks and sync scroll, Tests atlas with its filter, Finished run with keys, decision group, Collected and key help, no horizontal scroll');
+	console.log('viewer-next: CSP clean, tooltip and theme work, bottom bar at 390 px, 44 px touch targets at 768 and 390 px, hash router notice, Runs from index.json, run chip, header path and Run review, thumbnails, Evidence with screenshots, modes, zoom, marks and sync scroll, Tests atlas with its filter, Component with its run strip and tabs, Finished run with keys, decision group, Collected and key help, no horizontal scroll');
 } finally {
 	await browser.close();
 	server.close();

@@ -1,0 +1,81 @@
+import { describe, expect, it } from 'vitest';
+import { componentView } from './component-model.js';
+
+const ID = (n) => `2026-12-18T10-00-${String(n).padStart(2, '0')}-000Z-1-abcdef0`;
+const complete = { state: 'complete' };
+const row = (id, artifacts, ms = 1000, components) => ({ id, artifacts, durations: { a: ms, b: ms }, ...(components ? { components } : {}) });
+const card = (artifacts = { screenshot: complete }) => ({ id: 'card', kind: 'component', title: 'Card', viewports: [row('desktop', artifacts), row('mobile', artifacts)] });
+const wide = { id: 'card--wide', kind: 'component', title: 'Card wide', viewports: [row('desktop', { screenshot: complete })] };
+const map = (items) => ({ state: 'complete', items: items.map((id) => ({ id, count: 2 })) });
+const home = (components) => ({ id: 'home', kind: 'page', title: 'Home', viewports: [row('desktop', { screenshot: complete }, 1000, components)] });
+function report({ entries = [card(), home()], findings = [], checks = {} } = {}) {
+	return {
+		schemaVersion: 4, pair: { kind: 'update', aRunId: 'a', bRunId: 'b' },
+		runs: [{ id: 'a', side: 'local' }, { id: 'b', side: 'stage' }],
+		meta: { generated: '2026-12-18T10:00:00.000Z', viewports: [{ id: 'desktop' }, { id: 'mobile' }] },
+		entries, findings, causes: [], checks,
+	};
+}
+const finding = (targetId, viewportId, artifact, checkId = artifact) => ({ id: `${targetId}-${viewportId}-${checkId}`, targetId, viewportId, artifact, checkId });
+const item = (n, value) => ({ reportId: ID(n), report: value });
+
+describe('Component model (R10.64, R10.66, R10.67)', () => {
+	it('returns null without a report and missing for an id the last finished run does not hold', () => {
+		expect(componentView([{ reportId: ID(1), gap: true }], 'card')).toBeNull();
+		expect(componentView([item(1, report())], 'nav')).toEqual({ missing: true, reportId: ID(1) });
+		// R11.30: an id that is not a safe ID is missing, as `tests --component` refuses it.
+		const long = { ...card(), id: 'c'.repeat(70) };
+		expect(componentView([item(1, report({ entries: [long] }))], long.id).missing).toBe(true);
+	});
+	it('opens a component that only the map of the run lists, with no target (R10.64)', () => {
+		const view = componentView([item(1, report({ entries: [home({ a: map(['nav']), b: map(['nav']) })] }))], 'nav');
+		expect(view.targets).toEqual([]);
+		expect(view.where.map((side) => [side.key, side.targets, side.used[0].href])).toEqual([['a', 1, '#page/home'], ['b', 1, '#page/home']]);
+	});
+	it('gives each target its class, its link, its time and a run strip with links (R10.64 item 1, R10.66)', () => {
+		const history = [
+			item(4, report({ entries: [card(), wide], findings: [finding('card', 'mobile', 'screenshot')] })),
+			{ reportId: ID(3), gap: true },
+			item(2, report({ entries: [home()] })),
+			item(1, report({ entries: [card(), wide] })),
+		];
+		const view = componentView(history, 'card');
+		expect(view.targets.map((target) => [target.targetId, target.byPrefix, target.view.word, target.href])).toEqual([
+			['card', false, 'unexplained', `#r-${ID(4)}/evidence/card/desktop`],
+			['card--wide', true, 'match', `#r-${ID(4)}/evidence/card--wide/desktop`],
+		]);
+		const strip = view.targets[0].strip;
+		expect(strip.marks.map((mark) => [mark.mark, mark.href])).toEqual([
+			['class', `#r-${ID(1)}/evidence/card/desktop`], ['absent', null], ['gap', null], ['class', `#r-${ID(4)}/evidence/card/desktop`],
+		]);
+		expect(strip.sentence).toBe('match × 1, then not in this run × 1, then not read × 1, then unexplained in this run (last mark)');
+		expect(view.targets[0].timeText).toBe('2.0 s · no median yet (0 runs)');
+	});
+	it('lists the tests with what they check, where they run, the last result and a strip, and sorts by least stable (R10.64 item 2)', () => {
+		const artifacts = { screenshot: complete, content: { state: 'complete', result: { checks: 1 }, scope: { checks: ['lang'] } }, behavior: { state: 'complete', scope: { checks: ['behavior.card'] } } };
+		const checks = { lang: { basis: 'absolute', layer: 'package', title: 'Declared page language' }, 'behavior.card': { basis: 'relative', layer: 'component', title: 'Card opens' } };
+		const history = [
+			item(3, report({ entries: [card(artifacts)], findings: [finding('card', 'desktop', 'content', 'text-difference')], checks })),
+			item(2, report({ entries: [card(artifacts)], checks })),
+			item(1, report({ entries: [card(artifacts)], findings: [finding('card', 'desktop', 'content', 'text-difference')], checks })),
+		];
+		const view = componentView(history, 'card');
+		expect(view.tests.map((row) => [row.id, row.label, row.checks.join(), row.viewports.join(), row.view.word])).toEqual([
+			['screenshot', 'Visual', '', 'desktop,mobile', 'match'],
+			['content', 'Content', 'Declared page language', 'desktop,mobile', 'unexplained'],
+			['behavior', 'Behavior', '', 'desktop,mobile', 'match'],
+			['behavior.card', 'Behavior contract card', 'Card opens', 'desktop,mobile', 'match'],
+		]);
+		expect(view.tests[1].strip.marks[0].href).toBe(`#r-${ID(1)}/evidence/card/desktop/content`);
+		expect(componentView(history, 'card', { sort: 'unstable' }).tests[0].id).toBe('content');
+		expect(view.setUp).toMatchObject({ artifacts: ['screenshot', 'content', 'behavior'], checks: ['lang', 'text-difference'], contracts: ['card'], labels: ['Visual', 'Content', 'Behavior'] });
+	});
+	it('opens a map-only id of the R6.51 form and never says "not used" for an unmeasured side (R6.52)', () => {
+		const failed = { state: 'failed', items: [] };
+		const view = componentView([item(1, report({ entries: [home({ a: failed, b: map(['_x']) })] }))], '_x');
+		expect(view.where.find((side) => side.key === 'a')).toMatchObject({ targets: 0, used: [], unmeasured: [{ targetId: 'home', state: 'failed' }] });
+	});
+	it('says that a report has no component map (R10.64 item 3)', () => {
+		expect(componentView([item(1, report())], 'card').where).toBeNull();
+	});
+});
