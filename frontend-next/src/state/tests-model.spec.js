@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { cellView, historyItems, readHistory, testsView, timeText, unreadNewer } from './tests-model.js';
 
@@ -34,6 +36,23 @@ describe('Tests atlas model (R10.60 to R10.63)', () => {
 		expect(result.history.map((entry) => entry.gap)).toEqual([true, true, true]);
 		expect(calls.length).toBe(3);
 	});
+	it('reads a report once with one cache and keeps only the reports of the walk', async () => {
+		const valid = readFileSync(resolve(process.cwd(), '../tests/fixtures/reports/v4.json'), 'utf8');
+		const calls = [];
+		const get = async (path) => { calls.push(path); return { status: 200, text: valid }; };
+		const cache = new Map([['old-id', { report: {}, bytes: 1 }]]);
+		const index = { reports: [{ id: ID(2), available: true }] };
+		const first = await readHistory(index, get, cache);
+		expect(first.history[0].report).toBeTruthy();
+		await readHistory(index, get, cache);
+		expect(calls).toEqual([`reports/${ID(2)}/report.json`]);
+		expect([...cache.keys()]).toEqual([ID(2)]);
+	});
+	it('links a cell of a type without a hash value with an empty artifact segment (R10.63)', () => {
+		const a11y = { id: 'home', kind: 'page', title: 'Home', viewports: [row('desktop', { a11y: { state: 'complete', result: { checks: 1 } } })] };
+		const view = testsView([item(1, report({ entries: [a11y] }))]);
+		expect(view.rows[0].cells[0].href).toBe(`#r-${ID(1)}/evidence/home/desktop`);
+	});
 	it('names the newer reports that could not be read (R10.60)', () => {
 		const history = [{ reportId: ID(3), gap: true }, item(2, report()), { reportId: ID(1), gap: true }];
 		expect(unreadNewer({ reports: [{ id: ID(3), createdAt: '2026-12-18T09:40:00.000Z' }] }, history)).toEqual([{ id: ID(3), createdAt: '2026-12-18T09:40:00.000Z' }]);
@@ -48,6 +67,7 @@ describe('Tests atlas model (R10.60 to R10.63)', () => {
 		expect(timeText({ ms: 3100, median: 2600, medianOf: 3, change: 19.2 })).toBe('3.1 s · median 2.6 s · +19.2 %');
 		expect(timeText({ ms: 3100, median: null, medianOf: 2, change: null })).toBe('3.1 s · no median yet (2 runs)');
 		expect(timeText({ ms: null })).toBe('no time recorded');
+		expect(timeText({ ms: 100, median: 0, medianOf: 3, change: null })).toBe('0.1 s · median 0.0 s');
 	});
 	it('builds rows, links, filters and the fold line (R10.63)', () => {
 		const newest = report({ findings: [finding('card', 'mobile', 'screenshot')], noFixture: ['hero'] });

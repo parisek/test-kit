@@ -4,7 +4,7 @@
 // Report data is untrusted text: only text nodes. Links come from buildRoute.
 import { computed, ref, watch } from 'vue';
 import { clockTime } from '../state/time.js';
-import { buildRoute } from '../state/route.js';
+import { NOTICES, buildRoute } from '../state/route.js';
 import { FILTER_LABELS, testsView, unreadNewer } from '../state/tests-model.js';
 
 // `history` is the state of the walk (state/viewer.js). `running` says that a run is running now (R10.24).
@@ -27,8 +27,13 @@ function go(event, fields) {
 	event.preventDefault();
 	emit('query', hrefOf(fields));
 }
+// A search that fails the part rules of R10.14 is dropped with a notice; the filter and the viewport stay (R10.63).
+const searchDropped = ref(false);
 function onSearch() {
-	emit('query', hrefOf({ q: search.value === '' ? null : search.value }));
+	const q = search.value === '' ? null : search.value;
+	const href = buildRoute({ screen: 'tests', filter: props.route.filter, viewport: props.route.viewport, q });
+	searchDropped.value = href === null;
+	emit('query', href ?? hrefOf({ q: null }));
 }
 const filterOf = computed(() => props.route.filter ?? 'all');
 const shownCount = computed(() => (view.value ? view.value.rows.length + view.value.cannotRun.length : 0));
@@ -77,6 +82,7 @@ const shownCount = computed(() => (view.value ? view.value.rows.length + view.va
 					<input id="tk-tests-search" v-model="search" type="search" maxlength="100" autocomplete="off" data-search @change="onSearch">
 				</form>
 			</div>
+			<p v-if="searchDropped" class="tk-notice" role="status" data-search-dropped>{{ NOTICES.search }}</p>
 			<p v-if="filterOf === 'no-design'" class="tk-muted" data-no-design-note>By layout records only: a design pair of files or Figma writes screenshots only.</p>
 
 			<div class="tk-table-box">

@@ -16,7 +16,7 @@ import { createRunWatch } from './state/run-watch.js';
 import { clockTime } from './state/time.js';
 import { classifySource, loadSource } from './state/source.js';
 import { createViewer } from './state/viewer.js';
-import { readHistory } from './state/tests-model.js';
+import { historyKey as historyKeyOf, readHistory } from './state/tests-model.js';
 
 const storage = (() => {
 	try {
@@ -114,7 +114,7 @@ watch(() => [state.route.screen, state.route.reportId, state.index], async () =>
 // R10.60: the history walk of the test screens. It reads at most 10 report files, only while a test screen shows,
 // and keeps each read report in the memory of the page. A new index.json reads it again.
 const historyCache = new Map();
-const historyKey = computed(() => (state.index ? state.index.reports.slice(0, 10).map((row) => `${row.id}:${row.available}`).join(',') : null));
+const historyKey = computed(() => (state.index ? historyKeyOf(state.index) : null));
 watch(() => [state.route.screen, historyKey.value], async ([screen, key]) => {
 	if (screen !== 'tests' || !state.index || state.adjacent || key === null) return;
 	if (state.history?.key === key) return;

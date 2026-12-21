@@ -2,7 +2,7 @@
 // src/report/atlas.js, which `tests --atlas` uses too (R11.32): the viewer and the CLI show the same rows.
 // Report data is untrusted: the views put every value in as text.
 import { adaptReport } from '../../../src/report/model.js';
-import { TEST_TYPES, atlasModel, lastFinished, timeFacts, typeCell, walkHistory } from '../../../src/report/atlas.js';
+import { TEST_TYPES, atlasModel, historyIds, lastFinished, timeFacts, typeCell, walkHistory } from '../../../src/report/atlas.js';
 import { reportPath } from './index-list.js';
 import { buildRoute } from './route.js';
 import { classifySource } from './source.js';
@@ -20,11 +20,17 @@ const HASH_ARTIFACTS = new Set(['screenshot', 'html', 'status', 'content', 'beha
 // R10.60: the rows of index.json for the history walk. An unavailable row (its path is not its own) is a gap.
 export const historyItems = (index) => (index?.reports ?? []).map((row) => ({ id: row.id, path: row.available ? reportPath(row.id) : null }));
 
+// R10.60: the key of the walk: the report ids it reads and whether each is available. A new key reads it again.
+export const historyKey = (index) => historyIds(historyItems(index)).map((item) => `${item.id}:${item.gap ? 0 : 1}`).join(',');
+
 const bytesOf = (text) => new TextEncoder().encode(text).length;
 
 // R10.60: the history walk of the viewer. `get(path)` resolves { status, text }. `cache` keeps each read report in the
 // memory of the page, by report id. Each read is the report of its validated id (R10.13), never a path of the file.
 export function readHistory(index, get, cache = new Map()) {
+	// The cache keeps only the reports of the current walk (at most 10).
+	const keep = new Set(historyIds(historyItems(index)).map((item) => item.id));
+	for (const id of [...cache.keys()]) if (!keep.has(id)) cache.delete(id);
 	const read = async (id, bytesLeft) => {
 		if (cache.has(id)) return cache.get(id);
 		const response = await get(reportPath(id));
@@ -66,6 +72,7 @@ export function timeText(facts) {
 	if (!facts || facts.ms === null) return 'no time recorded';
 	const time = formatDuration(facts.ms);
 	if (facts.median === null) return `${time} · no median yet (${facts.medianOf} ${facts.medianOf === 1 ? 'run' : 'runs'})`;
+	if (facts.change === null) return `${time} · median ${formatDuration(facts.median)}`;
 	const sign = facts.change > 0 ? '+' : '';
 	return `${time} · median ${formatDuration(facts.median)} · ${sign}${facts.change} %`;
 }
