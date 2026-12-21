@@ -45,8 +45,25 @@ const REPORT = (() => {
 	});
 	return JSON.stringify(report);
 })();
+// R10.60, R10.63: /atlas/ is a store whose report ids have the form of a capture run ID, so the Tests atlas reads
+// its history: the newest report is not available (path null), the next two are the v4 fixture.
+const ATLAS_IDS = ['2026-12-18T10-00-03-000Z-1-abcdef0', '2026-12-18T10-00-02-000Z-1-abcdef0', '2026-12-18T10-00-01-000Z-1-abcdef0'];
+const ATLAS_INDEX = JSON.stringify({
+	schemaVersion: 1,
+	reports: ATLAS_IDS.map((id, i) => ({ id, path: i === 0 ? null : `reports/${id}/report.json`, createdAt: `2026-12-18T10:00:0${3 - i}.000Z`, kind: 'update', targets: 1, viewports: 1, summary: null })),
+	runs: [],
+});
 const server = createServer(async (req, res) => {
 	let path = decodeURIComponent(new URL(req.url, 'http://127.0.0.1').pathname);
+	if (path === '/atlas/index.json') {
+		res.writeHead(200, { 'Content-Type': 'application/json', 'Content-Security-Policy': CSP });
+		return res.end(ATLAS_INDEX);
+	}
+	if (ATLAS_IDS.slice(1).some((id) => path === `/atlas/reports/${id}/report.json`)) {
+		res.writeHead(200, { 'Content-Type': 'application/json', 'Content-Security-Policy': CSP });
+		return res.end(REPORT);
+	}
+	if (path.startsWith('/atlas/')) path = path.slice('/atlas'.length);
 	if (path === '/store/index.json') {
 		res.writeHead(200, { 'Content-Type': 'application/json', 'Content-Security-Policy': CSP });
 		return res.end(INDEX);
@@ -225,6 +242,34 @@ try {
 		assert.deepEqual(await page.evaluate(() => window.__violations), [], `no CSP violation on Finished run and the key help at ${width} px`);
 		await page.close();
 	}
+	// R10.60, R10.63: the Tests atlas of the last finished run, under the CSP, without sideways scroll; its filter
+	// stays in the hash, and on a coarse pointer every control has a 44 px hit area.
+	for (const width of [390, 1440]) {
+		const page = await browser.newPage({ viewport: { width, height: 800 }, hasTouch: width === 390, isMobile: width === 390 });
+		await page.addInitScript(() => {
+			window.__violations = [];
+			document.addEventListener('securitypolicyviolation', (e) => window.__violations.push(`${e.violatedDirective} ${e.blockedURI}`));
+		});
+		await page.goto(`${url}atlas/#tests`);
+		await page.waitForSelector('[data-atlas]');
+		assert.equal(await page.locator('[data-unread]').count(), 1, 'the screen names the newer report that it could not read (R10.60)');
+		assert.equal(await page.locator('[data-row=home] [data-cell=screenshot] a').getAttribute('href'), `#r-${ATLAS_IDS[1]}/evidence/home/desktop/screenshot`);
+		await page.click('[data-filter=differences]');
+		assert.equal(await page.evaluate(() => window.location.hash), '#tests?filter=differences', 'the filter stays in the hash (R10.63)');
+		const scroll = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+		assert.ok(scroll <= 0, `no horizontal page scroll on Tests at ${width} px, got ${scroll}`);
+		assert.deepEqual(await page.evaluate(() => window.__violations), [], `no CSP violation on Tests at ${width} px`);
+		if (width === 390) {
+			const missed = await page.evaluate(() => [...document.querySelectorAll('nav a, button, main a, header a, main input')].filter((el) => {
+				el.scrollIntoView({ block: 'center' });
+				const r = el.getBoundingClientRect();
+				const cx = r.left + r.width / 2, cy = r.top + r.height / 2;
+				return [[cx, cy - 21], [cx, cy + 21]].map(([x, y]) => document.elementFromPoint(x, y)).some((hit) => !el.contains(hit));
+			}).map((el) => el.textContent.trim().slice(0, 30) || el.tagName));
+			assert.deepEqual(missed, [], 'every control of Tests has a 44 px hit area on a coarse pointer at 390 px (R10.28)');
+		}
+		await page.close();
+	}
 	// R10.26: an unknown hash opens the nearest valid level with a notice and marks its navigation item.
 	const linked = await browser.newPage({ viewport: { width: 1440, height: 800 } });
 	await linked.goto(`${url}store/#bogus`);
@@ -234,7 +279,7 @@ try {
 	await linked.waitForSelector('[data-notice]', { state: 'detached' });
 	assert.equal(await linked.locator('nav a[aria-current=page]').textContent(), 'Tests', 'a page link marks Tests (R10.22)');
 	await linked.close();
-	console.log('viewer-next: CSP clean, tooltip and theme work, bottom bar at 390 px, 44 px touch targets at 768 and 390 px, hash router notice, Runs from index.json, run chip, header path and Run review, thumbnails, Evidence with screenshots, modes, zoom, marks and sync scroll, Finished run with keys and key help, no horizontal scroll');
+	console.log('viewer-next: CSP clean, tooltip and theme work, bottom bar at 390 px, 44 px touch targets at 768 and 390 px, hash router notice, Runs from index.json, run chip, header path and Run review, thumbnails, Evidence with screenshots, modes, zoom, marks and sync scroll, Tests atlas with its filter, Finished run with keys and key help, no horizontal scroll');
 } finally {
 	await browser.close();
 	server.close();

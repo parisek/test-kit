@@ -26,6 +26,9 @@ export function createViewer({ storage, hash = '', adjacent = false } = {}) {
 		// R10.30: the validated reports read for a screen, by report id ('' for the adjacent report.json):
 		// { status: 'loading' | 'ready' | 'error', report, error }.
 		reports: {},
+		// R10.60: the history walk of the test screens: { status: 'loading' | 'ready', key, history, reportsOmitted }.
+		// `key` names the index rows it read, so a new index.json reads the history again.
+		history: null,
 	});
 	const setRoute = (value) => {
 		state.hash = value;
@@ -73,6 +76,11 @@ export function createViewer({ storage, hash = '', adjacent = false } = {}) {
 			if (state.route.screen === 'evidence') {
 				state.route = { ...state.route, screen: 'report', view: 'overview', targetId: null, viewportId: null, artifact: null, findingId: null, mode: null, notice: value };
 			}
+		} else if (action === 'history-loading') {
+			if (state.history?.key !== value) state.history = { status: 'loading', key: value, history: [], reportsOmitted: 0 };
+		} else if (action === 'history-read') {
+			// Reads may finish out of order: only the walk of the current key is applied. Reports are untrusted and stay raw.
+			if (state.history?.key === value.key) state.history = { status: 'ready', key: value.key, history: markRaw(value.history), reportsOmitted: value.reportsOmitted };
 		} else if (action === 'report-loading') {
 			state.reports[value] = { status: 'loading', report: null, error: null };
 		} else if (action === 'report-read') {

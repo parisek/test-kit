@@ -1,0 +1,113 @@
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { describe, expect, it } from 'vitest';
+import { cellView, historyItems, readHistory, testsView, timeText, unreadNewer } from './tests-model.js';
+
+const ID = (n) => `2026-12-18T10-00-${String(n).padStart(2, '0')}-000Z-1-abcdef0`;
+const HASH = 'sha256:' + 'a'.repeat(64);
+const complete = { state: 'complete' };
+const row = (id, artifacts, ms = 1000) => ({ id, artifacts, durations: { a: ms, b: ms } });
+const card = (ms = 1000, artifacts = { screenshot: complete }) => ({ id: 'card', kind: 'component', title: 'Card', viewports: [row('desktop', artifacts, ms), row('mobile', artifacts, ms)] });
+const home = { id: 'home', kind: 'page', title: 'Home page', viewports: [row('desktop', { screenshot: complete, html: complete })] };
+function report({ entries = [card(), home], findings = [], noFixture } = {}) {
+	return {
+		schemaVersion: 4, pair: { kind: 'update', aRunId: 'a', bRunId: 'b' },
+		runs: [{ id: 'a', side: 'local', settingsHash: HASH }, { id: 'b', side: 'stage', settingsHash: HASH, ...(noFixture ? { noFixture } : {}) }],
+		meta: { generated: '2026-12-18T10:00:00.000Z', viewports: [{ id: 'desktop' }, { id: 'mobile' }] },
+		entries, findings, causes: [], checks: {},
+	};
+}
+const finding = (targetId, viewportId, artifact) => ({ id: `${targetId}-${viewportId}-${artifact}`, targetId, viewportId, artifact, checkId: artifact });
+const item = (n, value) => ({ reportId: ID(n), report: value });
+
+describe('Tests atlas model (R10.60 to R10.63)', () => {
+	it('lists the index rows for the walk, an unavailable row as a gap', () => {
+		expect(historyItems({ reports: [{ id: ID(2), available: true }, { id: ID(1), available: false }] })).toEqual([
+			{ id: ID(2), path: `reports/${ID(2)}/report.json` }, { id: ID(1), path: null },
+		]);
+	});
+	it('reads the history through fetch, keeps a gap in place and caches each report', async () => {
+		const files = { [`reports/${ID(3)}/report.json`]: JSON.stringify({ schemaVersion: 4 }), [`reports/${ID(2)}/report.json`]: '{' };
+		const calls = [];
+		const get = async (path) => { calls.push(path); return files[path] ? { status: 200, text: files[path] } : { status: 404, text: '' }; };
+		const index = { reports: [ID(3), ID(2), ID(1)].map((id) => ({ id, available: true, createdAt: null })) };
+		const result = await readHistory(index, get);
+		// The first file does not adapt (no entries): every row is a gap, and none counts as a match.
+		expect(result.history.map((entry) => entry.gap)).toEqual([true, true, true]);
+		expect(calls.length).toBe(3);
+	});
+	it('reads a report once with one cache and keeps only the reports of the walk', async () => {
+		const valid = readFileSync(resolve(process.cwd(), '../tests/fixtures/reports/v4.json'), 'utf8');
+		const calls = [];
+		const get = async (path) => { calls.push(path); return { status: 200, text: valid }; };
+		const cache = new Map([['old-id', { report: {}, bytes: 1 }]]);
+		const index = { reports: [{ id: ID(2), available: true }] };
+		const first = await readHistory(index, get, cache);
+		expect(first.history[0].report).toBeTruthy();
+		await readHistory(index, get, cache);
+		expect(calls).toEqual([`reports/${ID(2)}/report.json`]);
+		expect([...cache.keys()]).toEqual([ID(2)]);
+	});
+	it('links a cell of a type without a hash value with an empty artifact segment (R10.63)', () => {
+		const a11y = { id: 'home', kind: 'page', title: 'Home', viewports: [row('desktop', { a11y: { state: 'complete', result: { checks: 1 } } })] };
+		const view = testsView([item(1, report({ entries: [a11y] }))]);
+		expect(view.rows[0].cells[0].href).toBe(`#r-${ID(1)}/evidence/home/desktop`);
+	});
+	it('names the newer reports that could not be read (R10.60)', () => {
+		const history = [{ reportId: ID(3), gap: true }, item(2, report()), { reportId: ID(1), gap: true }];
+		expect(unreadNewer({ reports: [{ id: ID(3), createdAt: '2026-12-18T09:40:00.000Z' }] }, history)).toEqual([{ id: ID(3), createdAt: '2026-12-18T09:40:00.000Z' }]);
+	});
+	it('gives the cell words of R10.61', () => {
+		expect(cellView({ state: 'not-selected' })).toEqual({ kind: 'not-selected', word: 'not selected' });
+		expect(cellView({ state: 'no-instance' })).toEqual({ kind: 'no-instance', word: '—' });
+		expect(cellView({ class: 'explained', state: 'complete', coverage: { count: 1, of: 4 } })).toMatchObject({ word: 'explained', coverage: '1/4', incomplete: null });
+		expect(cellView({ class: null, state: 'failed', coverage: { count: 1, of: 1 } })).toMatchObject({ word: 'unclassified', incomplete: 'failed', coverage: null });
+	});
+	it('writes the time against the median (R10.62)', () => {
+		expect(timeText({ ms: 3100, median: 2600, medianOf: 3, change: 19.2 })).toBe('3.1 s · median 2.6 s · +19.2 %');
+		expect(timeText({ ms: 3100, median: null, medianOf: 2, change: null })).toBe('3.1 s · no median yet (2 runs)');
+		expect(timeText({ ms: null })).toBe('not measured');
+		expect(timeText({ ms: 100, median: 0, medianOf: 3, change: null })).toBe('0.1 s · median 0.0 s');
+	});
+	it('builds rows, links, filters and the fold line (R10.63)', () => {
+		const newest = report({ findings: [finding('card', 'mobile', 'screenshot')], noFixture: ['hero'] });
+		const history = [item(9, newest), item(8, report({ entries: [card(), home] })), item(7, report()), item(6, report())];
+		const view = testsView(history);
+		expect(view.columns.map((column) => column.label)).toEqual(['Visual', 'HTML']);
+		expect(view.rows.map((r) => [r.targetId, r.href])).toEqual([['card', '#component/card'], ['home', '#page/home']]);
+		const visual = view.rows[0].cells[0];
+		expect(visual.view).toMatchObject({ word: 'unexplained', coverage: '1/2' });
+		expect(visual.href).toBe(`#r-${ID(9)}/evidence/card/mobile/screenshot`);
+		expect(view.rows[0].cells[1].view.kind).toBe('not-selected');
+		expect(view.cannotRun).toEqual([{ targetId: 'hero', kind: 'component' }]);
+		expect(view.total).toBe(3);
+		expect(view.notSelected).toContain('Speed');
+		expect(testsView(history, { filter: 'differences' }).rows.map((r) => r.targetId)).toEqual(['card']);
+		expect(testsView(history, { filter: 'not-selected' }).rows.map((r) => r.targetId)).toEqual(['card']);
+		expect(testsView(history, { filter: 'no-design' }).rows.map((r) => r.targetId)).toEqual(['card']);
+		expect(testsView(history, { filter: 'differences' }).cannotRun).toEqual([]);
+		expect(testsView(history, { q: 'HOME PAGE' }).rows.map((r) => r.targetId)).toEqual(['home']);
+		const mobile = testsView(history, { viewport: 'mobile' });
+		expect(mobile.rows[1].cells[0].view.kind).toBe('no-instance');
+		expect(testsView(history, { viewport: 'watch' }).viewportUnknown).toBe(true);
+	});
+	it('puts a component cannot run row after the component rows and a page row after the page rows (R10.61 item 4)', () => {
+		const view = testsView([item(9, report({ noFixture: ['page--about', 'hero'] }))]);
+		expect(view.body.map((line) => (line.row ?? line.item).targetId)).toEqual(['card', 'hero', 'home', 'page--about']);
+		expect(view.body.map((line) => line.type)).toEqual(['row', 'cannot-run', 'row', 'cannot-run']);
+	});
+	it('counts the older gaps of the history (R10.60)', () => {
+		const view = testsView([{ reportId: ID(9), gap: true }, item(8, report()), { reportId: ID(7), gap: true }, item(6, report())]);
+		expect(view.reportId).toBe(ID(8));
+		expect(view.olderGaps).toBe(1);
+	});
+	it('marks a row slower than usual against the median of comparable reports (R10.62)', () => {
+		const history = [item(9, report({ entries: [card(2000), home] })), item(8, report()), item(7, report()), item(6, report())];
+		const view = testsView(history, { filter: 'slower' });
+		expect(view.rows.map((r) => r.targetId)).toEqual(['card']);
+		expect(view.rows[0].timeText).toBe('4.0 s · median 2.0 s · +100 %');
+	});
+	it('returns null when no report of the history loads', () => {
+		expect(testsView([{ reportId: ID(1), gap: true }])).toBe(null);
+	});
+});

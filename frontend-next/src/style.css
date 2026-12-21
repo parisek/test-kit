@@ -150,3 +150,25 @@
 	.tk-nav { position: fixed; z-index: 10; inset: auto 0 0 0; justify-content: space-around; padding: 4px 4px max(8px, env(safe-area-inset-bottom)); border-top: 1px solid var(--ui-border); background: var(--ui-surface); }
 	.tk-main { padding-bottom: 72px; }
 }
+.tk-tests h1 { font-size: 1.875rem; font-weight: 600; line-height: 1.2; margin: 0 0 8px; }
+.tk-tests h2 { font-size: 1.125rem; font-weight: 600; line-height: 1.3; }
+.tk-project { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; margin: 16px 0; padding: 8px 16px; border: 1px solid var(--ui-border); border-radius: 0.25rem; font-size: 0.8125rem; }
+.tk-project-item { display: inline-flex; align-items: center; gap: 8px; min-width: 0; }
+.tk-search { display: inline-flex; align-items: center; gap: 8px; min-width: 0; }
+.tk-search input { min-height: 2rem; min-width: 0; width: 16rem; max-width: 100%; padding: 0 8px; border: 1px solid var(--ui-control-border); border-radius: 0.25rem; background: var(--ui-surface); color: var(--ui-text); font-size: 0.9375rem; }
+.tk-table-box { max-width: 100%; overflow-x: auto; border: 1px solid var(--ui-border); border-radius: 0.25rem; }
+.tk-atlas { border-collapse: collapse; width: 100%; font-size: 0.8125rem; }
+.tk-atlas td { white-space: nowrap; }
+.tk-kind { display: block; }
+.tk-lead { margin: 0 0 16px; }
+.tk-atlas th, .tk-atlas td { padding: 8px 12px; border-bottom: 1px solid var(--ui-border); text-align: left; vertical-align: top; }
+.tk-atlas thead th { font-weight: 500; color: var(--ui-muted); white-space: nowrap; }
+.tk-atlas tbody th { font-weight: 500; overflow-wrap: anywhere; min-width: 9rem; max-width: 16rem; }
+.tk-atlas tbody th a { display: inline-flex; align-items: center; min-height: 2rem; }
+.tk-cell { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px; min-height: 2rem; color: var(--ui-text); text-decoration: none; }
+a.tk-cell:hover .tk-verdict { text-decoration: underline; }
+.tk-hatch { padding: 0 8px; border-radius: 0.25rem; background-image: repeating-linear-gradient(135deg, var(--ui-border) 0 1px, transparent 1px 6px); }
+.tk-incomplete { color: var(--verdict-incomplete); font-weight: 500; }
+.tk-slower { font-weight: 500; }
+@media (pointer: coarse) { .tk-cell, .tk-filter, .tk-search input, .tk-atlas tbody th a { min-height: 2.75rem; } }
+.tk-filters a.tk-filter { display: inline-flex; align-items: center; text-decoration: none; }
