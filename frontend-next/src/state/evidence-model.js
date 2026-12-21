@@ -1,7 +1,8 @@
 // Pure model of the Evidence screen (R10.30, R4.4): one item of one report. The report is the validated version 4
 // report of src/report/model.js; the classes come from src/report/classify.js, so the viewer and the report agree.
 import { validSizes } from '../../../src/report/size.js';
-import { artifactClass, artifactIndex, artifactState, cellClass, cellState, worstTarget } from '../../../src/report/classify.js';
+import { artifactClass, artifactIndex, artifactState, cellClass, cellState, findingIsExplained, worstTarget } from '../../../src/report/classify.js';
+import { findingBasis, isPlain } from '../../../src/report/catalog.js';
 
 // The evidence types of R10.4 in tab order, with the names of R10.30.
 // The order is the one of DESIGN.md, "Evidence type tabs".
@@ -68,6 +69,39 @@ export function availabilityText(availability, subject) {
 // The findings of the item that belong to no viewport (a check of the whole item, for example lint of `@project`).
 export function itemFindings(report, targetId) {
 	return (report?.findings ?? []).filter((item) => item?.targetId === targetId && !item.viewportId).length;
+}
+
+const cap = (value, max) => (typeof value === 'string' ? (value.length > max ? `${value.slice(0, max)}…` : value) : null);
+const placeOf = (location) => {
+	if (!isPlain(location)) return null;
+	if (typeof location.selector === 'string') return cap(location.selector, 200);
+	if (typeof location.file !== 'string') return null;
+	return cap([location.file, location.line, location.line === undefined ? undefined : location.column].filter((part) => part !== undefined).join(':'), 200);
+};
+
+/**
+ * The check list of an item (R10.30): the findings of an absolute check outside the evidence types (for example
+ * `lint`), of the whole item or of the viewport in view, as 1.x lists them under "Checks". An absolute finding is
+ * explained only through an allowlist entry (R9.12), so the word says so. Text only: the viewer writes each value as
+ * a text node.
+ */
+export function checkList(report, targetId, viewportId = null) {
+	const types = EVIDENCE_TYPES.map((type) => type.id);
+	return (report?.findings ?? []).filter((finding) => isPlain(finding) && finding.targetId === targetId && !types.includes(finding.artifact)
+		&& findingBasis(report, finding) === 'absolute' && (finding.viewportId == null || finding.viewportId === viewportId))
+		.map((finding, index) => {
+			const entry = typeof finding.checkId === 'string' && isPlain(report.checks) && isPlain(report.checks[finding.checkId]) ? report.checks[finding.checkId] : null;
+			const explained = findingIsExplained(report, finding);
+			return {
+				key: typeof finding.id === 'string' ? finding.id : `finding-${index}`,
+				message: cap(finding.message ?? finding.title, 500) ?? `${cap(finding.artifact, 40) ?? 'A check'} reports a finding.`,
+				check: typeof finding.checkId === 'string' ? cap(typeof entry?.title === 'string' ? `${entry.title} (${finding.checkId})` : finding.checkId, 120) : null,
+				where: finding.viewportId == null ? 'whole item' : cap(finding.viewportId, 40),
+				place: placeOf(finding.location),
+				explained,
+				word: explained ? 'explained · allowlist entry' : 'unexplained',
+			};
+		});
 }
 
 // The tabs of a cell: only the evidence types the report indexes for it (R10.30, R10.4).

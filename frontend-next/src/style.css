@@ -146,3 +146,8 @@ a.tk-cell:hover .tk-verdict { text-decoration: underline; }
 .tk-slower { font-weight: 500; }
 @media (pointer: coarse) { .tk-cell, .tk-filter, .tk-search input, .tk-atlas tbody th a { min-height: 2.75rem; } }
 .tk-filters a.tk-filter { display: inline-flex; align-items: center; text-decoration: none; }
+/* The check list of an item (R10.30): one row for each finding, text only; a 1px border between rows (DESIGN.md). */
+.tk-checks h2 { margin: 24px 0 8px; font-size: 1.125rem; font-weight: 600; }
+.tk-check-rows { margin: 0; padding: 0; list-style: none; }
+.tk-check-rows li { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 16px; min-width: 0; padding: 8px 0; border-top: 1px solid var(--ui-border); overflow-wrap: anywhere; }
+.tk-check-rows li > span { min-width: 0; }

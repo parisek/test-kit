@@ -3,7 +3,7 @@
 // of the selected type. Report data is untrusted: only text nodes, and links built by buildRoute from the route.
 import { computed, watch } from 'vue';
 import { artifactIndex } from '../../../src/report/classify.js';
-import { EVIDENCE_NOTICES, EVIDENCE_TYPES, availabilityText, cellFacts, evidenceTabsWithClass, itemFindings, resolveItem, sideNames, viewportRow } from '../state/evidence-model.js';
+import { EVIDENCE_NOTICES, EVIDENCE_TYPES, availabilityText, cellFacts, evidenceTabsWithClass, checkList, resolveItem, sideNames, viewportRow } from '../state/evidence-model.js';
 import { MODE_LIST } from '../state/compare-model.js';
 import { buildRoute } from '../state/route.js';
 import ScreenshotComparison from './evidence/ScreenshotComparison.vue';
@@ -21,7 +21,8 @@ const sides = computed(() => sideNames(report.value));
 const facts = computed(() => (item.value?.target ? cellFacts(item.value.target, item.value.viewportId) : { error: null, availability: null }));
 // A subject report (one run) has no B side to name (as in 1.x).
 const availability = computed(() => availabilityText(facts.value.availability, Boolean(report.value?.subject)));
-const itemOnly = computed(() => (item.value?.target ? itemFindings(report.value, item.value.target.id) : 0));
+// R10.30: the check list of the item, below the tabs: findings of an absolute check outside the evidence types.
+const checks = computed(() => (item.value?.target ? checkList(report.value, item.value.target.id, item.value.viewportId ?? null) : []));
 const link = (viewportId, artifact, mode = null) => buildRoute({ screen: 'evidence', reportId: props.route.reportId, targetId: item.value.target.id, viewportId, artifact, mode }, { adjacent: props.adjacent }) ?? '#';
 // R10.31: each mode is a link, so the hash holds it (R10.26) and a shared link opens the same mode.
 const modes = computed(() => (item.value?.artifact === 'screenshot' ? MODE_LIST.map((mode) => ({ ...mode, href: link(item.value.viewportId, 'screenshot', mode.id === 'side-by-side' ? null : mode.id) })) : []));
@@ -59,9 +60,18 @@ const label = (id) => EVIDENCE_TYPES.find((type) => type.id === id)?.label ?? id
 				<a v-for="tab in tabs" :key="tab.id" :href="link(item.viewportId, tab.id)" class="tk-tab" :aria-current="tab.id === item.artifact ? 'true' : undefined" :data-tab="tab.id">{{ tab.label }}<span v-if="tab.word" class="tk-verdict" :data-status="tab.cls ?? 'none'">&nbsp;·&nbsp;<span class="tk-dot" aria-hidden="true"></span>{{ tab.word }}</span></a>
 			</nav>
 			<p v-else class="tk-muted" data-no-evidence>This cell has no evidence in this report.</p>
-			<p v-if="itemOnly" class="tk-muted" data-item-findings>The report has {{ itemOnly }} {{ itemOnly === 1 ? 'finding' : 'findings' }} of the whole item, outside any viewport. They belong to the check list of the item, which the 2.0 viewer does not show yet.</p>
+			<section v-if="checks.length" class="tk-checks" aria-labelledby="tk-checks-title" data-check-list>
+				<h2 id="tk-checks-title">Checks</h2>
+				<ul class="tk-check-rows">
+					<li v-for="finding in checks" :key="finding.key" data-check-finding>
+						<span>{{ finding.message }}</span>
+						<span class="tk-record tk-muted">{{ [finding.check, finding.where, finding.place].filter(Boolean).join(' · ') }}</span>
+						<span class="tk-verdict" :data-status="finding.explained ? 'explained' : 'unexplained'"><span class="tk-dot" aria-hidden="true"></span>{{ finding.word }}</span>
+					</li>
+				</ul>
+			</section>
 			<p v-if="tabs.length" class="tk-muted" data-checks-note>Only the checks set up in the config run. Nothing runs by default.</p>
-			<p class="tk-muted" data-later>Not built yet on this screen: the Accessibility and Design tabs, the cell warning line, the note line of an "Explained (standing)" class, the key help, the short count of a tab, the check list of the item, the run strip and the decision group. They arrive in later steps of the 2.0 viewer; the 1.x viewer shows the check list today.</p>
+			<p class="tk-muted" data-later>Not built yet on this screen: the Accessibility and Design tabs, the cell warning line, the note line of an "Explained (standing)" class, the key help, the short count of a tab, the run strip and the decision group. They arrive in later steps of the 2.0 viewer.</p>
 			<ScreenshotComparison v-if="item.artifact === 'screenshot'" :screenshot="selected" :source="source" :item="title" :viewport-id="item.viewportId" :sides="sides" :limit="report.meta?.matchBelow ?? null" :mode="route.mode" :modes="modes" />
 			<div v-else-if="item.artifact" class="tk-state" data-state="not-built">
 				<p>The {{ label(item.artifact) }} evidence of the 2.0 viewer is not built yet. It arrives in a later step of this wave; the 1.x viewer shows it today.</p>

@@ -341,7 +341,7 @@ describe('Evidence (R10.30, R10.31)', () => {
 		expect(wrapper.findAll('[data-path] a').map((a) => a.text())).toEqual([expect.stringMatching(/^Run /), 'home · desktop · Visual']);
 		wrapper.unmount();
 	});
-	it('shows an absent viewport, the cell facts and the findings of the whole item as text (R10.27)', async () => {
+	it('shows an absent viewport, the cell facts and the check list as text (R10.27, R10.30)', async () => {
 		const report = structuredClone(V4);
 		report.meta.viewports.push({ id: 'mobile', width: 390, height: 800 });
 		const cell = report.entries.find((entry) => entry.id === 'home').viewports[0];
@@ -349,7 +349,8 @@ describe('Evidence (R10.30, R10.31)', () => {
 		cell.diagnostic = '<b>B answers 500.</b>';
 		// A content tab with no executed check has no class (classify.js): it reads "unclassified", never a blank.
 		cell.artifacts.content.diff = { ...cell.artifacts.content.diff, checks: 0 };
-		report.findings.push({ ...report.findings.find((item) => item.targetId === 'home'), id: 'home-whole', viewportId: undefined });
+		// R10.30: a finding of an absolute check outside the evidence types (here a11y) shows in the check list, as text.
+		report.findings.push({ id: 'home-a11y', targetId: 'home', viewportId: 'desktop', artifact: 'a11y', checkId: 'heading-outline', runId: report.runs[1].id, layer: 'package', severity: 'warning', message: '<i>No label</i>', location: { selector: 'input#q' } });
 		serve({ 'index.json': INDEX, 'reports/rep2/report.json': report });
 		const wrapper = await open('#r-rep2/evidence/home/desktop/screenshot');
 		const absent = wrapper.find('[data-absent]');
@@ -359,7 +360,9 @@ describe('Evidence (R10.30, R10.31)', () => {
 		expect(wrapper.find('[data-tab=content]').text().replace(/\u00a0/g, ' ')).toBe('Content · unclassified');
 		expect(wrapper.find('[data-cell-error]').text()).toBe('<b>B answers 500.</b>');
 		expect(wrapper.find('[data-cell-error] b').exists()).toBe(false);
-		expect(wrapper.find('[data-item-findings]').text()).toMatch(/^The report has 1 finding of the whole item/);
+		const listed = wrapper.findAll('[data-check-list] [data-check-finding]').map((row) => row.findAll(':scope > span').map((part) => part.text()));
+		expect(listed).toEqual([['<i>No label</i>', 'Heading outline (heading-outline) · desktop · input#q', 'unexplained']]);
+		expect(wrapper.find('[data-check-list] i').exists()).toBe(false);
 		wrapper.unmount();
 	});
 	it('opens the worst item of the report for an evidence link without an item (R10.14)', async () => {

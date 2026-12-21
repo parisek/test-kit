@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { adaptReport } from '../../../src/report/model.js';
-import { availabilityText, cellFacts, evidenceTabs, heightChange, itemFindings, reportSizes, resolveItem, sideNames, sizeText, targetOf, viewportRow } from './evidence-model.js';
+import { availabilityText, cellFacts, evidenceTabs, checkList, heightChange, reportSizes, resolveItem, sideNames, sizeText, targetOf, viewportRow } from './evidence-model.js';
 
 const report = adaptReport(JSON.parse(readFileSync(resolve(process.cwd(), '../tests/fixtures/reports/v4.json'), 'utf8')));
 const home = targetOf(report, 'home');
@@ -52,10 +52,22 @@ describe('Evidence model (R10.30)', () => {
 		expect(result.notice).toBe('finding');
 		expect(resolveItem(report, { targetId: 'ghost' }).notices).toEqual(['item']);
 	});
-	it('counts the findings of an item that belong to no viewport', () => {
-		const findings = [{ targetId: 'home' }, { targetId: 'home', viewportId: 'desktop' }, { targetId: 'other' }, null];
-		expect(itemFindings({ findings }, 'home')).toBe(1);
-		expect(itemFindings(null, 'home')).toBe(0);
+	it('lists the findings of an absolute check outside the evidence types in the check list (R10.30, R9.12)', () => {
+		const checks = { lint: { basis: 'absolute', layer: 'package', title: 'Lint' }, shot: { basis: 'relative', layer: 'package', title: 'Pixels' } };
+		const findings = [
+			{ id: 'l1', targetId: 'home', artifact: 'lint', checkId: 'lint', message: 'x'.repeat(600), location: { file: 'a.js', line: 3, column: 2 } },
+			{ id: 'l2', targetId: 'home', viewportId: 'desktop', artifact: 'lint', checkId: 'lint', location: { selector: 'h2' } },
+			{ id: 'l3', targetId: 'home', viewportId: 'mobile', artifact: 'lint', checkId: 'lint' },
+			{ id: 's1', targetId: 'home', viewportId: 'desktop', artifact: 'screenshot', checkId: 'shot' },
+			{ id: 'o1', targetId: 'other', artifact: 'lint', checkId: 'lint' },
+			null,
+		];
+		const list = checkList({ findings, checks, causes: [] }, 'home', 'desktop');
+		expect(list.map((item) => item.key)).toEqual(['l1', 'l2']);
+		expect(list[0].message).toHaveLength(501);
+		expect(list[0]).toMatchObject({ check: 'Lint (lint)', where: 'whole item', place: 'a.js:3:2', explained: false, word: 'unexplained' });
+		expect(list[1]).toMatchObject({ where: 'desktop', place: 'h2', message: 'lint reports a finding.' });
+		expect(checkList(null, 'home')).toEqual([]);
 	});
 	it('shows a tab only for an evidence type the report indexes', () => {
 		expect(evidenceTabs(home, 'desktop').map((tab) => tab.label)).toEqual(['Visual', 'Content']);
