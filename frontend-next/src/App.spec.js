@@ -435,3 +435,38 @@ describe('Evidence (R10.30, R10.31)', () => {
 		wrapper.unmount();
 	});
 });
+
+describe('Tests atlas (R10.60, R10.63)', () => {
+	const NEW = '2026-12-18T10-00-02-000Z-1-abcdef0';
+	const OLD = '2026-12-18T10-00-01-000Z-1-abcdef0';
+	const index = { schemaVersion: 1, reports: [
+		{ id: NEW, path: `reports/${NEW}/report.json`, createdAt: '2026-12-18T10:00:02.000Z', kind: 'update', targets: 1, viewports: 1, summary: null },
+		{ id: OLD, path: `reports/${OLD}/report.json`, createdAt: '2026-12-18T10:00:01.000Z', kind: 'update', targets: 1, viewports: 1, summary: null },
+	], runs: [] };
+	it('shows the rows of the last finished run and says which newer report could not be read', async () => {
+		serve({ 'index.json': index, [`reports/${OLD}/report.json`]: V4 });
+		const wrapper = await open('#tests');
+		expect(wrapper.find('[data-screen=tests]').exists()).toBe(true);
+		expect(wrapper.findAll('[data-unread]').length).toBe(1);
+		expect(wrapper.find('[data-row=home] th a').attributes('href')).toBe('#page/home');
+		expect(wrapper.find('[data-row=home] [data-cell=screenshot] a').attributes('href')).toBe(`#r-${OLD}/evidence/home/desktop/screenshot`);
+		expect(wrapper.find('[data-showing]').text()).toBe('Showing 1 of 1');
+		expect(wrapper.find('[data-not-selected]').text()).toContain('Speed');
+		wrapper.unmount();
+	});
+	it('keeps the filter in the hash and replaces the history entry', async () => {
+		serve({ 'index.json': index, [`reports/${NEW}/report.json`]: V4, [`reports/${OLD}/report.json`]: V4 });
+		const wrapper = await open('#tests');
+		const replace = vi.spyOn(window.history, 'replaceState');
+		await wrapper.find('[data-filter=differences]').trigger('click');
+		expect(replace).toHaveBeenCalledWith(null, '', '#tests?filter=differences');
+		expect(wrapper.find('[data-filter=differences]').attributes('aria-current')).toBe('true');
+		wrapper.unmount();
+	});
+	it('shows the empty state when no report loads', async () => {
+		serve({ 'index.json': index });
+		const wrapper = await open('#tests');
+		expect(wrapper.find('[data-screen=tests] [data-state=empty]').exists()).toBe(true);
+		wrapper.unmount();
+	});
+});

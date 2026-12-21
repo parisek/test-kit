@@ -7,6 +7,7 @@ import IconTooltip from './components/ui/IconTooltip.vue';
 import EvidenceView from './components/EvidenceView.vue';
 import RunReview from './components/RunReview.vue';
 import RunsView from './components/RunsView.vue';
+import TestsView from './components/TestsView.vue';
 import { artifactIndex } from '../../src/report/classify.js';
 import { resolveItem, targetOf } from './state/evidence-model.js';
 import { headerPath } from './state/header-path.js';
@@ -15,6 +16,7 @@ import { createRunWatch } from './state/run-watch.js';
 import { clockTime } from './state/time.js';
 import { classifySource, loadSource } from './state/source.js';
 import { createViewer } from './state/viewer.js';
+import { readHistory } from './state/tests-model.js';
 
 const storage = (() => {
 	try {
@@ -109,6 +111,22 @@ watch(() => [state.route.screen, state.route.reportId, state.index], async () =>
 		dispatch('report-read', { key: id, error: problem.message });
 	}
 }, { immediate: true });
+// R10.60: the history walk of the test screens. It reads at most 10 report files, only while a test screen shows,
+// and keeps each read report in the memory of the page. A new index.json reads it again.
+const historyCache = new Map();
+const historyKey = computed(() => (state.index ? state.index.reports.slice(0, 10).map((row) => `${row.id}:${row.available}`).join(',') : null));
+watch(() => [state.route.screen, historyKey.value], async ([screen, key]) => {
+	if (screen !== 'tests' || !state.index || state.adjacent || key === null) return;
+	if (state.history?.key === key) return;
+	dispatch('history-loading', key);
+	const result = await readHistory(state.index, get, historyCache);
+	dispatch('history-read', { key, history: result.history, reportsOmitted: result.reportsOmitted });
+}, { immediate: true });
+// R10.63: a change of filter, viewport or search replaces the history entry.
+const replaceHash = (hash) => {
+	window.history.replaceState(null, '', hash);
+	dispatch('hash', hash);
+};
 const loadedReport = computed(() => state.reports[reportKey.value]?.report ?? null);
 // R10.22: the header path of the current item, from the loaded data. Labels are text; links come from buildRoute.
 // The header path names the item that the Evidence screen opened, after the rules of R10.14 (R10.22).
@@ -134,6 +152,7 @@ const view = computed(() => {
 	if (state.source === 'none') return 'no-data';
 	if (state.route.screen === 'run' && state.index && state.route.runId) return 'run';
 	if (state.route.screen === 'evidence' && (state.index || state.adjacent)) return 'evidence';
+	if (state.route.screen === 'tests' && state.index) return 'tests';
 	if (state.route.screen === 'runs' && state.index) {
 		return state.index.reports.length || state.index.runs.length || state.index.skipped ? 'runs' : 'empty';
 	}
@@ -182,6 +201,7 @@ const view = computed(() => {
 			<p><code>npx test-kit run</code></p>
 		</section>
 		<RunsView v-else-if="view === 'runs'" :index="state.index" :read-report="readReport" :running="running" />
+		<TestsView v-else-if="view === 'tests'" :index="state.index" :history="state.history" :route="state.route" :running="Boolean(chip)" @query="replaceHash" />
 		<EvidenceView v-else-if="view === 'evidence'" :route="state.route" :entry="state.reports[reportKey] ?? null" :source="reportSource" :adjacent="state.adjacent" @gone="(notice) => dispatch('evidence-gone', notice)" />
 		<RunReview v-else-if="view === 'run'" :key="state.route.runId" :run-id="state.route.runId" :entry="state.progress[state.route.runId] ?? null" :report-id="state.runReport[state.route.runId] ?? null" />
 		<section v-else class="tk-state" data-state="not-built">

@@ -5,7 +5,8 @@
 //   #r-<report id>[/<view>[/<target id>/<viewport id>/<artifact>/<finding id>]][?mode=<mode>]
 //                             the 1.x finding link of R10.14: overview, findings and info open the
 //                             Finished run, evidence opens the Evidence screen
-//   #tests, #component/<id>, #page/<id>, #layer/<id>
+//   #tests[?filter=<filter>&viewport=<viewport id>&q=<search>]   the Tests atlas (R10.63)
+//   #component/<id>, #page/<id>, #layer/<id>
 //   #live and its forms       R10.17, parsed by the Live page, in every viewer
 // Next to an adjacent report.json (R10.23) the report part is absent: the empty hash and the
 // 1.x forms without `r-<report id>` open that report, and the store forms other than #live show a notice.
@@ -16,6 +17,9 @@ export const VIEWS = ['overview', 'evidence', 'findings', 'info'];
 export const ARTIFACTS = ['screenshot', 'html', 'status', 'content', 'behavior', 'lighthouse'];
 export const MODES = ['side-by-side', 'slider', 'difference', 'blink'];
 export const ITEM_SCREENS = ['component', 'page', 'layer'];
+// R10.63: the filters of the Tests atlas, `all` first (the default), and the longest search.
+export const TEST_FILTERS = ['all', 'not-selected', 'no-design', 'differences', 'slower'];
+export const SEARCH_MAX = 100;
 // The navigation item of each screen (R10.22).
 export const NAV_OF = {
 	runs: 'runs', run: 'runs', report: 'runs', evidence: 'runs',
@@ -45,6 +49,9 @@ export const NOTICES = {
 	overlay: 'The overlay mode is not in this viewer. Side by side opens instead.',
 	item: 'The link names no valid item. Tests opens instead.',
 	adjacent: 'This viewer shows one report. It has no run list and no tests. The report opens instead.',
+	filter: 'The link names an unknown filter. Everything shows instead.',
+	search: 'The search of the link is not plain text. It is not used.',
+	query: 'The link has a part that this page does not use. It is not used.',
 };
 
 function decode(part) {
@@ -64,7 +71,7 @@ function encode(part) {
 }
 
 const route = (screen, fields = {}) => ({
-	screen, reportId: null, runId: null, id: null, view: null,
+	screen, reportId: null, runId: null, id: null, view: null, filter: null, viewport: null, q: null,
 	targetId: null, viewportId: null, artifact: null, findingId: null, mode: null, notice: null, ...fields,
 });
 
@@ -105,6 +112,36 @@ function parseReport(reportId, segments, query) {
 	return result;
 }
 
+// R10.63: `#tests?filter=&viewport=&q=`. A value that fails its rule is dropped with a notice; the rest stays.
+// The viewport is checked against `meta.viewports` of the last finished run later, as every id (R10.26).
+function parseTests(query) {
+	const result = route('tests');
+	for (const pair of query === '' ? [] : query.split('&')) {
+		if (pair === '') continue;
+		const at = pair.indexOf('=');
+		const key = decode(at < 0 ? pair : pair.slice(0, at));
+		const value = decode(at < 0 ? '' : pair.slice(at + 1));
+		if (key === undefined || value === undefined) { result.notice = NOTICES.unreadable; continue; }
+		if (urlLike(key) || urlLike(value)) { result.notice = NOTICES.url; continue; }
+		if (key === 'filter') {
+			if (TEST_FILTERS.includes(value)) result.filter = value === 'all' ? null : value;
+			else result.notice = NOTICES.filter;
+		} else if (key === 'viewport') {
+			if (value === '') continue;
+			if (validId(value)) result.viewport = value;
+			else result.notice = NOTICES.unreadable;
+		} else if (key === 'q') {
+			// The search is plain text: no control or format character, at most 100 characters.
+			const text = value.slice(0, SEARCH_MAX);
+			if (/[\p{Cc}\p{Cf}]/u.test(text)) result.notice = NOTICES.search;
+			else result.q = text.trim() === '' ? null : text;
+		} else {
+			result.notice = NOTICES.query;
+		}
+	}
+	return result;
+}
+
 // Returns the route of a hash. Every hash gives a route: an unknown or undecodable part gives a
 // notice and the nearest valid level (R10.26).
 export function parseRoute(hash, options) {
@@ -133,7 +170,11 @@ export function parseRoute(hash, options) {
 		return home(['runs', 'run', 'tests', ...ITEM_SCREENS].includes(head) ? NOTICES.adjacent : NOTICES.unknownReport);
 	}
 	let result;
-	if (head === 'runs' || head === 'tests') {
+	if (head === 'tests') {
+		if (segments.length !== 1) return home(NOTICES.unknown);
+		return parseTests(query);
+	}
+	if (head === 'runs') {
 		if (segments.length !== 1) return home(NOTICES.unknown);
 		result = route(head);
 	} else if (head === 'run') {
@@ -166,7 +207,24 @@ export function buildRoute(value, options) {
 	};
 	switch (r.screen) {
 		case 'runs': return adjacent ? null : '#runs';
-		case 'tests': return adjacent ? null : '#tests';
+		case 'tests': {
+			if (adjacent) return null;
+			const parts = [];
+			if (r.filter && r.filter !== 'all') {
+				if (!TEST_FILTERS.includes(r.filter)) return null;
+				parts.push(`filter=${r.filter}`);
+			}
+			if (r.viewport) {
+				if (!validId(r.viewport)) return null;
+				parts.push(`viewport=${encode(r.viewport)}`);
+			}
+			if (typeof r.q === 'string' && r.q.trim() !== '') {
+				const q = encode(r.q.slice(0, SEARCH_MAX));
+				if (q === undefined || urlLike(r.q) || /[\p{Cc}\p{Cf}]/u.test(r.q)) return null;
+				parts.push(`q=${q}`);
+			}
+			return parts.length ? `#tests?${parts.join('&')}` : '#tests';
+		}
 		case 'live': return '#live';
 		case 'run': return adjacent || !validId(r.runId) ? null : `#run/${r.runId}`;
 		case 'component': case 'page': case 'layer': return adjacent ? null : one(r.screen, r.id);
