@@ -34,7 +34,7 @@ export function reportArgument(source, page) {
 
 // A link goes into a text that a person can paste into a shell. So it holds only these characters: no quote, space,
 // semicolon, dollar, backtick, parenthesis, star or exclamation mark.
-const LINK_SAFE = /^https?:\/\/[A-Za-z0-9.:[\]-]+\/[A-Za-z0-9._~/%-]*#[A-Za-z0-9._~/%=&?:@-]*$/;
+const LINK_SAFE = /^https?:\/\/[A-Za-z0-9.:-]+\/[A-Za-z0-9._~/%-]*#[A-Za-z0-9._~/%-]*$/;
 
 // The origin and the path of the page (no query, no hash), plus the hash of the evidence of the item. A page that is not
 // http or https, or a link with any other character, gives no link.
@@ -93,6 +93,8 @@ export function decisionGroup(report, item, { source = null, page = '', reportId
 		const lines = absolute.map((finding) => {
 			const check = plainId(finding.checkId);
 			const own = finding.viewportId == null ? null : plainId(finding.viewportId);
+			// R9.12: a budget finding is never explained, and the command refuses it.
+			if (finding.checkId === 'lighthouse-budget') return null;
 			if (!target || !check || !isHash(finding.evidenceFingerprint) || (finding.viewportId != null && !own)) return null;
 			return `test-kit record-allowed ${reportArg} --config FILE --target ${target} --check ${check}${own ? ` --viewport ${own}` : ''} --fingerprint ${finding.evidenceFingerprint} --reason TEXT --owner TEXT`;
 		}).filter(Boolean);

@@ -29,6 +29,7 @@ const box = computed(() => props.group.groups.flatMap((g) => g.actions).find((a)
 			<pre class="tk-record" tabindex="0" :aria-label="`Command, ${linesText(box.lines.length)}`">{{ box.lines.join('\n') }}</pre>
 			<button type="button" class="tk-filter tk-button" data-copy @click="emit('copy', box)">Copy {{ linesText(box.lines.length) }}</button>
 		</div>
-		<p class="tk-muted" role="status" data-copy-status>{{ status ?? 'Each copies a link or a command and adds it to Collected. The viewer stores nothing.' }}</p>
+		<p class="tk-muted" data-decide-note>Each copies a link or a command and adds it to Collected. The viewer stores nothing.</p>
+		<p class="tk-muted" role="status" data-copy-status>{{ status ?? '' }}</p>
 	</div>
 </template>

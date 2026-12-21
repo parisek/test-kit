@@ -212,6 +212,8 @@ describe('Finished run and keys (R10.43, R10.29)', () => {
 		expect(writes).toEqual([expect.stringMatching(/^test-kit record-known reports\/rep2\/report\.json --config FILE --target home --viewport desktop --artifact screenshot --cause ID --reason TEXT$/)]);
 		expect(panel.find('[data-command-box] pre').text()).toBe(writes[0]);
 		expect(panel.find('[data-copy-status]').text()).toBe('Copied 1 line: Known difference. Collected: 1 record-known.');
+		// DESIGN.md "Decision group": the fixed sentence stays after a copy.
+		expect(panel.find('[data-decide-note]').text()).toBe('Each copies a link or a command and adds it to Collected. The viewer stores nothing.');
 		// A key inside the decision group of the context column acts on the card in focus too.
 		panel.find('[data-command-box] pre').element.focus();
 		panel.find('[data-command-box] pre').element.dispatchEvent(new KeyboardEvent('keydown', { key: '2', bubbles: true }));

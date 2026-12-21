@@ -36,6 +36,14 @@ describe('Decision group (R10.40, R10.41)', () => {
 		expect(action(group, 'allowed').lines).toEqual([`test-kit record-allowed reports/rep2/report.json --config FILE --target home --check heading-outline --viewport desktop --fingerprint ${HASH} --reason TEXT --owner TEXT`]);
 		expect(group.keys[1]).toBe('allowed');
 	});
+	it('copies no allowlist line for a budget finding (R9.12: never explained)', () => {
+		const content = { targetId: 'home', viewportId: 'desktop', artifact: 'content' };
+		const budget = { ...report, findings: report.findings.map((f) => (f.checkId ? { ...f, checkId: 'lighthouse-budget', evidenceFingerprint: HASH } : f)) };
+		const group = decisionGroup(budget, content, opts);
+		const allowed = action(group, 'allowed');
+		if (allowed) expect(allowed.lines).toEqual([]);
+		expect(group.groups.flatMap((g) => g.actions).flatMap((a) => a.lines).some((line) => line.includes('record-allowed'))).toBe(false);
+	});
 	it('offers Record decision report-only and implement for a layout difference, part and property in single quotes (R9.14)', () => {
 		const findings = [
 			{ id: 'l1', targetId: 'home', viewportId: 'desktop', artifact: 'layout', part: 'card[2]', property: 'layout.padding[0]' },
@@ -76,6 +84,7 @@ describe('Decision group (R10.40, R10.41)', () => {
 		expect(itemLink(shot, { adjacent: true, page: "http://127.0.0.1:3000/a'b/" })).toBeNull();
 		expect(itemLink(shot, { adjacent: true, page: 'file:///tmp/out/index.html' })).toBeNull();
 		expect(itemLink(shot, { adjacent: true, page: 'not a url' })).toBeNull();
+		expect(itemLink({ ...shot, targetId: 'a&b' }, { adjacent: true, page })).toBe(`${page}#evidence/a%26b/desktop/screenshot`);
 		expect(itemLink({ ...shot, targetId: "it's" }, { adjacent: true, page })).toBeNull();
 		for (const viewport of ['a(b)', 'a*b', 'a!b']) expect(itemLink({ ...shot, viewportId: viewport }, { adjacent: true, page })).toBeNull();
 	});
