@@ -6,10 +6,9 @@ import { resolveStore } from '../workflow/index.js';
 import { atlasModel, lastFinished } from '../report/atlas.js';
 import { COMPONENT_ID, storeRoot, walkReports, reportTarget, readHistory, historyList, targetHistory, cutHistory } from './inventory.js';
 import { markCut, wasCut, fitLists, outputBytes, OUTPUT_BYTE_LIMIT } from './bound.js';
+import { pageMap, MAX_MAP_ITEMS } from '../report/page.js';
 
 export const MAX_ROWS = 200;
-// R11.32: at most 100 items of the component map for each viewport and side.
-export const MAX_MAP_ITEMS = 100;
 // R11.2: at most 200 "cannot run" rows, with `cannotRunOmitted`.
 export const MAX_CANNOT_RUN = 200;
 
@@ -29,21 +28,8 @@ export function configuredPage(config, pageId) {
 	};
 }
 
-// R11.32 `--page`: the component map of a page in one report (R6.51), for each viewport and side. Pure.
-export function pageMap(report, entry) {
-	const sides = report.pair ? ['a', 'b'] : ['b'];
-	const map = [];
-	for (const row of entry.viewports) {
-		for (const side of sides) {
-			const value = row.components?.[side];
-			if (row.components === undefined) { map.push({ viewportId: markCut(row.id), side, state: 'not-recorded' }); continue; }
-			if (value === null || value === undefined) { map.push({ viewportId: markCut(row.id), side, state: 'missing', items: [], omitted: 0 }); continue; }
-			map.push({ viewportId: markCut(row.id), side, state: value.state, items: value.items.slice(0, MAX_MAP_ITEMS),
-				omitted: (value.omitted ?? 0) + Math.max(0, value.items.length - MAX_MAP_ITEMS) });
-		}
-	}
-	return map;
-}
+// R11.32 `--page`: the component map of a page moved to src/report/page.js (shared with the viewer).
+export { pageMap, MAX_MAP_ITEMS };
 
 async function loadConfigured(configPath, explicit, build) {
 	const { loadConfig } = await import('../config/index.js');

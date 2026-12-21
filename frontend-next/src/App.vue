@@ -9,6 +9,7 @@ import RunReview from './components/RunReview.vue';
 import RunsView from './components/RunsView.vue';
 import TestsView from './components/TestsView.vue';
 import ComponentView from './components/ComponentView.vue';
+import PageView from './components/PageView.vue';
 import { artifactIndex } from '../../src/report/classify.js';
 import { resolveItem, targetOf } from './state/evidence-model.js';
 import { headerPath } from './state/header-path.js';
@@ -115,7 +116,7 @@ watch(() => [state.route.screen, state.route.reportId, state.index], async () =>
 // R10.60: the history walk of the test screens. It reads at most 10 report files, only while a test screen shows,
 // and keeps each read report in the memory of the page. A new index.json reads it again.
 const historyCache = new Map();
-const HISTORY_SCREENS = ['tests', 'component'];
+const HISTORY_SCREENS = ['tests', 'component', 'page'];
 const historyKey = computed(() => (state.index ? historyKeyOf(state.index) : null));
 watch(() => [state.route.screen, historyKey.value], async ([screen, key]) => {
 	if (!HISTORY_SCREENS.includes(screen) || !state.index || state.adjacent || key === null) return;
@@ -156,6 +157,7 @@ const view = computed(() => {
 	if (state.route.screen === 'evidence' && (state.index || state.adjacent)) return 'evidence';
 	if (state.route.screen === 'tests' && state.index) return 'tests';
 	if (state.route.screen === 'component' && state.index && state.route.id) return 'component';
+	if (state.route.screen === 'page' && state.index && state.route.id) return 'page';
 	if (state.route.screen === 'runs' && state.index) {
 		return state.index.reports.length || state.index.runs.length || state.index.skipped ? 'runs' : 'empty';
 	}
@@ -206,6 +208,7 @@ const view = computed(() => {
 		<RunsView v-else-if="view === 'runs'" :index="state.index" :read-report="readReport" :running="running" />
 		<TestsView v-else-if="view === 'tests'" :index="state.index" :history="state.history" :route="state.route" :running="Boolean(chip)" @query="replaceHash" />
 		<ComponentView v-else-if="view === 'component'" :key="state.route.id" :index="state.index" :history="state.history" :id="state.route.id" :running="Boolean(chip)" @missing="(id) => dispatch('item-gone', id)" />
+		<PageView v-else-if="view === 'page'" :key="state.route.id" :index="state.index" :history="state.history" :id="state.route.id" :running="Boolean(chip)" @missing="(id) => dispatch('item-gone', id)" />
 		<EvidenceView v-else-if="view === 'evidence'" :route="state.route" :entry="state.reports[reportKey] ?? null" :source="reportSource" :adjacent="state.adjacent" @gone="(notice) => dispatch('evidence-gone', notice)" />
 		<RunReview v-else-if="view === 'run'" :key="state.route.runId" :run-id="state.route.runId" :entry="state.progress[state.route.runId] ?? null" :report-id="state.runReport[state.route.runId] ?? null" />
 		<section v-else class="tk-state" data-state="not-built">

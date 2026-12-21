@@ -17,7 +17,7 @@ export const SIDE_LABEL = { a: 'Side A', b: 'Side B' };
 
 // R10.66: the Evidence link of one mark: the first target of the scope in that report, its first viewport row that
 // indexes the type (or its first row), and the type when the hash has a value for it.
-function evidenceHref(reportId, entry, kind = null) {
+export function evidenceHref(reportId, entry, kind = null) {
 	const row = (kind && entry.viewports.find((item) => item.artifacts?.[kind])) || entry.viewports[0];
 	if (!row) return null;
 	return buildRoute({ screen: 'evidence', reportId, targetId: entry.id, viewportId: row.id, artifact: kind && HASH_ARTIFACTS.has(kind) ? kind : null });
@@ -25,7 +25,7 @@ function evidenceHref(reportId, entry, kind = null) {
 
 // R10.66: a strip with a link on each mark of a report that holds the scope, and its sentence. `entryOf(report)` gives
 // the entry that the link opens.
-function strip(history, markOf, entryOf, kind = null) {
+export function strip(history, markOf, entryOf, kind = null) {
 	const marks = runStrip(history, markOf).map((mark) => {
 		if (mark.mark !== 'class') return { ...mark, href: null };
 		const report = history.find((item) => item.reportId === mark.reportId)?.report;

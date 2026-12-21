@@ -121,3 +121,19 @@ test('componentTests orders states as R10.61, counts coverage over targets, and 
 	assert.deepEqual(rows.find((row) => row.id === 'screenshot').coverage, { count: 2, of: 3 });
 	assert.deepEqual(rows.find((row) => row.id === 'lint'), { id: 'lint', kind: 'lint', label: 'Lint', viewports: [], targetScope: true, class: 'match', coverage: { count: 1, of: 1 }, state: 'complete' });
 });
+
+test('the Page facts: styleguide result, contract on the page, absolute findings, whole IDs in the viewer map (R10.65)', async () => {
+	const { styleguideResult, pageContract, absoluteFindings, pageMap } = await import('../../src/report/page.js');
+	const pageEntry = { id: 'home', kind: 'page', title: 'Home', viewports: [{ id: 'desktop', artifacts: { screenshot: complete, behavior: { state: 'complete', result: { checks: 1 }, scope: { checks: ['behavior.card'] } } }, components: { a: map(['card']), b: map(['card', 'hero']) } }] };
+	const value = report({ entries: [card(), wide, pageEntry], findings: [finding('card--wide', 'desktop', 'screenshot'), finding('home', 'desktop', 'content', 'lang'), finding('home', 'desktop', 'screenshot')],
+		checks: { lang: { basis: 'absolute', layer: 'package', title: 'Declared page language' }, screenshot: { basis: 'relative', layer: 'package', title: 'Screenshot difference' } } });
+	assert.deepEqual(styleguideResult(value, 'card'), { class: 'unexplained', byPrefix: true });
+	assert.equal(styleguideResult(value, 'hero'), undefined);
+	assert.equal(styleguideResult(value, '_x'), undefined);
+	assert.equal(pageContract(value, pageEntry, 'card').class, 'match');
+	assert.equal(pageContract(value, pageEntry, 'hero'), undefined);
+	assert.deepEqual(absoluteFindings(value, pageEntry).map((item) => item.checkId), ['lang']);
+	const long = { ...pageEntry, viewports: [{ ...pageEntry.viewports[0], id: 'v'.repeat(250) }] };
+	assert.equal(pageMap(value, long, { cut: (id) => id })[0].viewportId.length, 250);
+	assert.equal(pageMap(value, long)[0].viewportId.length, 200);
+});

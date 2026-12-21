@@ -140,7 +140,8 @@ a.tk-cell:hover .tk-verdict { text-decoration: underline; }
 .tk-hatch { padding: 0 8px; border-radius: 0.25rem; background-image: repeating-linear-gradient(135deg, var(--ui-border) 0 1px, transparent 1px 6px); }
 .tk-incomplete { color: var(--verdict-incomplete); font-weight: 500; }
 .tk-slower { font-weight: 500; }
-@media (pointer: coarse) { .tk-cell, .tk-filter, .tk-search input, .tk-atlas tbody th a { min-height: 2.75rem; } }
+@media (pointer: coarse) { .tk-cell, .tk-filter, .tk-search input, .tk-atlas tbody th a { min-height: 2.75rem; }
+	.tk-atlas tbody th a { display: inline-flex; align-items: center; min-width: 2.75rem; } }
 .tk-filters a.tk-filter { display: inline-flex; align-items: center; text-decoration: none; }
 
 /* Component (R10.64) and the run strip (R10.66, DESIGN.md "Run strip"). */
@@ -176,3 +177,5 @@ button.tk-tab[aria-selected=true] { color: var(--ui-text); border-bottom-color: 
 	.tk-target-line > a, .tk-plain-list a { display: inline-flex; align-items: center; min-height: 2.75rem; min-width: 2.75rem; }
 }
 .tk-target-line .tk-incomplete, .tk-target-line .tk-slower { font-size: 0.8125rem; font-weight: 500; }
+.tk-plain-list { font-size: 0.9375rem; }
+.tk-plain-list .tk-verdict, .tk-atlas th .tk-muted { margin-left: 0.5ch; }

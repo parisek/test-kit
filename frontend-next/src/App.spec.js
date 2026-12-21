@@ -67,7 +67,7 @@ describe('App frame (R10.22, R10.28)', () => {
 		const wrapper = await open('#bogus');
 		expect(wrapper.find('[data-notice]').text()).toMatch(/Runs opens instead/);
 		expect(wrapper.find('nav a[aria-current=page]').text()).toBe('Runs');
-		window.location.hash = '#page/home';
+		window.location.hash = '#layer/contrast';
 		window.dispatchEvent(new HashChangeEvent('hashchange'));
 		await wrapper.vm.$nextTick();
 		expect(wrapper.find('[data-notice]').exists()).toBe(false);
@@ -470,6 +470,33 @@ describe('Component (R10.64, R10.67)', () => {
 		await wrapper.vm.$nextTick();
 		expect(wrapper.find('[data-screen=tests]').exists()).toBe(true);
 		expect(wrapper.find('[data-notice]').text()).toBe('The last finished run has no component “nav”. Tests opens instead.');
+		wrapper.unmount();
+	});
+});
+
+describe('Page (R10.65, R10.67)', () => {
+	const ONE = '2026-12-18T10-00-02-000Z-1-abcdef0';
+	const index = { schemaVersion: 1, reports: [
+		{ id: ONE, path: `reports/${ONE}/report.json`, createdAt: '2026-12-18T10:00:02.000Z', kind: 'update', targets: 1, viewports: 1, summary: null },
+	], runs: [] };
+	it('opens a page with its structure, tests and history', async () => {
+		serve({ 'index.json': index, [`reports/${ONE}/report.json`]: V4 });
+		const wrapper = await open('#page/home');
+		expect(wrapper.find('[data-screen=page]').exists()).toBe(true);
+		expect(wrapper.find('[data-map="desktop-b"] [data-component=card] a').attributes('href')).toBe('#component/card');
+		expect(wrapper.find('[data-map="desktop-a"] [data-not-measured]').text()).toBe('Not measured: missing.');
+		await wrapper.find('[data-tab=tests]').trigger('click');
+		expect(wrapper.find('[data-test=screenshot] a').attributes('href')).toBe(`#r-${ONE}/evidence/home/desktop/screenshot`);
+		await wrapper.find('[data-tab=history]').trigger('click');
+		expect(wrapper.find('[data-strip] a').attributes('href')).toBe(`#r-${ONE}/evidence/home/desktop`);
+		wrapper.unmount();
+	});
+	it('opens Tests with a notice that names an unknown page', async () => {
+		serve({ 'index.json': index, [`reports/${ONE}/report.json`]: V4 });
+		const wrapper = await open('#page/about');
+		await wrapper.vm.$nextTick();
+		expect(wrapper.find('[data-screen=tests]').exists()).toBe(true);
+		expect(wrapper.find('[data-notice]').text()).toBe('The last finished run has no page “about”. Tests opens instead.');
 		wrapper.unmount();
 	});
 });
