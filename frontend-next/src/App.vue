@@ -2,7 +2,7 @@
 // Wave 2.0-1 Shell (#574): the header (R10.22), the hash router (R10.26), the sources (R10.23), the states
 // (R10.27) and Runs (R10.25). The other screens follow in the next pull requests; until then they show
 // the state "not built yet". Every state change goes through the action list of state/viewer.js (R10.7).
-import { computed, onBeforeUnmount, onMounted, watch, watchEffect } from 'vue';
+import { computed, markRaw, onBeforeUnmount, onMounted, watch, watchEffect } from 'vue';
 import IconTooltip from './components/ui/IconTooltip.vue';
 import EvidenceView from './components/EvidenceView.vue';
 import RunReview from './components/RunReview.vue';
@@ -19,6 +19,7 @@ import { createRunWatch } from './state/run-watch.js';
 import { clockTime } from './state/time.js';
 import { classifySource, loadSource } from './state/source.js';
 import { createViewer } from './state/viewer.js';
+import { adaptReport } from '../../src/report/model.js';
 import { historyKey as historyKeyOf, readHistory } from './state/tests-model.js';
 
 const storage = (() => {
@@ -117,7 +118,7 @@ watch(() => [state.route.screen, state.route.reportId, state.index], async () =>
 // R10.60: the history walk of the test screens. It reads at most 10 report files, only while a test screen shows,
 // and keeps each read report in the memory of the page. A new index.json reads it again.
 const historyCache = new Map();
-const HISTORY_SCREENS = ['tests', 'component', 'page'];
+const HISTORY_SCREENS = ['tests', 'component', 'page', 'live'];
 const historyKey = computed(() => (state.index ? historyKeyOf(state.index) : null));
 watch(() => [state.route.screen, historyKey.value], async ([screen, key]) => {
 	if (!HISTORY_SCREENS.includes(screen) || !state.index || state.adjacent || key === null) return;
@@ -131,6 +132,12 @@ const replaceHash = (hash) => {
 	window.history.replaceState(null, '', hash);
 	dispatch('hash', hash);
 };
+// R10.73: the adjacent report.json is the comparison report of the Live page. Report data is untrusted: a report that
+// fails the model gives none.
+const adjacentReport = computed(() => {
+	if (!state.adjacent || !state.report) return null;
+	try { return markRaw(adaptReport(state.report)); } catch { return null; }
+});
 const loadedReport = computed(() => state.reports[reportKey.value]?.report ?? null);
 // R10.22: the header path of the current item, from the loaded data. Labels are text; links come from buildRoute.
 // The header path names the item that the Evidence screen opened, after the rules of R10.14 (R10.22).
@@ -213,7 +220,7 @@ const view = computed(() => {
 		<ComponentView v-else-if="view === 'component'" :key="state.route.id" :index="state.index" :history="state.history" :id="state.route.id" :running="Boolean(chip)" @missing="(id) => dispatch('item-gone', id)" />
 		<PageView v-else-if="view === 'page'" :key="state.route.id" :index="state.index" :history="state.history" :id="state.route.id" :running="Boolean(chip)" @missing="(id) => dispatch('item-gone', id)" />
 		<EvidenceView v-else-if="view === 'evidence'" :route="state.route" :entry="state.reports[reportKey] ?? null" :source="reportSource" :adjacent="state.adjacent" @gone="(notice) => dispatch('evidence-gone', notice)" />
-		<LiveView v-else-if="view === 'live'" />
+		<LiveView v-else-if="view === 'live'" :history="state.history" :adjacent="state.adjacent" :adjacent-report="adjacentReport" />
 		<RunReview v-else-if="view === 'run'" :key="state.route.runId" :run-id="state.route.runId" :entry="state.progress[state.route.runId] ?? null" :report-id="state.runReport[state.route.runId] ?? null" />
 		<section v-else class="tk-state" data-state="not-built">
 			<h1>Not built yet</h1>

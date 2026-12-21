@@ -86,6 +86,15 @@ const server = createServer(async (req, res) => {
 		return res.end(ATLAS_REPORT);
 	}
 	if (path.startsWith('/atlas/')) path = path.slice('/atlas'.length);
+	// R10.72, R10.73: the Live store holds the atlas index and reports, so the page has a comparison report.
+	if (path === '/live/index.json') {
+		res.writeHead(200, { 'Content-Type': 'application/json', 'Content-Security-Policy': LIVE_CSP });
+		return res.end(ATLAS_INDEX);
+	}
+	if (ATLAS_IDS.slice(1).some((id) => path === `/live/reports/${id}/report.json`)) {
+		res.writeHead(200, { 'Content-Type': 'application/json', 'Content-Security-Policy': LIVE_CSP });
+		return res.end(ATLAS_REPORT);
+	}
 	if (path === '/live/live.json') {
 		res.writeHead(200, { 'Content-Type': 'application/json', 'Content-Security-Policy': LIVE_CSP });
 		return res.end(LIVE);
@@ -382,6 +391,17 @@ try {
 		}
 		await page.goto(`${url}live/#live/home/local/production/desktop?layout=side-by-side`);
 		await page.waitForSelector('[data-live-sentence]');
+		// R10.72, R10.73: the panel lists the map of side local from the newest report that holds the cell, with
+		// component links; the line links the Evidence of the cell; `[` hides and shows the panel.
+		await page.waitForSelector('[data-live-comparison] a');
+		assert.equal(await page.locator('[data-live-comparison] a').getAttribute('href'), `#r-${ATLAS_IDS[1]}/evidence/home/desktop`);
+		assert.deepEqual(await page.locator('[data-panel-side="Side A"] a').allTextContents(), ['button', 'card', 'header']);
+		assert.match(await page.locator('[data-panel-side="Side B"]').textContent(), /not in the last run/);
+		await page.locator('[data-live-sentence]').click();
+		await page.keyboard.press('[');
+		await page.waitForSelector('[data-live-panel]', { state: 'detached' });
+		await page.keyboard.press('[');
+		await page.waitForSelector('[data-live-panel]');
 		assert.equal(await page.locator('[data-live-sentence]').textContent(), 'live pages, not evidence · no verdict here');
 		assert.deepEqual(await page.locator('[data-path] a').allTextContents(), ['Live'], 'the path of the Live page is "Live" (R10.70)');
 		assert.deepEqual(await page.locator('iframe').evaluateAll((frames) => frames.map((frame) => frame.getAttribute('src'))), [`${sides[0].origin}/`, `${sides[1].origin}/start`]);
@@ -391,7 +411,7 @@ try {
 		const scroll = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
 		assert.ok(scroll <= 0, `no horizontal page scroll on Live at ${width} px, got ${scroll}`);
 		if (width === 390) {
-			const missed = await page.evaluate(() => [...document.querySelectorAll('nav a, main button, main select, header a')].filter((el) => {
+			const missed = await page.evaluate(() => [...document.querySelectorAll('nav a, main button, main select, header a, main a')].filter((el) => {
 				el.scrollIntoView({ block: 'center', inline: 'center' });
 				const r = el.getBoundingClientRect();
 				const cx = r.left + r.width / 2, cy = r.top + r.height / 2;

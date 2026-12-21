@@ -1,6 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { flushPromises, mount } from '@vue/test-utils';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { adaptReport } from '../../../src/report/model.js';
 import LiveView from './LiveView.vue';
+
+// The v4 fixture: target home at desktop, both runs on side local; side b lists button, card and header.
+const v4 = () => adaptReport(JSON.parse(readFileSync(resolve(process.cwd(), '../tests/fixtures/reports/v4.json'), 'utf8')));
+const RID = '2026-12-18T10-00-01-000Z-1-abcdef0';
 
 const index = {
 	sides: [{ id: 'local', origin: 'http://127.0.0.1:4101' }, { id: 'production', origin: 'http://127.0.0.1:4102' }],
@@ -109,6 +116,44 @@ describe('the Live page (R10.17, R10.70, R10.71, R10.76)', () => {
 		expect(location.hash).toBe('#live/card/local/staging/mobile?layout=swap');
 		answer({ ok: false, headers: { get: () => 'text/plain' } });
 		await flushPromises();
+		wrapper.unmount();
+	});
+
+	it('shows the components panel and the last comparison from the report, and hides the panel with [ (R10.72, R10.73)', async () => {
+		vi.stubGlobal('fetch', respond(index));
+		window.localStorage.removeItem('test-kit-sidebar');
+		const history = { status: 'ready', history: [{ reportId: RID, report: v4() }] };
+		const wrapper = mount(LiveView, { props: { history }, attachTo: document.body });
+		await flushPromises();
+		const line = wrapper.find('[data-live-comparison] a');
+		expect(line.attributes('href')).toBe(`#r-${RID}/evidence/home/desktop`);
+		expect(line.attributes('title')).toBe('2026-12-02T10:05:00.000Z');
+		const panel = wrapper.find('[data-live-panel]');
+		expect(panel.text()).toContain('in the server HTML');
+		expect(panel.find('[data-panel-side="Side A"]').findAll('a').map((link) => [link.text(), link.attributes('href')])).toEqual([['button', '#component/button'], ['card', '#component/card'], ['header', '#component/header']]);
+		expect(panel.find('[data-panel-side="Side B"]').text()).toContain('not in the last run');
+		// No class and no verdict in the panel or the line (R10.71).
+		expect(panel.text()).not.toMatch(/unexplained|explained|match|verdict/i);
+		// `[` outside a form control hides the panel and stores the choice; inside a select it does nothing.
+		wrapper.find('select').element.dispatchEvent(new KeyboardEvent('keydown', { key: '[', bubbles: true }));
+		await flushPromises();
+		expect(wrapper.find('[data-live-panel]').exists()).toBe(true);
+		document.body.dispatchEvent(new KeyboardEvent('keydown', { key: '[', bubbles: true }));
+		await flushPromises();
+		expect(wrapper.find('[data-live-panel]').exists()).toBe(false);
+		expect(window.localStorage.getItem('test-kit-sidebar')).toBe('hidden');
+		await wrapper.find('[data-live-panel-show]').trigger('click');
+		expect(wrapper.find('[data-live-panel]').exists()).toBe(true);
+		expect(window.localStorage.getItem('test-kit-sidebar')).toBe('visible');
+		wrapper.unmount();
+	});
+
+	it('says "no comparison of this page yet" when no report holds the cell (R10.73)', async () => {
+		vi.stubGlobal('fetch', respond(index));
+		const wrapper = mount(LiveView, { props: { history: { status: 'ready', history: [{ reportId: RID, gap: true }] } }, attachTo: document.body });
+		await flushPromises();
+		expect(wrapper.find('[data-live-comparison]').text()).toBe('no comparison of this page yet');
+		expect(wrapper.find('[data-live-comparison] a').exists()).toBe(false);
 		wrapper.unmount();
 	});
 
