@@ -36,9 +36,9 @@ const copied = ref('');
 // R10.72: the `[` key shows or hides the components panel; the choice is the view setting of the 1.x side list
 // (storage key `test-kit-sidebar`, R10.28). Storage is optional (R10.9).
 const PANEL_KEY = 'test-kit-sidebar';
-// With no stored choice the panel starts hidden below 48rem, as the 1.x side list on a phone, so the frames stay in
-// the first screen.
-const narrow = () => typeof window.matchMedia === 'function' && window.matchMedia('(max-width: 47.99rem)').matches;
+// With no stored choice the panel starts hidden at a window of 860 px or less, the rule of the 1.x side list, so the
+// frames stay in the first screen.
+const narrow = () => typeof window.matchMedia === 'function' && window.matchMedia('(max-width: 860px)').matches;
 const readPanel = () => {
 	let stored = null;
 	try { stored = window.localStorage.getItem(PANEL_KEY); } catch { /* Storage is optional (R10.9). */ }

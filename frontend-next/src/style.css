@@ -220,6 +220,6 @@ button.tk-tab[aria-selected=true] { color: var(--ui-text); border-bottom-color: 
 .tk-open-live { margin: 8px 0; font-size: 0.8125rem; font-weight: 500; }
 @media (pointer: coarse) { .tk-open-live a { display: inline-flex; align-items: center; min-height: 2.75rem; min-width: 2.75rem; } }
 /* R10.74, R10.27 "side not reachable": beside the frame, which stays visible. */
-.tk-live-state { margin: 0 0 8px; padding: 8px 16px; border: 1px solid var(--ui-border); border-radius: 0.25rem; background: var(--ui-surface); max-width: 75ch; overflow-wrap: anywhere; }
+.tk-live-state { box-sizing: border-box; width: 0; min-width: 100%; margin: 0 0 8px; padding: 8px 16px; border: 1px solid var(--ui-border); border-radius: 0.25rem; background: var(--ui-surface); max-width: 75ch; overflow-wrap: anywhere; }
 .tk-live-state h3 { font-size: 1.125rem; font-weight: 600; margin: 0 0 4px; }
 .tk-live-state p { font-size: 0.9375rem; margin: 0 0 8px; }

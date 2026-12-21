@@ -107,7 +107,13 @@ export function resolveLive(parsed, index) {
 
 // `sync` is the scroll sync of `side-by-side` (#468). An omitted value is `on`. `swap` keeps the value and ignores it.
 // `height` is the frame height (#469). An omitted value is `viewport`.
-export function buildLiveHash({ targetId, sideA, sideB, viewportId, layout, zoom, show, sync = 'on', height = 'viewport' }) {
+// `path: true` builds the path part only, for a link into the Live page (R10.75): side B may be null and is then left
+// out (`#live/<target>/<side A>//<viewport>`), and an id that fails gives null.
+export function buildLiveHash({ targetId, sideA, sideB, viewportId, layout, zoom, show, sync = 'on', height = 'viewport' }, { path = false } = {}) {
+	if (path) {
+		if (![targetId, sideA, viewportId].every(validId) || (sideB !== null && !validId(sideB))) return null;
+		return `#live/${encodeURIComponent(targetId)}/${encodeURIComponent(sideA)}/${sideB === null ? '' : encodeURIComponent(sideB)}/${encodeURIComponent(viewportId)}`;
+	}
 	const ids = [targetId, sideA, sideB, viewportId];
 	if (!ids.every(validId) || !LAYOUTS.includes(layout) || !ZOOMS.includes(zoom) || !SHOWS.includes(show) || !SYNCS.includes(sync) || !HEIGHTS.includes(height)) return '#live';
 	return `#live/${ids.map(encodeURIComponent).join('/')}?layout=${layout}&zoom=${zoom}&show=${show}&sync=${sync}&height=${height}`;
@@ -211,7 +217,6 @@ export function liveLinkOf(report, targetId, viewportId) {
 	const sideOf = (runId) => (typeof runId === 'string' ? report?.runs?.find((run) => run.id === runId)?.side ?? null : null);
 	const sideA = report?.pair ? sideOf(report.pair.aRunId) : sideOf(report?.subject?.runId);
 	const sideB = report?.pair ? sideOf(report.pair.bRunId) : null;
-	if (![targetId, sideA, viewportId].every(validId)) return null;
-	const b = sideB !== null && validId(sideB) && sideB !== sideA ? encodeURIComponent(sideB) : '';
-	return `#live/${encodeURIComponent(targetId)}/${encodeURIComponent(sideA)}/${b}/${encodeURIComponent(viewportId)}`;
+	if (!validId(sideA)) return null;
+	return buildLiveHash({ targetId, sideA, sideB: sideB !== null && validId(sideB) && sideB !== sideA ? sideB : null, viewportId }, { path: true });
 }

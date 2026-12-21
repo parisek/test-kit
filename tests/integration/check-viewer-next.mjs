@@ -402,9 +402,9 @@ try {
 		assert.deepEqual(await page.locator('[data-panel-side="Side A"] a').allTextContents(), ['button', 'card', 'header']);
 		assert.match(await page.locator('[data-panel-side="Side B"]').textContent(), /not in the last run/);
 		await page.locator('[data-live-sentence]').click();
-		// With no stored choice the panel starts hidden below 48rem and shown above it.
-		const first = width < 768 ? 'hidden' : 'visible';
-		const second = width < 768 ? 'visible' : 'hidden';
+		// With no stored choice the panel starts hidden at 860 px or less and shown above it.
+		const first = width <= 860 ? 'hidden' : 'visible';
+		const second = width <= 860 ? 'visible' : 'hidden';
 		await page.waitForSelector('[data-live-panel]', { state: first });
 		await page.keyboard.press('[');
 		await page.waitForSelector('[data-live-panel]', { state: second });
@@ -444,6 +444,13 @@ try {
 			assert.equal(await page.locator('[data-live-unreachable=a]').count(), 0, 'a side that answers shows no state (R10.74)');
 			assert.match(await page.locator('[data-live-unreachable=b]').textContent(), /Side did not answer/);
 			assert.equal(await page.locator('iframe').count(), 2, 'the frame stays visible beside the state (R10.74)');
+			// The state wraps in its pane: the stage does not grow (R10.22, R10.27).
+			for (const narrowWidth of [1440, 390]) {
+				await page.setViewportSize({ width: narrowWidth, height: 800 });
+				const stateOver = await page.locator('.tk-live-stage').evaluate((stage) => stage.scrollWidth - stage.clientWidth);
+				assert.ok(stateOver <= 0, `the state of a side keeps the stage width at ${narrowWidth} px, got ${stateOver}`);
+			}
+			await page.setViewportSize({ width: 1440, height: 800 });
 			await page.click('[data-live-unreachable=b] button');
 			await page.waitForSelector('[data-live-unreachable=b]', { state: 'detached' });
 			assert.equal(await page.locator('iframe').nth(1).getAttribute('src'), `${sides[3].origin}/`, 'Retry keeps the src (R10.74)');

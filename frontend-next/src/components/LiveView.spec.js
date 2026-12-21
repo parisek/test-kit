@@ -164,7 +164,7 @@ describe('the Live page (R10.17, R10.70, R10.71, R10.76)', () => {
 
 	it('starts with the panel hidden at a narrow width when no choice is stored', async () => {
 		vi.stubGlobal('fetch', respond(index));
-		vi.stubGlobal('matchMedia', (query) => ({ matches: query === '(max-width: 47.99rem)' }));
+		vi.stubGlobal('matchMedia', (query) => ({ matches: query === '(max-width: 860px)' }));
 		window.localStorage.removeItem('test-kit-sidebar');
 		const wrapper = mount(LiveView, { props: { history: { status: 'ready', history: [{ reportId: RID, report: v4() }] } }, attachTo: document.body });
 		await flushPromises();

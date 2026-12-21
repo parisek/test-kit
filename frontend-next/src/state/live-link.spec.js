@@ -182,6 +182,10 @@ describe('the frame height (R10.17 item 3, #469)', () => {
 });
 
 describe('the Live link of a report cell (R10.75)', () => {
+	it('is built by buildLiveHash in its path form', () => {
+		expect(buildLiveHash({ targetId: 'home', sideA: 'local', sideB: null, viewportId: 'desktop' }, { path: true })).toBe('#live/home/local//desktop');
+		expect(buildLiveHash({ targetId: 'home', sideA: 'local', sideB: 'a b', viewportId: 'desktop' }, { path: true })).toBe(null);
+	});
 	const runs = [{ id: 'r1', side: 'production' }, { id: 'r2', side: 'local' }];
 	it('takes side A and side B from the runs of the pair', () => {
 		const report = { runs, pair: { aRunId: 'r1', bRunId: 'r2' } };
