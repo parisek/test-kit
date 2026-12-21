@@ -399,9 +399,9 @@ try {
 		assert.match(await page.locator('[data-panel-side="Side B"]').textContent(), /not in the last run/);
 		await page.locator('[data-live-sentence]').click();
 		await page.keyboard.press('[');
-		await page.waitForSelector('[data-live-panel]', { state: 'detached' });
+		await page.waitForSelector('[data-live-panel]', { state: 'hidden' });
 		await page.keyboard.press('[');
-		await page.waitForSelector('[data-live-panel]');
+		await page.waitForSelector('[data-live-panel]', { state: 'visible' });
 		assert.equal(await page.locator('[data-live-sentence]').textContent(), 'live pages, not evidence · no verdict here');
 		assert.deepEqual(await page.locator('[data-path] a').allTextContents(), ['Live'], 'the path of the Live page is "Live" (R10.70)');
 		assert.deepEqual(await page.locator('iframe').evaluateAll((frames) => frames.map((frame) => frame.getAttribute('src'))), [`${sides[0].origin}/`, `${sides[1].origin}/start`]);

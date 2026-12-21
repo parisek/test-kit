@@ -209,11 +209,10 @@ button.tk-tab[aria-selected=true] { color: var(--ui-text); border-bottom-color: 
 .tk-live-body { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; align-items: start; min-width: 0; }
 .tk-live-body[data-panel=shown] { grid-template-columns: 16rem minmax(0, 1fr); }
 .tk-live-panel { min-width: 0; overflow-wrap: anywhere; border: 1px solid var(--ui-border); border-radius: 0.25rem; padding: 8px 16px; background: var(--ui-surface); }
-.tk-live-panel-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .tk-live-panel h2 { font-size: 1.125rem; font-weight: 600; margin: 0; }
 .tk-live-panel h3 { font-size: 0.8125rem; font-weight: 500; color: var(--ui-muted); margin: 16px 0 4px; }
 .tk-live-panel ul { margin: 0; padding: 0; list-style: none; }
-.tk-live-panel kbd, .tk-live-panel-show kbd { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.75rem; }
-.tk-live-panel-show { justify-self: start; }
+.tk-live-panel-toggle kbd { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.75rem; }
+.tk-live-panel-toggle { margin-bottom: 8px; }
 @media (pointer: coarse) { .tk-live-panel li a, .tk-live-comparison a { display: inline-flex; align-items: center; min-height: 2.75rem; min-width: 2.75rem; } }
 @media (max-width: 47.99rem) { .tk-live-body[data-panel=shown] { grid-template-columns: minmax(0, 1fr); } }

@@ -138,6 +138,8 @@ const adjacentReport = computed(() => {
 	if (!state.adjacent || !state.report) return null;
 	try { return markRaw(adaptReport(state.report)); } catch { return null; }
 });
+// R10.27: the Live page states no comparison while the source or the history walk is read.
+const liveLoading = computed(() => state.source === 'loading' || Boolean(state.index && !state.adjacent && state.history?.status !== 'ready'));
 const loadedReport = computed(() => state.reports[reportKey.value]?.report ?? null);
 // R10.22: the header path of the current item, from the loaded data. Labels are text; links come from buildRoute.
 // The header path names the item that the Evidence screen opened, after the rules of R10.14 (R10.22).
@@ -220,7 +222,7 @@ const view = computed(() => {
 		<ComponentView v-else-if="view === 'component'" :key="state.route.id" :index="state.index" :history="state.history" :id="state.route.id" :running="Boolean(chip)" @missing="(id) => dispatch('item-gone', id)" />
 		<PageView v-else-if="view === 'page'" :key="state.route.id" :index="state.index" :history="state.history" :id="state.route.id" :running="Boolean(chip)" @missing="(id) => dispatch('item-gone', id)" />
 		<EvidenceView v-else-if="view === 'evidence'" :route="state.route" :entry="state.reports[reportKey] ?? null" :source="reportSource" :adjacent="state.adjacent" @gone="(notice) => dispatch('evidence-gone', notice)" />
-		<LiveView v-else-if="view === 'live'" :history="state.history" :adjacent="state.adjacent" :adjacent-report="adjacentReport" />
+		<LiveView v-else-if="view === 'live'" :history="state.history" :adjacent="state.adjacent" :adjacent-report="adjacentReport" :loading="liveLoading" />
 		<RunReview v-else-if="view === 'run'" :key="state.route.runId" :run-id="state.route.runId" :entry="state.progress[state.route.runId] ?? null" :report-id="state.runReport[state.route.runId] ?? null" />
 		<section v-else class="tk-state" data-state="not-built">
 			<h1>Not built yet</h1>

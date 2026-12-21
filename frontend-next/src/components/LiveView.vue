@@ -11,7 +11,9 @@ import { comparisonLine, comparisonOf, componentsPanel } from '../state/live-mod
 import { localTime } from '../state/time.js';
 
 // R10.73: the history walk of R10.60 (`{ status, history }`) or the adjacent report.json (already adapted).
-const props = defineProps({ history: { type: Object, default: null }, adjacentReport: { type: Object, default: null }, adjacent: { type: Boolean, default: false } });
+// `loading` is true while the data source or the history walk is still read: the page then states nothing about a
+// comparison (R10.27 loading, R10.21).
+const props = defineProps({ history: { type: Object, default: null }, adjacentReport: { type: Object, default: null }, adjacent: { type: Boolean, default: false }, loading: { type: Boolean, default: false } });
 
 const index = ref(null);
 const failed = ref(false);
@@ -37,8 +39,7 @@ function togglePanel() {
 	panelShown.value = !panelShown.value;
 	try { window.localStorage.setItem(PANEL_KEY, panelShown.value ? 'visible' : 'hidden'); } catch { /* Storage is optional (R10.9). */ }
 }
-// No walk at all (no index.json, or the Live page alone) gives no comparison; a walk that runs says so.
-const historyLoading = computed(() => !props.adjacent && props.history?.status === 'loading');
+const historyLoading = computed(() => props.loading);
 const comparison = computed(() => comparisonOf({ adjacentReport: props.adjacent ? props.adjacentReport : null, history: props.history?.status === 'ready' ? props.history.history : [] }, choice.targetId, choice.viewportId));
 const line = computed(() => comparisonLine(comparison.value, { adjacent: props.adjacent }));
 const panel = computed(() => componentsPanel(comparison.value, [{ label: 'Side A', id: choice.sideA }, { label: 'Side B', id: choice.sideB }], { adjacent: props.adjacent }));
@@ -255,12 +256,11 @@ watch(stage, (element) => {
 			<p v-if="scrollBlocked" class="tk-note" data-live-blocked>The page does not answer the scroll script (its policy blocks it, or it left the side), so {{ choice.layout === 'swap' ? 'a swap does not carry the scroll position' : 'the scroll does not sync' }}.</p>
 			<p v-if="choice.height === 'window' && viewport && height > viewport.height" class="tk-note">The frame is {{ height }} px tall, not {{ viewport.height }} px. Elements sized by the viewport height (<code>100vh</code>) grow with it.</p>
 			<p v-if="!targets.length" class="tk-note">No target has a path on both picked sides.</p>
+			<!-- One toggle that stays in place, as the 1.x side list toggle: the focus stays on it (DESIGN.md "Kept from 1.x"). -->
+			<button type="button" class="tk-filter tk-live-panel-toggle" aria-keyshortcuts="[" aria-controls="live-panel" :aria-expanded="panelShown ? 'true' : 'false'" data-live-panel-toggle @click="togglePanel">{{ panelShown ? 'Hide components' : 'Show components' }} <kbd>[</kbd></button>
 			<div class="tk-live-body" :data-panel="panelShown ? 'shown' : 'hidden'">
-			<aside v-if="panelShown" class="tk-live-panel" aria-labelledby="live-panel-title" data-live-panel>
-				<div class="tk-live-panel-head">
-					<h2 id="live-panel-title">Components</h2>
-					<button type="button" class="tk-filter" aria-keyshortcuts="[" @click="togglePanel">Hide <kbd>[</kbd></button>
-				</div>
+			<aside v-show="panelShown" id="live-panel" class="tk-live-panel" aria-labelledby="live-panel-title" data-live-panel>
+				<h2 id="live-panel-title">Components</h2>
 				<p v-if="historyLoading" class="tk-note">Reading the reports.</p>
 				<p v-else-if="!panel" class="tk-note">no comparison of this page yet</p>
 				<p v-else-if="panel.noMap" class="tk-note" data-live-nomap>not in this report: the component map needs <code>components.classPrefix</code> (R6.50)</p>
@@ -278,7 +278,6 @@ watch(stage, (element) => {
 					</section>
 				</template>
 			</aside>
-			<button v-else type="button" class="tk-filter tk-live-panel-show" aria-keyshortcuts="[" data-live-panel-show @click="togglePanel">Components <kbd>[</kbd></button>
 			<div ref="stage" class="tk-live-stage" :data-layout="choice.layout">
 				<figure v-for="side in ['a', 'b']" :key="side" class="tk-live-pane" :hidden="choice.layout === 'swap' && choice.show !== side">
 					<figcaption>Side {{ side === 'a' ? 'A' : 'B' }}: {{ side === 'a' ? choice.sideA : choice.sideB }}</figcaption>

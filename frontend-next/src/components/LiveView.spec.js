@@ -135,16 +135,32 @@ describe('the Live page (R10.17, R10.70, R10.71, R10.76)', () => {
 		// No class and no verdict in the panel or the line (R10.71).
 		expect(panel.text()).not.toMatch(/unexplained|explained|match|verdict/i);
 		// `[` outside a form control hides the panel and stores the choice; inside a select it does nothing.
+		const toggle = wrapper.find('[data-live-panel-toggle]');
+		expect(toggle.attributes('aria-expanded')).toBe('true');
+		expect(toggle.attributes('aria-controls')).toBe('live-panel');
 		wrapper.find('select').element.dispatchEvent(new KeyboardEvent('keydown', { key: '[', bubbles: true }));
 		await flushPromises();
-		expect(wrapper.find('[data-live-panel]').exists()).toBe(true);
+		expect(wrapper.find('[data-live-panel]').isVisible()).toBe(true);
 		document.body.dispatchEvent(new KeyboardEvent('keydown', { key: '[', bubbles: true }));
 		await flushPromises();
-		expect(wrapper.find('[data-live-panel]').exists()).toBe(false);
+		expect(wrapper.find('[data-live-panel]').isVisible()).toBe(false);
+		expect(toggle.attributes('aria-expanded')).toBe('false');
 		expect(window.localStorage.getItem('test-kit-sidebar')).toBe('hidden');
-		await wrapper.find('[data-live-panel-show]').trigger('click');
-		expect(wrapper.find('[data-live-panel]').exists()).toBe(true);
+		// The toggle stays in place, so the focus stays on it after a click.
+		toggle.element.focus();
+		await toggle.trigger('click');
+		expect(wrapper.find('[data-live-panel]').isVisible()).toBe(true);
+		expect(document.activeElement).toBe(toggle.element);
 		expect(window.localStorage.getItem('test-kit-sidebar')).toBe('visible');
+		wrapper.unmount();
+	});
+
+	it('states no comparison while the data is still read (R10.27)', async () => {
+		vi.stubGlobal('fetch', respond(index));
+		const wrapper = mount(LiveView, { props: { history: null, loading: true }, attachTo: document.body });
+		await flushPromises();
+		expect(wrapper.find('[data-live-comparison]').text()).toBe('Reading the reports.');
+		expect(wrapper.find('[data-live-panel]').text()).not.toContain('no comparison');
 		wrapper.unmount();
 	});
 
