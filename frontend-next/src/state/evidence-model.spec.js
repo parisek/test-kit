@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { adaptReport } from '../../../src/report/model.js';
-import { availabilityText, cellFacts, evidenceTabs, checkList, heightChange, reportSizes, resolveItem, sideNames, sizeText, targetOf, viewportRow } from './evidence-model.js';
+import { availabilityText, cellFacts, evidenceTabs, allowlistRows, checkList, heightChange, reportSizes, resolveItem, sideNames, sizeText, targetOf, viewportRow } from './evidence-model.js';
 
 const report = adaptReport(JSON.parse(readFileSync(resolve(process.cwd(), '../tests/fixtures/reports/v4.json'), 'utf8')));
 const home = targetOf(report, 'home');
@@ -68,6 +68,22 @@ describe('Evidence model (R10.30)', () => {
 		expect(list[0]).toMatchObject({ check: 'Lint (lint)', where: 'whole item', place: 'a.js:3:2', explained: false, word: 'unexplained' });
 		expect(list[1]).toMatchObject({ where: 'desktop', place: 'h2', message: 'lint reports a finding.' });
 		expect(checkList(null, 'home')).toEqual([]);
+		// A finding outside the evidence types that is not absolute lists too: no finding disappears (principle 1).
+		const relative = checkList({ findings: [{ id: 'r1', targetId: 'home', artifact: 'lint' }], causes: [] }, 'home', 'desktop');
+		expect(relative).toMatchObject([{ key: 'r1', word: 'unexplained', check: null }]);
+	});
+	it('says "explained · allowlist entry" for an allowlisted absolute finding, and lists the allowlist entries (R9.12)', () => {
+		const HASH = `sha256:${'a'.repeat(64)}`;
+		const report = {
+			checks: { lint: { basis: 'absolute', layer: 'package', title: 'Lint' } },
+			entries: [{ id: 'home' }], causes: [],
+			findings: [{ id: 'l1', targetId: 'home', artifact: 'lint', checkId: 'lint', message: 'Unused rule.', evidenceFingerprint: HASH }],
+			allowlist: [{ checkId: 'lint', targetId: 'home', fingerprint: HASH, reason: '<b>Legacy file.</b>', owner: 'team-a', status: 'active', expires: '2027-06-30' }],
+		};
+		expect(checkList(report, 'home', 'desktop')[0]).toMatchObject({ explained: true, word: 'explained · allowlist entry' });
+		expect(allowlistRows(report, 'home')).toEqual([expect.objectContaining({ check: 'Lint (lint)', status: 'active', reason: '<b>Legacy file.</b>', owner: 'team-a', expires: '2027-06-30', print: HASH.slice(0, 19) })]);
+		expect(allowlistRows(report, 'other')).toEqual([]);
+		expect(checkList({ ...report, allowlist: [] }, 'home', 'desktop')[0].word).toBe('unexplained');
 	});
 	it('shows a tab only for an evidence type the report indexes', () => {
 		expect(evidenceTabs(home, 'desktop').map((tab) => tab.label)).toEqual(['Visual', 'Content']);

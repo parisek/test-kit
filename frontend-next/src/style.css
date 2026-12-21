@@ -151,3 +151,4 @@ a.tk-cell:hover .tk-verdict { text-decoration: underline; }
 .tk-check-rows { margin: 0; padding: 0; list-style: none; }
 .tk-check-rows li { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 16px; min-width: 0; padding: 8px 0; border-top: 1px solid var(--ui-border); overflow-wrap: anywhere; }
 .tk-check-rows li > span { min-width: 0; }
+.tk-checks-label { margin: 16px 0 4px; color: var(--ui-muted); font-size: 0.8125rem; font-weight: 500; }

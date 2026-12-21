@@ -3,6 +3,7 @@
 import { validSizes } from '../../../src/report/size.js';
 import { artifactClass, artifactIndex, artifactState, cellClass, cellState, findingIsExplained, worstTarget } from '../../../src/report/classify.js';
 import { findingBasis, isPlain } from '../../../src/report/catalog.js';
+import { allowlistEntriesFor } from '../../../src/allowlist/model.js';
 
 // The evidence types of R10.4 in tab order, with the names of R10.30.
 // The order is the one of DESIGN.md, "Evidence type tabs".
@@ -14,7 +15,8 @@ export const EVIDENCE_TYPES = [
 	{ id: 'html', label: 'HTML' },
 	{ id: 'behavior', label: 'Behavior' },
 ];
-// The accessibility checks (Accessibility) show with the check list of the item, in a later step of #575.
+// The accessibility checks get their own Accessibility tab in a later step of #575. Until then their findings list in
+// the check list of the item, so no finding is hidden (principle 1).
 // The class in words (verdict wording of 1.x). A cell without a class names its state, never a class (R10.27).
 const CLASS_WORDS = { unexplained: 'unexplained', explained: 'explained', oracle: 'oracle', match: 'match' };
 // A complete cell without a class is "unclassified" (DESIGN.md, verdict words): it was measured, but no class applies.
@@ -66,11 +68,6 @@ export function availabilityText(availability, subject) {
 	return sides.map(([side, value]) => `${side.toUpperCase()}: ${value}`).join(' · ');
 }
 
-// The findings of the item that belong to no viewport (a check of the whole item, for example lint of `@project`).
-export function itemFindings(report, targetId) {
-	return (report?.findings ?? []).filter((item) => item?.targetId === targetId && !item.viewportId).length;
-}
-
 const cap = (value, max) => (typeof value === 'string' ? (value.length > max ? `${value.slice(0, max)}…` : value) : null);
 const placeOf = (location) => {
 	if (!isPlain(location)) return null;
@@ -80,18 +77,20 @@ const placeOf = (location) => {
 };
 
 /**
- * The check list of an item (R10.30): the findings of an absolute check outside the evidence types (for example
- * `lint`), of the whole item or of the viewport in view, as 1.x lists them under "Checks". An absolute finding is
+ * The check list of an item (R10.30): the findings outside the evidence types (for example `lint`), of the whole item
+ * or of the viewport in view, as 1.x lists them under "Checks". An absolute finding is
  * explained only through an allowlist entry (R9.12), so the word says so. Text only: the viewer writes each value as
  * a text node.
  */
 export function checkList(report, targetId, viewportId = null) {
+	// Every finding outside the evidence types lists here, absolute or not: a finding never disappears (principle 1).
 	const types = EVIDENCE_TYPES.map((type) => type.id);
 	return (report?.findings ?? []).filter((finding) => isPlain(finding) && finding.targetId === targetId && !types.includes(finding.artifact)
-		&& findingBasis(report, finding) === 'absolute' && (finding.viewportId == null || finding.viewportId === viewportId))
+		&& (finding.viewportId == null || finding.viewportId === viewportId))
 		.map((finding, index) => {
 			const entry = typeof finding.checkId === 'string' && isPlain(report.checks) && isPlain(report.checks[finding.checkId]) ? report.checks[finding.checkId] : null;
 			const explained = findingIsExplained(report, finding);
+			const absolute = findingBasis(report, finding) === 'absolute';
 			return {
 				key: typeof finding.id === 'string' ? finding.id : `finding-${index}`,
 				message: cap(finding.message ?? finding.title, 500) ?? `${cap(finding.artifact, 40) ?? 'A check'} reports a finding.`,
@@ -99,7 +98,7 @@ export function checkList(report, targetId, viewportId = null) {
 				where: finding.viewportId == null ? 'whole item' : cap(finding.viewportId, 40),
 				place: placeOf(finding.location),
 				explained,
-				word: explained ? 'explained · allowlist entry' : 'unexplained',
+				word: explained ? (absolute ? 'explained · allowlist entry' : 'explained') : 'unexplained',
 			};
 		});
 }
@@ -163,7 +162,7 @@ export const EVIDENCE_NOTICES = {
 	empty: 'The report has no item. The run opens instead.',
 	finding: 'The report has no finding of this link. The item opens without it.',
 	findingPlace: 'The finding of this link belongs to another place. Its place opens instead.',
-	findingCheck: 'The finding of this link is in the check list of the item, which the 2.0 viewer does not show yet. The item opens.',
+	findingCheck: 'The finding of this link is in the check list of the item, below the evidence type tabs. The item opens.',
 	viewport: 'The item has no viewport of this link. Its first viewport opens instead.',
 	artifact: 'The cell has no evidence of the type of this link. Its first evidence type opens instead.',
 };
@@ -211,4 +210,27 @@ export function heightChange(sizes) {
 	if (!sizes) return 'page height not recorded';
 	const delta = sizes.b.height - sizes.a.height;
 	return `page height ${delta > 0 ? '+' : delta < 0 ? '−' : '±'}${Math.abs(delta)} px`;
+}
+
+const shortPrint = (value) => (typeof value === 'string' ? value.slice(0, 19) : null);
+/**
+ * The allowlist entries of the item (R9.12; docs/viewer-workflow.md, "Checks list"): the check, the status, the
+ * reason, the owner, the expiry and a short fingerprint, through the shared checker of src/allowlist/model.js. Text
+ * only, capped.
+ */
+export function allowlistRows(report, targetId) {
+	return allowlistEntriesFor(report, targetId).map((entry, index) => {
+		const catalog = isPlain(report.checks) && isPlain(report.checks[entry.checkId]) ? report.checks[entry.checkId] : null;
+		return {
+			key: `${entry.checkId}\u0000${entry.fingerprint}\u0000${index}`,
+			check: cap(typeof catalog?.title === 'string' ? `${catalog.title} (${entry.checkId})` : entry.checkId, 120),
+			status: cap(entry.status, 40),
+			reason: cap(entry.reason, 500),
+			owner: cap(entry.owner, 120),
+			expires: cap(entry.expires, 40),
+			diagnostic: cap(entry.diagnostic, 500),
+			fingerprint: entry.fingerprint,
+			print: shortPrint(entry.fingerprint),
+		};
+	});
 }
