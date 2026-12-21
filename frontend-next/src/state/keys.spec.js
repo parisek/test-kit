@@ -12,8 +12,9 @@ describe('Single-key shortcuts (R10.29, WCAG 2.1.4)', () => {
 		expect(singleKey({ key: 'Enter', target: div })).toBeNull();
 		expect(singleKey(null)).toBeNull();
 	});
-	it('never reads a key in a form control, a button, a frame or editable text', () => {
-		for (const tagName of ['INPUT', 'SELECT', 'TEXTAREA', 'BUTTON', 'IFRAME']) expect(singleKey({ key: 'j', target: { tagName } })).toBeNull();
+	it('never reads a key in a form field, a frame or editable text, and reads it on a button or a link (R10.29)', () => {
+		for (const tagName of ['INPUT', 'SELECT', 'TEXTAREA', 'IFRAME']) expect(singleKey({ key: 'j', target: { tagName } })).toBeNull();
+		for (const tagName of ['BUTTON', 'A']) expect(singleKey({ key: 'j', target: { tagName } })).toBe('j');
 		expect(singleKey({ key: 'j', target: { tagName: 'P', isContentEditable: true } })).toBeNull();
 		expect(singleKey({ key: 'j', target: { tagName: 'A' } }), 'a link is not a form control').toBe('j');
 	});

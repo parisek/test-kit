@@ -45,7 +45,8 @@ describe('compare model (R10.31)', () => {
 		expect(isSyncKey({ key: 'S', target: div, shiftKey: true })).toBe(false);
 		expect(isSyncKey({ key: 's', target: div, ctrlKey: true })).toBe(false);
 		expect(isSyncKey({ key: 's', target: div, repeat: true })).toBe(false);
-		for (const tagName of ['INPUT', 'SELECT', 'TEXTAREA', 'BUTTON', 'IFRAME']) expect(isSyncKey({ key: 's', target: { tagName } })).toBe(false);
+		for (const tagName of ['INPUT', 'SELECT', 'TEXTAREA', 'IFRAME']) expect(isSyncKey({ key: 's', target: { tagName } })).toBe(false);
+		expect(isSyncKey({ key: 's', target: { tagName: 'BUTTON' } }), 'a mode or zoom button keeps the key s (R10.29)').toBe(true);
 		expect(isSyncKey({ key: 's', target: { tagName: 'DIV', isContentEditable: true } })).toBe(false);
 	});
 });
