@@ -84,7 +84,7 @@ const label = (id) => EVIDENCE_TYPES.find((type) => type.id === id)?.label ?? id
 				</template>
 			</section>
 			<p v-if="tabs.length" class="tk-muted" data-checks-note>Only the checks set up in the config run. Nothing runs by default.</p>
-			<p class="tk-muted" data-later>Not built yet on this screen: the Accessibility and Design tabs, the cell warning line, the note line of an "Explained (standing)" class, the key help, the short count of a tab, the overrides and the other checks of the catalog in the check list, the run strip and the decision group. They arrive in later steps of the 2.0 viewer.</p>
+			<p class="tk-muted" data-later>Not built yet on this screen: the Accessibility and Design tabs, the cell warning line, the note line of an "Explained (standing)" class, the key help, the short count of a tab, the parts of the check list besides the findings and the allowlist (the state line of each lint or accessibility result, the "no finding" sentence, the overrides and the other checks of the catalog), the run strip and the decision group. They arrive in later steps of the 2.0 viewer; the 1.x viewer shows the whole check list today.</p>
 			<ScreenshotComparison v-if="item.artifact === 'screenshot'" :screenshot="selected" :source="source" :item="title" :viewport-id="item.viewportId" :sides="sides" :limit="report.meta?.matchBelow ?? null" :mode="route.mode" :modes="modes" />
 			<div v-else-if="item.artifact" class="tk-state" data-state="not-built">
 				<p>The {{ label(item.artifact) }} evidence of the 2.0 viewer is not built yet. It arrives in a later step of this wave; the 1.x viewer shows it today.</p>

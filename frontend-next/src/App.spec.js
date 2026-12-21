@@ -333,6 +333,7 @@ describe('Evidence (R10.30, R10.31)', () => {
 		expect(wrapper.find('[data-checks-note]').text()).toBe('Only the checks set up in the config run. Nothing runs by default.');
 		expect(wrapper.find('[data-caption]').text()).toMatch(/^A = local \(before\) · B = local \(after\) · /);
 		expect(wrapper.find('[data-later]').text()).toContain('Not built yet on this screen');
+		expect(wrapper.find('[data-later]').text(), 'principle 9: the unbuilt parts of the check list are named').toContain('the 1.x viewer shows the whole check list today');
 		expect(wrapper.find('[data-tab=content]').attributes('href')).toBe('#r-rep2/evidence/home/desktop/content');
 		const images = wrapper.findAll('[data-evidence=screenshot] img');
 		expect(images).toHaveLength(2);

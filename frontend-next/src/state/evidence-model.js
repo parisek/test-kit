@@ -163,7 +163,7 @@ export const EVIDENCE_NOTICES = {
 	empty: 'The report has no item. The run opens instead.',
 	finding: 'The report has no finding of this link. The item opens without it.',
 	findingPlace: 'The finding of this link belongs to another place. Its place opens instead.',
-	findingCheck: 'The finding of this link is in the check list of the item, below the evidence type tabs. The item opens.',
+	findingCheck: 'The finding of this link belongs to no evidence type. It is in the check list of the item, below the tabs, at its own viewport. The item opens.',
 	viewport: 'The item has no viewport of this link. Its first viewport opens instead.',
 	artifact: 'The cell has no evidence of the type of this link. Its first evidence type opens instead.',
 };
