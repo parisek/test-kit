@@ -70,6 +70,7 @@ const timeOf = (reportId) => {
 						<RunStrip :strip="target.strip" :time-of="timeOf" :label="`Run strip of ${target.targetId}`" />
 					</li>
 				</ul>
+				<p v-if="view.targets.length" class="tk-muted" data-gap-note>A report of the history that could not be read is a gap mark ("not read"); <code>tests --component</code> skips such a report in its results.</p>
 				<p v-if="view.targets.length" class="tk-muted" data-time-note>Time is measured on the machine of each run. Slower than usual is a change of time, never a verdict.</p>
 				<h2>What is set up</h2>
 				<dl class="tk-facts" data-set-up>
@@ -98,10 +99,11 @@ const timeOf = (reportId) => {
 								<tr v-for="row in view.tests" :key="row.id" :data-test="row.id">
 									<th scope="row">{{ row.label }}</th>
 									<td class="tk-wrap">{{ row.checks.length ? row.checks.join(', ') : '—' }}</td>
-									<td class="tk-record">{{ row.viewports.join(', ') }}</td>
+									<td :class="{ 'tk-record': !row.targetScope }">{{ row.targetScope ? 'the target' : row.viewports.join(', ') }}</td>
 									<td>
 										<span class="tk-verdict" :data-status="row.view.status"><span class="tk-dot" aria-hidden="true"></span>{{ row.view.word }}</span>
-										<span v-if="row.view.incomplete" class="tk-incomplete" :title="row.view.incomplete"> incomplete</span>
+										<span v-if="row.view.coverage" class="tk-muted"> {{ row.view.coverage }}</span>
+									<span v-if="row.view.incomplete" class="tk-incomplete" :title="row.view.incomplete"> incomplete</span>
 									</td>
 									<td><RunStrip :strip="row.strip" :time-of="timeOf" :label="`Run strip of ${row.label}`" /></td>
 								</tr>

@@ -3,7 +3,7 @@
 // use these functions, so a person and an agent see the same facts (R11.6).
 // Report data is untrusted: every ID is matched against the report, every list is bounded by the report bounds.
 import { artifactClass, artifactState, cellClass, cellState, targetClass, findingsFor, findingIsExplained, WORST_FIRST } from './classify.js';
-import { BEHAVIOR_PREFIX } from './catalog.js';
+import { BEHAVIOR_PREFIX, TARGET_SCOPE_ARTIFACTS } from './catalog.js';
 import { typeCell, TEST_TYPES } from './atlas.js';
 import { markCut, wasCut } from './cut.js';
 
@@ -67,9 +67,12 @@ export function contractClass(report, entries, name) {
 	const checkId = `${BEHAVIOR_PREFIX}${name}`;
 	const classes = [];
 	const states = [];
+	// The shared classifier reads the findings of the report: a view of the report that holds only the findings of this
+	// check gives the class of the contract with every other rule unchanged.
+	const only = { ...report, findings: (report.findings ?? []).filter((finding) => finding.checkId === checkId) };
 	for (const entry of entries) for (const row of entry.viewports) {
 		if (!(row.artifacts?.behavior?.scope?.checks ?? []).includes(checkId)) continue;
-		classes.push(artifactClass(report, entry, row.id, 'behavior', checkId));
+		classes.push(artifactClass(only, entry, row.id, 'behavior'));
 		states.push(artifactState(entry, row.id, 'behavior'));
 	}
 	if (!classes.length) return undefined;
@@ -130,9 +133,14 @@ export function componentTests(report, component) {
 	for (const { kind, label } of TEST_TYPES) {
 		const cells = found.map((entry) => ({ entry, cell: typeCell(report, entry, kind) })).filter((item) => item.cell.state !== 'not-selected');
 		if (!cells.length) continue;
-		const viewports = [...new Set(cells.flatMap(({ entry }) => entry.viewports.filter((row) => row.artifacts?.[kind]).map((row) => row.id)))];
-		const states = cells.map((item) => item.cell.state).filter((state) => state !== 'complete');
-		rows.push({ id: kind, kind, label, viewports, class: worst(cells.map((item) => item.cell.class)), state: states[0] ?? 'complete' });
+		// R10.61: a type at target scope has one cell for the target and no viewport.
+		const viewports = TARGET_SCOPE_ARTIFACTS.includes(kind) ? [] : [...new Set(cells.flatMap(({ entry }) => entry.viewports.filter((row) => row.artifacts?.[kind]).map((row) => row.id)))];
+		const states = cells.map((item) => item.cell.state);
+		const value = worst(cells.map((item) => item.cell.class));
+		// R10.61 item 1: the coverage counts the viewports (or target cells) with the shown class over all targets.
+		const coverage = cells.reduce((sum, item) => ({ count: sum.count + (item.cell.class === value ? item.cell.coverage.count : 0), of: sum.of + item.cell.coverage.of }), { count: 0, of: 0 });
+		rows.push({ id: kind, kind, label, viewports, targetScope: TARGET_SCOPE_ARTIFACTS.includes(kind), class: value, coverage,
+			state: STATE_ORDER.find((state) => states.includes(state)) ?? 'complete' });
 	}
 	const names = [...new Set(found.flatMap(targetContracts))].sort();
 	for (const name of names) {

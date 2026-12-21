@@ -86,7 +86,7 @@ export function componentView(history, component, { sort = 'type' } = {}) {
 		return {
 			...row, label: row.contract ? row.label : TYPE_LABEL[row.kind] ?? row.kind,
 			checks: row.contract ? [row.title ?? row.id] : checksOf(report, entries, row.kind),
-			view: cellView({ class: row.class, state: row.state }),
+			view: cellView({ class: row.class, state: row.state, coverage: row.coverage }),
 			strip: strip(history, markOf, row.contract ? contractTarget(component, row.id) : typeTarget(component, row.kind), row.kind),
 		};
 	});
@@ -96,9 +96,11 @@ export function componentView(history, component, { sort = 'type' } = {}) {
 	const where = rows.length ? mapSides(report).map((key) => {
 		const result = usedOn(rows, key, component);
 		const kinds = new Map(report.entries.map((entry) => [entry.id, entry.kind]));
+		// R10.64 item 3: the pages whose map lists the component.
+		const used = result.used.filter((item) => kinds.get(item.targetId) === 'page');
 		return {
-			key, label: SIDE_LABEL[key], targets: result.targets,
-			used: result.used.map((item) => ({ ...item, href: kinds.get(item.targetId) === 'page' ? buildRoute({ screen: 'page', id: item.targetId }) : null })),
+			key, label: SIDE_LABEL[key], targets: new Set(used.map((item) => item.targetId)).size,
+			used: used.map((item) => ({ ...item, href: buildRoute({ screen: 'page', id: item.targetId }) })),
 			unmeasured: result.unmeasured,
 		};
 	}) : null;

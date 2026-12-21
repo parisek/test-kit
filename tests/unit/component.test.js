@@ -112,3 +112,12 @@ test('contractClass follows the shared classifier: oracle judge, executed checks
 	assert.equal(contractClass(report({ entries: [ok], findings: [finding('card', 'desktop', 'behavior', 'behavior.other')] }), [ok], 'card').class, 'match');
 	assert.equal(contractClass(report({ entries: [ok], findings: [finding('card', 'desktop', 'behavior', 'behavior.card')] }), [ok], 'card').class, 'unexplained');
 });
+
+test('componentTests orders states as R10.61, counts coverage over targets, and gives a target-scope type no viewport', () => {
+	const a = { id: 'card', kind: 'component', title: 'Card', viewports: [{ id: 'desktop', artifacts: { screenshot: { state: 'missing' } } }], artifacts: { lint: { state: 'complete', result: { checks: 1 } } } };
+	const b = { id: 'card--wide', kind: 'component', title: 'Wide', viewports: [{ id: 'desktop', artifacts: { screenshot: { state: 'failed' } } }, { id: 'mobile', artifacts: { screenshot: complete } }] };
+	const rows = componentTests(report({ entries: [a, b] }), 'card');
+	assert.equal(rows.find((row) => row.id === 'screenshot').state, 'failed');
+	assert.deepEqual(rows.find((row) => row.id === 'screenshot').coverage, { count: 2, of: 3 });
+	assert.deepEqual(rows.find((row) => row.id === 'lint'), { id: 'lint', kind: 'lint', label: 'Lint', viewports: [], targetScope: true, class: 'match', coverage: { count: 1, of: 1 }, state: 'complete' });
+});
