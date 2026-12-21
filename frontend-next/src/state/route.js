@@ -51,6 +51,8 @@ export const NOTICES = {
 	adjacent: 'This viewer shows one report. It has no run list and no tests. The report opens instead.',
 	filter: 'The link names an unknown filter. Everything shows instead.',
 	search: 'The search of the link is not plain text. It is not used.',
+	// R10.14: a typed search goes into the hash, and the hash never carries a URL.
+	searchTyped: 'The search cannot hold a colon, a slash, a backslash or a control character. It is not used.',
 	query: 'The link has a part that this page does not use. It is not used.',
 };
 

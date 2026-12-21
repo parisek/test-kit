@@ -66,7 +66,7 @@ describe('Tests atlas model (R10.60 to R10.63)', () => {
 	it('writes the time against the median (R10.62)', () => {
 		expect(timeText({ ms: 3100, median: 2600, medianOf: 3, change: 19.2 })).toBe('3.1 s · median 2.6 s · +19.2 %');
 		expect(timeText({ ms: 3100, median: null, medianOf: 2, change: null })).toBe('3.1 s · no median yet (2 runs)');
-		expect(timeText({ ms: null })).toBe('no time recorded');
+		expect(timeText({ ms: null })).toBe('not measured');
 		expect(timeText({ ms: 100, median: 0, medianOf: 3, change: null })).toBe('0.1 s · median 0.0 s');
 	});
 	it('builds rows, links, filters and the fold line (R10.63)', () => {
@@ -90,6 +90,16 @@ describe('Tests atlas model (R10.60 to R10.63)', () => {
 		const mobile = testsView(history, { viewport: 'mobile' });
 		expect(mobile.rows[1].cells[0].view.kind).toBe('no-instance');
 		expect(testsView(history, { viewport: 'watch' }).viewportUnknown).toBe(true);
+	});
+	it('puts a component cannot run row after the component rows and a page row after the page rows (R10.61 item 4)', () => {
+		const view = testsView([item(9, report({ noFixture: ['page--about', 'hero'] }))]);
+		expect(view.body.map((line) => (line.row ?? line.item).targetId)).toEqual(['card', 'hero', 'home', 'page--about']);
+		expect(view.body.map((line) => line.type)).toEqual(['row', 'cannot-run', 'row', 'cannot-run']);
+	});
+	it('counts the older gaps of the history (R10.60)', () => {
+		const view = testsView([{ reportId: ID(9), gap: true }, item(8, report()), { reportId: ID(7), gap: true }, item(6, report())]);
+		expect(view.reportId).toBe(ID(8));
+		expect(view.olderGaps).toBe(1);
 	});
 	it('marks a row slower than usual against the median of comparable reports (R10.62)', () => {
 		const history = [item(9, report({ entries: [card(2000), home] })), item(8, report()), item(7, report()), item(6, report())];

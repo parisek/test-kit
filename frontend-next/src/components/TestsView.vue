@@ -33,6 +33,7 @@ function onSearch() {
 	const q = search.value === '' ? null : search.value;
 	const href = buildRoute({ screen: 'tests', filter: props.route.filter, viewport: props.route.viewport, q });
 	searchDropped.value = href === null;
+	// The filter and the viewport stay; only the search is dropped.
 	emit('query', href ?? hrefOf({ q: null }));
 }
 const filterOf = computed(() => props.route.filter ?? 'all');
@@ -53,8 +54,9 @@ const shownCount = computed(() => (view.value ? view.value.rows.length + view.va
 		</section>
 		<template v-else>
 			<p class="tk-muted tk-lead" data-last-finished>Results of the last finished run (<span class="tk-record" :title="view.generated">{{ clockTime(view.generated) }}</span>).<template v-if="running"> A run is running now: this shows the last finished run.</template></p>
-			<p v-for="item in unread" :key="item.id" class="tk-notice" role="status" data-unread>The report of {{ item.createdAt ? clockTime(item.createdAt) : item.id }} could not be read. This shows an older run.</p>
+			<p v-for="item in unread" :key="item.id" class="tk-notice" role="status" data-unread>The report of <span v-if="item.createdAt" class="tk-record" :title="item.createdAt">{{ clockTime(item.createdAt) }}</span><span v-else class="tk-record">{{ item.id }}</span> could not be read. This shows an older run.</p>
 			<p v-if="history.reportsOmitted" class="tk-notice" role="status" data-omitted>{{ history.reportsOmitted }} older {{ history.reportsOmitted === 1 ? 'report was' : 'reports were' }} not read: the history reads at most 64 MiB of reports.</p>
+			<p v-if="view.olderGaps" class="tk-muted" data-older-gaps>{{ view.olderGaps }} older {{ view.olderGaps === 1 ? 'report' : 'reports' }} of the history could not be read. {{ view.olderGaps === 1 ? 'It counts' : 'They count' }} in no median and in no filter.</p>
 			<p v-if="view.viewportUnknown" class="tk-notice" role="status" data-viewport-unknown>The last finished run has no viewport of that name. All viewports show instead.</p>
 
 			<div v-if="view.project.length" class="tk-project" data-project>
@@ -64,7 +66,7 @@ const shownCount = computed(() => (view.value ? view.value.rows.length + view.va
 					<component :is="item.href ? 'a' : 'span'" :href="item.href ?? undefined" class="tk-cell" :data-kind="item.view.kind">
 						<span v-if="item.view.kind === 'class'" class="tk-verdict" :data-status="item.view.status"><span class="tk-dot" aria-hidden="true"></span>{{ item.view.word }}</span>
 						<span v-else>{{ item.view.word }}</span>
-						<span v-if="item.view.incomplete" class="tk-incomplete">{{ item.view.incomplete }}</span>
+						<span v-if="item.view.incomplete" class="tk-incomplete" :title="item.view.incomplete">incomplete</span>
 					</component>
 				</span>
 			</div>
@@ -82,7 +84,7 @@ const shownCount = computed(() => (view.value ? view.value.rows.length + view.va
 					<input id="tk-tests-search" v-model="search" type="search" maxlength="100" autocomplete="off" data-search @change="onSearch">
 				</form>
 			</div>
-			<p v-if="searchDropped" class="tk-notice" role="status" data-search-dropped>{{ NOTICES.search }}</p>
+			<p v-if="searchDropped" class="tk-notice" role="status" data-search-dropped>{{ NOTICES.searchTyped }}</p>
 			<p v-if="filterOf === 'no-design'" class="tk-muted" data-no-design-note>By layout records only: a design pair of files or Figma writes screenshots only.</p>
 
 			<div class="tk-table-box">
@@ -95,36 +97,38 @@ const shownCount = computed(() => (view.value ? view.value.rows.length + view.va
 						</tr>
 					</thead>
 					<tbody>
-						<tr v-for="row in view.rows" :key="row.targetId" :data-row="row.targetId">
+						<template v-for="line in view.body" :key="`${line.type}-${(line.row ?? line.item).targetId}`">
+						<tr v-if="line.type === 'row'" :data-row="line.row.targetId">
 							<th scope="row">
-								<a v-if="row.href" :href="row.href" class="tk-record">{{ row.targetId }}</a>
-								<span v-else class="tk-record">{{ row.targetId }}</span>
-								<span class="tk-muted tk-kind">{{ row.kind }}</span>
+								<a v-if="line.row.href" :href="line.row.href" class="tk-record">{{ line.row.targetId }}</a>
+								<span v-else class="tk-record">{{ line.row.targetId }}</span>
+								<span class="tk-muted tk-kind">{{ line.row.kind }}</span>
 							</th>
-							<td v-for="item in row.cells" :key="item.kind" :data-cell="item.kind" :data-kind="item.view.kind">
+							<td v-for="item in line.row.cells" :key="item.kind" :data-cell="item.kind" :data-kind="item.view.kind">
 								<a v-if="item.href" :href="item.href" class="tk-cell">
 									<span class="tk-verdict" :data-status="item.view.status"><span class="tk-dot" aria-hidden="true"></span>{{ item.view.word }}</span>
 									<span v-if="item.view.coverage" class="tk-muted"> {{ item.view.coverage }}</span>
-									<span v-if="item.view.incomplete" class="tk-incomplete"> {{ item.view.incomplete }}</span>
+									<span v-if="item.view.incomplete" class="tk-incomplete" :title="item.view.incomplete"> incomplete</span>
 								</a>
 								<span v-else class="tk-cell" :class="{ 'tk-hatch': item.view.kind === 'not-selected' }">
 									<template v-if="item.view.kind === 'class'">
 										<span class="tk-verdict" :data-status="item.view.status"><span class="tk-dot" aria-hidden="true"></span>{{ item.view.word }}</span>
-										<span v-if="item.view.incomplete" class="tk-incomplete"> {{ item.view.incomplete }}</span>
+										<span v-if="item.view.incomplete" class="tk-incomplete" :title="item.view.incomplete"> incomplete</span>
 									</template>
 									<span v-else class="tk-muted">{{ item.view.word }}</span>
 								</span>
 							</td>
-							<td data-time :title="row.time.ms === null ? undefined : 'measured on the machine of each run'">
-								<span class="tk-record">{{ row.timeText }}</span>
-								<span v-if="row.time.slower" class="tk-slower"> slower than usual</span>
+							<td data-time :title="line.row.time.ms === null ? undefined : 'measured on the machine of each run'">
+								<span class="tk-record">{{ line.row.timeText }}</span>
+								<span v-if="line.row.time.slower" class="tk-slower"> slower than usual</span>
 							</td>
 						</tr>
-						<tr v-for="item in view.cannotRun" :key="`cannot-${item.targetId}`" :data-row="item.targetId" data-cannot-run>
-							<th scope="row"><span class="tk-record">{{ item.targetId }}</span><span class="tk-muted tk-kind">{{ item.kind }}</span></th>
+						<tr v-else :data-row="line.item.targetId" data-cannot-run>
+							<th scope="row"><span class="tk-record">{{ line.item.targetId }}</span><span class="tk-muted tk-kind">{{ line.item.kind }}</span></th>
 							<td v-for="column in view.columns" :key="column.kind" data-kind="cannot-run"><span class="tk-muted" title="no fixture in the styleguide">cannot run</span></td>
 							<td><span class="tk-muted">—</span></td>
 						</tr>
+						</template>
 					</tbody>
 				</table>
 			</div>

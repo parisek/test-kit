@@ -63,13 +63,14 @@ export function cellView(cell) {
 	return {
 		kind: 'class', word, status: word,
 		coverage: cell.coverage && cell.coverage.of > 1 ? `${cell.coverage.count}/${cell.coverage.of}` : null,
+		// R10.61 item 2, DESIGN.md Colors: the word is "incomplete"; the R8.7 state goes in a `title`.
 		incomplete: cell.state !== 'complete' ? cell.state : null,
 	};
 }
 
-// R10.62: "3.1 s · median 2.6 s · +19 %", "no median yet (2 runs)" or "no time recorded".
+// R10.62: "3.1 s · median 2.6 s · +19 %", "no median yet (2 runs)" or "not measured" (DESIGN.md: `null` is "not measured").
 export function timeText(facts) {
-	if (!facts || facts.ms === null) return 'no time recorded';
+	if (!facts || facts.ms === null) return 'not measured';
 	const time = formatDuration(facts.ms);
 	if (facts.median === null) return `${time} · no median yet (${facts.medianOf} ${facts.medianOf === 1 ? 'run' : 'runs'})`;
 	if (facts.change === null) return `${time} · median ${formatDuration(facts.median)}`;
@@ -130,14 +131,24 @@ export function testsView(history, { filter = null, viewport = null, q = null } 
 		if (filter === 'slower') return row.time.slower === true;
 		return true;
 	});
+	// R10.61 item 4: the "cannot run" rows show with Everything only; a filter names a fact they do not have.
+	const cannotRun = filter ? [] : model.cannotRun.filter((item) => !needle || searchable(item.targetId).includes(needle));
 	const project = Object.entries(model.project).map(([kind, cell]) => ({ kind, label: TYPE_LABEL[kind] ?? kind, view: cellView(cell), href: cellHref(reportId, report, entries.get('@project'), kind, cell, null) }));
 	return {
 		reportId, generated: report.meta.generated, viewports, viewportId,
 		viewportUnknown: Boolean(viewport) && !viewportId,
 		columns: model.columns.map((kind) => ({ kind, label: TYPE_LABEL[kind] ?? kind })),
 		rows: kept, project,
-		// R10.61 item 4: the "cannot run" rows show with Everything only; a filter names a fact they do not have.
-		cannotRun: filter ? [] : model.cannotRun.filter((item) => !needle || searchable(item.targetId).includes(needle)),
+		cannotRun,
+		// R10.61 item 4: a component cannot run row follows the component rows; a `page--<id>` row follows the page rows.
+		body: [
+			...kept.filter((row) => row.kind === 'component').map((row) => ({ type: 'row', row })),
+			...cannotRun.filter((item) => item.kind === 'component').map((item) => ({ type: 'cannot-run', item })),
+			...kept.filter((row) => row.kind !== 'component').map((row) => ({ type: 'row', row })),
+			...cannotRun.filter((item) => item.kind !== 'component').map((item) => ({ type: 'cannot-run', item })),
+		],
+		// R10.60: an older report of the walk that is a gap says so; it counts in no median and in no filter.
+		olderGaps: history.slice(at + 1).filter((item) => item.gap).length,
 		total: rows.length + model.cannotRun.length,
 		notSelected: model.notSelected.map((kind) => TYPE_LABEL[kind] ?? kind),
 		slowerAny: rows.some((row) => row.time.slower === true),

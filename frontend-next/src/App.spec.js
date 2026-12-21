@@ -463,6 +463,32 @@ describe('Tests atlas (R10.60, R10.63)', () => {
 		expect(wrapper.find('[data-filter=differences]').attributes('aria-current')).toBe('true');
 		wrapper.unmount();
 	});
+	it('drops a typed search with a colon and keeps the filter and the viewport (R10.14, R10.63)', async () => {
+		serve({ 'index.json': index, [`reports/${NEW}/report.json`]: V4 });
+		const wrapper = await open('#tests?filter=differences');
+		const replace = vi.spyOn(window.history, 'replaceState');
+		await wrapper.find('[data-search]').setValue('10:30');
+		await wrapper.find('form.tk-search').trigger('submit');
+		expect(replace).toHaveBeenLastCalledWith(null, '', '#tests?filter=differences');
+		expect(wrapper.find('[data-search-dropped]').text()).toContain('colon');
+		await wrapper.find('[data-search]').setValue('home');
+		await wrapper.find('form.tk-search').trigger('submit');
+		expect(replace).toHaveBeenLastCalledWith(null, '', '#tests?filter=differences&q=home');
+		expect(wrapper.find('[data-search-dropped]').exists()).toBe(false);
+		wrapper.unmount();
+	});
+	it('says that a run is running and keeps the last finished run (R10.60)', async () => {
+		const now = new Date().toISOString();
+		const progress = { schemaVersion: 1, runId: 'run9', command: 'after', side: 'local', state: 'running', startedAt: now, updatedAt: now,
+			cells: { total: 8, done: 5, failed: 0 }, current: { targetId: 'home', viewportId: 'mobile', step: 'settle', stepStartedAt: now },
+			estimate: { remainingMs: null, basis: 'none' } };
+		const running = { ...index, runs: [{ id: 'run9', createdAt: now, path: 'runs/run9/run.json', progress: 'runs/run9/progress.json' }] };
+		serve({ 'index.json': running, 'runs/run9/progress.json': progress, [`reports/${NEW}/report.json`]: V4 });
+		const wrapper = await open('#tests');
+		expect(wrapper.find('[data-last-finished]').text()).toContain('A run is running now');
+		expect(wrapper.find('[data-row=home]').exists()).toBe(true);
+		wrapper.unmount();
+	});
 	it('shows the empty state when no report loads', async () => {
 		serve({ 'index.json': index });
 		const wrapper = await open('#tests');
