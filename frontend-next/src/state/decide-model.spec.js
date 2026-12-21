@@ -2,7 +2,8 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { adaptReport } from '../../../src/report/model.js';
-import { changeWord, deltaLine, fixedSince, placeText, runItems, runSentence } from './decide-model.js';
+import { buildRoute } from './route.js';
+import { changeWord, deltaLine, evidenceRoute, fixedSince, placeText, runItems, runSentence } from './decide-model.js';
 
 const raw = JSON.parse(readFileSync(resolve(process.cwd(), '../tests/fixtures/reports/v4.json'), 'utf8'));
 const report = adaptReport(raw);
@@ -51,6 +52,13 @@ describe('Finished run model (R10.43)', () => {
 		expect(fixedSince(delta)).toEqual({ items: [{ targetId: 'home', viewportId: 'desktop', artifact: 'screenshot', baselineChanged: true }], omitted: 3 });
 		expect(fixedSince(null)).toEqual({ items: [], omitted: 0 });
 		expect(fixedSince({ ...delta, state: 'incompatible' }).items).toEqual([]);
+	});
+	it('links the evidence of each item, also of a type without an evidence tab (R10.43, R10.63)', () => {
+		const link = (item) => buildRoute(evidenceRoute(item, 'rep2'));
+		expect(link({ targetId: 'home', viewportId: 'desktop', artifact: 'screenshot' })).toBe('#r-rep2/evidence/home/desktop/screenshot');
+		expect(link({ targetId: 'home', viewportId: 'desktop', artifact: 'console' })).toBe('#r-rep2/evidence/home/desktop');
+		expect(link({ targetId: 'home', viewportId: 'desktop', artifact: 'layout' })).toBe('#r-rep2/evidence/home/desktop');
+		expect(link({ targetId: 'home', viewportId: null, artifact: 'lint' })).toBe('#r-rep2/evidence/home');
 	});
 	it('names the place of an item, also at target scope', () => {
 		expect(placeText({ viewportId: 'desktop', artifact: 'screenshot' })).toBe('desktop · Visual');

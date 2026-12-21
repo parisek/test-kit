@@ -3,6 +3,7 @@
 // an artifact at target scope, R9.9) and an artifact. Report data is untrusted: the view shows these values as text.
 import { artifactClass, artifactState, cellClass, findingsFor } from '../../../src/report/classify.js';
 import { ARTIFACT_LABELS } from './header-path.js';
+import { ARTIFACTS } from './route.js';
 import { formatRatio } from './runs-model.js';
 
 // The words of a scope that has no class because it is not complete (R10.27, principle 1).
@@ -104,3 +105,12 @@ export function fixedSince(delta) {
 
 // The place of an item in words: "desktop · Visual", or "whole item · Lint" for a scope at target scope.
 export const placeText = (item) => [item.viewportId ?? 'whole item', item.artifact ? typeLabel(item.artifact) : null].filter(Boolean).join(' · ');
+
+/**
+ * The route of "Open evidence" for an item (R10.43): its cell and type. A type without an evidence tab of the hash
+ * (layout, a site layer) opens the cell with an empty type, as R10.63 does; a scope at target scope opens the item.
+ */
+export const evidenceRoute = (item, reportId) => ({
+	screen: 'evidence', reportId, targetId: item.targetId, viewportId: item.viewportId ?? null,
+	artifact: item.viewportId && ARTIFACTS.includes(item.artifact) ? item.artifact : null,
+});

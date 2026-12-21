@@ -4,7 +4,7 @@
 // Keys j and k move between the items to decide (R10.29). Report data is untrusted: only text nodes, and links
 // built by buildRoute.
 import { computed, inject, nextTick, onBeforeUnmount, onMounted, ref } from 'vue';
-import { changeWord, deltaLine, fixedSince, placeText, runItems, runSentence } from '../state/decide-model.js';
+import { changeWord, deltaLine, evidenceRoute, fixedSince, placeText, runItems, runSentence } from '../state/decide-model.js';
 import { singleKey } from '../state/keys.js';
 import { headerLine } from '../../../src/report/scope.js';
 import { buildRoute } from '../state/route.js';
@@ -23,11 +23,7 @@ const title = computed(() => report.value?.meta?.title ?? 'Finished run');
 const scopeText = computed(() => (report.value ? headerLine(report.value) : null));
 const sinceIso = computed(() => (typeof report.value?.delta?.since?.generated === 'string' ? report.value.delta.since.generated : undefined));
 const titleOf = (targetId) => report.value?.entries?.find((target) => target.id === targetId)?.title ?? targetId;
-// "Open evidence": the evidence of the scope. A scope at target scope opens the item (its check list comes later).
-const evidence = (item) => buildRoute({
-	screen: 'evidence', reportId: props.route.reportId, targetId: item.targetId,
-	viewportId: item.viewportId, artifact: item.viewportId ? item.artifact : null,
-}, { adjacent: props.adjacent }) ?? null;
+const evidence = (item) => buildRoute(evidenceRoute(item, props.route.reportId), { adjacent: props.adjacent }) ?? null;
 const keyOf = (item) => `${item.targetId}\u0000${item.viewportId ?? ''}\u0000${item.artifact}`;
 
 // R10.29: the item in focus of the list to decide. j and k move the focus; the page says "1 of N to decide".
@@ -112,7 +108,7 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onKey));
 				</ul>
 			</template>
 
-			<p v-if="items.matchCells" class="tk-muted" data-folded>{{ items.matchCells }} match {{ items.matchCells === 1 ? 'cell is' : 'cells are' }} not listed.{{ adjacent ? ' The Evidence of each item shows its cells.' : ' Tests will list them by component.' }}</p>
+			<p v-if="items.matchCells" class="tk-muted" data-folded>{{ items.matchCells }} match {{ items.matchCells === 1 ? 'cell is' : 'cells are' }} not listed.{{ adjacent ? ' This report has no Tests list; the viewport row of an item on its Evidence shows them.' : ' Tests will list them by component.' }}</p>
 
 
 			<p class="tk-muted" data-later>Not built yet on this screen: the decision group of each item and Collected, the thumbnail and the cause of each card, slower than usual, Run details and Exceptions. They arrive in the next steps of the 2.0 viewer.</p>
@@ -129,7 +125,7 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onKey));
 				</ul>
 				<p v-if="fixed.omitted" class="tk-muted" data-fixed-omitted>The report lists {{ fixed.omitted }} more {{ fixed.omitted === 1 ? 'change' : 'changes' }} of the delta that it does not hold in full.</p>
 			</template>
-				<p v-if="!fixed.items.length && !fixed.omitted" class="tk-muted" data-fixed-none>{{ report.delta?.state === 'complete' ? 'Fixed since: nothing.' : 'Fixed since: no delta in this report.' }}</p>
+				<p v-if="!fixed.items.length && !fixed.omitted" class="tk-muted" data-fixed-none>{{ report.delta?.state === 'complete' ? 'Fixed since: nothing.' : report.delta ? 'Fixed since: no delta, the previous run does not compare.' : 'Fixed since: no delta in this report.' }}</p>
 			</aside>
 			</div>
 		</template>
