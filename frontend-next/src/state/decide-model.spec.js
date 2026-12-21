@@ -3,7 +3,7 @@ import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { adaptReport } from '../../../src/report/model.js';
 import { buildRoute } from './route.js';
-import { changeWord, deltaLine, evidenceRoute, fixedSince, placeText, runItems, runSentence } from './decide-model.js';
+import { changeWord, deltaLine, evidenceRoute, fixedSince, placeText, runItems, runSentence, runSentenceParts } from './decide-model.js';
 
 const raw = JSON.parse(readFileSync(resolve(process.cwd(), '../tests/fixtures/reports/v4.json'), 'utf8'));
 const report = adaptReport(raw);
@@ -20,6 +20,7 @@ describe('Finished run model (R10.43)', () => {
 		// The fixture has no lint result for the target: a scope at target scope that was not measured.
 		expect(items.notMeasured).toEqual([expect.objectContaining({ targetId: 'home', viewportId: null, artifact: 'lint', word: 'missing' })]);
 		expect(runSentence(items)).toBe('2 unexplained results in 1 item · 1 result not measured in 1 item');
+		expect(runSentenceParts(items).map((part) => part.status)).toEqual(['unexplained', 'incomplete']);
 	});
 	it('lists a scope that is not complete as not measured, never as match (principle 1)', () => {
 		const target = { id: 'about', title: 'About', viewports: [{ id: 'desktop', state: 'failed', artifacts: { screenshot: { state: 'failed' } } }] };
@@ -35,6 +36,8 @@ describe('Finished run model (R10.43)', () => {
 	});
 	it('says "No differences" only when every scope matches', () => {
 		expect(runSentence({ toDecide: [], explained: [], notMeasured: [], match: 4, oracle: 0, unclassified: 0 })).toBe('No differences · 4 results match');
+		// DESIGN.md "Color": each count of the sentence carries its verdict status.
+		expect(runSentenceParts({ toDecide: [], explained: [], notMeasured: [], match: 4, oracle: 0, unclassified: 0 }).map((part) => part.status)).toEqual([null, 'match']);
 		expect(runSentence({ toDecide: [], explained: [], notMeasured: [], match: 4, oracle: 0, unclassified: 1 })).toBe('1 unclassified result');
 		expect(runSentence({ toDecide: [], explained: [], notMeasured: [], match: 0, oracle: 0, unclassified: 0 })).toBe('The report holds no result');
 	});
@@ -56,8 +59,9 @@ describe('Finished run model (R10.43)', () => {
 		expect(changeWord(report.delta, { targetId: 'home', viewportId: 'desktop', artifact: 'content' })).toBeNull();
 		expect(changeWord({ ...report.delta, state: 'incompatible' }, { targetId: 'home', viewportId: 'desktop', artifact: 'screenshot' })).toBeNull();
 	});
-	it('lists fixed items with the baseline flag and counts the items the report cut', () => {
-		const delta = { ...report.delta, baselineChanged: true, itemsOmitted: 3, items: [{ status: 'fixed', targetId: 'home', viewportId: 'desktop', artifact: 'screenshot' }, { status: 'new', targetId: 'x' }, null, { status: 'fixed', targetId: 7 }] };
+	it('lists fixed items with the baseline flag and counts the fixed items the report cut', () => {
+		// R9.22: a cut drops fixed items first, so the count is counts.fixed minus the fixed items listed, not itemsOmitted.
+		const delta = { ...report.delta, baselineChanged: true, itemsOmitted: 7, counts: { ...report.delta.counts, fixed: 4 }, items: [{ status: 'fixed', targetId: 'home', viewportId: 'desktop', artifact: 'screenshot' }, { status: 'new', targetId: 'x' }, null, { status: 'fixed', targetId: 7 }] };
 		expect(fixedSince(delta)).toEqual({ items: [{ targetId: 'home', viewportId: 'desktop', artifact: 'screenshot', baselineChanged: true }], omitted: 3 });
 		expect(fixedSince(null)).toEqual({ items: [], omitted: 0 });
 		expect(fixedSince({ ...delta, state: 'incompatible' }).items).toEqual([]);

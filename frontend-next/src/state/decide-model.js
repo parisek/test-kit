@@ -62,19 +62,23 @@ export function runItems(report) {
  * reads against the per-item counts of Runs. A report exists, so the run has ended; "No differences" shows only when no
  * result is unexplained, explained, not measured or unclassified.
  */
-export function runSentence(items) {
+// The parts of the run sentence, each with the verdict status of its count (DESIGN.md "Color": a count above zero
+// uses its verdict color). A part without a status uses the body color.
+export function runSentenceParts(items) {
 	const plural = (count, word) => `${count} ${word}${count === 1 ? '' : 's'}`;
 	const inItems = (list) => ` in ${plural(new Set(list.map((item) => item.targetId)).size, 'item')}`;
 	const parts = [
-		items.toDecide.length ? `${plural(items.toDecide.length, 'unexplained result')}${inItems(items.toDecide)}` : null,
-		items.explained.length ? `${plural(items.explained.length, 'explained result')}${inItems(items.explained)}` : null,
-		items.notMeasured.length ? `${plural(items.notMeasured.length, 'result')} not measured${inItems(items.notMeasured)}` : null,
-		items.oracle ? `${plural(items.oracle, 'result')} judged by an oracle` : null,
-		items.unclassified ? `${plural(items.unclassified, 'unclassified result')}` : null,
+		items.toDecide.length ? { status: 'unexplained', text: `${plural(items.toDecide.length, 'unexplained result')}${inItems(items.toDecide)}` } : null,
+		items.explained.length ? { status: 'explained', text: `${plural(items.explained.length, 'explained result')}${inItems(items.explained)}` } : null,
+		items.notMeasured.length ? { status: 'incomplete', text: `${plural(items.notMeasured.length, 'result')} not measured${inItems(items.notMeasured)}` } : null,
+		items.oracle ? { status: null, text: `${plural(items.oracle, 'result')} judged by an oracle` } : null,
+		items.unclassified ? { status: null, text: `${plural(items.unclassified, 'unclassified result')}` } : null,
 	].filter(Boolean);
-	if (parts.length) return parts.join(' · ');
-	return items.match ? `No differences · ${plural(items.match, 'result')} match` : 'The report holds no result';
+	if (parts.length) return parts;
+	return items.match ? [{ status: null, text: 'No differences' }, { status: 'match', text: `${plural(items.match, 'result')} match` }] : [{ status: null, text: 'The report holds no result' }];
 }
+
+export const runSentence = (items) => runSentenceParts(items).map((part) => part.text).join(' · ');
 
 /**
  * The delta line (R9.22, R10.43): the counts of a `complete` delta, each status of R9.21 that has a count, with
@@ -106,11 +110,12 @@ export function changeWord(delta, item) {
 }
 
 // "Fixed since": the delta items with status `fixed`, each with the new-baseline flag (R9.22). `omitted` counts the
-// items the report cut (`itemsOmitted`), so the list says how many it does not show.
+// fixed items the report cut: `counts.fixed` minus the fixed items it lists, so the list says how many it does not show.
 export function fixedSince(delta) {
 	const items = deltaItems(delta).filter((item) => item.status === 'fixed' && typeof item.targetId === 'string')
 		.map((item) => ({ targetId: item.targetId, viewportId: typeof item.viewportId === 'string' ? item.viewportId : null, artifact: typeof item.artifact === 'string' ? item.artifact : null, baselineChanged: delta.baselineChanged === true }));
-	const omitted = delta?.state === 'complete' && Number.isInteger(delta.itemsOmitted) && delta.itemsOmitted > 0 ? delta.itemsOmitted : 0;
+	const total = delta?.state === 'complete' && Number.isInteger(delta.counts?.fixed) ? delta.counts.fixed : 0;
+	const omitted = Math.max(0, total - items.length);
 	return { items, omitted };
 }
 

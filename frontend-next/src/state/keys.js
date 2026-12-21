@@ -2,8 +2,9 @@
 // (s, j, k, and later 1 to 4), and the view setting that turns them off (WCAG 2.1.4). Pure, no DOM access (R4.4).
 
 export const SHORTCUTS_KEY = 'test-kit-shortcuts';
-// The elements where a typed key belongs to the element: form controls (R10.29) and frames.
-const OWN_KEYS = ['INPUT', 'SELECT', 'TEXTAREA', 'BUTTON', 'IFRAME'];
+// The elements where a typed key belongs to the element: form fields (R10.29) and frames. A button or a link takes
+// Enter and Space only, so a letter or a digit on it stays a shortcut (R10.29, PRODUCT.md "Keyboard operation").
+const OWN_KEYS = ['INPUT', 'SELECT', 'TEXTAREA', 'IFRAME'];
 
 // The lower-case key of a single-key shortcut, or null. Caps Lock gives the same key; Shift, Ctrl, Alt, Meta and a
 // held key do not. A key typed in a form control, a frame or editable text is never a shortcut.
