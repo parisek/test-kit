@@ -6,8 +6,7 @@ import { join, resolve } from 'node:path';
 import { resolveStore } from '../workflow/index.js';
 import { readReportFile, plainPath, MAX_REPORT_BYTES } from '../delta/store.js';
 import { CAPTURE_RUN_ID } from './durations.js';
-import { cellClass, cellState, targetClass, findingsFor, findingIsExplained } from '../report/classify.js';
-import { BEHAVIOR_PREFIX } from '../report/catalog.js';
+import { componentMatch, reportTarget } from '../report/component.js';
 import { MAX_INDEX_FILE_BYTES } from '../history/limits.js';
 import { walkHistory, historyTypes, historyTimes, HISTORY_BYTES } from '../report/atlas.js';
 import { markCut, wasCut, fitLists, outputBytes, OUTPUT_BYTE_LIMIT } from './bound.js';
@@ -20,12 +19,8 @@ export const MAX_WALK_BYTES = 64 * 1024 * 1024;
 const MAX_TARGETS = 50;
 const NO_SOURCE_TARGETS = 'With targetSource the targets exist only in a run. See results.';
 
-// The targets of a component: kind `component`, ID equal to the component or a variant `ID--...` (R13.52).
-// A prefix match can be a variant or another component whose ID holds `--`, so it says so.
-export function componentMatch(targetId, component) {
-	if (targetId === component) return {};
-	return typeof targetId === 'string' && targetId.startsWith(`${component}--`) ? { byPrefix: true } : null;
-}
+// The targets of a component and one target in one report moved to src/report/component.js (shared with the viewer).
+export { componentMatch, reportTarget };
 
 // R11.30: the `configured` part, from a normalized configuration. Pure.
 export function configuredInventory(config, component) {
@@ -42,32 +37,6 @@ export function configuredInventory(config, component) {
 		artifacts: [...config.artifacts], checks: [...config.checks], packs: [...(config.packs ?? [])],
 		found: targets.length,
 	};
-}
-
-// The class of a finding by the shared rules (R11.6).
-const findingClass = (report, target, finding) => target.judge === 'oracle' ? 'oracle' : findingIsExplained(report, finding) ? 'explained' : 'unexplained';
-const named = (id) => ({ id: markCut(id), ...(wasCut(id) ? { idTruncated: true } : {}) });
-
-// R11.30: one target of the component in one report. Pure.
-export function reportTarget(report, entry, match) {
-	const viewports = entry.viewports.map((row) => ({ viewportId: markCut(row.id), ...(wasCut(row.id) ? { idTruncated: true } : {}),
-		class: cellClass(report, entry, row.id), state: cellState(entry, row.id), durations: row.durations ?? null }));
-	const artifacts = [];
-	for (const row of entry.viewports) for (const [kind, index] of Object.entries(row.artifacts ?? {})) artifacts.push({ artifact: kind, viewportId: markCut(row.id), state: index?.state ?? 'missing' });
-	for (const [kind, index] of Object.entries(entry.artifacts ?? {})) artifacts.push({ artifact: kind, viewportId: null, state: index?.state ?? 'missing' });
-	// Check IDs come from the untrusted report: a map without a prototype keeps `constructor` and others as plain keys.
-	const checks = Object.create(null);
-	for (const finding of findingsFor(report, entry.id)) {
-		const id = typeof finding.checkId === 'string' ? finding.checkId : finding.artifact;
-		checks[id] ??= { unexplained: 0, explained: 0, oracle: 0 };
-		checks[id][findingClass(report, entry, finding)]++;
-	}
-	const contracts = new Set();
-	for (const row of entry.viewports) for (const id of row.artifacts?.behavior?.scope?.checks ?? []) {
-		if (typeof id === 'string' && id.startsWith(BEHAVIOR_PREFIX)) contracts.add(id.slice(BEHAVIOR_PREFIX.length));
-	}
-	const { id, idTruncated } = named(entry.id);
-	return { targetId: id, ...(idTruncated ? { idTruncated } : {}), ...match, class: targetClass(report, entry), viewports, artifacts, checks, contracts: [...contracts].sort() };
 }
 
 // R11.30: one report of `results`. Pure.

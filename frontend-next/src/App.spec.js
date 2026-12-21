@@ -67,7 +67,7 @@ describe('App frame (R10.22, R10.28)', () => {
 		const wrapper = await open('#bogus');
 		expect(wrapper.find('[data-notice]').text()).toMatch(/Runs opens instead/);
 		expect(wrapper.find('nav a[aria-current=page]').text()).toBe('Runs');
-		window.location.hash = '#component/card';
+		window.location.hash = '#page/home';
 		window.dispatchEvent(new HashChangeEvent('hashchange'));
 		await wrapper.vm.$nextTick();
 		expect(wrapper.find('[data-notice]').exists()).toBe(false);
@@ -432,6 +432,32 @@ describe('Evidence (R10.30, R10.31)', () => {
 		const wrapper = await open('#evidence/home/desktop');
 		expect(wrapper.find('[data-screen=evidence] h1').text()).toBe('Home');
 		expect(wrapper.find('[data-tab=screenshot]').attributes('href')).toBe('#evidence/home/desktop/screenshot');
+		wrapper.unmount();
+	});
+});
+
+describe('Component (R10.64, R10.67)', () => {
+	const ONE = '2026-12-18T10-00-02-000Z-1-abcdef0';
+	const index = { schemaVersion: 1, reports: [
+		{ id: ONE, path: `reports/${ONE}/report.json`, createdAt: '2026-12-18T10:00:02.000Z', kind: 'update', targets: 1, viewports: 1, summary: null },
+	], runs: [] };
+	it('opens a component of the map and shows where it is used', async () => {
+		serve({ 'index.json': index, [`reports/${ONE}/report.json`]: V4 });
+		const wrapper = await open('#component/card');
+		expect(wrapper.find('[data-screen=component]').exists()).toBe(true);
+		expect(wrapper.find('[data-no-target]').exists()).toBe(true);
+		await wrapper.find('[data-tab=where]').trigger('click');
+		expect(wrapper.find('[data-side=b] a').attributes('href')).toBe('#page/home');
+		expect(wrapper.find('[data-side=a] [data-unmeasured]').text()).toContain('missing');
+		wrapper.unmount();
+	});
+	it('opens Tests with a notice that names an unknown id', async () => {
+		serve({ 'index.json': index, [`reports/${ONE}/report.json`]: V4 });
+		const wrapper = await open('#component/nav');
+		await new Promise((resolve) => setTimeout(resolve, 0));
+		await wrapper.vm.$nextTick();
+		expect(wrapper.find('[data-screen=tests]').exists()).toBe(true);
+		expect(wrapper.find('[data-notice]').text()).toBe('The last finished run has no component “nav”. Tests opens instead.');
 		wrapper.unmount();
 	});
 });

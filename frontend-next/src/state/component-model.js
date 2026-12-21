@@ -1,0 +1,109 @@
+// Pure model of the Component screen (R10.64, R10.66, R10.67, R4.4). The facts come from the shared functions of
+// src/report/component.js and src/report/atlas.js, which `tests --component` and `query --components` use too (R11.6).
+// Report data is untrusted: the views put every value in as text, and every link comes from buildRoute.
+import { lastFinished, timeFacts } from '../../../src/report/atlas.js';
+import { targetClass } from '../../../src/report/classify.js';
+import {
+	componentClass, componentEntries, componentSetUp, componentTests, componentTypeClass, contractClass, inMap, mapRows, mapSides,
+	runStrip, stripChanges, stripSentence, usedOn,
+} from '../../../src/report/component.js';
+import { buildRoute } from './route.js';
+import { TYPE_LABEL, cellView, timeText } from './tests-model.js';
+
+// The evidence types that have a value in the hash of R10.14 (R10.26).
+const HASH_ARTIFACTS = new Set(['screenshot', 'html', 'status', 'content', 'behavior', 'lighthouse']);
+export const SORTS = [['type', 'Type'], ['unstable', 'Least stable']];
+export const SIDE_LABEL = { a: 'Side A', b: 'Side B' };
+
+// R10.66: the Evidence link of one mark: the first target of the scope in that report, its first viewport row that
+// indexes the type (or its first row), and the type when the hash has a value for it.
+function evidenceHref(reportId, entry, kind = null) {
+	const row = (kind && entry.viewports.find((item) => item.artifacts?.[kind])) || entry.viewports[0];
+	if (!row) return null;
+	return buildRoute({ screen: 'evidence', reportId, targetId: entry.id, viewportId: row.id, artifact: kind && HASH_ARTIFACTS.has(kind) ? kind : null });
+}
+
+// R10.66: a strip with a link on each mark of a report that holds the scope, and its sentence. `entryOf(report)` gives
+// the entry that the link opens.
+function strip(history, markOf, entryOf, kind = null) {
+	const marks = runStrip(history, markOf).map((mark) => {
+		if (mark.mark !== 'class') return { ...mark, href: null };
+		const report = history.find((item) => item.reportId === mark.reportId)?.report;
+		const entry = report ? entryOf(report) : null;
+		return { ...mark, status: mark.class ?? 'unclassified', href: entry ? evidenceHref(mark.reportId, entry, kind) : null };
+	});
+	return { marks, sentence: stripSentence(marks), changes: stripChanges(marks) };
+}
+
+const firstTarget = (component) => (report) => componentEntries(report, component)[0]?.entry ?? null;
+const typeTarget = (component, kind) => (report) => componentEntries(report, component).map(({ entry }) => entry)
+	.find((entry) => entry.viewports.some((row) => row.artifacts?.[kind]) || entry.artifacts?.[kind]) ?? null;
+
+// R10.64 item 2: the checks of one type that the scope of the targets lists, with the catalog title where the report
+// names one (R8.10). A behavior contract row names its own check.
+function checksOf(report, entries, kind) {
+	const ids = new Set();
+	for (const entry of entries) for (const row of entry.viewports) for (const id of row.artifacts?.[kind]?.scope?.checks ?? []) {
+		if (typeof id === 'string' && !(kind === 'behavior' && id.startsWith('behavior.'))) ids.add(id);
+	}
+	return [...ids].sort().map((id) => {
+		const title = report.checks?.[id]?.title;
+		return typeof title === 'string' ? title : id;
+	});
+}
+
+/**
+ * The Component screen for `#component/<id>`. Returns null while no report of the history loads, `{ missing: true }`
+ * when the last finished run holds no target of the component and its map lists no such component (R10.67).
+ */
+export function componentView(history, component, { sort = 'type' } = {}) {
+	const at = lastFinished(history);
+	if (at < 0) return null;
+	const { reportId, report } = history[at];
+	const found = componentEntries(report, component);
+	if (!found.length && !inMap(report, component)) return { missing: true, reportId };
+	const entries = found.map(({ entry }) => entry);
+	const targets = found.map(({ entry, match }) => {
+		const time = timeFacts(history, at, entry.id);
+		const value = targetClass(report, entry);
+		return {
+			targetId: entry.id, byPrefix: Boolean(match.byPrefix), view: cellView({ class: value, state: 'complete' }),
+			href: evidenceHref(reportId, entry), time, timeText: timeText(time),
+			strip: strip(history, (other) => {
+				const item = other.entries.find((candidate) => candidate.id === entry.id);
+				return item ? targetClass(other, item) : undefined;
+			}, (other) => other.entries.find((candidate) => candidate.id === entry.id) ?? null),
+		};
+	});
+	const tests = componentTests(report, component).map((row) => {
+		// contractClass gives `{ class, state }` or undefined; an unclassified contract has class null and keeps its mark.
+		const contractMark = (other) => contractClass(other, componentEntries(other, component).map(({ entry }) => entry), row.contract);
+		const markOf = row.contract
+			? (other) => { const result = contractMark(other); return result === undefined ? undefined : result.class; }
+			: (other) => componentTypeClass(other, component, row.kind);
+		return {
+			...row, label: row.contract ? row.label : TYPE_LABEL[row.kind] ?? row.kind,
+			checks: row.contract ? [row.title ?? row.id] : checksOf(report, entries, row.kind),
+			view: cellView({ class: row.class, state: row.state }),
+			strip: strip(history, markOf, typeTarget(component, row.kind), row.kind),
+		};
+	});
+	if (sort === 'unstable') tests.sort((x, y) => y.strip.changes - x.strip.changes);
+	const setUp = componentSetUp(report, component);
+	const rows = mapRows(report);
+	const where = rows.length ? mapSides(report).map((key) => {
+		const result = usedOn(rows, key, component);
+		const kinds = new Map(report.entries.map((entry) => [entry.id, entry.kind]));
+		return {
+			key, label: SIDE_LABEL[key], targets: result.targets,
+			used: result.used.map((item) => ({ ...item, href: kinds.get(item.targetId) === 'page' ? buildRoute({ screen: 'page', id: item.targetId }) : null })),
+			unmeasured: result.unmeasured,
+		};
+	}) : null;
+	return {
+		reportId, generated: report.meta.generated, component,
+		view: cellView({ class: found.length ? componentClass(report, component) : null, state: 'complete' }),
+		targets, strip: strip(history, (other) => componentClass(other, component), firstTarget(component)),
+		setUp: { ...setUp, labels: setUp.artifacts.map((kind) => TYPE_LABEL[kind] ?? kind) }, tests, where,
+	};
+}

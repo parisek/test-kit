@@ -1,0 +1,126 @@
+<script setup>
+// Component (R10.64, R10.66, R10.67, #577): one component of the last finished run, with the tabs Overview, Tests and
+// Where used. The facts come from src/report/component.js, which `tests --component` and `query --components` use too.
+// Report data is untrusted text: only text nodes. Links come from buildRoute.
+import { computed, ref, watch } from 'vue';
+import { clockTime } from '../state/time.js';
+import { SORTS, componentView } from '../state/component-model.js';
+import RunStrip from './RunStrip.vue';
+
+// `history` is the state of the walk (state/viewer.js). `running` says that a run is running now (R10.24).
+const props = defineProps({
+	index: { type: Object, required: true },
+	history: { type: Object, default: null },
+	id: { type: String, required: true },
+	running: { type: Boolean, default: false },
+});
+
+const TABS = [['overview', 'Overview'], ['tests', 'Tests'], ['where', 'Where used']];
+const tab = ref('overview');
+const sort = ref('type');
+const ready = computed(() => props.history?.status === 'ready');
+const view = computed(() => (ready.value ? componentView(props.history.history, props.id, { sort: sort.value }) : null));
+// R10.67: an id that the last finished run does not hold opens Tests with a notice.
+const emit = defineEmits(['missing']);
+watch(() => view.value?.missing, (missing) => { if (missing) emit('missing', props.id); }, { immediate: true });
+const timeOf = (reportId) => {
+	const at = props.index.reports.find((row) => row.id === reportId)?.createdAt;
+	return at ? clockTime(at) : null;
+};
+</script>
+
+<template>
+	<section class="tk-component" data-screen="component">
+		<h1><span class="tk-record">{{ id }}</span></h1>
+		<section v-if="!ready" class="tk-state" data-state="loading" aria-busy="true">
+			<span class="sr-only">Loading</span>
+			<div v-for="n in 4" :key="n" class="tk-skeleton" aria-hidden="true"></div>
+		</section>
+		<section v-else-if="!view" class="tk-state" data-state="empty">
+			<h2>No report could be read</h2>
+			<p>The store has no report that loads. The component shows the results of the last finished run once a comparison writes its report:</p>
+			<p><code>npx test-kit run</code></p>
+		</section>
+		<section v-else-if="view.missing" class="tk-state" data-state="loading" aria-busy="true"><span class="sr-only">Loading</span></section>
+		<template v-else>
+			<p class="tk-muted tk-lead" data-last-finished>Results of the last finished run (<span class="tk-record" :title="view.generated">{{ clockTime(view.generated) }}</span>).<template v-if="running"> A run is running now: this shows the last finished run.</template></p>
+			<p v-if="history.reportsOmitted" class="tk-notice" role="status" data-omitted>{{ history.reportsOmitted }} older {{ history.reportsOmitted === 1 ? 'report was' : 'reports were' }} not read: the history reads at most 64 MiB of reports.</p>
+			<p class="tk-muted" data-source-note>From the reports; the configuration is not loaded.</p>
+			<div class="tk-tabs" role="group" aria-label="Component view" data-tabs>
+				<button v-for="[key, label] in TABS" :key="key" type="button" class="tk-tab" :aria-current="tab === key ? 'true' : undefined" :data-tab="key" @click="tab = key">{{ label }}</button>
+			</div>
+
+			<template v-if="tab === 'overview'">
+				<p v-if="!view.targets.length" class="tk-muted" data-no-target>The last finished run has no target of this component. The component map of the run lists it: see Where used.</p>
+				<ul v-else class="tk-targets" data-targets>
+					<li v-for="target in view.targets" :key="target.targetId" :data-target="target.targetId">
+						<div class="tk-target-line">
+							<a v-if="target.href" :href="target.href" class="tk-record">{{ target.targetId }}</a>
+							<span v-else class="tk-record">{{ target.targetId }}</span>
+							<span v-if="target.byPrefix" class="tk-muted" title="matched by the prefix ID--; it can be a variant or another component"> by prefix</span>
+							<span class="tk-verdict" :data-status="target.view.status"><span class="tk-dot" aria-hidden="true"></span>{{ target.view.word }}</span>
+							<span class="tk-record tk-muted" :title="target.time.ms === null ? undefined : 'measured on the machine of each run'" data-time>{{ target.timeText }}</span>
+							<span v-if="target.time.slower" class="tk-slower">slower than usual</span>
+						</div>
+						<RunStrip :strip="target.strip" :time-of="timeOf" :label="`Run strip of ${target.targetId}`" />
+					</li>
+				</ul>
+				<h2>What is set up</h2>
+				<dl class="tk-facts" data-set-up>
+					<dt>Test types</dt><dd>{{ view.setUp.labels.length ? view.setUp.labels.join(', ') : 'none in this run' }}</dd>
+					<dt>Checks</dt><dd class="tk-record">{{ view.setUp.checks.length ? view.setUp.checks.join(', ') : 'none in this run' }}</dd>
+					<dt>Behavior contracts</dt><dd class="tk-record">{{ view.setUp.contracts.length ? view.setUp.contracts.join(', ') : 'none in this run' }}</dd>
+				</dl>
+				<p class="tk-muted">You judge if it is enough.</p>
+			</template>
+
+			<template v-else-if="tab === 'tests'">
+				<p v-if="!view.tests.length" class="tk-muted" data-no-tests>The last finished run has no test of this component.</p>
+				<template v-else>
+					<div class="tk-filters" role="group" aria-label="Sort">
+						<button v-for="[key, label] in SORTS" :key="key" type="button" class="tk-filter" :aria-pressed="sort === key ? 'true' : 'false'" :data-sort="key" @click="sort = key">{{ label }}</button>
+					</div>
+					<div class="tk-table-box">
+						<table class="tk-atlas tk-test-list" data-test-list>
+							<thead>
+								<tr><th scope="col">Type</th><th scope="col">What it checks</th><th scope="col">Where it runs</th><th scope="col">Last result</th><th scope="col">Last 10 runs</th></tr>
+							</thead>
+							<tbody>
+								<tr v-for="row in view.tests" :key="row.id" :data-test="row.id">
+									<th scope="row">{{ row.label }}</th>
+									<td class="tk-wrap">{{ row.checks.length ? row.checks.join(', ') : '—' }}</td>
+									<td class="tk-record">{{ row.viewports.join(', ') }}</td>
+									<td>
+										<span class="tk-verdict" :data-status="row.view.status"><span class="tk-dot" aria-hidden="true"></span>{{ row.view.word }}</span>
+										<span v-if="row.view.incomplete" class="tk-incomplete" :title="row.view.incomplete"> incomplete</span>
+									</td>
+									<td><RunStrip :strip="row.strip" :time-of="timeOf" :label="`Run strip of ${row.label}`" /></td>
+								</tr>
+							</tbody>
+						</table>
+					</div>
+					<p class="tk-muted" data-time-note>A report holds a time for each target, not for each test type: Overview shows the time of each target. Time is measured on the machine of each run.</p>
+				</template>
+			</template>
+
+			<template v-else>
+				<p v-if="!view.where" class="tk-muted" data-no-map>Not in this report: the component map needs the configuration key <code>components.classPrefix</code> (R6.50).</p>
+				<template v-else>
+					<p class="tk-muted">Measured in the server HTML. A component that only script adds after the load is not listed.</p>
+					<section v-for="side in view.where" :key="side.key" :data-side="side.key">
+						<h2>{{ side.label }}: {{ side.targets }} {{ side.targets === 1 ? 'page' : 'pages' }}</h2>
+						<ul v-if="side.used.length" class="tk-plain-list">
+							<li v-for="item in side.used" :key="`${item.targetId}-${item.viewportId}`">
+								<a v-if="item.href" :href="item.href" class="tk-record">{{ item.targetId }}</a>
+								<span v-else class="tk-record">{{ item.targetId }}</span>
+								<span class="tk-muted"> · {{ item.viewportId }} · {{ item.count }}×</span>
+							</li>
+						</ul>
+						<p v-else class="tk-muted">No page of this side lists the component.</p>
+						<p v-if="side.unmeasured.length" class="tk-muted" data-unmeasured>Not measured ({{ side.unmeasured.length }}): <template v-for="(item, i) in side.unmeasured" :key="`${item.targetId}-${item.viewportId}`"><span class="tk-record">{{ item.targetId }} · {{ item.viewportId }}</span> ({{ item.state ?? 'no map' }}{{ item.omitted ? `, ${item.omitted} cut` : '' }}){{ i < side.unmeasured.length - 1 ? ', ' : '' }}</template></p>
+					</section>
+				</template>
+			</template>
+		</template>
+	</section>
+</template>
