@@ -347,6 +347,8 @@ describe('Evidence (R10.30, R10.31)', () => {
 		const cell = report.entries.find((entry) => entry.id === 'home').viewports[0];
 		cell.availability = { a: 'ok', b: 'http-error' };
 		cell.diagnostic = '<b>B answers 500.</b>';
+		// A content tab with no executed check has no class (classify.js): it reads "unclassified", never a blank.
+		cell.artifacts.content.diff = { ...cell.artifacts.content.diff, checks: 0 };
 		report.findings.push({ ...report.findings.find((item) => item.targetId === 'home'), id: 'home-whole', viewportId: undefined });
 		serve({ 'index.json': INDEX, 'reports/rep2/report.json': report });
 		const wrapper = await open('#r-rep2/evidence/home/desktop/screenshot');
@@ -354,6 +356,7 @@ describe('Evidence (R10.30, R10.31)', () => {
 		expect(absent.text()).toBe('mobile · missing');
 		expect(absent.element.tagName).toBe('SPAN');
 		expect(wrapper.find('[data-availability]').text()).toBe('B: http-error');
+		expect(wrapper.find('[data-tab=content]').text().replace(/\u00a0/g, ' ')).toBe('Content · unclassified');
 		expect(wrapper.find('[data-cell-error]').text()).toBe('<b>B answers 500.</b>');
 		expect(wrapper.find('[data-cell-error] b').exists()).toBe(false);
 		expect(wrapper.find('[data-item-findings]').text()).toMatch(/^The report has 1 finding of the whole item/);
