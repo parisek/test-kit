@@ -43,8 +43,10 @@ describe('Finished run model (R10.43)', () => {
 		const counts = { fixed: 2, new: 0, changed: 1, open: 1, unmeasured: 1, explained: 0, unchanged: 0, added: 0, gone: 0, skipped: 0 };
 		expect(deltaLine({ ...report.delta, counts, baselineChanged: true }, time)).toBe('vs T(2026-12-01T10:05:00.000Z): 2 fixed (new baseline) · 1 changed · 1 still open · 1 not measured');
 		expect(deltaLine({ ...report.delta, counts: { ...counts, fixed: 0, changed: 0, open: 0, unmeasured: 0 } }, time)).toMatch(/: no change$/);
-		expect(deltaLine({ state: 'incompatible', counts: null, since: { reportId: 'r1', generated: 'x' } }, time), 'never "no change" (R9.20)').toBe('No delta: the previous run does not compare with this run.');
-		expect(deltaLine({ state: 'incompatible', counts: null, since: { reportId: null, generated: null } }, time)).toBe('No delta: there is no previous run to compare with.');
+		// R10.43: the line shows only for a complete delta; an incompatible delta shows no line, never "no change" (R9.20).
+		expect(deltaLine({ state: 'incompatible', counts: null, since: { reportId: 'r1', generated: 'x' } }, time)).toBeNull();
+		expect(deltaLine({ state: 'incompatible', counts: null, since: { reportId: null, generated: null } }, time)).toBeNull();
+		expect(deltaLine({ state: 'incompatible', counts: { fixed: 2 }, since: { reportId: 'r1', generated: 'x' } }, time), 'counts of an incompatible delta never show').toBeNull();
 		const others = { ...counts, fixed: 0, changed: 0, open: 0, unmeasured: 0, explained: 2, added: 3, gone: 4, skipped: 1 };
 		expect(deltaLine({ ...report.delta, counts: others }, time)).toBe('vs T(2026-12-01T10:05:00.000Z): 2 explained · 3 added · 4 gone · 1 not selected');
 		expect(deltaLine(undefined, time)).toBeNull();

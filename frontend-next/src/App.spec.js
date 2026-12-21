@@ -156,6 +156,19 @@ describe('Finished run and keys (R10.43, R10.29)', () => {
 		expect(wrapper.find('[data-delta]').text()).toContain('1 fixed (new baseline)');
 		wrapper.unmount();
 	});
+	it('shows no delta line and no "Fixed since" for an incompatible delta (R10.43)', async () => {
+		const report = structuredClone(V4);
+		report.delta = { ...report.delta, state: 'incompatible', counts: null, items: [], itemsOmitted: 0, diagnostic: 'the settings hash differs' };
+		serve(files(report));
+		const wrapper = await open('#r-rep2');
+		expect(wrapper.find('[data-run-sentence]').exists()).toBe(true);
+		expect(wrapper.find('[data-delta]').exists()).toBe(false);
+		expect(wrapper.find('[data-fixed]').exists()).toBe(false);
+		expect(wrapper.find('[data-fixed-none]').exists()).toBe(false);
+		expect(wrapper.find('[data-fixed-omitted]').exists()).toBe(false);
+		expect(wrapper.text()).not.toMatch(/no change|nothing changed/i);
+		wrapper.unmount();
+	});
 	it('moves the focus between the cards with j and k, and never from a form control', async () => {
 		serve(files());
 		const wrapper = await open('#r-rep2');
