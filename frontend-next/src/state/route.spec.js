@@ -119,4 +119,19 @@ describe('buildRoute (R10.26)', () => {
 		expect(buildRoute({ screen: 'nope' })).toBe(null);
 		expect(buildRoute(null)).toBe(null);
 	});
+	describe('#tests query (R10.63)', () => {
+		it('reads filter, viewport and search, and builds them back', () => {
+			const r = parseRoute('#tests?filter=differences&viewport=mobile&q=hero%20card');
+			expect([r.filter, r.viewport, r.q, r.notice]).toEqual(['differences', 'mobile', 'hero card', null]);
+			expect(buildRoute(r)).toBe('#tests?filter=differences&viewport=mobile&q=hero%20card');
+			expect(buildRoute({ screen: 'tests', filter: 'all' })).toBe('#tests');
+		});
+		it('drops a value that fails its rule, with a notice', () => {
+			expect(parseRoute('#tests?filter=bogus')).toMatchObject({ filter: null, notice: NOTICES.filter });
+			expect(parseRoute('#tests?q=a%07b')).toMatchObject({ q: null, notice: NOTICES.search });
+			expect(parseRoute('#tests?q=https://evil.example')).toMatchObject({ q: null, notice: NOTICES.url });
+			expect(parseRoute('#tests?other=1')).toMatchObject({ notice: NOTICES.query });
+			expect(parseRoute(`#tests?q=${'x'.repeat(150)}`).q.length).toBe(100);
+		});
+	});
 });
