@@ -30,6 +30,8 @@ async function open(hash = '') {
 afterEach(() => {
 	vi.unstubAllGlobals();
 	window.location.hash = '';
+	// A failed test never leaves the single-key shortcuts off for the next one.
+	window.localStorage.removeItem('test-kit-shortcuts');
 });
 
 describe('App frame (R10.22, R10.28)', () => {
@@ -151,7 +153,9 @@ describe('Finished run and keys (R10.43, R10.29)', () => {
 		const wrapper = await open('#r-rep2');
 		expect(wrapper.find('[data-none-to-decide]').exists()).toBe(true);
 		expect(wrapper.find('[data-scope-line]').text(), 'the 1.x header line (R10.21)').toBe('Not compared: 2 components have no fixture.');
-		expect(wrapper.find('[data-folded]').text()).toBe('1 match cell is not listed. Tests will list them by component.');
+		// DESIGN.md "Folded line": a count with a link to Tests, which shows the newest report (rep2 here).
+		expect(wrapper.find('[data-folded]').text()).toBe('1 match cell is not listed. Open Tests to see them by component.');
+		expect(wrapper.find('[data-folded-tests]').attributes('href')).toBe('#tests');
 		expect(wrapper.find('[data-context] [data-fixed]').text(), 'Fixed since sits in the context column').toContain('Home · desktop · HTML');
 		expect(wrapper.find('[data-fixed]').text()).toContain('the baseline changed: run A is new');
 		expect(wrapper.find('[data-delta]').text()).toContain('1 fixed (new baseline)');
@@ -237,9 +241,6 @@ describe('Finished run and keys (R10.43, R10.29)', () => {
 		await flushPromises();
 		expect(document.activeElement?.hasAttribute('data-card')).toBe(true);
 		again.unmount();
-		return;
-		wrapper.unmount();
-		window.localStorage.removeItem('test-kit-shortcuts');
 	});
 });
 

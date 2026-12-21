@@ -152,6 +152,8 @@ const path = computed(() => headerPath(pathRoute.value, {
 }));
 const themeLabel = computed(() => (state.theme === 'dark' ? 'Light theme' : 'Dark theme'));
 // The page part: a state of R10.27, Runs, or "not built yet" for a screen of a later pull request.
+// Tests shows the last finished run (R10.63): the newest report of the index that loads. Report ids sort by time.
+const newestReport = computed(() => (state.index?.reports ?? []).filter((row) => row.available).map((row) => row.id).sort().at(-1) ?? null);
 const view = computed(() => {
 	if (state.source === 'loading') return 'loading';
 	if (state.source === 'error') return 'error';
@@ -212,7 +214,7 @@ const view = computed(() => {
 		<TestsView v-else-if="view === 'tests'" :index="state.index" :history="state.history" :route="state.route" :running="Boolean(chip)" @query="replaceHash" />
 		<ComponentView v-else-if="view === 'component'" :key="state.route.id" :index="state.index" :history="state.history" :id="state.route.id" :running="Boolean(chip)" @missing="(id) => dispatch('item-gone', id)" />
 		<EvidenceView v-else-if="view === 'evidence'" :route="state.route" :entry="state.reports[reportKey] ?? null" :source="reportSource" :adjacent="state.adjacent" @gone="(notice) => dispatch('evidence-gone', notice)" />
-		<FinishedRun v-else-if="view === 'report'" :key="reportKey" :route="state.route" :entry="state.reports[reportKey] ?? null" :adjacent="state.adjacent" />
+		<FinishedRun v-else-if="view === 'report'" :key="reportKey" :route="state.route" :entry="state.reports[reportKey] ?? null" :adjacent="state.adjacent" :newest="newestReport === state.route.reportId" />
 		<RunReview v-else-if="view === 'run'" :key="state.route.runId" :run-id="state.route.runId" :entry="state.progress[state.route.runId] ?? null" :report-id="state.runReport[state.route.runId] ?? null" />
 		<section v-else class="tk-state" data-state="not-built">
 			<h1>Not built yet</h1>
