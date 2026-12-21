@@ -1,0 +1,123 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {
+	componentMatch, componentEntries, contractClass, runStrip, stripSentence, stripChanges, componentClass, componentTypeClass,
+	componentTests, componentSetUp, mapRows, mapSides, usedOn, inMap,
+} from '../../src/report/component.js';
+
+const ID = (second) => `2026-12-18T10-00-${String(second).padStart(2, '0')}-000Z-1-abcdef0`;
+const complete = { state: 'complete' };
+
+function report({ entries, findings = [], checks = {} } = {}) {
+	return {
+		schemaVersion: 4, pair: { kind: 'update', aRunId: 'a', bRunId: 'b' },
+		runs: [{ id: 'a', side: 'local' }, { id: 'b', side: 'stage' }],
+		meta: { generated: '2026-12-18T10:00:00.000Z', viewports: [{ id: 'desktop' }, { id: 'mobile' }] },
+		entries, findings, causes: [], checks,
+	};
+}
+const behavior = (checks, state = 'complete') => ({ state, scope: { checks } });
+const card = (artifacts = { screenshot: complete }) => ({ id: 'card', kind: 'component', title: 'Card', viewports: [{ id: 'desktop', artifacts }, { id: 'mobile', artifacts }] });
+const wide = { id: 'card--wide', kind: 'component', title: 'Card wide', viewports: [{ id: 'desktop', artifacts: { screenshot: complete, html: complete } }] };
+const other = { id: 'cardboard', kind: 'component', title: 'Cardboard', viewports: [{ id: 'desktop', artifacts: { screenshot: complete } }] };
+const finding = (targetId, viewportId, artifact, checkId = artifact) => ({ id: `${targetId}-${viewportId}-${checkId}`, targetId, viewportId, artifact, checkId });
+const page = (id, components) => ({ id, kind: 'page', title: id, viewports: [{ id: 'desktop', artifacts: { screenshot: complete }, components }] });
+const map = (items, state = 'complete', omitted) => ({ state, items: items.map((item) => ({ id: item, count: 1 })), ...(omitted ? { omitted } : {}) });
+
+test('componentMatch and componentEntries take the ID and its variants only (R11.30, R10.64)', () => {
+	assert.deepEqual(componentMatch('card--wide', 'card'), { byPrefix: true });
+	assert.equal(componentMatch('cardboard', 'card'), null);
+	const found = componentEntries(report({ entries: [card(), wide, other, page('home')] }), 'card');
+	assert.deepEqual(found.map(({ entry, match }) => [entry.id, match]), [['card', {}], ['card--wide', { byPrefix: true }]]);
+});
+
+test('runStrip puts the oldest mark at the left and names gaps and absent targets (R10.66)', () => {
+	const history = [
+		{ reportId: ID(4), report: report({ entries: [card()], findings: [finding('card', 'mobile', 'screenshot')] }) },
+		{ reportId: ID(3), gap: true },
+		{ reportId: ID(2), report: report({ entries: [other] }) },
+		{ reportId: ID(1), report: report({ entries: [card()] }) },
+	];
+	const marks = runStrip(history, (value) => componentClass(value, 'card'));
+	assert.deepEqual(marks.map((mark) => [mark.reportId, mark.mark, mark.word]), [
+		[ID(1), 'class', 'match'], [ID(2), 'absent', 'not in this run'], [ID(3), 'gap', 'not read'], [ID(4), 'class', 'unexplained'],
+	]);
+	assert.equal(stripSentence(marks), 'match × 1, then not in this run × 1, then not read × 1, then unexplained in this run (last mark)');
+	assert.equal(stripChanges(marks), 1);
+});
+
+test('stripSentence counts runs of the same word (R10.66, DESIGN.md Run strip)', () => {
+	const marks = (words) => words.map((word) => ({ mark: 'class', word }));
+	assert.equal(stripSentence(marks(Array(9).fill('match').concat('unexplained'))), 'match × 9, then unexplained in this run (last mark)');
+	assert.equal(stripSentence(marks(['match', 'match'])), 'match × 2 (last mark)');
+	assert.equal(stripSentence([{ mark: 'gap', word: 'not read' }]), 'not read (last mark)');
+	assert.equal(stripSentence([]), 'no run in the history');
+	assert.equal(stripChanges(marks(['match', 'unexplained', 'match', 'match'])), 2);
+});
+
+test('componentTypeClass and componentClass take the worst class over the targets (R10.64)', () => {
+	const value = report({ entries: [card(), wide], findings: [finding('card--wide', 'desktop', 'html')] });
+	assert.equal(componentClass(value, 'card'), 'unexplained');
+	assert.equal(componentTypeClass(value, 'card', 'screenshot'), 'match');
+	assert.equal(componentTypeClass(value, 'card', 'html'), 'unexplained');
+	assert.equal(componentTypeClass(value, 'card', 'lighthouse'), undefined);
+	assert.equal(componentClass(report({ entries: [other] }), 'card'), undefined);
+});
+
+test('componentTests lists the types in the order of R10.61 and each behavior contract (R10.64 item 2)', () => {
+	const withContract = { id: 'card', kind: 'component', title: 'Card', viewports: [
+		{ id: 'desktop', artifacts: { screenshot: complete, behavior: behavior(['behavior.card', 'behavior.zoom']) } },
+		{ id: 'mobile', artifacts: { screenshot: complete, behavior: behavior(['behavior.card'], 'failed') } },
+	] };
+	const value = report({ entries: [withContract], findings: [finding('card', 'desktop', 'behavior', 'behavior.zoom')], checks: { 'behavior.zoom': { basis: 'relative', layer: 'component', title: 'Zoom opens' } } });
+	const rows = componentTests(value, 'card');
+	assert.deepEqual(rows.map((row) => [row.id, row.class, row.state, row.viewports.join(' ')]), [
+		['screenshot', 'match', 'complete', 'desktop mobile'],
+		['behavior', 'unexplained', 'failed', 'desktop mobile'],
+		['behavior.card', null, 'failed', 'desktop mobile'],
+		['behavior.zoom', 'unexplained', 'complete', 'desktop'],
+	]);
+	assert.equal(rows[3].title, 'Zoom opens');
+	assert.equal(contractClass(value, [withContract], 'none'), undefined);
+});
+
+test('componentSetUp lists artifacts, checks and contracts with no score (R10.64 item 1)', () => {
+	const entry = card({ screenshot: complete, content: { state: 'complete', scope: { checks: ['lang', 'heading-outline'] } }, behavior: behavior(['behavior.card']) });
+	const value = report({ entries: [entry], findings: [finding('card', 'desktop', 'content', 'empty-alt')] });
+	assert.deepEqual(componentSetUp(value, 'card'), { artifacts: ['screenshot', 'content', 'behavior'], checks: ['empty-alt', 'heading-outline', 'lang'], contracts: ['card'] });
+});
+
+test('usedOn lists the pages whose map lists the component, and the cells that are not measured (R6.52)', () => {
+	const value = report({ entries: [page('home', { a: map(['card']), b: map(['card', 'hero']) }), page('about', { a: map([], 'failed'), b: map(['hero'], 'complete', 3) })] });
+	const rows = mapRows(value);
+	assert.deepEqual(mapSides(value), ['a', 'b']);
+	assert.deepEqual(usedOn(rows, 'b', 'card'), { targets: 1, used: [{ targetId: 'home', viewportId: 'desktop', count: 1 }], unmeasured: [{ targetId: 'about', viewportId: 'desktop', state: 'complete', omitted: 3 }] });
+	assert.deepEqual(usedOn(rows, 'a', 'card').unmeasured, [{ targetId: 'about', viewportId: 'desktop', state: 'failed', omitted: 0 }]);
+	assert.equal(inMap(value, 'hero'), true);
+	assert.equal(inMap(value, 'nav'), false);
+	assert.deepEqual(mapRows(report({ entries: [card()] })), []);
+});
+
+test('contractClass follows the shared classifier: oracle judge, executed checks, state first (R10.64, R11.6)', () => {
+	const target = (behaviorIndex, judge) => ({ id: 'card', kind: 'component', title: 'Card', ...(judge ? { judge } : {}), viewports: [{ id: 'desktop', artifacts: { behavior: behaviorIndex } }] });
+	const ran = { state: 'complete', result: { checks: 1 }, scope: { checks: ['behavior.card'] } };
+	const oracle = target(ran, 'oracle');
+	assert.equal(contractClass(report({ entries: [oracle] }), [oracle], 'card').class, 'oracle');
+	const none = target({ ...ran, result: { checks: 0 } });
+	assert.equal(contractClass(report({ entries: [none] }), [none], 'card').class, null);
+	const failed = target({ ...ran, state: 'failed' });
+	const withFinding = report({ entries: [failed], findings: [finding('card', 'desktop', 'behavior', 'behavior.card')] });
+	assert.deepEqual(contractClass(withFinding, [failed], 'card'), { class: null, state: 'failed' });
+	const ok = target(ran);
+	assert.equal(contractClass(report({ entries: [ok], findings: [finding('card', 'desktop', 'behavior', 'behavior.other')] }), [ok], 'card').class, 'match');
+	assert.equal(contractClass(report({ entries: [ok], findings: [finding('card', 'desktop', 'behavior', 'behavior.card')] }), [ok], 'card').class, 'unexplained');
+});
+
+test('componentTests orders states as R10.61, counts coverage over targets, and gives a target-scope type no viewport', () => {
+	const a = { id: 'card', kind: 'component', title: 'Card', viewports: [{ id: 'desktop', artifacts: { screenshot: { state: 'missing' } } }], artifacts: { lint: { state: 'complete', result: { checks: 1 } } } };
+	const b = { id: 'card--wide', kind: 'component', title: 'Wide', viewports: [{ id: 'desktop', artifacts: { screenshot: { state: 'failed' } } }, { id: 'mobile', artifacts: { screenshot: complete } }] };
+	const rows = componentTests(report({ entries: [a, b] }), 'card');
+	assert.equal(rows.find((row) => row.id === 'screenshot').state, 'failed');
+	assert.deepEqual(rows.find((row) => row.id === 'screenshot').coverage, { count: 2, of: 3 });
+	assert.deepEqual(rows.find((row) => row.id === 'lint'), { id: 'lint', kind: 'lint', label: 'Lint', viewports: [], targetScope: true, class: 'match', coverage: { count: 1, of: 1 }, state: 'complete' });
+});

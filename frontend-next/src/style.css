@@ -172,3 +172,37 @@ a.tk-cell:hover .tk-verdict { text-decoration: underline; }
 .tk-slower { font-weight: 500; }
 @media (pointer: coarse) { .tk-cell, .tk-filter, .tk-search input, .tk-atlas tbody th a { min-height: 2.75rem; } }
 .tk-filters a.tk-filter { display: inline-flex; align-items: center; text-decoration: none; }
+
+/* Component (R10.64) and the run strip (R10.66, DESIGN.md "Run strip"). */
+button.tk-tab { background: none; border: 0; border-bottom: 2px solid transparent; font: inherit; font-size: 0.8125rem; font-weight: 500; cursor: pointer; }
+.tk-component h1 { font-size: 1.875rem; font-weight: 600; line-height: 1.2; margin: 0 0 8px; overflow-wrap: anywhere; }
+.tk-component h2 { font-size: 1.125rem; font-weight: 600; line-height: 1.3; margin: 24px 0 8px; }
+button.tk-tab[aria-selected=true] { color: var(--ui-text); border-bottom-color: currentColor; }
+.tk-targets, .tk-plain-list { list-style: none; margin: 0 0 16px; padding: 0; }
+.tk-targets > li { padding: 8px 0; border-bottom: 1px solid var(--ui-border); min-width: 0; }
+.tk-component h1 .tk-record { font-size: inherit; font-weight: inherit; }
+.tk-target-line { font-size: 0.9375rem; display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; min-width: 0; overflow-wrap: anywhere; }
+.tk-plain-list li { padding: 4px 0; overflow-wrap: anywhere; }
+.tk-facts { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 4px 16px; margin: 0 0 8px; font-size: 0.9375rem; }
+.tk-facts dt { color: var(--ui-muted); font-weight: 500; }
+.tk-facts dd { margin: 0; overflow-wrap: anywhere; }
+.tk-atlas td.tk-wrap { white-space: normal; min-width: 8rem; }
+@media (min-width: 768px) { .tk-atlas td.tk-wrap { min-width: 12rem; } }
+.tk-strip-box { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; min-width: 0; }
+.tk-strip { display: flex; gap: 2px; margin: 0; padding: 0; list-style: none; }
+.tk-strip li { display: flex; }
+.tk-strip-mark { position: relative; display: block; width: 10px; height: 1.25rem; border-radius: 2px; background: var(--ui-muted); }
+.tk-strip-mark[data-status=unexplained] { background: var(--verdict-unexplained); }
+.tk-strip-mark[data-status=explained] { background: var(--verdict-explained); }
+.tk-strip-mark[data-status=match] { background: var(--verdict-match); }
+.tk-strip-mark[data-mark=gap], .tk-strip-mark[data-mark=absent] { background: transparent; border: 1px dashed var(--ui-border); }
+.tk-strip-mark[data-mark=absent] { background-image: repeating-linear-gradient(135deg, var(--ui-border) 0 1px, transparent 1px 4px); }
+@media (pointer: coarse) {
+	/* Each mark is a 2.75rem hit area in both directions; the strip wraps at 390 px. */
+	.tk-strip { flex-wrap: wrap; gap: 0; }
+	.tk-strip li { width: 2.75rem; height: 2.75rem; justify-content: center; }
+	.tk-strip-mark { width: 1rem; height: 2.75rem; }
+	a.tk-strip-mark::after { content: ""; position: absolute; top: 0; bottom: 0; left: -0.875rem; right: -0.875rem; }
+	.tk-target-line > a, .tk-plain-list a { display: inline-flex; align-items: center; min-height: 2.75rem; min-width: 2.75rem; }
+}
+.tk-target-line .tk-incomplete, .tk-target-line .tk-slower { font-size: 0.8125rem; font-weight: 500; }

@@ -76,6 +76,12 @@ export function createViewer({ storage, hash = '', adjacent = false } = {}) {
 			if (state.route.screen === 'evidence') {
 				state.route = { ...state.route, screen: 'report', view: 'overview', targetId: null, viewportId: null, artifact: null, findingId: null, mode: null, notice: value };
 			}
+		} else if (action === 'item-gone') {
+			// R10.67: an id that the last finished run does not hold opens Tests with a notice that names the id as text.
+			if (state.route.screen === 'component' || state.route.screen === 'page') {
+				const word = state.route.screen;
+				state.route = { ...state.route, screen: 'tests', id: null, filter: null, viewport: null, q: null, notice: `The last finished run has no ${word} “${value}”. Tests opens instead.` };
+			}
 		} else if (action === 'history-loading') {
 			if (state.history?.key !== value) state.history = { status: 'loading', key: value, history: [], reportsOmitted: 0 };
 		} else if (action === 'history-read') {
