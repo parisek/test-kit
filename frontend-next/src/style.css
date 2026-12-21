@@ -59,7 +59,7 @@
 .tk-decide-label { margin: 0; color: var(--ui-muted); font-size: 0.8125rem; font-weight: 500; }
 .tk-decide-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 16px; }
 .tk-decide kbd { margin-left: 8px; padding: 0 4px; border: 1px solid var(--ui-control-border); border-radius: 0.25rem; }
-.tk-filter.tk-button:disabled { color: var(--ui-muted); border-style: dashed; cursor: not-allowed; }
+.tk-filter.tk-button:disabled { color: var(--ui-muted); cursor: not-allowed; }
 .tk-command { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; width: 100%; }
 .tk-command pre, .tk-collected pre { margin: 0; width: 100%; max-height: 12rem; overflow: auto; padding: 8px; border: 1px solid var(--ui-border); border-radius: 0.25rem; white-space: pre-wrap; overflow-wrap: anywhere; }
 .tk-collected { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; margin-bottom: 24px; }

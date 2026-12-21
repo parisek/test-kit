@@ -26,10 +26,9 @@ describe('Decision group (R10.40, R10.41)', () => {
 	it('offers Allowlist entry for an absolute finding, one line per finding with its fingerprint (R9.12)', () => {
 		const content = { targetId: 'home', viewportId: 'desktop', artifact: 'content' };
 		const plain = decisionGroup(report, content, opts);
-		const allowed = action(plain, 'allowed');
-		expect(allowed.lines).toEqual([]);
-		expect(allowed.reason).toMatch(/no finding of this item has an evidence fingerprint/i);
-		expect(plain.groups[0].note).toMatch(/absolute finding uses the allowlist/);
+		// R10.40: an action that cannot apply is absent and its group says why.
+		expect(action(plain, 'allowed')).toBeUndefined();
+		expect(plain.groups[0].note).toMatch(/no finding of this item has one/);
 		expect(plain.keys[1], 'no action with lines: key 1 does nothing').toBeNull();
 		const withPrint = { ...report, findings: report.findings.map((f) => (f.checkId ? { ...f, evidenceFingerprint: HASH } : f)) };
 		const group = decisionGroup(withPrint, content, opts);
@@ -40,8 +39,8 @@ describe('Decision group (R10.40, R10.41)', () => {
 		const content = { targetId: 'home', viewportId: 'desktop', artifact: 'content' };
 		const budget = { ...report, findings: report.findings.map((f) => (f.checkId ? { ...f, checkId: 'lighthouse-budget', evidenceFingerprint: HASH } : f)) };
 		const group = decisionGroup(budget, content, opts);
-		const allowed = action(group, 'allowed');
-		if (allowed) expect(allowed.lines).toEqual([]);
+		expect(action(group, 'allowed')).toBeUndefined();
+		expect(group.groups[0].note).toMatch(/never a speed budget/);
 		expect(group.groups.flatMap((g) => g.actions).flatMap((a) => a.lines).some((line) => line.includes('record-allowed'))).toBe(false);
 	});
 	it('offers Record decision report-only and implement for a layout difference, part and property in single quotes (R9.14)', () => {

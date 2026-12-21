@@ -88,18 +88,23 @@ export function decisionGroup(report, item, { source = null, page = '', reportId
 	} else if (relative.length) {
 		okNote = 'Known difference applies to a screenshot, HTML, status or content difference only (R7.3).';
 	}
-	if (absolute.length) {
+	// R9.12: an allowlist entry matches only a finding with an evidence fingerprint, and never a budget finding. When no
+	// finding of the item can match, the action cannot apply: it is absent and the group says why (R10.40).
+	const allowable = absolute.filter((finding) => finding.checkId !== 'lighthouse-budget' && isHash(finding.evidenceFingerprint));
+	if (allowable.length) {
 		// One line for each finding: the fingerprint selects exactly that finding (R9.12). The viewport is the finding's own.
-		const lines = absolute.map((finding) => {
+		const lines = allowable.map((finding) => {
 			const check = plainId(finding.checkId);
 			const own = finding.viewportId == null ? null : plainId(finding.viewportId);
-			// R9.12: a budget finding is never explained, and the command refuses it.
-			if (finding.checkId === 'lighthouse-budget') return null;
-			if (!target || !check || !isHash(finding.evidenceFingerprint) || (finding.viewportId != null && !own)) return null;
+			if (!target || !check || (finding.viewportId != null && !own)) return null;
 			return `test-kit record-allowed ${reportArg} --config FILE --target ${target} --check ${check}${own ? ` --viewport ${own}` : ''} --fingerprint ${finding.evidenceFingerprint} --reason TEXT --owner TEXT`;
 		}).filter(Boolean);
-		ok.push(action('allowed', 'Allowlist entry…', 'record-allowed', lines, 'No finding of this item has an evidence fingerprint and plain ids, so an allowlist entry cannot match it. A speed budget changes in the config.', true));
-		if (!relative.length) okNote = okNote ?? 'A known difference applies to a relative check only; an absolute finding uses the allowlist (R9.12).';
+		ok.push(action('allowed', 'Allowlist entry…', 'record-allowed', lines, unsafe, true));
+	}
+	if (absolute.length && !relative.length) {
+		okNote = okNote ?? (allowable.length
+			? 'A known difference applies to a relative check only; an absolute finding uses the allowlist (R9.12).'
+			: 'An allowlist entry matches only a finding with an evidence fingerprint, and never a speed budget: no finding of this item has one. A speed budget changes in the config (R9.12).');
 	}
 	if (!ok.length && !okNote) okNote = 'No finding of this item is open, so nothing can be recorded.';
 
