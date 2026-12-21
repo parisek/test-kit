@@ -72,7 +72,8 @@
 .tk-viewports { display: flex; flex-wrap: wrap; gap: 16px 8px; margin: 16px 0; }
 .tk-viewports a { display: inline-flex; align-items: center; text-decoration: none; }
 .tk-viewports a[aria-current=true] { background: var(--ui-active-surface); color: var(--ui-active-text); }
-.tk-tabs { display: flex; flex-wrap: wrap; gap: 8px 16px; margin: 0 0 16px; border-bottom: 1px solid var(--ui-border); }
+/* A wrapped row of tabs keeps 12 px: two 2rem tabs with 2.75rem hit areas then never overlap (R10.28). */
+.tk-tabs { display: flex; flex-wrap: wrap; gap: 12px 16px; margin: 0 0 16px; border-bottom: 1px solid var(--ui-border); }
 .tk-tab { display: inline-flex; align-items: center; min-height: 2rem; margin-bottom: -1px; padding: 0 8px; color: var(--ui-muted); text-decoration: none; font-size: 0.8125rem; font-weight: 500; border-bottom: 2px solid transparent; }
 .tk-tab[aria-current=true] { color: var(--ui-text); border-bottom-color: currentColor; }
 .tk-shot-grid { display: grid; gap: 16px; grid-template-columns: minmax(0, 1fr); }
