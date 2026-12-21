@@ -16,22 +16,44 @@ export const EVIDENCE_TYPES = [
 // The accessibility checks (Accessibility) show with the check list of the item, in a later step of #575.
 // The class in words (verdict wording of 1.x). A cell without a class names its state, never a class (R10.27).
 const CLASS_WORDS = { unexplained: 'unexplained', explained: 'explained', oracle: 'oracle', match: 'match' };
-export const STATE_WORDS = { failed: 'capture failed', missing: 'missing', incompatible: 'not comparable', complete: 'not measured' };
+// A complete cell without a class is "unclassified" (DESIGN.md, verdict words): it was measured, but no class applies.
+export const STATE_WORDS = { failed: 'capture failed', missing: 'missing', incompatible: 'not comparable', complete: 'unclassified' };
 
 export const targetOf = (report, targetId) => report?.entries?.find((target) => target.id === targetId) ?? null;
 
 /**
- * The viewport row (R10.30): each viewport of the report that the item has, in the order of `meta.viewports`, with
- * its class, or its state in words when it has none. A viewport the report does not list is never shown.
+ * The viewport row (R10.30): each viewport of `meta.viewports` in its order, with its class, or its state in words
+ * when it has none. A viewport the item has no cell for stays in the row as "missing" and is not a link
+ * (`present: false`), as in the 1.x matrix, so a gap is never hidden (principle 1).
  */
 export function viewportRow(report, target) {
 	if (!report || !target) return [];
 	const own = new Set(target.viewports.map((row) => row.id));
-	return (report.meta?.viewports ?? []).filter((row) => own.has(row.id)).map((row) => {
+	return (report.meta?.viewports ?? []).map((row) => {
+		if (!own.has(row.id)) return { id: row.id, cls: null, word: 'missing', present: false };
 		const cls = cellClass(report, target, row.id);
 		const state = cellState(target, row.id);
-		return { id: row.id, cls, word: cls ? CLASS_WORDS[cls] : (STATE_WORDS[state] ?? state) };
+		return { id: row.id, cls, word: cls ? CLASS_WORDS[cls] : (STATE_WORDS[state] ?? state), present: true };
 	});
+}
+
+const text = (value, max = 2000) => (typeof value === 'string' && value ? value.slice(0, max) : null);
+/**
+ * The facts of a cell that explain its state (R10.27): the diagnostic of a failed cell (`error`, as text or as
+ * `{ message }`) and the availability of A and B. Report data is untrusted: only short strings, shown as text.
+ */
+export function cellFacts(target, viewportId) {
+	const row = target?.viewports?.find((item) => item.id === viewportId);
+	if (!row) return { error: null, availability: null };
+	const error = text(row.error) ?? text(row.error?.message) ?? (row.error ? 'The cell failed. The report gives no message.' : null);
+	const side = (id) => text(row.availability?.[id], 40);
+	const availability = row.availability && typeof row.availability === 'object' ? { a: side('a') ?? 'unknown', b: side('b') ?? 'unknown' } : null;
+	return { error, availability };
+}
+
+// The findings of the item that belong to no viewport (a check of the whole item, for example lint of `@project`).
+export function itemFindings(report, targetId) {
+	return (report?.findings ?? []).filter((item) => item?.targetId === targetId && !item.viewportId).length;
 }
 
 // The tabs of a cell: only the evidence types the report indexes for it (R10.30, R10.4).
@@ -62,14 +84,17 @@ export function resolveItem(report, linked) {
 		}
 	}
 	const result = resolvePlace(report, route);
-	return findingNotice && !result.missing && !result.notice ? { ...result, notice: findingNotice } : result;
+	if (result.missing) return { ...result, notices: [result.notice] };
+	// Every part of the link that changed gets its notice: the finding first, then the place (principle 9).
+	const notices = [findingNotice, result.notice].filter(Boolean);
+	return { ...result, notice: notices[0] ?? null, notices };
 }
 
 function resolvePlace(report, route) {
 	// R10.14: an omitted item takes the first valid value, the worst item first; a named item must be in the report.
 	const target = route.targetId ? targetOf(report, route.targetId) : worstTarget(report);
 	if (!target) return { missing: true, target: null, viewportId: null, artifact: null, notice: route.targetId ? 'item' : 'empty' };
-	const row = viewportRow(report, target);
+	const row = viewportRow(report, target).filter((item) => item.present);
 	let notice = null;
 	let viewportId = row.find((item) => item.id === route.viewportId)?.id ?? null;
 	if (!viewportId) {
@@ -101,7 +126,7 @@ export function evidenceTabsWithClass(report, target, viewportId) {
 		const cls = artifactClass(report, target, viewportId, tab.id);
 		const state = artifactState(target, viewportId, tab.id);
 		// A type with no class names its state in words, never a class (R10.27).
-		return { ...tab, cls, word: cls ?? (state === 'complete' ? null : STATE_WORDS[state] ?? state) };
+		return { ...tab, cls, word: cls ?? STATE_WORDS[state] ?? state };
 	});
 }
 

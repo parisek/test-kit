@@ -73,7 +73,7 @@
 .tk-viewports a { display: inline-flex; align-items: center; text-decoration: none; }
 .tk-viewports a[aria-current=true] { background: var(--ui-active-surface); color: var(--ui-active-text); }
 .tk-tabs { display: flex; flex-wrap: wrap; gap: 8px 16px; margin: 0 0 16px; border-bottom: 1px solid var(--ui-border); }
-.tk-tab { display: inline-flex; align-items: center; min-height: 2rem; margin-bottom: -1px; padding: 0 4px; color: var(--ui-muted); text-decoration: none; font-size: 0.8125rem; font-weight: 500; border-bottom: 2px solid transparent; }
+.tk-tab { display: inline-flex; align-items: center; min-height: 2rem; margin-bottom: -1px; padding: 0 8px; color: var(--ui-muted); text-decoration: none; font-size: 0.8125rem; font-weight: 500; border-bottom: 2px solid transparent; }
 .tk-tab[aria-current=true] { color: var(--ui-text); border-bottom-color: currentColor; }
 .tk-shot-grid { display: grid; gap: 16px; grid-template-columns: minmax(0, 1fr); }
 @media (min-width: 1024px) { .tk-shot-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
@@ -81,6 +81,7 @@
 .tk-shot figcaption { display: flex; flex-wrap: wrap; gap: 8px; padding: 8px 16px; border-bottom: 1px solid var(--ui-border); font-size: 0.8125rem; font-weight: 500; }
 .tk-shot img { display: block; width: 100%; height: auto; }
 .tk-shot p { padding: 24px 16px; text-align: center; }
+.tk-filter-static { display: inline-flex; align-items: center; border-style: dashed; color: var(--ui-muted); }
 .tk-filter[aria-current=true] { background: var(--ui-active-surface); color: var(--ui-active-text); }
 .tk-segments .tk-filter, .tk-blink-bar .tk-filter { display: inline-flex; align-items: center; }
 .tk-filter:disabled { color: var(--ui-muted); border-style: dashed; cursor: not-allowed; }
@@ -96,6 +97,8 @@
 .tk-stage { position: relative; max-width: none; }
 .tk-shot .tk-stage img { display: block; width: 100%; height: auto; max-width: none; }
 .tk-shot .tk-stage img.tk-over { position: absolute; top: 0; left: 0; }
+/* The split line of the Slider, in the border color with an outline for contrast on any image. */
+.tk-split { position: absolute; top: 0; bottom: 0; width: 2px; margin-left: -1px; background: var(--ui-active-surface); outline: 1px solid var(--ui-surface); pointer-events: none; }
 /* DESIGN.md "Evidence marks": border and active colors, a dashed line, a legend in words under the image. */
 .tk-area { position: absolute; border: 2px dashed var(--ui-active-surface); outline: 1px solid var(--ui-surface); pointer-events: none; }
 .tk-area span { position: absolute; top: 0; left: 0; padding: 0 4px; background: var(--ui-active-surface); color: var(--ui-active-text); font: 500 0.75rem/1.4 ui-monospace, SFMono-Regular, Menlo, monospace; }

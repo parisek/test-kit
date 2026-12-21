@@ -2,15 +2,38 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { adaptReport } from '../../../src/report/model.js';
-import { evidenceTabs, heightChange, reportSizes, resolveItem, sideNames, sizeText, targetOf, viewportRow } from './evidence-model.js';
+import { cellFacts, evidenceTabs, heightChange, itemFindings, reportSizes, resolveItem, sideNames, sizeText, targetOf, viewportRow } from './evidence-model.js';
 
 const report = adaptReport(JSON.parse(readFileSync(resolve(process.cwd(), '../tests/fixtures/reports/v4.json'), 'utf8')));
 const home = targetOf(report, 'home');
 
 describe('Evidence model (R10.30)', () => {
 	it('lists the viewports of the item in report order with their class', () => {
-		expect(viewportRow(report, home)).toEqual([{ id: 'desktop', cls: 'unexplained', word: 'unexplained' }]);
+		expect(viewportRow(report, home)).toEqual([{ id: 'desktop', cls: 'unexplained', word: 'unexplained', present: true }]);
 		expect(viewportRow(report, null)).toEqual([]);
+	});
+	it('shows a viewport of the report that the item lacks as an absent cell (R10.27)', () => {
+		const wide = { ...report, meta: { ...report.meta, viewports: [...report.meta.viewports, { id: 'mobile' }] } };
+		expect(viewportRow(wide, home).at(-1)).toEqual({ id: 'mobile', cls: null, word: 'missing', present: false });
+		expect(resolveItem(wide, { targetId: 'home', viewportId: 'mobile' })).toMatchObject({ viewportId: 'desktop', notice: 'viewport' });
+	});
+	it('reads the diagnostic and the availability of a cell as short text (R10.27)', () => {
+		const target = { viewports: [
+			{ id: 'a', error: 'x'.repeat(3000), availability: { a: 'served', b: 7 } },
+			{ id: 'b', error: { message: 'Timeout' } },
+			{ id: 'c', error: true },
+			{ id: 'd' },
+		] };
+		expect(cellFacts(target, 'a')).toEqual({ error: 'x'.repeat(2000), availability: { a: 'served', b: 'unknown' } });
+		expect(cellFacts(target, 'b')).toEqual({ error: 'Timeout', availability: null });
+		expect(cellFacts(target, 'c').error).toMatch(/no message/);
+		expect(cellFacts(target, 'd')).toEqual({ error: null, availability: null });
+		expect(cellFacts(target, 'zz')).toEqual({ error: null, availability: null });
+	});
+	it('counts the findings of an item that belong to no viewport', () => {
+		const findings = [{ targetId: 'home' }, { targetId: 'home', viewportId: 'desktop' }, { targetId: 'other' }, null];
+		expect(itemFindings({ findings }, 'home')).toBe(1);
+		expect(itemFindings(null, 'home')).toBe(0);
 	});
 	it('shows a tab only for an evidence type the report indexes', () => {
 		expect(evidenceTabs(home, 'desktop').map((tab) => tab.label)).toEqual(['Visual', 'Content']);

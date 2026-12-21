@@ -20,6 +20,9 @@ describe('ScreenshotComparison (R10.31)', () => {
 		expect(over.element.style.clipPath).toBe('inset(0 50% 0 0)');
 		await wrapper.find('[data-slider] input').setValue('70');
 		expect(over.element.style.clipPath).toBe('inset(0 30% 0 0)');
+		expect(wrapper.find('[data-split]').element.style.left).toBe('70%');
+		expect(wrapper.find('[data-slider] input').attributes('aria-valuetext')).toBe('B 70 %, A 30 %');
+		expect(wrapper.find('[data-slider] label').attributes('for')).toBe('tk-split');
 		expect(wrapper.find('[data-sync]').exists()).toBe(false);
 	});
 	it('falls back to Side by side when the sizes differ', () => {
