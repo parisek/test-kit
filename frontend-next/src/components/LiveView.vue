@@ -76,7 +76,8 @@ function post(side, message) {
 }
 // The scroll position carries over as a ratio of the page height (R10.17 item 2).
 function swap() {
-	if (choice.layout !== 'swap') return;
+	// Without a usable /live.json there is no view to swap, and the hash stays as it came (V2).
+	if (!index.value?.usable || choice.layout !== 'swap') return;
 	const from = choice.show;
 	const to = from === 'a' ? 'b' : 'a';
 	choice.show = to;
@@ -122,7 +123,7 @@ function loaded(side) {
 }
 // R10.17 item 2: the space bar swaps only outside a form control, a link and a frame.
 function onKey(event) {
-	if (event.key !== ' ' || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey || choice.layout !== 'swap') return;
+	if (!index.value?.usable || event.key !== ' ' || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey || choice.layout !== 'swap') return;
 	if (event.target?.closest?.('input, textarea, select, button, a, iframe, [contenteditable]:not([contenteditable="false"])')) return;
 	event.preventDefault();
 	swap();

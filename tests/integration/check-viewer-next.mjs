@@ -354,6 +354,13 @@ try {
 		await page.waitForSelector('[data-live-showing]');
 		const wide = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
 		assert.ok(wide <= 0, `a 150-character side id gives no horizontal page scroll on Live at ${width} px, got ${wide}`);
+		// At zoom 100 % the stage is wider than the window: it scrolls in its own box, not the page (R10.22).
+		for (const layout of ['swap', 'side-by-side']) {
+			await page.goto(`${url}live/#live/home/local/production/desktop?layout=${layout}&zoom=100`);
+			await page.waitForSelector('[data-live-scale]');
+			const over = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+			assert.ok(over <= 0, `zoom 100 % ${layout} gives no horizontal page scroll on Live at ${width} px, got ${over}`);
+		}
 		await page.goto(`${url}live/#live/home/local/production/desktop?layout=side-by-side`);
 		await page.waitForSelector('[data-live-sentence]');
 		assert.equal(await page.locator('[data-live-sentence]').textContent(), 'live pages, not evidence · no verdict here');

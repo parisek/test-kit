@@ -80,6 +80,19 @@ describe('the Live page (R10.17, R10.70, R10.71, R10.76)', () => {
 		wrapper.unmount();
 	});
 
+	it('keeps the Live link and ignores the space bar without the proxy (V2)', async () => {
+		vi.stubGlobal('fetch', respond({}, false));
+		history.replaceState(null, '', '/#live/home/local/production/desktop?layout=side-by-side');
+		const wrapper = mount(LiveView, { attachTo: document.body });
+		await flushPromises();
+		const event = new KeyboardEvent('keydown', { key: ' ', bubbles: true, cancelable: true });
+		document.body.dispatchEvent(event);
+		await flushPromises();
+		expect(event.defaultPrevented).toBe(false);
+		expect(location.hash).toBe('#live/home/local/production/desktop?layout=side-by-side');
+		wrapper.unmount();
+	});
+
 	it('accepts a scroll message only from the origin and the window of its frame', async () => {
 		vi.stubGlobal('fetch', respond(index));
 		const wrapper = mount(LiveView, { attachTo: document.body });
