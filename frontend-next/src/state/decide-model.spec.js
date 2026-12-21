@@ -27,6 +27,12 @@ describe('Finished run model (R10.43)', () => {
 		expect(items.notMeasured.slice(1)).toEqual([expect.objectContaining({ targetId: 'about', viewportId: 'desktop', artifact: 'screenshot', word: 'capture failed', cls: null })]);
 		expect(runSentence(items)).toBe('2 unexplained · 2 not measured');
 	});
+	it('reads a legacy row without artifacts as one screenshot scope, never as no result', () => {
+		const legacy = { id: 'old', title: 'Old', viewports: [{ id: 'desktop', ratio: 4 }, { id: 'mobile', state: 'failed', artifacts: {} }] };
+		const items = runItems({ ...report, findings: [{ id: 'old-desktop', targetId: 'old', viewportId: 'desktop', artifact: 'screenshot' }], entries: [legacy] });
+		expect(items.toDecide.map((item) => [item.viewportId, item.artifact, item.change])).toEqual([['desktop', 'screenshot', 'pixel difference 4%']]);
+		expect(items.notMeasured.map((item) => [item.viewportId, item.artifact])).toEqual([['mobile', 'screenshot']]);
+	});
 	it('says "No differences" only when every scope matches', () => {
 		expect(runSentence({ toDecide: [], explained: [], notMeasured: [], match: 4, oracle: 0, unclassified: 0 })).toBe('No differences · 4 match');
 		expect(runSentence({ toDecide: [], explained: [], notMeasured: [], match: 4, oracle: 0, unclassified: 1 })).toBe('1 unclassified');

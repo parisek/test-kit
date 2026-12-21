@@ -16,7 +16,10 @@ export const typeLabel = (artifact) => ARTIFACT_LABELS[artifact] ?? artifact;
 function scopesOf(target) {
 	const scopes = [];
 	for (const row of target.viewports ?? []) {
-		for (const artifact of Object.keys(row.artifacts ?? {})) scopes.push({ viewportId: row.id, artifact, row });
+		const kinds = Object.keys(row.artifacts ?? {});
+		// A legacy row (schema 2, 3) keeps its screenshot on the cell and has no `artifacts`; the shared classifier
+		// reads it as one screenshot scope (artifactState). A row with no artifact at all still shows, never hides.
+		for (const artifact of kinds.length ? kinds : ['screenshot']) scopes.push({ viewportId: row.id, artifact, row });
 	}
 	for (const artifact of Object.keys(target.artifacts ?? {})) scopes.push({ viewportId: null, artifact, row: null });
 	return scopes;
