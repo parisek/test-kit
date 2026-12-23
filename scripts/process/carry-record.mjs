@@ -237,12 +237,12 @@ function main(argv) {
 	const labels = pull.labels.map((label) => label.name);
 	const own = statusesOf(sha);
 	// The comment that an earlier run posted for this head.
-	const present = carried[0]?.record.sha === sha ? carried[0] : undefined;
+	const present = carried.find((entry) => entry.record.sha === sha);
 	const onHead = present ?? (record.sha === sha && !Object.hasOwn(record, 'layer') ? newest : undefined);
 	if (onHead && reviewedAgainst(own, { url: onHead.url, record: onHead.record, approved })) {
-		console.log(`#${pr}: the Codex record (${record.verdict}) is already on the head ${sha.slice(0, 7)}.`);
-		// The label of an approval is wrong here. No other label is touched: it can be a decision of a person.
-		if (post && !approved && labels.includes('gate/codex-approved')) setLabel();
+		console.log(`#${pr}: the Codex record (${record.verdict}) is on the head ${sha.slice(0, 7)}, with its status.`);
+		// The label of an approval is wrong here. Beside another gate label it stays: that one can be a decision of a person.
+		if (post && !approved && labels.filter((name) => name.startsWith('gate/')).join() === 'gate/codex-approved') setLabel();
 		return done;
 	}
 	if (onHead === newest) return no('the head has a Codex record, but its status does not belong to it.');

@@ -268,13 +268,15 @@ setup "$GOOD" "$OLD" "$M0"; edit pull.json '.labels += [{name: "gate/codex-chang
 
 # A record that is already on the head.
 setup "$OLD" "$OLD" "$M0"; carry --post
-[ "$rc" -eq 0 ] && [ ! -f "$T/posted" ] && grep -q 'already on the head' <<<"$out" && pass "carry: nothing to do for a record on the head" || bad "carry: on the head (exit $rc): $out"
+[ "$rc" -eq 0 ] && [ ! -f "$T/posted" ] && grep -q 'is on the head' <<<"$out" && pass "carry: nothing to do for a record on the head" || bad "carry: on the head (exit $rc): $out"
 setup "$OLD" "$OLD" "$M0" needs-owner 3; edit pull.json '.labels += [{name: "gate/codex-approved"}]'; carry
 [ "$rc" -eq 3 ] && [ ! -f "$T/posted" ] && pass "carry: needs-owner on the head is no approval" || bad "carry: needs-owner on the head (exit $rc): $out"
 carry --post
 [ "$rc" -eq 3 ] && [ "$(cat "$T/posted")" = label ] && [ "$(cat "$T/label")" = gate/owner ] && pass "carry: --post corrects the label of an approval on a needs-owner record" || bad "carry: wrong label (exit $rc): $out"
-setup "$OLD" "$OLD" "$M0" needs-owner 3; edit pull.json '.labels += [{name: "gate/codex-changes"}]'; carry --post
-[ "$rc" -eq 3 ] && [ ! -f "$T/posted" ] && pass "carry: another label on a record on the head stays" || bad "carry: other label (exit $rc): $out"
+for labels in '[{name: "gate/codex-changes"}]' '[{name: "gate/codex-approved"}, {name: "gate/codex-changes"}]'; do
+	setup "$OLD" "$OLD" "$M0" needs-owner 3; edit pull.json ".labels += $labels"; carry --post
+	[ "$rc" -eq 3 ] && [ ! -f "$T/posted" ] && pass "carry: another gate label on a record on the head stays ($labels)" || bad "carry: other label $labels (exit $rc): $out"
+done
 setup "$OLD" "$OLD" "$M0"; status "$OLD" review/codex error "Codex approved, but the hand-over label failed" "$URL"; no_carry "a failed hand-over on the head is no success" 'its status does not belong'
 setup "$OLD" "$OLD" "$M0" conflicts; no_carry "conflicts on the head is no success" 'verdict conflicts'
 
@@ -292,7 +294,7 @@ setup "$GOOD" "$OLD" "$M0"; GH_CLOUD=1 carry --post
 if [ "$rc" -eq 0 ] && [ "$(paste -sd, "$T/posted")" = comment,label ] && [ "$(cat "$T/label")" = gate/codex-approved ] && grep -q 'no status review/codex: .*(HTTP 403)' <<<"$out"; then
 	pass "carry: a refused status leaves the comment and the label, and the script says so"
 	jq -r '.[1].body' "$T/api/comments.json" > "$T/comment.md"
-	[ "$(node "$HERE/check-record.mjs" "$T/comment.md" --sha "$GOOD" | paste -sd ' ')" = 'Valid record. Counts as an approval. This is a carried record. Run carry-record.mjs <PR> on the head before the merge: it proves the record.' ] \
+	[ "$(node "$HERE/check-record.mjs" "$T/comment.md" --sha "$GOOD" | paste -sd ' ' -)" = 'Valid record. Counts as an approval. This is a carried record. Run carry-record.mjs <PR> on the head before the merge: it checks the record against the pull request.' ] \
 		&& pass "record: check-record.mjs asks for the proof of a carried record" || bad "record: carried"
 else bad "carry: refused status (exit $rc): $out"; fi
 carry
@@ -352,6 +354,9 @@ for cloud in 1 ""; do
 		&& jq -r .body "$T/comment.json" | grep -qF "($URL)"; then
 		pass "carry: a second merge of main moves the record again (cloud: ${cloud:-0})"
 	else bad "carry: second carry, cloud ${cloud:-0} (exit $first, $rc): $out"; fi
+	# The branch goes back to the first merge. Its comment is not the newest one.
+	edit pull.json ".head.sha = \"$GOOD\""; GH_CLOUD=$cloud carry --post
+	[ "$rc" -eq 0 ] && [ "$(grep -c comment "$T/posted")" -eq 2 ] && grep -q 'is on the head' <<<"$out" && pass "carry: an earlier carried head gets no second comment (cloud: ${cloud:-0})" || bad "carry: back to the first merge, cloud ${cloud:-0} (exit $rc): $out"
 done
 rm "$T/posted"; edit pull.json ".head.sha = \"$TWICE\""; status "$GOOD" review/codex pending "Codex review running" ""
 no_carry "a gate run on a head with a carried status stops the next carry" 'already ran on the later commit'
