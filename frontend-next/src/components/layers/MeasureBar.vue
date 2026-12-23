@@ -4,7 +4,7 @@
 import { computed } from 'vue';
 import { formatMeasure, measureScale, metricLabel } from '../../state/layer-model.js';
 
-// `apart`: the two sides are not compared (R6.10), so each side has its own scale and the bars cannot be read together.
+// `apart`: the two sides are not compared (R6.9, R6.10), so each side has its own scale and the bars cannot be read together.
 const props = defineProps({
 	measure: { type: Object, required: true },
 	apart: { type: Boolean, default: false },

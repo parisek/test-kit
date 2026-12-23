@@ -100,6 +100,12 @@ export function layerColumns(report, { viewportId = null, sidecars = {} } = {}) 
 	};
 }
 
+// R6.9, R6.10, R10.82: two sides that do not compare stay apart, each on its own scale, and the row says why.
+function apartOf(cell, facts) {
+	if (facts.environments === 'two') return 'Two environments: no speed comparison. Each side has its own scale.';
+	return cell.state === 'incompatible' ? 'The two sides do not compare: other settings, tool versions or load. No speed comparison. Each side has its own scale.' : null;
+}
+
 function pageRow(report, id, item, link) {
 	const { targetId, viewportId, cell, facts } = item;
 	const base = { targetId, viewportId, href: buildRoute({ screen: 'evidence', reportId: link.reportId, targetId, viewportId, artifact: HASH_ARTIFACT[id] ?? null }, { adjacent: link.adjacent }) };
@@ -109,7 +115,8 @@ function pageRow(report, id, item, link) {
 		if (cell.omitted) notes.push(`${count(cell.omitted, 'node', 'nodes')} not read`);
 		return { ...base, view: null, text: `${cell.omitted ? 'at least ' : ''}${count(cell.violations, 'node', 'nodes')} below the limit${cell.lowestRatio === null ? '' : `, lowest ratio ${cell.lowestRatio}:1`}`, notes, checks: [], facts: null };
 	}
-	return { ...base, view: layerCellView(id, cell), text: null, notes: [], checks: cell.checks.map((check) => ({ id: check, title: checkTitle(report, check) })), facts };
+	return { ...base, view: layerCellView(id, cell), text: null, notes: [], checks: cell.checks.map((check) => ({ id: check, title: checkTitle(report, check) })), facts,
+		apart: facts ? apartOf(cell, facts) : null };
 }
 
 function causeRow(report, id, item, lcp) {
@@ -154,7 +161,7 @@ export function layerView(report, { id, page = null, sidecars = new Map(), link 
 	const unit = id === 'contrast' ? ['contrast sidecar', 'contrast sidecars'] : ['speed sidecar', 'speed sidecars'];
 	return {
 		id, label: LAYER_LABEL[id], state: model.state, pageId, pageUnknown: page !== null && pageId === null, generated: report.meta.generated,
-		message: model.state === 'not-selected' ? TURN_ON[id] : model.state !== 'not-recorded' ? null : pageId === null || whole.state === 'not-recorded' ? NOT_RECORDED[id] : 'This page has no recorded data of this layer. Other pages of the run have it.',
+		message: model.state === 'not-selected' ? TURN_ON[id] : model.state !== 'not-recorded' ? null : pageId === null || whole.state === 'not-recorded' ? NOT_RECORDED[id] : 'This page has no recorded data of this layer.',
 		// A layer with data of components or of the project only measured no page: never "no problem" (principle 1).
 		noPage: ['complete', 'partial'].includes(model.state) && model.cells.length === 0,
 		notServed,

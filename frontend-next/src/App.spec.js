@@ -616,11 +616,15 @@ describe('Site layers (R10.80 to R10.86)', () => {
 		expect(wrapper.find('[data-layer-column=contrast] a').attributes('href')).toBe('#layer/contrast');
 		expect(cell().text()).toBe('not read yet');
 		expect(calls.some((path) => String(path).endsWith(SRC))).toBe(false);
-		await wrapper.find('[data-read-layer=contrast]').trigger('click');
+		const button = wrapper.find('[data-read-layer=contrast]');
+		button.element.focus();
+		await button.trigger('click');
 		await settle(wrapper);
 		expect(cell().text()).toBe('1 below the limit');
 		expect(cell().find('a').attributes('href')).toBe('#layer/contrast?page=home');
 		expect(wrapper.find('[data-read-layer]').exists()).toBe(false);
+		expect(wrapper.find('[data-read-status]').text()).toBe('The Contrast layer is read.');
+		expect(document.activeElement).toBe(wrapper.find('[data-layer-column=contrast] a').element);
 		expect(calls.filter((path) => String(path).endsWith(SRC))).toHaveLength(1);
 		wrapper.unmount();
 	});

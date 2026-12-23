@@ -85,7 +85,7 @@
 .tk-filter-static { display: inline-flex; align-items: center; border-style: dashed; color: var(--ui-muted); }
 .tk-filter[aria-current=true] { background: var(--ui-active-surface); color: var(--ui-active-text); }
 .tk-segments .tk-filter, .tk-blink-bar .tk-filter { display: inline-flex; align-items: center; }
-.tk-filter:disabled { color: var(--ui-muted); border-style: dashed; cursor: not-allowed; }
+.tk-filter:disabled, .tk-filter[aria-disabled=true] { color: var(--ui-muted); border-style: dashed; cursor: not-allowed; }
 .tk-compare-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 16px; margin: 16px 0; }
 .tk-segments { display: flex; flex-wrap: wrap; gap: 12px 8px; }
 .tk-toggle, .tk-slider { display: inline-flex; align-items: center; gap: 8px; min-height: 2rem; font-size: 0.8125rem; font-weight: 500; }

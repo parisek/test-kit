@@ -82,7 +82,7 @@ describe('layerView: contrast (R10.80, R10.81)', () => {
 		expect([view.state, view.noPage, view.message, view.pageId]).toEqual(['complete', true, null, 'bare']);
 		const other = reportOf([page('home', [row('desktop', { a11y: a11y('home') })]), page('old', [row('desktop', { a11y: a11y('old') })])]);
 		const old = layerView(other, { id: 'contrast', page: 'old', sidecars: sidecarsOf({ 'home desktop': contrast([]), 'old desktop': { status: 'complete' } }), link });
-		expect(old.message).toBe('This page has no recorded data of this layer. Other pages of the run have it.');
+		expect(old.message).toBe('This page has no recorded data of this layer.');
 	});
 	it('reads "not selected" from the whole run, also with a page filter', () => {
 		const report = reportOf([page('home', [row('desktop', { console: pairOf('console') })]), page('shop', [row('desktop', { consent: pairOf('consent') })])], [], strip(LAYER_CHECKS));
@@ -124,8 +124,13 @@ describe('layerView: readability, health and speed (R10.82 to R10.84)', () => {
 		for (const item of fast.findings) { const made = { ...item, ...finding('fast', 'desktop', 'lighthouse', 'lighthouse-change') }; delete made.runId; findings.push(made); }
 		expect(fast.findings.map((item) => [item.metric, item.state])).toEqual([['lcp_ms', 'improvement']]);
 		const report = reportOf([page('slow', [row('desktop', { lighthouse: speed('slow') })]), page('fast', [row('desktop', { lighthouse: speed('fast') })]), page('two', [row('desktop', { lighthouse: speed('two', 'incompatible') })])], findings, strip(LIGHTHOUSE_CHECKS));
+		// R6.9: a pair with other settings does not compare either, in one environment too.
+		const other = { ...sidecar('production', '.two'), reason: 'Performance settings or tool versions differ.' };
+		const mixed = layerView(report, { id: 'speed', sidecars: sidecarsOf({ 'slow desktop': slow, 'fast desktop': fast, 'two desktop': other }), link });
+		expect(mixed.byPage.map((item) => item.apart)).toEqual([null, null, expect.stringMatching(/^The two sides do not compare: /)]);
 		const view = layerView(report, { id: 'speed', sidecars: sidecarsOf({ 'slow desktop': slow, 'fast desktop': fast, 'two desktop': sidecar('production', '.two') }), link });
 		expect(view.byPage.map((item) => [item.targetId, item.href, item.facts.environments])).toEqual([['slow', '#r-rep1/evidence/slow/desktop/lighthouse', 'same'], ['fast', '#r-rep1/evidence/fast/desktop/lighthouse', 'same'], ['two', '#r-rep1/evidence/two/desktop/lighthouse', 'two']]);
+		expect(view.byPage[2].apart).toMatch(/^Two environments: no speed comparison\./);
 		expect(view.byPage[2].view).toMatchObject({ word: 'unclassified', incomplete: 'incompatible' });
 		expect(view.byCause.map((item) => [item.title, item.pages, item.elements])).toEqual([['Largest Contentful Paint (LCP)', 1, [{ selector: 'main > img', label: 'Hero' }]]]);
 	});

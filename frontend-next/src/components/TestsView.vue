@@ -2,7 +2,7 @@
 // Tests atlas (R10.60 to R10.63, R10.67, #577): the targets of the last finished run by test type, with the time
 // against the median. The facts come from src/report/atlas.js, which `tests --atlas` uses too (R11.32).
 // Report data is untrusted text: only text nodes. Links come from buildRoute.
-import { computed, ref, watch } from 'vue';
+import { computed, nextTick, ref, watch } from 'vue';
 import LayerCell from './layers/LayerCell.vue';
 import { clockTime } from '../state/time.js';
 import { NOTICES, buildRoute } from '../state/route.js';
@@ -40,12 +40,29 @@ function onSearch() {
 	// The filter and the viewport stay; only the search is dropped.
 	emit('query', href ?? hrefOf({ q: null }));
 }
+// A read ends without a click, so a status text says it. The button of the read then goes away: the focus moves to the
+// link of its column (PRODUCT.md, Accessibility).
+const readStatus = ref('');
+watch(() => Object.fromEntries((view.value?.layers ?? []).map((layer) => [layer.id, layer.reading])), async (now, before) => {
+	const done = (view.value?.layers ?? []).find((layer) => before?.[layer.id] === 'loading' && now[layer.id] === 'ready');
+	if (!done) return;
+	// This runs before the page changes, so the button of the read still has the focus here.
+	const hadFocus = document.activeElement?.dataset.readLayer === done.id;
+	readStatus.value = `The ${done.label} is read.`;
+	await nextTick();
+	if (hadFocus) root.value?.querySelector(`[data-layer-column=${done.id}] a`)?.focus();
+});
+const root = ref(null);
+function readLayer(layer) {
+	readStatus.value = `Reading the ${layer.label}.`;
+	emit('read-layer', layer.id);
+}
 const filterOf = computed(() => props.route.filter ?? 'all');
 const shownCount = computed(() => (view.value ? view.value.rows.length + view.value.cannotRun.length : 0));
 </script>
 
 <template>
-	<section class="tk-tests" data-screen="tests">
+	<section ref="root" class="tk-tests" data-screen="tests">
 		<h1>Tests</h1>
 		<section v-if="!ready" class="tk-state" data-state="loading" aria-busy="true">
 			<span class="sr-only">Loading</span>
@@ -91,6 +108,7 @@ const shownCount = computed(() => (view.value ? view.value.rows.length + view.va
 			<p v-if="searchDropped" class="tk-notice" role="status" data-search-dropped>{{ NOTICES.searchTyped }}</p>
 			<p v-if="filterOf === 'no-design'" class="tk-muted" data-no-design-note>By layout records only: a design pair of files or Figma writes screenshots only.</p>
 
+			<p class="sr-only" role="status" data-read-status>{{ readStatus }}</p>
 			<div class="tk-table-box">
 				<table class="tk-atlas" data-atlas>
 					<thead>
@@ -99,7 +117,7 @@ const shownCount = computed(() => (view.value ? view.value.rows.length + view.va
 							<th v-for="column in view.columns" :key="column.kind" scope="col">{{ column.label }}</th>
 							<th v-for="layer in view.layers" :key="layer.id" scope="col" :data-layer-column="layer.id">
 								<a :href="layer.href" class="tk-layer-link">{{ layer.label }}</a>
-								<button v-if="layer.reading !== 'ready'" type="button" class="tk-filter" :disabled="layer.reading === 'loading'" :data-read-layer="layer.id" @click="emit('read-layer', layer.id)">{{ layer.reading === 'loading' ? 'Reading' : 'Read' }}<span class="sr-only"> the {{ layer.label }}</span></button>
+								<button v-if="layer.reading !== 'ready'" type="button" class="tk-filter" :aria-disabled="layer.reading === 'loading' ? 'true' : undefined" :data-read-layer="layer.id" @click="layer.reading === 'loading' || readLayer(layer)">{{ layer.reading === 'loading' ? 'Reading' : 'Read' }}<span class="sr-only"> the {{ layer.label }}</span></button>
 							</th>
 							<th scope="col">Time</th>
 						</tr>

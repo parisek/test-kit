@@ -81,8 +81,8 @@ const notSelectedText = computed(() => view.value.notSelected.map((name) => TYPE
 						<span v-for="note in item.notes" :key="note" class="tk-muted">{{ note }}</span>
 						<span v-for="check in item.checks" :key="check.id" class="tk-muted" :title="check.id">{{ check.title }}</span>
 						<div v-if="item.facts" class="tk-measures">
-							<p v-if="item.facts.environments === 'two'" class="tk-muted" data-two-environments>Two environments: no speed comparison. Each side has its own scale.</p>
-							<MeasureBar v-for="measure in item.facts.metrics" :key="measure.metric" :measure="measure" :apart="item.facts.environments === 'two'" />
+							<p v-if="item.apart" class="tk-muted" data-apart>{{ item.apart }}</p>
+							<MeasureBar v-for="measure in item.facts.metrics" :key="measure.metric" :measure="measure" :apart="item.apart !== null" />
 							<p v-if="item.facts.lcpElement" class="tk-muted" data-lcp-element>LCP element: <span class="tk-record">{{ item.facts.lcpElement.selector }}</span><template v-if="item.facts.lcpElement.label"> “{{ item.facts.lcpElement.label }}”</template></p>
 						</div>
 					</template>

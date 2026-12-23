@@ -349,7 +349,7 @@ try {
 		assert.ok(await page.locator('[data-ratio-scale] svg').isVisible(), 'the ratio scale draws (R10.81)');
 		await checkLayer('Contrast');
 		await page.evaluate(() => { window.location.hash = '#layer/speed'; });
-		await page.waitForSelector('[data-layer=speed] [data-two-environments]');
+		await page.waitForSelector('[data-layer=speed] [data-apart]');
 		const bar = await page.locator('[data-metric=lcp_ms] [data-measure-side=B] .tk-scale-range').evaluate((el) => { const r = el.getBoundingClientRect(); return [Math.round(r.width), Math.round(r.height)]; });
 		assert.ok(bar[0] > 20 && bar[1] > 4, `the measure bar draws its range (R10.82), got ${bar}`);
 		await checkLayer('Speed');
