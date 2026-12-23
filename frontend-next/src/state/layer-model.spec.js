@@ -46,8 +46,11 @@ describe('layerView: contrast (R10.80, R10.81)', () => {
 		expect(view.omitted).toContain('7 nodes not read');
 	});
 	it('says that the data is not served when no sidecar can be read, and never "no problem"', () => {
-		const view = layerView(CONTRAST, { id: 'contrast', link });
-		expect([view.state, view.notServed, view.folded, view.noPage, view.byPage]).toEqual(['partial', true, null, false, []]);
+		const view = layerView(CONTRAST, { id: 'contrast', link: { reportId: '', adjacent: true } });
+		expect([view.state, view.notServed, view.notRead, view.folded, view.noPage, view.byPage]).toEqual(['partial', true, null, null, false, []]);
+		// With an index.json the page can be the store viewer itself, so the count stays and both reasons show.
+		const store = layerView(CONTRAST, { id: 'contrast', link });
+		expect([store.notServed, store.notRead]).toEqual([false, expect.stringMatching(/^4 contrast sidecars not read: .+ The store viewer does\.$/)]);
 	});
 	it('counts the sidecars that it did not read and calls each count a lower bound', () => {
 		const some = new Map([...VALUES].slice(0, 1));
@@ -77,6 +80,13 @@ describe('layerView: contrast (R10.80, R10.81)', () => {
 	it('says that a page without data has no data, not that the run did not select the layer', () => {
 		const view = layerView(reportOf([page('home', [row('desktop', { a11y: a11y('home') })]), page('bare', [row('desktop', { html: pairOf('html') })])]), { id: 'contrast', page: 'bare', sidecars: sidecarsOf({ 'home desktop': contrast([]) }), link });
 		expect([view.state, view.noPage, view.message, view.pageId]).toEqual(['complete', true, null, 'bare']);
+		const other = reportOf([page('home', [row('desktop', { a11y: a11y('home') })]), page('old', [row('desktop', { a11y: a11y('old') })])]);
+		const old = layerView(other, { id: 'contrast', page: 'old', sidecars: sidecarsOf({ 'home desktop': contrast([]), 'old desktop': { status: 'complete' } }), link });
+		expect(old.message).toBe('This page has no recorded data of this layer. Other pages of the run have it.');
+	});
+	it('reads "not selected" from the whole run, also with a page filter', () => {
+		const report = reportOf([page('home', [row('desktop', { console: pairOf('console') })]), page('shop', [row('desktop', { consent: pairOf('consent') })])], [], strip(LAYER_CHECKS));
+		expect(layerView(report, { id: 'health', page: 'shop', link }).notSelected).toEqual(['security', 'aria', 'interaction', 'site-files']);
 	});
 });
 
@@ -102,18 +112,21 @@ describe('layerView: readability, health and speed (R10.82 to R10.84)', () => {
 	it('shows the metric that fails with its LCP element, and two environments apart', () => {
 		const sample = (value) => Object.fromEntries(Object.keys(METRICS).map((key) => [key, key === 'lcp_ms' ? value : 100]));
 		const side = (value) => ({ state: 'captured', settingsHash: HASH, version: '13', browserVersion: '145', metrics: summarizeSamples([value, value, value].map(sample), 3) });
-		const sidecar = (environmentB) => {
-			const a = side(100), b = side(200), settings = performanceSettings(), budgets = { lcp_ms: 150 };
+		const sidecar = (environmentB, selector = 'main > img', from = 100, to = 200) => {
+			const a = side(from), b = side(to), settings = performanceSettings(), budgets = { lcp_ms: 150 };
 			return { ...comparePerformance(a, b, { environmentA: 'local', environmentB, budgets }), budgets, a: { settings, metrics: a.metrics, suspect: false }, b: { settings, metrics: b.metrics, suspect: false },
-				facts: { a: null, b: { weight: null, lcpElement: { selector: 'main > img', label: 'Hero', samples: 3, agree: true } } } };
+				facts: { a: null, b: { weight: null, lcpElement: { selector, label: 'Hero', samples: 3, agree: true } } } };
 		};
 		const speed = (name, state) => pairOf('lighthouse', state, { diff: { ...provenance(`diff/lighthouse/${name}.json`), changed: false } });
 		const slow = sidecar('local');
+		const fast = sidecar('local', '.fast', 140, 50);
 		const findings = slow.findings.filter((item) => item.cause === 'performance-budget').map((item) => ({ ...item, ...finding('slow', 'desktop', 'lighthouse', 'lighthouse-budget'), layer: 'project' }));
-		const report = reportOf([page('slow', [row('desktop', { lighthouse: speed('slow') })]), page('two', [row('desktop', { lighthouse: speed('two', 'incompatible') })])], findings, strip(LIGHTHOUSE_CHECKS));
-		const view = layerView(report, { id: 'speed', sidecars: sidecarsOf({ 'slow desktop': slow, 'two desktop': sidecar('production') }), link });
-		expect(view.byPage.map((item) => [item.targetId, item.href, item.facts.environments])).toEqual([['slow', '#r-rep1/evidence/slow/desktop/lighthouse', 'same'], ['two', '#r-rep1/evidence/two/desktop/lighthouse', 'two']]);
-		expect(view.byPage[1].view).toMatchObject({ word: 'unclassified', incomplete: 'incompatible' });
+		for (const item of fast.findings) { const made = { ...item, ...finding('fast', 'desktop', 'lighthouse', 'lighthouse-change') }; delete made.runId; findings.push(made); }
+		expect(fast.findings.map((item) => [item.metric, item.state])).toEqual([['lcp_ms', 'improvement']]);
+		const report = reportOf([page('slow', [row('desktop', { lighthouse: speed('slow') })]), page('fast', [row('desktop', { lighthouse: speed('fast') })]), page('two', [row('desktop', { lighthouse: speed('two', 'incompatible') })])], findings, strip(LIGHTHOUSE_CHECKS));
+		const view = layerView(report, { id: 'speed', sidecars: sidecarsOf({ 'slow desktop': slow, 'fast desktop': fast, 'two desktop': sidecar('production', '.two') }), link });
+		expect(view.byPage.map((item) => [item.targetId, item.href, item.facts.environments])).toEqual([['slow', '#r-rep1/evidence/slow/desktop/lighthouse', 'same'], ['fast', '#r-rep1/evidence/fast/desktop/lighthouse', 'same'], ['two', '#r-rep1/evidence/two/desktop/lighthouse', 'two']]);
+		expect(view.byPage[2].view).toMatchObject({ word: 'unclassified', incomplete: 'incompatible' });
 		expect(view.byCause.map((item) => [item.title, item.pages, item.elements])).toEqual([['Largest Contentful Paint (LCP)', 1, [{ selector: 'main > img', label: 'Hero' }]]]);
 	});
 });

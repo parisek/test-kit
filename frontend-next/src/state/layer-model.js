@@ -122,11 +122,13 @@ function causeRow(report, id, item, lcp) {
 	};
 }
 
-// The LCP elements of the pages in the list (R6.58), one line for each element.
-function lcpElements(byPage) {
+// The LCP elements of the pages where LCP fails (R6.58, R10.82), one line for each element. A page where LCP got faster,
+// or whose sides were not compared, is in the list by page but is no failure (src/report/site-layers.js, causes).
+function lcpElements(report, byPage) {
 	const found = new Map();
-	for (const { facts } of byPage) {
-		if (!facts?.lcpElement || !facts.metrics.some((item) => item.metric === 'lcp_ms')) continue;
+	for (const { targetId, viewportId, cell, facts } of byPage) {
+		if (!facts?.lcpElement || cell.state !== 'complete' || !report.findings.some((item) => item.artifact === 'lighthouse' && item.metric === 'lcp_ms'
+			&& item.state !== 'improvement' && item.targetId === targetId && item.viewportId === viewportId)) continue;
 		const { selector, label } = facts.lcpElement;
 		found.set(JSON.stringify([selector, label]), { selector, label });
 	}
@@ -144,17 +146,19 @@ export function layerView(report, { id, page = null, sidecars = new Map(), link 
 	// A page without data of a selected layer is not "not selected in this run".
 	const model = pageId === null || whole.state === 'not-selected' ? whole : layerSelected(source, id) ? siteLayer(source, id, sidecars) : { ...whole, state: 'complete', byPage: [], byCause: [], cells: [], uncomputed: [], folded: 0, notRead: 0, notRecorded: 0 };
 	const omitted = id === 'contrast' ? sum(model.cells, 'omitted') : 0;
-	const lcp = id === 'speed' ? lcpElements(model.byPage) : [];
+	const lcp = id === 'speed' ? lcpElements(report, model.byPage) : [];
 	// R10.81: `serve`, `report --export` and `history --publish` serve no a11y sidecar, so none of them can be read there.
-	const notServed = id === 'contrast' && model.notRead > 0 && sidecars.size === 0;
+	// A published history has an index.json as the store viewer has, so there the text names both reasons.
+	const noneRead = id === 'contrast' && model.notRead > 0 && sidecars.size === 0;
+	const notServed = noneRead && link.adjacent;
 	const unit = id === 'contrast' ? ['contrast sidecar', 'contrast sidecars'] : ['speed sidecar', 'speed sidecars'];
 	return {
 		id, label: LAYER_LABEL[id], state: model.state, pageId, pageUnknown: page !== null && pageId === null, generated: report.meta.generated,
-		message: model.state === 'not-selected' ? TURN_ON[id] : model.state === 'not-recorded' ? NOT_RECORDED[id] : null,
+		message: model.state === 'not-selected' ? TURN_ON[id] : model.state !== 'not-recorded' ? null : pageId === null || whole.state === 'not-recorded' ? NOT_RECORDED[id] : 'This page has no recorded data of this layer. Other pages of the run have it.',
 		// A layer with data of components or of the project only measured no page: never "no problem" (principle 1).
 		noPage: ['complete', 'partial'].includes(model.state) && model.cells.length === 0,
 		notServed,
-		notRead: model.notRead && !notServed ? `${count(model.notRead, unit[0], unit[1])} not read: missing, not valid, or past the bound of 200 files and 64 MiB. Each count is a lower bound.` : null,
+		notRead: model.notRead && !notServed ? `${count(model.notRead, unit[0], unit[1])} not read: missing, not valid, or past the bound of 200 files and 64 MiB. Each count is a lower bound.${noneRead ? ' A published history does not serve the contrast data. The store viewer does.' : ''}` : null,
 		notRecorded: model.state !== 'not-recorded' && model.notRecorded ? `${count(model.notRecorded, 'cell', 'cells')} without recorded data of this layer. ${model.notRecorded === 1 ? 'It counts' : 'They count'} in no list.` : null,
 		omitted: omitted ? `${count(omitted, 'node', 'nodes')} not read: a cell stores at most 500 nodes. Each count is a lower bound.` : null,
 		atLeast: model.notRead > 0 || omitted > 0,
@@ -162,7 +166,7 @@ export function layerView(report, { id, page = null, sidecars = new Map(), link 
 		byCause: model.byCause.map((item) => causeRow(report, id, item, lcp)),
 		uncomputed: model.uncomputed,
 		folded: model.folded ? `${count(model.folded, 'page', 'pages')} ${FOLDED[id][model.folded === 1 ? 0 : 1]}.` : null,
-		notSelected: model.state === 'not-selected' ? [] : model.notSelected,
+		notSelected: model.state === 'not-selected' ? [] : whole.notSelected,
 		siteFiles: model.siteFiles && {
 			changed: model.siteFiles.changed === null ? 'the comparison is not complete' : model.siteFiles.changed ? 'changed' : 'not changed',
 			absent: model.siteFiles.absent === null ? 'the number of absent files is not recorded' : count(model.siteFiles.absent, 'absent file', 'absent files'),

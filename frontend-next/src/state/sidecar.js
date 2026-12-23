@@ -16,6 +16,8 @@ export function sidecarReader(base, { fetch = globalThis.fetch } = {}) {
 		let size = 0;
 		try {
 			if (response.status !== 200 || !response.body) throw new Error('missing');
+			// A file that names its size is refused before it is read.
+			if (Number(response.headers.get('content-length')) > maxBytes) throw new Error('size');
 			const reader = response.body.getReader();
 			for (;;) {
 				const { done, value } = await reader.read();
@@ -26,8 +28,7 @@ export function sidecarReader(base, { fetch = globalThis.fetch } = {}) {
 				chunks.push(value);
 			}
 		} catch (problem) {
-			// The bytes of a refused file count too: the budget bounds what one view reads.
-			budget.read += Math.min(size, left);
+			// As in the reader of `query --layer`, a refused file does not count, so both read the same files (R10.80).
 			abort.abort();
 			throw problem;
 		}

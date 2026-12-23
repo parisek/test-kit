@@ -24,7 +24,8 @@ describe('sidecar reader (R10.81, R10.86)', () => {
 	it('stops at the size of one file, and at the budget of the view', async () => {
 		const large = budgetOf();
 		await expect(sidecarReader(BASE, { fetch: answer(`"${'x'.repeat(100)}"`) })('a.json', { maxBytes: 100, budget: large })).rejects.toThrow('size');
-		expect(large.over).toBe(false);
+		expect(large).toEqual({ read: 0, max: 1000, over: false });
+		await expect(sidecarReader(BASE, { fetch: answer('{}', { headers: { 'content-length': '101' } }) })('a.json', { maxBytes: 100, budget: budgetOf() })).rejects.toThrow('size');
 		const spent = budgetOf(50);
 		await expect(sidecarReader(BASE, { fetch: answer(`"${'x'.repeat(60)}"`) })('a.json', { maxBytes: 100, budget: spent })).rejects.toThrow('bound');
 		expect(spent.over).toBe(true);
