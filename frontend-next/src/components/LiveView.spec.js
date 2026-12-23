@@ -250,6 +250,28 @@ describe('the Live page (R10.17, R10.70, R10.71, R10.76)', () => {
 		vi.useRealTimers();
 	});
 
+	it('counts the ready message of a page that follows within a moment of the load before it', async () => {
+		vi.useFakeTimers();
+		vi.stubGlobal('fetch', respond(index));
+		const wrapper = mount(LiveView, { attachTo: document.body });
+		await flushPromises();
+		const frame = wrapper.findAll('iframe')[0];
+		const ready = () => window.dispatchEvent(new MessageEvent('message', { origin: 'http://127.0.0.1:4101', source: frame.element.contentWindow, data: { type: 'test-kit/live-ready' } }));
+		// Each page answers, before its load or just after it, and sends the person on at once.
+		for (const before of [true, false, true, true]) {
+			if (before) ready();
+			await frame.trigger('load');
+			vi.advanceTimersByTime(20);
+			if (!before) ready();
+			vi.advanceTimersByTime(20);
+		}
+		vi.advanceTimersByTime(15000);
+		await flushPromises();
+		expect(wrapper.find('[data-live-blocked]').exists()).toBe(false);
+		wrapper.unmount();
+		vi.useRealTimers();
+	});
+
 	it('copies the measure command and names its effect (R10.17 item 8)', async () => {
 		vi.stubGlobal('fetch', respond(index));
 		const writeText = vi.fn(async () => {});
@@ -260,6 +282,11 @@ describe('the Live page (R10.17, R10.70, R10.71, R10.76)', () => {
 		await wrapper.find('.tk-live-measure button').trigger('click');
 		await flushPromises();
 		expect(writeText).toHaveBeenCalledWith('test-kit before --config FILE --side local --target home --viewport desktop && test-kit after --config FILE --side production --target home --viewport desktop');
+		expect(wrapper.find('.tk-live-measure').text()).toContain('Copied.');
+		// Another command is not the one that was copied.
+		await wrapper.findAll('.tk-live-pickers select')[1].setValue('production');
+		await flushPromises();
+		expect(wrapper.find('.tk-live-measure').text()).not.toContain('Copied.');
 		wrapper.unmount();
 	});
 
