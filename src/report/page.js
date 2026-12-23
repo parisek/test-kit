@@ -2,7 +2,7 @@
 // viewer (`frontend-next/`) use these functions, so a person and an agent see the same facts (R11.6).
 // Report data is untrusted: every ID is matched against the report, every list is bounded.
 import { findingsFor, targetClass, targetState, WORST_FIRST } from './classify.js';
-import { findingBasis } from './catalog.js';
+import { ABSOLUTE_ARTIFACTS, IMPLICIT_ARTIFACTS, findingBasis } from './catalog.js';
 import { componentEntries, contractClass, COMPONENT_ID } from './component.js';
 import { markCut } from './cut.js';
 
@@ -49,3 +49,24 @@ export const pageContract = (report, entry, component) => contractClass(report, 
 
 // R10.65 item 2: the findings of absolute checks of the page (the check list of R10.30), in report order.
 export const absoluteFindings = (report, entry) => findingsFor(report, entry.id).filter((finding) => findingBasis(report, finding) === 'absolute');
+
+// R8.6, R8.7: what an empty list of absolute findings can say. `ran` counts the results that hold an absolute check and
+// are `complete`; `unmeasured` lists the ones that are not, which say nothing; `unrecorded` lists the results of a report
+// that does not record its checks (`scope.checks`, R9.10), so nothing is claimed about them.
+export function absoluteCoverage(report, entry) {
+	const coverage = { ran: 0, unmeasured: [], unrecorded: [] };
+	const scopes = [...entry.viewports.map((row) => [row.id, row.artifacts]), [null, entry.artifacts]];
+	for (const [viewportId, artifacts] of scopes) {
+		for (const [kind, artifact] of Object.entries(artifacts ?? {})) {
+			if (!artifact || IMPLICIT_ARTIFACTS.includes(kind)) continue;
+			const checks = artifact.scope?.checks;
+			const recorded = ABSOLUTE_ARTIFACTS.includes(kind) || Array.isArray(checks);
+			const absolute = ABSOLUTE_ARTIFACTS.includes(kind) || (recorded && checks.some((checkId) => findingBasis(report, { checkId }) === 'absolute'));
+			if (recorded && !absolute) continue;
+			if (artifact.state !== 'complete') coverage.unmeasured.push({ kind, viewportId, state: artifact.state });
+			else if (recorded) coverage.ran++;
+			else coverage.unrecorded.push({ kind, viewportId });
+		}
+	}
+	return coverage;
+}

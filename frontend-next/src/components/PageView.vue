@@ -137,8 +137,9 @@ const STATE_WORD = { 'not-recorded': 'not recorded' };
 							<span class="tk-verdict" :data-status="item.status"><span class="tk-dot" aria-hidden="true"></span>{{ item.word }}</span>
 						</li>
 					</ul>
-					<p v-else class="tk-muted" data-no-checks>No finding of an absolute check on this page in this run.</p>
+					<p v-for="line in view.checkNotes" :key="line" class="tk-muted" data-check-note>{{ line }}</p>
 					<AllowlistRows v-if="view.allowed.length" :items="view.allowed" />
+					<p class="tk-muted" data-later>Not built yet on this screen: "Open in Live", and the state line of each result, the overrides and the other checks of the catalog in this list. They arrive in later steps of the 2.0 viewer.</p>
 				</template>
 
 				<template v-else>
