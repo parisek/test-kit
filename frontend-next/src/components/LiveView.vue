@@ -16,6 +16,8 @@ import { localTime } from '../state/time.js';
 // `loading` is true while the data source or the history walk is still read: the page then states nothing about a
 // comparison (R10.27 loading, R10.21).
 const props = defineProps({ history: { type: Object, default: null }, adjacentReport: { type: Object, default: null }, adjacent: { type: Boolean, default: false }, loading: { type: Boolean, default: false } });
+// `usable`: /live.json lists sides, so the page shows a comparison and needs its reports (R10.60, R10.73).
+const emit = defineEmits(['usable']);
 
 // The key help turns the single-key shortcuts off (PRODUCT.md, WCAG 2.1.4). Without a provider they are on.
 const shortcuts = inject('shortcuts', ref(true));
@@ -84,7 +86,8 @@ const syncing = computed(() => choice.layout === 'side-by-side' && choice.sync =
 // R10.17 item 3 (#469): `window` makes the frame as tall as the window allows at this scale.
 const height = computed(() => (viewport.value ? frameHeight(choice.height, viewport.value.height, windowHeight.value, factor.value) : 0));
 const frameStyle = computed(() => (viewport.value ? { width: `${viewport.value.width}px`, height: `${height.value}px`, transform: `scale(${factor.value})` } : {}));
-const boxStyle = computed(() => (viewport.value ? { width: `${Math.round(viewport.value.width * factor.value)}px`, height: `${Math.round(height.value * factor.value)}px` } : {}));
+// The width rounds down: two boxes side by side at "fit" never pass the stage (R10.17 item 3).
+const boxStyle = computed(() => (viewport.value ? { width: `${Math.floor(viewport.value.width * factor.value)}px`, height: `${Math.round(height.value * factor.value)}px` } : {}));
 
 function readHash() {
 	if (!index.value?.usable) return;
@@ -156,7 +159,9 @@ function scheduleSettle() {
 // A page whose policy blocks the scroll script never says it is ready.
 // R10.74: a side whose frame fired `load` and sent no ready message within 10 seconds shows "Side did not answer".
 // A ready message that came before the `load` counts; a later one removes the state.
-function retry(side) {
+function retry(side, event) {
+	// The state and its button go away, so the focus moves to the pane that loads again (PRODUCT.md, Accessibility).
+	event.currentTarget.closest('figure')?.focus();
 	clearTimeout(timers[side]);
 	ready[side] = false;
 	blocked[side] = false;
@@ -178,7 +183,8 @@ function onKey(event) {
 	if (!index.value?.usable || event.key !== ' ' || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey || choice.layout !== 'swap') return;
 	if (event.target?.closest?.('input, textarea, select, button, a, iframe, [contenteditable]:not([contenteditable="false"])')) return;
 	event.preventDefault();
-	swap();
+	// A held key swaps once, as the shared key rule says (keys.js).
+	if (!event.repeat) swap();
 }
 async function copy() {
 	try {
@@ -213,6 +219,7 @@ const onHash = () => {
 	write({ replace: true });
 };
 const onResize = () => { windowHeight.value = window.innerHeight; };
+let left = false;
 onMounted(async () => {
 	window.addEventListener('message', onMessage);
 	window.addEventListener('hashchange', onHash);
@@ -222,7 +229,11 @@ onMounted(async () => {
 	try {
 		const response = await fetch(new URL('live.json', location.href), { credentials: 'same-origin', cache: 'no-store', redirect: 'error' });
 		if (!response.ok || !/^application\/json\b/.test(response.headers.get('content-type') ?? '')) throw new Error('no live.json');
-		index.value = readLiveIndex(await response.json(), { viewerOrigin: location.origin });
+		const read = readLiveIndex(await response.json(), { viewerOrigin: location.origin });
+		// The person can leave the page before the answer: the address then names another screen (R10.26, V2).
+		if (left || !isLiveHash(location.hash)) return;
+		index.value = read;
+		if (read?.usable) emit('usable');
 		if (!index.value) throw new Error('no live.json');
 		if (!index.value.usable) unusable.value = true;
 		readHash();
@@ -230,6 +241,7 @@ onMounted(async () => {
 	} catch {
 		failed.value = true;
 	}
+	if (left) return;
 	await nextTick();
 	if (stage.value && typeof ResizeObserver === 'function') {
 		observer = new ResizeObserver(([entry]) => { stageWidth.value = entry.contentRect.width; });
@@ -237,6 +249,7 @@ onMounted(async () => {
 	}
 });
 onUnmounted(() => {
+	left = true;
 	window.removeEventListener('message', onMessage);
 	window.removeEventListener('hashchange', onHash);
 	window.removeEventListener('popstate', onHash);
@@ -310,13 +323,13 @@ watch(stage, (element) => {
 				</template>
 			</aside>
 			<div ref="stage" class="tk-live-stage" :data-layout="choice.layout">
-				<figure v-for="side in ['a', 'b']" :key="side" class="tk-live-pane" :hidden="choice.layout === 'swap' && choice.show !== side">
+				<figure v-for="side in ['a', 'b']" :key="side" class="tk-live-pane" tabindex="-1" :hidden="choice.layout === 'swap' && choice.show !== side">
 					<figcaption>Side {{ side === 'a' ? 'A' : 'B' }}: {{ side === 'a' ? choice.sideA : choice.sideB }}</figcaption>
 					<div v-if="blocked[side]" class="tk-live-state" role="status" :data-live-unreachable="side">
 						<h3>Side did not answer</h3>
 						<p><span class="tk-record">{{ side === 'a' ? choice.sideA : choice.sideB }}</span> · <span class="tk-record">{{ origins[side] }}</span></p>
 						<p>The side did not answer, or its page blocks the scroll script (a policy, a compressed body or a page that is not HTML).</p>
-						<button type="button" class="tk-filter" @click="retry(side)">Retry</button>
+						<button type="button" class="tk-filter" @click="retry(side, $event)">Retry</button>
 					</div>
 					<div class="tk-live-box" :style="boxStyle">
 						<iframe v-if="sources[side]" :ref="setFrame(side)" :key="`${sources[side]} ${choice.viewportId} ${retries[side]}`" class="tk-live-frame" :style="frameStyle" :src="sources[side]" :title="`Side ${side === 'a' ? 'A' : 'B'}: ${side === 'a' ? choice.sideA : choice.sideB}`" sandbox="allow-scripts allow-same-origin allow-popups" referrerpolicy="no-referrer" @load="loaded(side)"></iframe>
@@ -332,6 +345,9 @@ watch(stage, (element) => {
 				<span role="status" class="tk-muted">{{ copied }}</span>
 			</section>
 		</template>
-		<p v-else class="tk-notice" role="status">Loading the live sides.</p>
+		<section v-else class="tk-state" data-state="loading" aria-busy="true">
+			<span class="sr-only">Loading</span>
+			<div v-for="n in 4" :key="n" class="tk-skeleton" aria-hidden="true"></div>
+		</section>
 	</section>
 </template>

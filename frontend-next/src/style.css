@@ -251,6 +251,8 @@ button.tk-tab[aria-selected=true] { color: var(--ui-text); border-bottom-color: 
 .tk-live .tk-state h2 { font-size: 1.125rem; font-weight: 600; margin: 0 0 8px; }
 /* R10.72: the components panel at the left of the frames, collapsible with `[` (DESIGN.md Layout: the only left panel). */
 .tk-live-comparison { margin: 4px 0 0; font-size: 0.8125rem; font-weight: 500; }
+/* The link of 1.x (DESIGN.md, Kept from 1.x) has an underline. */
+.tk-live-comparison a, .tk-live-panel a { color: var(--ui-text); text-decoration: underline; }
 .tk-live-body { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; align-items: start; min-width: 0; }
 .tk-live-body[data-panel=shown] { grid-template-columns: 16rem minmax(0, 1fr); }
 .tk-live-panel { min-width: 0; overflow-wrap: anywhere; border: 1px solid var(--ui-border); border-radius: 0.25rem; padding: 8px 16px; background: var(--ui-surface); }
@@ -260,11 +262,16 @@ button.tk-tab[aria-selected=true] { color: var(--ui-text); border-bottom-color: 
 .tk-live-panel-toggle kbd { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.75rem; }
 .tk-live-panel-toggle { margin-bottom: 8px; }
 @media (pointer: coarse) { .tk-live-panel li a, .tk-live-comparison a { display: inline-flex; align-items: center; min-height: 2.75rem; min-width: 2.75rem; } }
-@media (max-width: 47.99rem) { .tk-live-body[data-panel=shown] { grid-template-columns: minmax(0, 1fr); } }
-/* R10.75: "Open in Live" of Evidence and Page. */
+@media (max-width: 47.99rem) {
+	.tk-live-body[data-panel=shown] { grid-template-columns: minmax(0, 1fr); }
+	/* Above the frames, a long list scrolls in its own box, so the frames stay near. */
+	.tk-live-panel { max-height: 40vh; overflow-y: auto; }
+}
+/* R10.75: "Open in Live" of Evidence and Page, with the underline of the 1.x link. */
+.tk-open-live a { color: var(--ui-text); text-decoration: underline; }
 .tk-open-live { margin: 8px 0; font-size: 0.8125rem; font-weight: 500; }
 @media (pointer: coarse) { .tk-open-live a { display: inline-flex; align-items: center; min-height: 2.75rem; min-width: 2.75rem; } }
 /* R10.74, R10.27 "side not reachable": beside the frame, which stays visible. */
-.tk-live-state { box-sizing: border-box; width: 0; min-width: 100%; margin: 0 0 8px; padding: 8px 16px; border: 1px solid var(--ui-border); border-radius: 0.25rem; background: var(--ui-surface); max-width: 75ch; overflow-wrap: anywhere; }
+.tk-live-state { box-sizing: border-box; width: 0; min-width: min(100%, 75ch, calc(100vw - 4rem)); margin: 0 0 8px; padding: 8px 16px; border: 1px solid var(--ui-border); border-radius: 0.25rem; background: var(--ui-surface); overflow-wrap: anywhere; }
 .tk-live-state h3 { font-size: 1.125rem; font-weight: 600; margin: 0 0 4px; }
 .tk-live-state p { font-size: 0.9375rem; margin: 0 0 8px; }

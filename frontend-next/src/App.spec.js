@@ -52,6 +52,43 @@ describe('App frame (R10.22, R10.28)', () => {
 		expect(wrapper.find('nav a[aria-current=page]').text()).toBe('Runs');
 		wrapper.unmount();
 	});
+	const LIVE = { sides: [{ id: 'local', origin: 'http://127.0.0.1:4101' }, { id: 'production', origin: 'http://127.0.0.1:4102' }],
+		targets: [{ id: 'home', paths: { local: '/', production: '/' } }], viewports: [{ id: 'desktop', width: 1440, height: 900 }] };
+	// `live.json` is fetched by its URL and read as JSON; the other files are read as text.
+	function serveLive(files, live) {
+		serve(files);
+		const base = fetch;
+		vi.stubGlobal('fetch', vi.fn(async (path, options) => (String(path).endsWith('/live.json')
+			? { ok: live !== undefined, headers: { get: () => 'application/json' }, json: async () => live } : base(path, options))));
+	}
+	const asked = () => fetch.mock.calls.map(([path]) => String(path)).filter((path) => path.startsWith('reports/'));
+	it('reads the history for Live only with a usable /live.json, and says that it reads (R10.60, R10.73, R10.27)', async () => {
+		const id = '2026-12-16T10-00-00-000Z-1-abcdef0';
+		const files = { 'index.json': { ...INDEX, reports: [{ ...INDEX.reports[0], id, path: `reports/${id}/report.json` }] }, [`reports/${id}/report.json`]: V4 };
+		serveLive(files);
+		const off = await open('#live');
+		expect(off.find('[data-state=live-off]').exists()).toBe(true);
+		expect(asked()).toEqual([]);
+		off.unmount();
+		serveLive(files, LIVE);
+		const base = fetch;
+		let answer;
+		vi.stubGlobal('fetch', vi.fn((path, options) => (String(path).startsWith('reports/') ? new Promise((done) => { answer = () => done(base(path, options)); }) : base(path, options))));
+		const wrapper = await open('#live');
+		expect(asked()).toEqual([`reports/${id}/report.json`]);
+		expect(wrapper.find('[data-live-comparison]').text()).toBe('Reading the reports.');
+		answer();
+		await flushPromises();
+		expect(wrapper.find('[data-live-comparison] a').attributes('href')).toContain(`#r-${id}`);
+		wrapper.unmount();
+	});
+	it('takes the adjacent report.json as the comparison of Live (R10.73)', async () => {
+		serveLive({ 'report.json': V4 }, LIVE);
+		const wrapper = await open('#live');
+		expect(wrapper.find('[data-live-comparison]').text()).toContain('Last comparison:');
+		expect(wrapper.find('[data-live-panel]').text()).toContain('card');
+		wrapper.unmount();
+	});
 	it('shows the navigation Tests, Runs, Live and the theme toggle', async () => {
 		serve({});
 		const wrapper = await open();
