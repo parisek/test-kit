@@ -1,6 +1,7 @@
 <script setup>
 // Finished run (R10.43, #576, step 1): the run sentence and the delta line, the items to decide (unexplained), the
-// explained items, the scopes that were not measured, the folded line of the matching scopes and "fixed since".
+// explained items, the scopes that were not measured, the folded lines of the other scopes, "fixed since" and
+// "slower than usual" (R10.62).
 // Keys j and k move between the items to decide (R10.29); keys 1 to 4 act on the card in focus (R10.40). The context
 // column holds the decision group of the card in focus and Collected (DESIGN.md "Layout", R10.42). Report data is untrusted: only text nodes,
 // and links built by buildRoute.
@@ -13,9 +14,10 @@ import KeyHelp from './KeyHelp.vue';
 import DecisionGroup from './DecisionGroup.vue';
 import CollectedTray from './CollectedTray.vue';
 import { collectedText, decisionGroup, linesText } from '../state/commands.js';
+import { slowerSentence, slowerView } from '../state/slower-model.js';
 import { clockTime } from '../state/time.js';
 
-const props = defineProps({ route: { type: Object, required: true }, entry: { type: Object, default: null }, adjacent: { type: Boolean, default: false }, newest: { type: Boolean, default: false }, source: { type: String, default: null } });
+const props = defineProps({ route: { type: Object, required: true }, entry: { type: Object, default: null }, adjacent: { type: Boolean, default: false }, newest: { type: Boolean, default: false }, testsKnown: { type: Boolean, default: true }, index: { type: Object, default: null }, history: { type: Object, default: null }, source: { type: String, default: null } });
 const shortcuts = inject('shortcuts', ref(true));
 // R10.42: Collected lives in the memory of the page (viewer state); a reload empties it.
 const collected = inject('collected', ref([]));
@@ -26,6 +28,16 @@ const items = computed(() => (report.value ? runItems(report.value) : null));
 const sentence = computed(() => (items.value ? runSentenceParts(items.value) : []));
 const delta = computed(() => deltaLine(report.value?.delta, clockTime));
 const fixed = computed(() => fixedSince(report.value?.delta));
+// R10.62: the times against the median, from the history walk that Tests uses.
+const slower = computed(() => slowerView({ index: props.index, history: props.history, reportId: props.route.reportId, adjacent: props.adjacent }));
+const slowerText = computed(() => slowerSentence(slower.value));
+// DESIGN.md "Folded line": every list that hides results says how many. A result of an oracle target, of no class,
+// or a match outside a matching cell is in no list and not in the count of cells, so it has its own count.
+const foldedOther = computed(() => {
+	const count = (n, word) => (n ? `${n} ${word} ${n === 1 ? 'result' : 'results'}` : null);
+	const parts = [count(items.value?.matchOther, 'other match'), count(items.value?.oracle, 'oracle'), count(items.value?.unclassified, 'unclassified')].filter(Boolean);
+	return parts.length ? `${parts.join(' · ')} ${(items.value.matchOther + items.value.oracle + items.value.unclassified) === 1 ? 'is' : 'are'} not listed.` : null;
+});
 const title = computed(() => report.value?.meta?.title ?? 'Finished run');
 // R10.21: the 1.x report header line (scope, noFixture, capture warnings) is the run sentence area of Finished run.
 const scopeText = computed(() => (report.value ? headerLine(report.value) : null));
@@ -163,10 +175,10 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onKey));
 			</template>
 
 			<!-- DESIGN.md "Folded line": a count with a link to where the results are. Tests shows the last finished run only. -->
-			<p v-if="items.matchCells" class="tk-muted" data-folded>{{ items.matchCells }} match {{ items.matchCells === 1 ? 'cell is' : 'cells are' }} not listed.<template v-if="!adjacent && newest">{{ " " }}<a href="#tests" data-folded-tests>Open Tests</a> to see them by component.</template><template v-else-if="!adjacent">{{ " " }}Tests shows the last finished run only; the viewport row of an item on its Evidence shows them.</template><template v-else>{{ " " }}This report has no Tests list; the viewport row of an item on its Evidence shows them.</template></p>
+			<p v-if="items.matchCells" class="tk-muted" data-folded>{{ items.matchCells }} match {{ items.matchCells === 1 ? 'cell is' : 'cells are' }} not listed.<template v-if="!adjacent && newest">{{ " " }}<a href="#tests" data-folded-tests>Open Tests</a> to see them by component.</template><template v-else-if="!adjacent && !testsKnown"></template><template v-else-if="!adjacent">{{ " " }}Tests shows the last finished run only; the viewport row of an item on its Evidence shows them.</template><template v-else>{{ " " }}This report has no Tests list; the viewport row of an item on its Evidence shows them.</template></p>
+			<p v-if="foldedOther" class="tk-muted" data-folded-other>{{ foldedOther }}<template v-if="!adjacent && newest">{{ " " }}<a href="#tests">Open Tests</a> to see them by component.</template><template v-else>{{ " " }}The viewport row and the types of an item on its Evidence show them.</template></p>
 
-
-			<p class="tk-muted" data-later>Not built yet on this screen: the thumbnail and the cause of each card, the decision sheet at 390 px, slower than usual, Run details and Exceptions. They arrive in the next steps of the 2.0 viewer.</p>
+			<p class="tk-muted" data-later>Not built yet on this screen: the thumbnail and the cause of each card, the decision sheet at 390 px, the note line of an "Explained (standing)" class, the capture warning line of a cell, Run details and Exceptions. They arrive in the next steps of the 2.0 viewer.</p>
 			</div>
 			<!-- DESIGN.md Layout: the context column (22rem at the right; under the main column below 1024px). -->
 			<aside class="tk-context" aria-label="Run context" data-context>
@@ -182,12 +194,30 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onKey));
 					<li v-for="item in fixed.items" :key="keyOf(item)">
 						<span>{{ titleOf(item.targetId) }} · <span class="tk-record">{{ placeText(item) }}</span></span>
 						<span v-if="item.baselineChanged" class="tk-muted">the baseline changed: run A is new</span>
+						<a v-if="evidence(item)" :href="evidence(item)" data-fixed-evidence>Open evidence</a>
 					</li>
 				</ul>
 				<p v-if="fixed.omitted" class="tk-muted" data-fixed-omitted>The delta counts {{ fixed.omitted }} more fixed {{ fixed.omitted === 1 ? 'result' : 'results' }} that the report does not list.</p>
 			</template>
 				<!-- R10.43, DESIGN.md "Run sentence": "Fixed since" shows only for a complete delta (both runs compare). -->
 				<p v-if="report.delta?.state === 'complete' && !fixed.items.length && !fixed.omitted" class="tk-muted" data-fixed-none>Fixed since: nothing.</p>
+				<!-- R10.21: a part whose data the report does not hold says so, and names what adds it (R9.22). -->
+				<template v-if="!report.delta">
+					<h2>Fixed since</h2>
+					<p class="tk-muted" data-no-delta>Not in this report. <code>after --delta</code> or <code>diff --since</code> adds the change against the previous run.</p>
+				</template>
+				<section aria-labelledby="tk-slower" data-slower>
+					<h2 id="tk-slower">Slower than usual</h2>
+					<p v-if="slower.loading" class="tk-muted" aria-busy="true">Reading the older reports</p>
+					<p v-else-if="slower.note" class="tk-muted" data-slower-note>{{ slower.note }}</p>
+					<template v-else>
+						<ul v-if="slower.items.length" class="tk-list" data-slower-list>
+							<li v-for="item in slower.items" :key="item.targetId"><span>{{ item.title }}</span><span class="tk-muted">{{ item.text }}</span></li>
+						</ul>
+						<p v-if="slowerText" class="tk-muted" data-slower-rest>{{ slowerText }}</p>
+						<p class="tk-muted">Against the median of the last 8 comparable reports, measured on the machine of each run. A change of time is not a finding.</p>
+					</template>
+				</section>
 			</aside>
 			</div>
 		</template>

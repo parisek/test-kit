@@ -119,6 +119,11 @@ describe('sources and states (R10.23, R10.27)', () => {
 
 describe('Finished run and keys (R10.43, R10.29)', () => {
 	const files = (report = V4) => ({ 'index.json': INDEX, 'reports/rep2/report.json': report });
+	const NEWEST = '2026-12-16T10-00-00-000Z-1-abcdef0';
+	const newestFiles = (report) => ({
+		'index.json': { ...INDEX, reports: [INDEX.reports[0], { ...INDEX.reports[0], id: NEWEST, path: `reports/${NEWEST}/report.json` }] },
+		[`reports/${NEWEST}/report.json`]: report,
+	});
 	it('shows the run sentence, the delta line, the cards to decide and the scopes not measured', async () => {
 		serve(files());
 		const wrapper = await open('#r-rep2');
@@ -149,17 +154,74 @@ describe('Finished run and keys (R10.43, R10.29)', () => {
 		report.delta.items.push({ status: 'fixed', targetId: 'home', viewportId: 'desktop', artifact: 'html', stateA: 'complete', stateB: 'complete', classA: 'unexplained', classB: 'match' });
 		report.findings = [];
 		report.runs[1].noFixture = ['card', 'hero'];
-		serve(files(report));
-		const wrapper = await open('#r-rep2');
+		serve(newestFiles(report));
+		const wrapper = await open(`#r-${NEWEST}`);
 		expect(wrapper.find('[data-none-to-decide]').exists()).toBe(true);
 		expect(wrapper.find('[data-scope-line]').text(), 'the 1.x header line (R10.21)').toBe('Not compared: 2 components have no fixture.');
-		// DESIGN.md "Folded line": a count with a link to Tests, which shows the newest report (rep2 here).
+		// DESIGN.md "Folded line": a count with a link to Tests, which shows the newest report.
 		expect(wrapper.find('[data-folded]').text()).toBe('1 match cell is not listed. Open Tests to see them by component.');
 		expect(wrapper.find('[data-folded-tests]').attributes('href')).toBe('#tests');
 		expect(wrapper.find('[data-context] [data-fixed]').text(), 'Fixed since sits in the context column').toContain('Home · desktop · HTML');
 		expect(wrapper.find('[data-fixed]').text()).toContain('the baseline changed: run A is new');
+		expect(wrapper.find('[data-fixed] [data-fixed-evidence]').attributes('href')).toBe(`#r-${NEWEST}/evidence/home/desktop/html`);
 		expect(wrapper.find('[data-delta]').text()).toContain('1 fixed (new baseline)');
 		wrapper.unmount();
+	});
+	it('counts the oracle results that it does not list (DESIGN.md, Folded line)', async () => {
+		const report = structuredClone(V4);
+		report.entries[0].judge = 'oracle';
+		serve(newestFiles(report));
+		const wrapper = await open(`#r-${NEWEST}`);
+		expect(wrapper.find('[data-folded-other]').text()).toMatch(/^\d+ oracle results are not listed\. Open Tests to see them by component\.$/);
+		wrapper.unmount();
+	});
+	it('says that a report without a delta does not hold the change (R10.21)', async () => {
+		const report = structuredClone(V4);
+		delete report.delta;
+		serve(files(report));
+		const wrapper = await open('#r-rep2');
+		expect(wrapper.find('[data-no-delta]').text()).toMatch(/^Not in this report\. after --delta or diff --since adds/);
+		expect(wrapper.find('[data-fixed-none]').exists()).toBe(false);
+		wrapper.unmount();
+	});
+	it('links Tests only from the report that Tests shows, never from a custom folder name (R10.60)', async () => {
+		const report = structuredClone(V4);
+		report.findings = [];
+		serve({ ...newestFiles(report), 'reports/rep2/report.json': report });
+		const wrapper = await open(`#r-${NEWEST}`);
+		expect(wrapper.find('[data-folded-tests]').exists()).toBe(true);
+		window.location.hash = '#r-rep2';
+		window.dispatchEvent(new HashChangeEvent('hashchange'));
+		await flushPromises();
+		// "rep2" sorts after every capture run ID, but the history walk never reads it.
+		expect(wrapper.find('[data-folded]').exists()).toBe(true);
+		expect(wrapper.find('[data-folded-tests]').exists()).toBe(false);
+		wrapper.unmount();
+	});
+	it('lists the items slower than usual from the history, and reads no history for a report outside it (R10.62)', async () => {
+		const id = (n) => `2026-12-18T10-00-0${n}-000Z-1-abcdef0`;
+		const timed = (ms) => {
+			const report = structuredClone(V4);
+			for (const run of report.runs) run.settingsHash = `sha256:${'a'.repeat(64)}`;
+			for (const row of report.entries[0].viewports) {
+				row.durations = { a: ms, b: ms };
+				for (const artifact of Object.values(row.artifacts)) artifact.state = 'complete';
+			}
+			return report;
+		};
+		const rows = [4, 3, 2, 1].map((n) => ({ ...INDEX.reports[0], id: id(n), path: `reports/${id(n)}/report.json` }));
+		const served = { 'index.json': { ...INDEX, reports: [...rows, INDEX.reports[0]] }, 'reports/rep2/report.json': V4 };
+		for (const n of [4, 3, 2, 1]) served[`reports/${id(n)}/report.json`] = timed(n === 4 ? 4000 : 2000);
+		serve(served);
+		const wrapper = await open(`#r-${id(4)}`);
+		expect(wrapper.find('[data-context] [data-slower-list]').text()).toBe('Home4.0 s · median 2.0 s · +100 %');
+		expect(wrapper.find('[data-slower]').text()).toContain('measured on the machine of each run');
+		wrapper.unmount();
+		serve(served);
+		const other = await open('#r-rep2');
+		expect(other.find('[data-slower-note]').text()).toBe('no median: not in the last 10 reports');
+		expect(fetch.mock.calls.filter(([path]) => /^reports\//.test(path)).map(([path]) => path)).toEqual(['reports/rep2/report.json']);
+		other.unmount();
 	});
 	it('shows no delta line and no "Fixed since" for an incompatible delta (R10.43)', async () => {
 		const report = structuredClone(V4);

@@ -47,10 +47,15 @@
 .tk-columns { display: grid; gap: 24px; }
 .tk-main-column, .tk-context { min-width: 0; }
 @media (min-width: 1024px) { .tk-columns { grid-template-columns: minmax(0, 1fr) 22rem; } }
-.tk-context h2:first-child { margin-top: 0; }
+.tk-context > h2:first-child { margin-top: 0; }
 .tk-position { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; margin: 0 0 16px; }
 .tk-position p { margin: 0; }
-.tk-list { margin: 0; padding: 0; list-style: none; }
+.tk-list { margin: 0; padding: 0; list-style: none; font-size: 0.9375rem; }
+/* The link of 1.x (DESIGN.md, Kept from 1.x) has an underline. */
+.tk-list a, [data-folded] a, [data-folded-other] a { color: var(--ui-text); text-decoration: underline; }
+/* Two folded lines keep their 2.75rem touch areas apart. */
+[data-folded], [data-folded-other], [data-later] { margin: 16px 0 0; }
+[data-folded] a, [data-folded-other] a { position: relative; display: inline-flex; align-items: center; min-height: 2rem; }
 .tk-list li { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: baseline; padding: 8px 0; border-bottom: 1px solid var(--ui-border); overflow-wrap: anywhere; }
 .tk-list a { position: relative; display: inline-flex; align-items: center; min-height: 2rem; color: var(--ui-text); }
 /* The decision group (DESIGN.md, Decisions): three labelled groups, the command box in the record style. */
@@ -156,7 +161,7 @@
 .tk-nav a, .tk-icon-button, .tk-filter, .tk-row-title, .tk-chip, .tk-tab, .tk-toggle, .tk-list a { position: relative; }
 @media (pointer: coarse) {
 	.tk-slider input[type=range] { height: 2.75rem; }
-	.tk-nav a::after, .tk-icon-button::after, .tk-filter::after, a.tk-row-title::after, .tk-chip::after, .tk-path a::after, .tk-tab::after, .tk-toggle::after, .tk-list a::after { content: ""; position: absolute; left: 50%; top: 50%; width: max(100%, 2.75rem); height: max(100%, 2.75rem); transform: translate(-50%, -50%); }
+	.tk-nav a::after, .tk-icon-button::after, .tk-filter::after, a.tk-row-title::after, .tk-chip::after, .tk-path a::after, .tk-tab::after, .tk-toggle::after, .tk-list a::after, [data-folded] a::after, [data-folded-other] a::after { content: ""; position: absolute; left: 50%; top: 50%; width: max(100%, 2.75rem); height: max(100%, 2.75rem); transform: translate(-50%, -50%); }
 	/* The bottom border of a tab sits outside its padding box: the hit area moves down by half of it to stay centered. */
 	.tk-tab::after { top: calc(50% + 1px); }
 }

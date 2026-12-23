@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { adaptReport } from '../../../src/report/model.js';
+import { summarize } from '../../../src/report/classify.js';
 import { buildRoute } from './route.js';
 import { changeWord, deltaLine, evidenceRoute, fixedSince, placeText, runItems, runSentence, runSentenceParts } from './decide-model.js';
 
@@ -34,11 +35,61 @@ describe('Finished run model (R10.43)', () => {
 		expect(items.toDecide.map((item) => [item.viewportId, item.artifact, item.change])).toEqual([['desktop', 'screenshot', 'pixel difference 4%']]);
 		expect(items.notMeasured.map((item) => [item.viewportId, item.artifact])).toEqual([['mobile', 'screenshot']]);
 	});
+	it('lists a finding whose artifact the target does not index, and never twice', () => {
+		const target = { id: 'about', title: 'About', viewports: [{ id: 'desktop', state: 'complete', artifacts: { a11y: { state: 'complete', result: { checks: 1 } } } }] };
+		const finding = (artifact, viewportId) => ({ id: `${artifact}-${viewportId}`, targetId: 'about', viewportId, artifact });
+		const run = (findings) => runItems({ ...report, findings, entries: [target] });
+		expect(run([finding('layout', 'desktop')]).toDecide).toEqual([expect.objectContaining({ viewportId: 'desktop', artifact: 'layout', cls: 'unexplained', change: '1 finding' })]);
+		expect(run([finding('a11y', null)]).toDecide.map((item) => [item.viewportId, item.artifact])).toEqual([['desktop', 'a11y']]);
+		// A screenshot finding counts while its cell has a class (`cellClass`); in a failed cell it was not measured (R8.7).
+		expect(run([finding('screenshot', 'desktop')]).toDecide.map((item) => item.artifact)).toEqual(['screenshot']);
+		target.viewports[0].state = 'failed';
+		const failed = run([finding('screenshot', 'desktop')]);
+		expect([failed.toDecide.length, failed.notMeasured.map((item) => item.word)]).toEqual([0, ['capture failed', 'missing']]);
+	});
+	it('lists a measured finding of a scope that is not complete, next to "not measured" (R8.12)', () => {
+		const target = (state) => ({ id: 'about', title: 'About', viewports: [{ id: 'desktop', state: 'complete', artifacts: { content: { state, diff: { checks: 2 } } } }] });
+		const finding = { id: 'f', targetId: 'about', viewportId: 'desktop', artifact: 'content' };
+		const items = runItems({ ...report, findings: [finding], entries: [target('missing')] });
+		expect(items.toDecide).toEqual([expect.objectContaining({ artifact: 'content', cls: 'unexplained', change: '1 finding, the other checks are missing' })]);
+		expect(items.notMeasured.map((item) => item.artifact)).toEqual(['content']);
+		expect(runItems({ ...report, findings: [], entries: [target('missing')] }).toDecide).toEqual([]);
+	});
+	it('never reads better than the counts of Runs (R8.7, R8.12, R11.6)', () => {
+		const checked = [];
+		for (const artifact of ['screenshot', 'html', 'status', 'content', 'a11y', 'behavior', 'layout', 'lint', 'site-files']) for (const viewportId of ['desktop', null])
+			for (const place of ['row', 'target', 'none']) for (const state of ['complete', 'missing', 'failed', 'incompatible']) for (const checks of [0, 2]) for (const cell of ['complete', 'failed']) {
+				const index = { [artifact]: { state, result: { checks } } };
+				const target = { id: 'about', title: 'About', ...(place === 'target' ? { artifacts: index } : {}), viewports: [{ id: 'desktop', state: cell, artifacts: { ...(place === 'row' ? index : { screenshot: { state: 'complete' } }) } }] };
+				const value = { ...report, findings: [{ id: 'f', targetId: 'about', viewportId, artifact }], entries: [target] };
+				for (const report2 of [value, { ...value, findings: [] }]) {
+					const { counts } = summarize(report2), items = runItems(report2);
+					const name = [artifact, String(viewportId), place, state, checks, cell, report2.findings.length].join(' ');
+					// In a failed cell the page may list more: a complete artifact keeps its own class (R11.6).
+					if (counts.unexplained > 0 ? !items.toDecide.length : cell === 'complete' && items.toDecide.length) checked.push(`decide: ${name}`);
+					if (counts.incomplete > 0 && !items.notMeasured.length) checked.push(`not measured: ${name}`);
+					if (runSentence(items).startsWith('No differences') && counts.match !== 1) checked.push(`match: ${name}`);
+				}
+			}
+		// Status evidence has no target scope (R9.9). In that one impossible case the page shows the finding all the same.
+		expect(checked).toEqual(['decide: status null target complete 0 complete 1']);
+	});
+	it('lists a failed cell whose artifacts are complete, and a target without a scope, as not measured (principle 1)', () => {
+		const target = { id: 'about', title: 'About', viewports: [{ id: 'desktop', state: 'failed', artifacts: { html: { state: 'complete' } } }] };
+		const items = runItems({ ...report, findings: [], entries: [target, { id: 'empty', title: 'Empty', viewports: [] }] });
+		expect(items.notMeasured.map((item) => [item.targetId, placeText(item), item.word])).toEqual([['about', 'desktop', 'capture failed'], ['empty', 'whole item', 'missing']]);
+		expect(runSentence(items)).toBe('2 results not measured in 2 items');
+	});
+	it('counts the matching scopes outside a matching cell', () => {
+		const target = { id: 'about', title: 'About', artifacts: { lint: { state: 'complete', result: { checks: 3 } } }, viewports: [{ id: 'desktop', state: 'complete', artifacts: { screenshot: { state: 'complete' }, html: { state: 'complete' } } }] };
+		const items = runItems({ ...report, findings: [{ id: 'f', targetId: 'about', viewportId: 'desktop', artifact: 'html' }], entries: [target] });
+		expect([items.match, items.matchCells, items.matchOther]).toEqual([2, 0, 2]);
+	});
 	it('says "No differences" only when every scope matches', () => {
 		expect(runSentence({ toDecide: [], explained: [], notMeasured: [], match: 4, oracle: 0, unclassified: 0 })).toBe('No differences · 4 results match');
 		// DESIGN.md "Color": each count of the sentence carries its verdict status.
 		expect(runSentenceParts({ toDecide: [], explained: [], notMeasured: [], match: 4, oracle: 0, unclassified: 0 }).map((part) => part.status)).toEqual([null, 'match']);
-		expect(runSentence({ toDecide: [], explained: [], notMeasured: [], match: 4, oracle: 0, unclassified: 1 })).toBe('1 unclassified result');
+		expect(runSentence({ toDecide: [], explained: [], notMeasured: [], match: 4, oracle: 0, unclassified: 1 })).toBe('1 unclassified result · 4 results match');
 		expect(runSentence({ toDecide: [], explained: [], notMeasured: [], match: 0, oracle: 0, unclassified: 0 })).toBe('The report holds no result');
 	});
 	it('writes the delta line only for a complete delta, with the new baseline next to fixed (R9.22)', () => {
@@ -51,7 +102,7 @@ describe('Finished run model (R10.43)', () => {
 		expect(deltaLine({ state: 'incompatible', counts: null, since: { reportId: null, generated: null } }, time)).toBeNull();
 		expect(deltaLine({ state: 'incompatible', counts: { fixed: 2 }, since: { reportId: 'r1', generated: 'x' } }, time), 'counts of an incompatible delta never show').toBeNull();
 		const others = { ...counts, fixed: 0, changed: 0, open: 0, unmeasured: 0, explained: 2, added: 3, gone: 4, skipped: 1 };
-		expect(deltaLine({ ...report.delta, counts: others }, time)).toBe('vs T(2026-12-01T10:05:00.000Z): 2 explained · 3 added · 4 gone · 1 not selected');
+		expect(deltaLine({ ...report.delta, counts: others }, time)).toBe('vs T(2026-12-01T10:05:00.000Z): 2 explained · 3 added · 4 gone · 1 oracle or unclassified');
 		expect(deltaLine(undefined, time)).toBeNull();
 	});
 	it('names the change of a card against the previous run', () => {
