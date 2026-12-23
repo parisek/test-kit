@@ -6,6 +6,7 @@ import { artifactIndex } from '../../../src/report/classify.js';
 import { EVIDENCE_NOTICES, EVIDENCE_TYPES, availabilityText, cellFacts, allowlistRows, evidenceTabsWithClass, checkList, resolveItem, sideNames, viewportRow } from '../state/evidence-model.js';
 import { MODE_LIST } from '../state/compare-model.js';
 import { buildRoute } from '../state/route.js';
+import AllowlistRows from './AllowlistRows.vue';
 import ScreenshotComparison from './evidence/ScreenshotComparison.vue';
 
 // `entry` is the read of the report (state.reports), `source` the URL of its report.json.
@@ -70,18 +71,7 @@ const label = (id) => EVIDENCE_TYPES.find((type) => type.id === id)?.label ?? id
 						<span class="tk-verdict" :data-status="finding.explained ? 'explained' : 'unexplained'"><span class="tk-dot" aria-hidden="true"></span>{{ finding.word }}</span>
 					</li>
 				</ul>
-				<template v-if="allowed.length">
-					<h3 class="tk-checks-label">Allowlist · {{ allowed.length }}</h3>
-					<ul class="tk-check-rows" aria-label="Allowlist" data-allowlist>
-						<li v-for="entry in allowed" :key="entry.key" data-allowlist-entry>
-							<span>{{ entry.title }} <span class="tk-record tk-muted">{{ entry.checkId }}</span></span>
-							<span class="tk-record tk-muted">{{ entry.status }}</span>
-							<span class="tk-muted">Reason: {{ entry.reason }} Owner: {{ entry.owner }}.<template v-if="entry.expires"> Expires: {{ entry.expires }}.</template></span>
-							<span v-if="entry.diagnostic" class="tk-muted">{{ entry.diagnostic }}</span>
-							<span class="tk-record tk-muted" :title="entry.fingerprint">{{ entry.print }}</span>
-						</li>
-					</ul>
-				</template>
+				<AllowlistRows v-if="allowed.length" :items="allowed" />
 			</section>
 			<p v-if="tabs.length" class="tk-muted" data-checks-note>Only the checks set up in the config run. Nothing runs by default.</p>
 			<p class="tk-muted" data-later>Not built yet on this screen: the Accessibility and Design tabs, the cell warning line, the note line of an "Explained (standing)" class, the key help, the short count of a tab, the parts of the check list besides the findings and the allowlist (the state line of each lint or accessibility result, the "no finding" sentence, the overrides and the other checks of the catalog), the run strip and the decision group. They arrive in later steps of the 2.0 viewer; the 1.x viewer shows the whole check list today.</p>

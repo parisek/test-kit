@@ -127,7 +127,9 @@ test('the Page facts: styleguide result, contract on the page, absolute findings
 	const pageEntry = { id: 'home', kind: 'page', title: 'Home', viewports: [{ id: 'desktop', artifacts: { screenshot: complete, behavior: { state: 'complete', result: { checks: 1 }, scope: { checks: ['behavior.card'] } } }, components: { a: map(['card']), b: map(['card', 'hero']) } }] };
 	const value = report({ entries: [card(), wide, pageEntry], findings: [finding('card--wide', 'desktop', 'screenshot'), finding('home', 'desktop', 'content', 'lang'), finding('home', 'desktop', 'screenshot')],
 		checks: { lang: { basis: 'absolute', layer: 'package', title: 'Declared page language' }, screenshot: { basis: 'relative', layer: 'package', title: 'Screenshot difference' } } });
-	assert.deepEqual(styleguideResult(value, 'card'), { class: 'unexplained', byPrefix: true });
+	assert.deepEqual(styleguideResult(value, 'card'), { class: 'unexplained', state: 'complete', byPrefix: true });
+	const failed = { ...card(), id: 'card--failed', viewports: [{ id: 'desktop', artifacts: { screenshot: { state: 'failed' } } }] };
+	assert.equal(styleguideResult({ ...value, entries: [...value.entries, failed] }, 'card').state, 'failed', 'a failed target never hides behind the class (R10.61 item 2)');
 	assert.equal(styleguideResult(value, 'hero'), undefined);
 	assert.equal(styleguideResult(value, '_x'), undefined);
 	assert.equal(pageContract(value, pageEntry, 'card').class, 'match');
@@ -136,4 +138,6 @@ test('the Page facts: styleguide result, contract on the page, absolute findings
 	const long = { ...pageEntry, viewports: [{ ...pageEntry.viewports[0], id: 'v'.repeat(250) }] };
 	assert.equal(pageMap(value, long, { cut: (id) => id })[0].viewportId.length, 250);
 	assert.equal(pageMap(value, long)[0].viewportId.length, 200);
+	const many = { ...pageEntry, viewports: [{ ...pageEntry.viewports[0], components: { a: map([]), b: { ...map(Array.from({ length: 151 }, (_, i) => `c${i}`)), omitted: 3 } } }] };
+	assert.deepEqual(pageMap(value, many, { limit: Infinity }).map((side) => [side.items.length, side.omitted]), [[0, 0], [151, 3]], 'the viewer lists each item of the report (R6.51)');
 });

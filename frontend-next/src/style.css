@@ -184,8 +184,8 @@ button.tk-tab[aria-selected=true] { color: var(--ui-text); border-bottom-color: 
 	.tk-strip li { width: 2.75rem; height: 2.75rem; justify-content: center; }
 	.tk-strip-mark { width: 1rem; height: 2.75rem; }
 	a.tk-strip-mark::after { content: ""; position: absolute; top: 0; bottom: 0; left: -0.875rem; right: -0.875rem; }
-	.tk-target-line > a, .tk-plain-list a { display: inline-flex; align-items: center; min-height: 2.75rem; min-width: 2.75rem; }
+	.tk-target-line > a, .tk-plain-list a, .tk-check-rows a { display: inline-flex; align-items: center; min-height: 2.75rem; min-width: 2.75rem; }
 }
 .tk-target-line .tk-incomplete, .tk-target-line .tk-slower { font-size: 0.8125rem; font-weight: 500; }
 .tk-plain-list { font-size: 0.9375rem; }
-.tk-plain-list .tk-verdict, .tk-atlas th .tk-muted { margin-left: 0.5ch; }
+.tk-plain-list .tk-verdict, .tk-page .tk-atlas th .tk-muted { margin-left: 0.5ch; }
