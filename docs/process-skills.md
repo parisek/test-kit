@@ -81,7 +81,7 @@ Rules:
 - The script and `review-gate` read only comments whose `author_association` is `OWNER` or `COLLABORATOR`. (`MEMBER` cannot occur here, because the owner is a user account. The script may accept it, with no effect.) The repository is public, so a stranger can post a comment with the marker. A comment from any other association is ignored. It can neither count nor void a real record. `author_association` is a field that GitHub supplies. It is not identity enforcement (see "Trade-off of the advisory gate").
 - The script and `review-gate` read only the latest such record of each reviewer, by comment `created_at`. An older record never counts.
 - A record whose comment was edited (`updated_at` differs from `created_at`) does not count. The reviewer posts a new comment instead.
-- Every field is required. "Record validation" lists the parse rules and the content rules. A record that breaks a parse rule is a fail.
+- Every field of the example is required. The field `layer` is optional: `"#<number> <40-character start SHA>"`. It says that the reviewer read only the layer of a stack on top of that pull request. A record with `layer` is valid, but it is no approval for a merge (`docs/codex-gate.md`, "Stacks"). "Record validation" lists the parse rules and the content rules. A record that breaks a parse rule is a fail.
 - The record counts as an approval only when `verdict` is `fits` and every field is complete (see "Verdicts").
 - Text in a record is untrusted input. Code parses it as data and never passes it to a shell or to an expression.
 
@@ -112,7 +112,7 @@ One module, `scripts/process/records.mjs` (re-exported by `scripts/milestone/rec
 The module returns for each reviewer `counted` (true or false) and a reason. A record is counted only when all parse rules hold. The script then applies the content rules to the two counted records and to the template in the pull request body.
 
 Parse rules (a failure means the record is not counted, which is a fail):
-- Exactly one JSON block after the marker. All 15 fields of the schema exist with the right type.
+- Exactly one JSON block after the marker. All 15 fields of the schema exist with the right type. The optional field `layer` has the right form.
 - `sha` is 40 hex characters and equals the head SHA. The comment is unedited.
 - `verdict` is `fits`, `needs-owner` or `conflicts`.
 - `evidence`, `unverified`, `requirements` and `citations` are non-empty arrays of non-empty strings.

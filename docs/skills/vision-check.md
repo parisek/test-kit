@@ -5,7 +5,7 @@ Judge whether an issue or a pull request fits `docs/vision.md`. Design: `docs/pr
 ## Input
 
 - A pull request number and the mode `pr`, or an issue number and the mode `issue`. A caller may give a head SHA and a diff file instead of a number.
-- Make your own diff with `git diff origin/main...HEAD` (against the merge base). If a supplied diff differs from it, use yours and say so in `unverified`. For a layer of a stack (a pull request whose base is the head branch of another open pull request) the caller names the start commit. Then use `git diff <start commit> HEAD`. The work below the layer has its own review. If your diff reverts merged work, the base is stale: give the verdict `needs-owner` and say so.
+- Make your own diff with `git diff origin/main...HEAD` (against the merge base). If a supplied diff differs from it, use yours and say so in `unverified`. For a layer of a stack (a pull request whose base is the head branch of another open pull request) the caller names the start commit. Then use `git diff <start commit> HEAD` and set the field `layer` of the record to `"#<number of the pull request below> <start commit>"`. The work below the layer has its own review. If your diff reverts merged work, the base is stale: give the verdict `needs-owner` and say so.
 - The mode `pr` is a merge review. The mode `issue` is triage. Its output never counts as a merge review.
 
 ## Rules

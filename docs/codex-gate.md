@@ -10,7 +10,7 @@ The Codex review of a pull request runs on the owner's machine (`docs/process.md
 | Set `gate/codex-pending` (`scripts/process/gate-label.sh <PR> codex-pending`, or the label in GitHub) | The same agent | Cloud session |
 | Review every `gate/codex-pending` pull request with green CI | `scripts/process/codex-queue.sh` | Owner's machine |
 | Post the review record and set the commit status `review/codex` | `scripts/process/codex-gate.sh` | Owner's machine |
-| Move the record to a new head when the change is the same (`scripts/process/carry-record.mjs`) | The agent that opened the pull request | Cloud session |
+| Move the record to a new head when the change is the same (`scripts/process/carry-record.mjs`, from a checkout of `main`) | The agent that opened the pull request | Cloud session |
 | Fix or rebut each finding, push, set `gate/codex-pending` again | The agent that opened the pull request | Cloud session |
 
 The cloud agent learns the verdict from the record comment on its watched pull request. Nobody copies a record by hand.
@@ -20,7 +20,7 @@ The cloud agent learns the verdict from the record comment on its watched pull r
 - Codex runs with `codex exec -s workspace-write -c approval_policy="never" -c sandbox_workspace_write.network_access=false`. The flag pins the network off, so no user or project Codex configuration turns it on.
 - The prompt holds `scripts/process/codex-review-prompt.md`, the base branch and the head SHA. It holds no pull request title, body or comment (`docs/process.md`, section 4, reviewer rule 1).
 - Codex runs with `project_doc_max_bytes=0`, so it loads no `AGENTS.md` of the PR head by itself. The queue cleans the shared worktree before each pull request.
-- The specification, `.agent/project.conf`, the review instruction (`docs/skills/vision-check.md`, `docs/process.md`, `docs/vision.md`, `AGENTS.md`) and, for interface work, the design files (`design_files`, #596) come from the default branch, also for a layer of a stack. A change cannot add its own R-number or rewrite its own review.
+- The specification, `.agent/project.conf`, the review instruction (`docs/skills/vision-check.md`, `docs/process.md`, `docs/vision.md`, `AGENTS.md`) and, for interface work, the design files (`design_files`, #596) come from the default branch, also for a layer of a stack. The gate reads all of them from one commit and names that commit in the status (`rules <SHA>`). A change cannot add its own R-number or rewrite its own review.
 - The queue runs `setup` in the PR worktree outside the Codex sandbox. Here it is `npm ci --ignore-scripts`, so no install script of the PR head runs. A head that changes a setup input (`setup_inputs`: the package files, a shrinkwrap and `.npmrc`) gets the trusted setup at the HEAD of the owner's checkout, then `setup_untrusted` (here: nothing). So no `.npmrc` of a PR head can send a token of the owner's shell to another registry. The queue reviews only heads in this repository, never a fork head.
 - The gate reviews a PR against the default branch, or a layer of a stack that ends there ("Stacks" below). It reviews only a head in this repository. It refuses any other base.
 - Codex runs with a clean environment (`env -i`): `PATH`, the locale, `TMPDIR`, the proxy and certificate variables, `CODEX_HOME` (default `~/.codex`, the Codex sign-in) and an empty temporary `HOME`. No `GH_TOKEN` or `NPM_TOKEN` of the shell reaches a test of the PR head, and `~/.config/gh`, `~/.npmrc` and `~/.ssh` are not under its `HOME` (#424). `CODEX_GATE_KEEP_ENV` adds names; a test of the PR head can read each one, so it never names a token.
@@ -28,7 +28,7 @@ The cloud agent learns the verdict from the record comment on its watched pull r
 - Before it posts, the gate scans the record for secrets: token patterns (`ghp_`, `github_pat_`, `npm_`, `sk-`, `xox?-`, `AKIA`, a JWT, a private key block) and the literal secrets of the machine (the token of `gh auth token`, every string of 20 or more characters in `CODEX_HOME/auth.json`, the user part of a kept proxy URL such as `user:password@host`, and the password alone; the user part ends at the last `@`). A gh token or a string of `auth.json` under 20 characters, and a proxy user part or password under 8 characters, is not scanned. The literals stay in memory and reach `grep` through a pipe (#546). It scans the record as posted and a flat copy: the record and the decoded strings of the result, without white space and format characters (zero-width characters, soft hyphen). The `sk-` pattern needs a word boundary before the key, so a key glued to a word is not caught. On a match it posts nothing, sets `review/codex` to `error` and the label `gate/owner`, and never prints the match. The owner reads the PR head before any rerun. The scan catches an accidental leak. It does not catch a deliberate encoding (base64, reversed text).
 - The sandbox can write the worktree, `TMPDIR` and `/tmp`, and a process of the PR head can outlive `codex exec` (#546). So the gate keeps its files (prompt, base copies, result, record) in `CODEX_GATE_DIR`, default `~/.cache/test-kit-codex-gate`, mode 700. It refuses a folder under the worktree, `TMPDIR`, `/tmp` or `/private/tmp`. `CODEX_GATE_SANDBOX_ROOTS` replaces that list except the worktree; only the test script sets it. Codex writes its result there from outside the sandbox. Only the empty `HOME` of Codex stays in `TMPDIR`. The secret scan passes the record to `grep` through a pipe, not a here-string, so no copy goes to `TMPDIR`. The gate reads the record and the specification copy into memory before the check. `check-record.mjs` reads these copies through a pipe, not from the files. The gate scans and posts the same copy and takes the verdict from it. It posts nothing when the record file changed after the check. Each step of the secret scan fails closed: an error (also a failed `gh auth token`) sets `review/codex` to `error`, and nothing is posted.
 - The gate posts at most 20 findings of at most 500 characters each.
-- `mode`, `reviewer` and `sha` come from the script, never from the model.
+- `mode`, `reviewer`, `sha` and `layer` come from the script, never from the model.
 - `check-record.mjs` checks the record before it is posted. An invalid record is not posted. The status is then `error` and the label stays.
 - A reviewer that changes a tracked file fails the gate.
 - The queue reviews a head only when the newest run of each check name on it is green. A push after an approval voids it. The queue then reviews the new head.
@@ -38,32 +38,42 @@ The cloud agent learns the verdict from the record comment on its watched pull r
 A stack is a chain of pull requests. The lowest one targets the default branch. The base of each other one is the head branch of the pull request below it. One queue run reviews all layers, so a stack needs one approval of the owner, not one for each layer.
 
 - The agent sets `gate/codex-pending` on each layer that has green CI and a Claude record.
-- The gate follows the chain through the open pull requests of this repository, at most 10. It refuses a chain with a fork, a loop, a base branch without exactly one open pull request, or an end that is not the default branch.
+- The gate follows the chain through the open pull requests of this repository, at most 10. It refuses a chain with a fork, a loop, a base branch without exactly one open pull request, or an end that is not the default branch. It also refuses a head that has more than one merge base with the layer below.
 - Codex reviews the diff of the layer against the layer below. The prompt says so and names no title and no text of the other pull request, only its number.
-- The status of a layer has the context `review/codex-stack`, not `review/codex`. Its diff against the default branch still holds the layers below, so the record does not allow a merge into the default branch. It counts after a carry.
+- The record of a layer holds the field `layer`: the number of the pull request below and the start commit of the reviewed diff. `check-record.mjs` then says "Not an approval", because the diff against the default branch still holds the layers below. The flag `--layer` checks the record as the review of a layer.
+- The status of a layer has the context `review/codex-stack`, not `review/codex`. Neither the record nor the status allows a merge into the default branch. They count after a carry.
+- The queue does not review a layer again when the layer below it changes. The label `gate/codex-approved` stays. The carry compares the content after the merge of the layer below, and it refuses when the change of the layer is not the same.
 - A layer that cites an R-number which only a lower layer adds gets no record: the specification comes from the default branch. Merge the specification first.
 - After the merge of the layer below: set the base to the default branch, merge the default branch into the layer, and carry the record.
 
 ## Carry a record
 
-A merge of `main` changes the head SHA and voids the record. The change of the pull request is often still the same. `node scripts/process/carry-record.mjs <PR>` tells whether it is. With `--post` it posts a new Codex record for the new head, sets the label and sets `review/codex`. Codex does not run, so the owner approves no run. Run the script from a checkout of `main`, so a pull request cannot supply its own copy.
+A merge of `main` changes the head SHA and voids the record. The change of the pull request is often still the same. `node scripts/process/carry-record.mjs <PR>` tells whether it is. With `--post` it posts a new Codex record for the new head, sets the label and sets `review/codex`. Codex does not run, so the owner approves no run. The script needs git 2.41 or newer.
 
-The change is the same when all of these hold. The left sides are the commit that the gate wrote in its status (`base <SHA>`) and the merge base of `main` and the new head.
+The script does the merge again. It takes the diff that Codex reviewed (the start commit is in the status of the gate) and merges it with the commit of `main` that the new head holds. The new head must hold the same files, with the same bytes and modes, as this merge. So a conflict that a person or an agent resolved in a code file sends the pull request back to the queue.
 
-- Both diffs hold the same files, with the same modes.
-- For each file both blobs are the same, or the hunks are the same: added lines, removed lines, three lines of context and the heading of each hunk. Only line numbers may differ.
-- `CHANGELOG.md` is the one exception. Only its added and removed lines count, without blank lines and group headings, and each added line must be in the section `[Unreleased]`.
+`CHANGELOG.md` is the one exception, because each pull request adds its line at the same place. There the new head must hold:
 
-So a conflict that a person or an agent resolved in a code file sends the pull request back to the queue. The script also refuses when:
+- the text of `main`, without a change outside the section `[Unreleased]`,
+- the same added and removed entries as the reviewed diff. Blank lines and the group headings (`### Added`, `### Changed`, `### Deprecated`, `### Removed`, `### Fixed`, `### Security`) do not count.
 
-- the newest Codex record is edited, is not from the owner or a collaborator, or says `conflicts`,
-- no gate status of the reviewed SHA links that record and names its base (a status from before this rule names no base),
-- the new head already has its own `review/codex` result,
+The script also refuses when:
+
+- the newest Codex record does not parse, is not valid, was edited, or says `conflicts`, or it says `fits` with a blocker. An older record never takes its place. A comment of a person who is not the owner or a collaborator is ignored.
+- no gate status of the reviewed commit belongs to that record and names the start commit and the rules commit (a status from before this rule names neither),
+- the gate ran on a commit after the reviewed one, with any result. This holds also for a record that the secret scan stopped,
+- the label `gate/codex-changes` is on the pull request, or `gate/owner` is on it and the record is an approval,
+- a rule file changed on `main` since the review: the review instruction, `.agent/project.conf`, the specification or a design file,
+- the new head does not hold the reviewed commit, or it has more than one merge base with `main`,
 - the pull request is closed, has a fork head, or does not target the default branch.
+
+The script does not run (exit 2) when its own files differ from the files of `main`. Run it from a checkout of `main`. A pull request that changes the script then cannot judge itself.
 
 A carried `needs-owner` record stays `needs-owner`. The merge rule does not change: the new head needs green CI and a new Claude record, so one reviewer reads the merged state. The rest of `main` can change under a reviewed pull request, as it can when GitHub merges a branch without an update (`docs/process/ruleset-main.json`, `strict_required_status_checks_policy` is `false`). CI on the new head covers that.
 
-Exit codes: 0 the record can move or did move, 1 Codex must review the head, 2 the script could not run.
+When a write fails, run the command again. It finds its own comment, posts no second one, and sets the label and the status.
+
+Exit codes: 0 the record can move, did move or is already there. 1 the record does not move: read the reason. 2 the script could not run.
 
 ## Labels
 

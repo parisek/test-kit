@@ -131,7 +131,9 @@ A stack stays in one repository. Cross-repository migration PRs use issue links.
 Use `gh stack init`, `gh stack add`, and `gh stack submit --auto`. The last command
 creates drafts by default. Keep each PR a draft until final review and CI pass. Use merge commands only under the merge rule below. Assign
 each PR to `parisek`, link its leaf issue, and describe its layer and prerequisites.
-Do not emulate native stacks by changing PR base branches manually.
+Do not emulate native stacks by changing PR base branches manually. One exception: a
+cloud session has no `gh stack`. It sets the base branches by hand and follows
+`docs/codex-gate.md`, "Stacks".
 
 A dependent layer may start before merge only when its prerequisite contract is
 settled, its lower layer passes local checks, and both belong to the same feature
