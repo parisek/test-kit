@@ -8,6 +8,8 @@ import { boundedRead } from '../server/files.js';
 import { buildPublishIndex } from './index-file.js';
 import { prepareReportEvidence } from './report.js';
 import { plainPath, MAX_REPORT_BYTES } from '../delta/store.js';
+import { relativePath } from '../report/safe.js';
+import { MAX_SIDECAR_BYTES } from '../packs/a11y/contrast.js';
 
 // The store viewer (R10.16, #312): the viewer files and `index.json` at the root of the store.
 // It reads the store in place. It copies nothing and replaces no folder. Each write is a temp file plus a rename.
@@ -87,6 +89,20 @@ async function copyViewer(fs, store, fresh, written = []) {
   return true;
 }
 
+// R10.81: the viewer reads the `a11y` sidecars of the contrast layer in place. A browser cannot check the file rules of
+// R6.48, so the index does it: a plain relative path, a regular file, no symbolic link in the path, at most 2 MiB.
+async function contrastProblem(root, report) {
+  const indexes = report.entries.flatMap(entry => [entry.artifacts, ...entry.viewports.map(row => row.artifacts)]).map(artifacts => artifacts?.a11y);
+  for (const index of indexes) {
+    const src = index?.evidence?.src;
+    if (src === undefined || src === null) continue;
+    const reason = `has missing or oversized evidence, or a symbolic link in its path (${src})`;
+    if (!relativePath(src)) return reason;
+    try { if ((await plainPath(root, join(root, src))).size > MAX_SIDECAR_BYTES) return reason; } catch { return reason; }
+  }
+  return null;
+}
+
 // A report is listed with a path only when the viewer can read its evidence in place without active content.
 // Returns null when the report is usable, else the reason. `tests` uses it too, so a report without a path in the
 // index is a gap in the CLI history as well (R10.60, R11.32).
@@ -114,7 +130,7 @@ export async function reportProblem(store, id) {
       if (!info.isFile() || info.size > descriptor.maxBytes) return `has missing or oversized evidence (${src})`;
     } catch { return `has missing or oversized evidence (${src})`; }
   }
-  return null;
+  return contrastProblem(root, prepared.report);
 }
 
 async function build(store, now) {

@@ -83,6 +83,38 @@ test('a symlink that leaves the report folder makes the report unavailable', asy
   assert.match(result.warnings[0], /linked/);
 });
 
+test('an a11y sidecar that fails the file rules makes the report unavailable (R10.81, R6.48)', async t => {
+  const f = await fixture(t);
+  const sidecar = 'runs/b/a11y/home/mobile.json';
+  const make = async (id, body) => {
+    await f.addReport(id);
+    const dir = join(f.store, 'reports', id), file = join(dir, 'report.json');
+    const value = JSON.parse(await readFile(file, 'utf8'));
+    value.entries[0].viewports[0].artifacts.a11y = { state: 'complete', evidence: { src: sidecar, tool: 'test-kit', version: '1.0.0', settingsHash: H1 }, result: { violations: false, checks: 1 } };
+    await writeFile(file, JSON.stringify(value));
+    await mkdir(join(dir, 'runs/b/a11y/home'), { recursive: true });
+    if (body !== null) await writeFile(join(dir, sidecar), body);
+    return dir;
+  };
+  await make('good', '{}');
+  await make('limit', ' '.repeat(2 * 1024 * 1024));
+  await make('large', ' '.repeat(2 * 1024 * 1024 + 1));
+  await make('missing', null);
+  // The link stays inside the folder of the report: the rule refuses it too.
+  await writeFile(join(await make('link', null), 'other.json'), '{}');
+  await symlink('../../../../other.json', join(f.store, 'reports/link', sidecar));
+  const folder = await make('folder', null);
+  await rm(join(folder, 'runs/b/a11y/home'), { recursive: true });
+  await mkdir(join(folder, 'real'));
+  await writeFile(join(folder, 'real/mobile.json'), '{}');
+  await symlink('../../../real', join(folder, 'runs/b/a11y/home'));
+  const result = await refreshStoreViewer({ store: f.store, now: NOW });
+  assert.deepEqual([...result.unavailable].sort(), ['folder', 'large', 'link', 'missing']);
+  assert.match(result.warnings.join('\n'), /report link has missing or oversized evidence, or a symbolic link in its path \(runs\/b\/a11y\/home\/mobile\.json\)/);
+  const paths = Object.fromEntries((await f.index()).reports.map(row => [row.id, row.path]));
+  assert.deepEqual([paths.good, paths.limit, paths.link], ['reports/good/report.json', 'reports/limit/report.json', null]);
+});
+
 test('a report.json that is a symbolic link, inside the store, is listed without a path (R10.60, R11.31)', async t => {
   const f = await fixture(t);
   await f.addReport('rep-1');
