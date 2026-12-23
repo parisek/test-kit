@@ -2,14 +2,16 @@
 // Wave 2.0-1 Shell (#574): the header (R10.22), the hash router (R10.26), the sources (R10.23), the states
 // (R10.27) and Runs (R10.25). The other screens follow in the next pull requests; until then they show
 // the state "not built yet". Every state change goes through the action list of state/viewer.js (R10.7).
-import { computed, onBeforeUnmount, onMounted, watch, watchEffect } from 'vue';
+import { computed, onBeforeUnmount, onMounted, provide, watch, watchEffect } from 'vue';
 import IconTooltip from './components/ui/IconTooltip.vue';
 import EvidenceView from './components/EvidenceView.vue';
+import FinishedRun from './components/FinishedRun.vue';
 import RunReview from './components/RunReview.vue';
 import RunsView from './components/RunsView.vue';
 import TestsView from './components/TestsView.vue';
 import ComponentView from './components/ComponentView.vue';
 import { artifactIndex } from '../../src/report/classify.js';
+import { lastFinished } from '../../src/report/atlas.js';
 import { resolveItem, targetOf } from './state/evidence-model.js';
 import { headerPath } from './state/header-path.js';
 import { chipText, runningRunId } from './state/progress.js';
@@ -17,6 +19,7 @@ import { createRunWatch } from './state/run-watch.js';
 import { clockTime } from './state/time.js';
 import { classifySource, loadSource } from './state/source.js';
 import { createViewer } from './state/viewer.js';
+import { inHistory } from './state/slower-model.js';
 import { historyKey as historyKeyOf, readHistory } from './state/tests-model.js';
 
 const storage = (() => {
@@ -28,6 +31,9 @@ const storage = (() => {
 })();
 const { state, dispatch } = createViewer({ storage, hash: window.location.hash });
 const onHash = () => dispatch('hash', window.location.hash);
+// PRODUCT.md, WCAG 2.1.4: every single-key shortcut reads this view setting.
+provide('shortcuts', computed(() => state.shortcuts));
+provide('setShortcuts', (on) => dispatch('shortcuts', on));
 
 const get = async (path) => {
 	const response = await fetch(path, { cache: 'no-store' });
@@ -98,7 +104,7 @@ const nav = computed(() => [
 const reportKey = computed(() => (state.adjacent ? '' : state.route.reportId));
 const reportSource = computed(() => new URL(state.adjacent ? 'report.json' : `reports/${state.route.reportId}/report.json`, window.location.href).href);
 watch(() => [state.route.screen, state.route.reportId, state.index], async () => {
-	if (state.adjacent || state.route.screen !== 'evidence' || !state.index) return;
+	if (state.adjacent || !['report', 'evidence'].includes(state.route.screen) || !state.index) return;
 	const id = state.route.reportId;
 	if (!state.index.reports.some((row) => row.id === id && row.available)) { dispatch('report-gone', id); return; }
 	// A failed read is read again with the next index read (every 30 seconds while visible).
@@ -116,9 +122,12 @@ watch(() => [state.route.screen, state.route.reportId, state.index], async () =>
 // and keeps each read report in the memory of the page. A new index.json reads it again.
 const historyCache = new Map();
 const HISTORY_SCREENS = ['tests', 'component'];
+// R10.62: Finished run needs the history for "slower than usual", and only for a report that the walk holds.
+const needsHistory = computed(() => HISTORY_SCREENS.includes(state.route.screen)
+	|| (state.route.screen === 'report' && Boolean(state.index) && inHistory(state.index, state.route.reportId)));
 const historyKey = computed(() => (state.index ? historyKeyOf(state.index) : null));
-watch(() => [state.route.screen, historyKey.value], async ([screen, key]) => {
-	if (!HISTORY_SCREENS.includes(screen) || !state.index || state.adjacent || key === null) return;
+watch(() => [needsHistory.value, historyKey.value], async ([needed, key]) => {
+	if (!needed || !state.index || state.adjacent || key === null) return;
 	if (state.history?.key === key) return;
 	dispatch('history-loading', key);
 	const result = await readHistory(state.index, get, historyCache);
@@ -148,12 +157,16 @@ const path = computed(() => headerPath(pathRoute.value, {
 }));
 const themeLabel = computed(() => (state.theme === 'dark' ? 'Light theme' : 'Dark theme'));
 // The page part: a state of R10.27, Runs, or "not built yet" for a screen of a later pull request.
+// R10.60: Tests shows the last finished run, the newest report of the history walk that is not a gap. Until the walk is
+// read, or for an id that it never holds (a folder name that is no capture run ID), no report is that one.
+const newestReport = computed(() => (state.history?.status === 'ready' ? state.history.history[lastFinished(state.history.history)]?.reportId ?? null : null));
 const view = computed(() => {
 	if (state.source === 'loading') return 'loading';
 	if (state.source === 'error') return 'error';
 	if (state.source === 'none') return 'no-data';
 	if (state.route.screen === 'run' && state.index && state.route.runId) return 'run';
 	if (state.route.screen === 'evidence' && (state.index || state.adjacent)) return 'evidence';
+	if (state.route.screen === 'report' && (state.index || state.adjacent)) return 'report';
 	if (state.route.screen === 'tests' && state.index) return 'tests';
 	if (state.route.screen === 'component' && state.index && state.route.id) return 'component';
 	if (state.route.screen === 'runs' && state.index) {
@@ -207,6 +220,7 @@ const view = computed(() => {
 		<TestsView v-else-if="view === 'tests'" :index="state.index" :history="state.history" :route="state.route" :running="Boolean(chip)" @query="replaceHash" />
 		<ComponentView v-else-if="view === 'component'" :key="state.route.id" :index="state.index" :history="state.history" :id="state.route.id" :running="Boolean(chip)" @missing="(id) => dispatch('item-gone', id)" />
 		<EvidenceView v-else-if="view === 'evidence'" :route="state.route" :entry="state.reports[reportKey] ?? null" :source="reportSource" :adjacent="state.adjacent" @gone="(notice) => dispatch('evidence-gone', notice)" />
+		<FinishedRun v-else-if="view === 'report'" :key="reportKey" :route="state.route" :entry="state.reports[reportKey] ?? null" :adjacent="state.adjacent" :newest="newestReport === state.route.reportId" :tests-known="!needsHistory || state.history?.status === 'ready'" :index="state.index" :history="state.history" />
 		<RunReview v-else-if="view === 'run'" :key="state.route.runId" :run-id="state.route.runId" :entry="state.progress[state.route.runId] ?? null" :report-id="state.runReport[state.route.runId] ?? null" />
 		<section v-else class="tk-state" data-state="not-built">
 			<h1>Not built yet</h1>
