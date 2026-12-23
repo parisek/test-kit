@@ -458,6 +458,18 @@ try {
 		await page.frameLocator('iframe >> nth=1').locator('body').waitFor();
 		await page.waitForTimeout(2500);
 		assert.equal(await page.locator('[data-live-unreachable]').count(), 0, `both sides answer the scroll script at ${width} px`);
+		// A side page that scrolls to its own element moves inside its frame; the frame stays at the corner of its box (R10.17 item 3).
+		await page.frameLocator('iframe >> nth=0').locator('body').evaluate((body) => {
+			const mark = document.createElement('i');
+			mark.style.cssText = 'position: absolute; right: 0; bottom: 0';
+			body.style.position = 'relative';
+			body.append(mark);
+			for (const at of ['center', 'start']) mark.scrollIntoView({ block: at, inline: at });
+			mark.remove();
+			scrollTo(0, 0);
+		});
+		await page.waitForTimeout(200);
+		assert.deepEqual(await page.locator('.tk-live-box').first().evaluate((box) => [box.scrollLeft, box.scrollTop]), [0, 0], `the frame stays in its box at ${width} px`);
 		const scroll = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
 		assert.ok(scroll <= 0, `no horizontal page scroll on Live at ${width} px, got ${scroll}`);
 		if (width === 390) {

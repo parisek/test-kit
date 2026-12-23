@@ -123,7 +123,10 @@ function swap() {
 	if (!index.value?.usable || choice.layout !== 'swap') return;
 	const from = choice.show;
 	const to = from === 'a' ? 'b' : 'a';
+	// After Retry the focus is on the pane: it goes to the pane that takes its place.
+	const held = document.activeElement?.matches?.('.tk-live-pane');
 	choice.show = to;
+	if (held) nextTick(() => stage.value?.querySelector('.tk-live-pane:not([hidden])')?.focus());
 	post(to, { type: 'test-kit/live-scroll-to', ratio: ratio[from] });
 	write({ replace: true });
 }

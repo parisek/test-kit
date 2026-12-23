@@ -391,6 +391,12 @@ describe('the Live page (R10.17, R10.70, R10.71, R10.76)', () => {
 		await flushPromises();
 		expect(wrapper.find('[data-live-other-unreachable]').exists()).toBe(false);
 		expect(wrapper.find('[data-live-unreachable=b]').isVisible()).toBe(true);
+		// Retry puts the focus on the pane; a swap takes it to the other pane, not to the page.
+		await wrapper.find('[data-live-unreachable=b] button').trigger('click');
+		expect(document.activeElement).toBe(wrapper.findAll('figure')[1].element);
+		document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: ' ', bubbles: true }));
+		await flushPromises();
+		expect(document.activeElement).toBe(wrapper.findAll('figure')[0].element);
 		wrapper.unmount();
 		vi.useRealTimers();
 	});

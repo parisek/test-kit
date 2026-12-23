@@ -241,7 +241,8 @@ button.tk-tab[aria-selected=true] { color: var(--ui-text); border-bottom-color: 
 .tk-live-pane { margin: 0; min-width: 0; }
 .tk-live-pane[hidden] { display: none; }
 .tk-live-pane figcaption { width: 0; min-width: 100%; margin-bottom: 4px; font-size: 0.8125rem; font-weight: 500; color: var(--ui-muted); overflow-wrap: anywhere; }
-.tk-live-box { overflow: hidden; border: 1px solid var(--ui-border); background: var(--ui-surface); }
+/* `clip`, not `hidden`: a side page that scrolls to its own element must not scroll the box (R10.17 item 3). */
+.tk-live-box { overflow: clip; border: 1px solid var(--ui-border); background: var(--ui-surface); }
 .tk-live-frame { display: block; border: 0; transform-origin: 0 0; background: #fff; }
 /* As in 1.x: a side page without its own background shows on white, also in the dark theme (R10.70). */
 .tk-live-measure { margin-top: 24px; max-width: 75ch; }
