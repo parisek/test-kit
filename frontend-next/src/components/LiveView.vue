@@ -15,9 +15,9 @@ import { localTime } from '../state/time.js';
 // R10.73: the history walk of R10.60 (`{ status, history }`) or the adjacent report.json (already adapted).
 // `loading` is true while the data source or the history walk is still read: the page then states nothing about a
 // comparison (R10.27 loading, R10.21).
-const props = defineProps({ history: { type: Object, default: null }, adjacentReport: { type: Object, default: null }, adjacent: { type: Boolean, default: false }, loading: { type: Boolean, default: false } });
+const props = defineProps({ history: { type: Object, default: null }, adjacentReport: { type: Object, default: null }, adjacent: { type: Boolean, default: false }, loading: { type: Boolean, default: false }, sidebar: { type: Boolean, default: true } });
 // `usable`: /live.json lists sides, so the page shows a comparison and needs its reports (R10.60, R10.73).
-const emit = defineEmits(['usable']);
+const emit = defineEmits(['usable', 'sidebar']);
 
 // The key help turns the single-key shortcuts off (PRODUCT.md, WCAG 2.1.4). Without a provider they are on.
 const shortcuts = inject('shortcuts', ref(true));
@@ -39,14 +39,13 @@ const ready = { a: false, b: false };
 const loadedAt = { a: -Infinity, b: -Infinity };
 const blocked = reactive({ a: false, b: false });
 const copied = ref('');
-// R10.72: the `[` key shows or hides the components panel; the choice is the view setting of the 1.x side list
-// (storage key `test-kit-sidebar`, R10.28). Storage is optional (R10.9).
-const PANEL_KEY = 'test-kit-sidebar';
-const readPanel = () => { try { return window.localStorage.getItem(PANEL_KEY) !== 'hidden'; } catch { return true; } };
-const panelShown = ref(readPanel());
+// R10.72: the `[` key and the toggle show or hide the components panel. The choice is a view setting of the store.
+const panelToggle = ref(null);
+const panelBox = ref(null);
 function togglePanel() {
-	panelShown.value = !panelShown.value;
-	try { window.localStorage.setItem(PANEL_KEY, panelShown.value ? 'visible' : 'hidden'); } catch { /* Storage is optional (R10.9). */ }
+	// A panel that hides with the focus inside it gives the focus to its toggle.
+	if (props.sidebar && panelBox.value?.contains(document.activeElement)) panelToggle.value?.focus();
+	emit('sidebar');
 }
 const historyLoading = computed(() => props.loading);
 const comparison = computed(() => comparisonOf({ adjacentReport: props.adjacent ? props.adjacentReport : null, history: props.history?.status === 'ready' ? props.history.history : [] }, choice.targetId, choice.viewportId));
@@ -119,7 +118,8 @@ function onMessage(event) {
 	for (const side of ['a', 'b']) {
 		if (!origins.value[side] || event.origin !== origins.value[side] || event.source !== frames[side]?.contentWindow) continue;
 		const data = event.data;
-		if (data?.type === 'test-kit/live-ready') answered(side);
+		// A new page stands at its top: a swap must not send the position of the page before it.
+		if (data?.type === 'test-kit/live-ready') { ratio[side] = 0; answered(side); }
 		if (data?.type === 'test-kit/live-scroll' && validRatio(data.ratio)) {
 			ratio[side] = data.ratio;
 			// R10.17 item 2 (#468): side by side with sync on, the other frame follows by ratio.
@@ -161,6 +161,7 @@ function answered(side) {
 function loaded(side) {
 	clearTimeout(timers[side]);
 	if (ready[side]) { ready[side] = false; loadedAt[side] = -Infinity; return; }
+	ratio[side] = 0;
 	loadedAt[side] = performance.now();
 	timers[side] = setTimeout(() => { blocked[side] = true; }, 2000);
 }
@@ -297,9 +298,9 @@ watch(stage, (element) => {
 			<p v-if="choice.height === 'window' && viewport && height > viewport.height" class="tk-note">The frame is {{ height }} px tall, not {{ viewport.height }} px. Elements sized by the viewport height (<code>100vh</code>) grow with it.</p>
 			<p v-if="!targets.length" class="tk-note">No target has a path on both picked sides.</p>
 			<!-- One toggle that stays in place, as the 1.x side list toggle: the focus stays on it (DESIGN.md "Kept from 1.x"). -->
-			<button type="button" class="tk-filter tk-button tk-live-panel-toggle" aria-controls="live-panel" :aria-expanded="panelShown ? 'true' : 'false'" :aria-keyshortcuts="shortcuts ? '[' : undefined" data-live-panel-toggle @click="togglePanel">{{ panelShown ? 'Hide components' : 'Show components' }} <kbd v-if="shortcuts">[</kbd></button>
-			<div class="tk-live-body" :data-panel="panelShown ? 'shown' : 'hidden'">
-			<aside v-show="panelShown" id="live-panel" class="tk-live-panel" aria-labelledby="live-panel-title" data-live-panel>
+			<button ref="panelToggle" type="button" class="tk-filter tk-button tk-live-panel-toggle" aria-controls="live-panel" :aria-expanded="sidebar ? 'true' : 'false'" :aria-keyshortcuts="shortcuts ? '[' : undefined" data-live-panel-toggle @click="togglePanel">{{ sidebar ? 'Hide components' : 'Show components' }} <kbd v-if="shortcuts">[</kbd></button>
+			<div class="tk-live-body" :data-panel="sidebar ? 'shown' : 'hidden'">
+			<aside v-show="sidebar" ref="panelBox" id="live-panel" class="tk-live-panel" aria-labelledby="live-panel-title" data-live-panel>
 				<h2 id="live-panel-title">Components</h2>
 				<p v-if="historyLoading" class="tk-note">Reading the reports.</p>
 				<p v-else-if="!panel" class="tk-note">no comparison of this page yet</p>

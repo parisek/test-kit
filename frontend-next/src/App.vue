@@ -2,7 +2,7 @@
 // Wave 2.0-1 Shell (#574): the header (R10.22), the hash router (R10.26), the sources (R10.23), the states
 // (R10.27) and Runs (R10.25). The other screens follow in the next pull requests; until then they show
 // the state "not built yet". Every state change goes through the action list of state/viewer.js (R10.7).
-import { computed, markRaw, onBeforeUnmount, onMounted, provide, ref, watch, watchEffect } from 'vue';
+import { computed, markRaw, onBeforeUnmount, onMounted, provide, watch, watchEffect } from 'vue';
 import IconTooltip from './components/ui/IconTooltip.vue';
 import EvidenceView from './components/EvidenceView.vue';
 import FinishedRun from './components/FinishedRun.vue';
@@ -32,7 +32,7 @@ const storage = (() => {
 		return undefined;
 	}
 })();
-const { state, dispatch } = createViewer({ storage, hash: window.location.hash });
+const { state, dispatch } = createViewer({ storage, hash: window.location.hash, narrow: Boolean(window.matchMedia?.('(max-width: 860px)').matches) });
 const onHash = () => dispatch('hash', window.location.hash);
 // PRODUCT.md, WCAG 2.1.4: every single-key shortcut reads this view setting.
 provide('shortcuts', computed(() => state.shortcuts));
@@ -126,10 +126,8 @@ watch(() => [state.route.screen, state.route.reportId, state.index], async () =>
 const historyCache = new Map();
 const HISTORY_SCREENS = ['tests', 'component', 'page'];
 // R10.60, R10.73: the Live page shows its comparison only with a usable /live.json, so it reads no history before that.
-const liveUsable = ref(false);
-watch(() => state.route.screen, (screen) => { if (screen !== 'live') liveUsable.value = false; });
 // R10.62: Finished run needs the history for "slower than usual", and only for a report that the walk holds.
-const needsHistory = computed(() => HISTORY_SCREENS.includes(state.route.screen) || (state.route.screen === 'live' && liveUsable.value)
+const needsHistory = computed(() => HISTORY_SCREENS.includes(state.route.screen) || (state.route.screen === 'live' && state.liveUsable)
 	|| (state.route.screen === 'report' && Boolean(state.index) && inHistory(state.index, state.route.reportId)));
 const historyKey = computed(() => (state.index ? historyKeyOf(state.index) : null));
 watch(() => [needsHistory.value, historyKey.value], async ([needed, key]) => {
@@ -238,7 +236,7 @@ const view = computed(() => {
 		<ComponentView v-else-if="view === 'component'" :key="state.route.id" :index="state.index" :history="state.history" :id="state.route.id" :running="Boolean(chip)" @missing="(id) => dispatch('item-gone', id)" />
 		<PageView v-else-if="view === 'page'" :key="state.route.id" :index="state.index" :history="state.history" :id="state.route.id" :running="Boolean(chip)" @missing="(id) => dispatch('item-gone', id)" />
 		<EvidenceView v-else-if="view === 'evidence'" :route="state.route" :entry="state.reports[reportKey] ?? null" :source="reportSource" :adjacent="state.adjacent" @gone="(notice) => dispatch('evidence-gone', notice)" />
-		<LiveView v-else-if="view === 'live'" :history="state.history" :adjacent="state.adjacent" :adjacent-report="adjacentReport" :loading="liveLoading" @usable="liveUsable = true" />
+		<LiveView v-else-if="view === 'live'" :history="state.history" :adjacent="state.adjacent" :adjacent-report="adjacentReport" :loading="liveLoading" :sidebar="state.sidebar" @usable="dispatch('live-usable')" @sidebar="dispatch('sidebar')" />
 		<FinishedRun v-else-if="view === 'report'" :key="reportKey" :route="state.route" :entry="state.reports[reportKey] ?? null" :adjacent="state.adjacent" :newest="newestReport === state.route.reportId" :tests-known="!needsHistory || state.history?.status === 'ready'" :index="state.index" :history="state.history" />
 		<RunReview v-else-if="view === 'run'" :key="state.route.runId" :run-id="state.route.runId" :entry="state.progress[state.route.runId] ?? null" :report-id="state.runReport[state.route.runId] ?? null" />
 		<section v-else class="tk-state" data-state="not-built">

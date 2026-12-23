@@ -3,8 +3,9 @@ import { flushPromises, mount } from '@vue/test-utils';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { adaptReport } from '../../../src/report/model.js';
-import { ref } from 'vue';
+import { h, ref } from 'vue';
 import LiveView from './LiveView.vue';
+import { createViewer } from '../state/viewer.js';
 
 // The v4 fixture: target home at desktop, both runs on side local; side b lists button, card and header.
 const v4 = () => adaptReport(JSON.parse(readFileSync(resolve(process.cwd(), '../tests/fixtures/reports/v4.json'), 'utf8')));
@@ -17,6 +18,11 @@ const index = {
 };
 function respond(body, ok = true) {
 	return vi.fn(async () => ({ ok, headers: { get: () => 'application/json' }, json: async () => body }));
+}
+// The page with the panel setting of the store, as the App gives it.
+function mountStored(props, options) {
+	const { state, dispatch } = createViewer({ storage: window.localStorage, hash: '#live', ...options });
+	return mount({ render: () => h(LiveView, { ...props, sidebar: state.sidebar, onSidebar: () => dispatch('sidebar') }) }, { attachTo: document.body });
 }
 
 describe('the Live page (R10.17, R10.70, R10.71, R10.76)', () => {
@@ -168,7 +174,7 @@ describe('the Live page (R10.17, R10.70, R10.71, R10.76)', () => {
 		vi.stubGlobal('fetch', respond(index));
 		window.localStorage.removeItem('test-kit-sidebar');
 		const history = { status: 'ready', history: [{ reportId: RID, report: v4() }] };
-		const wrapper = mount(LiveView, { props: { history }, attachTo: document.body });
+		const wrapper = mountStored({ history });
 		await flushPromises();
 		const line = wrapper.find('[data-live-comparison] a');
 		expect(line.attributes('href')).toBe(`#r-${RID}/evidence/home/desktop`);
@@ -191,6 +197,13 @@ describe('the Live page (R10.17, R10.70, R10.71, R10.76)', () => {
 		expect(wrapper.find('[data-live-panel]').isVisible()).toBe(false);
 		expect(toggle.attributes('aria-expanded')).toBe('false');
 		expect(window.localStorage.getItem('test-kit-sidebar')).toBe('hidden');
+		// `[` with the focus on a link inside the panel gives the focus to the toggle.
+		await toggle.trigger('click');
+		panel.find('a').element.focus();
+		document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: '[', bubbles: true }));
+		await flushPromises();
+		expect(wrapper.find('[data-live-panel]').isVisible()).toBe(false);
+		expect(document.activeElement).toBe(toggle.element);
 		// The toggle stays in place, so the focus stays on it after a click.
 		toggle.element.focus();
 		await toggle.trigger('click');
@@ -336,14 +349,45 @@ describe('the Live page (R10.17, R10.70, R10.71, R10.76)', () => {
 		vi.useRealTimers();
 	});
 
-	it('opens with the panel as the person left it (R10.72, R10.28)', async () => {
-		window.localStorage.setItem('test-kit-sidebar', 'hidden');
+	it('swaps to the top of a page that the person opened in a frame (R10.17 item 2)', async () => {
 		vi.stubGlobal('fetch', respond(index));
 		const wrapper = mount(LiveView, { attachTo: document.body });
 		await flushPromises();
-		expect(wrapper.find('[data-live-panel]').isVisible()).toBe(false);
-		expect(wrapper.find('[data-live-panel-toggle]').attributes('aria-expanded')).toBe('false');
+		const [a, b] = wrapper.findAll('iframe').map((frame) => frame.element);
+		const toB = vi.spyOn(b.contentWindow, 'postMessage').mockImplementation(() => {});
+		const toA = vi.spyOn(a.contentWindow, 'postMessage').mockImplementation(() => {});
+		const say = (data) => window.dispatchEvent(new MessageEvent('message', { origin: 'http://127.0.0.1:4101', source: a.contentWindow, data }));
+		const swap = () => document.body.dispatchEvent(new KeyboardEvent('keydown', { key: ' ', bubbles: true }));
+		say({ type: 'test-kit/live-scroll', ratio: 0.9 });
+		say({ type: 'test-kit/live-ready' });
+		swap();
+		expect(toB).toHaveBeenLastCalledWith({ type: 'test-kit/live-scroll-to', ratio: 0 }, 'http://127.0.0.1:4102');
+		swap();
+		say({ type: 'test-kit/live-scroll', ratio: 0.9 });
+		// The next page has no scroll script: only its load tells.
+		await wrapper.findAll('iframe')[0].trigger('load');
+		await wrapper.findAll('iframe')[0].trigger('load');
+		swap();
+		expect(toB).toHaveBeenLastCalledWith({ type: 'test-kit/live-scroll-to', ratio: 0 }, 'http://127.0.0.1:4102');
+		expect(toA).toHaveBeenCalled();
 		wrapper.unmount();
+	});
+
+	it('opens with the panel as the person left it, and hidden in a narrow window (R10.72, R10.28)', async () => {
+		vi.stubGlobal('fetch', respond(index));
+		const shown = async (stored, options) => {
+			window.localStorage.removeItem('test-kit-sidebar');
+			if (stored) window.localStorage.setItem('test-kit-sidebar', stored);
+			const wrapper = mountStored({}, options);
+			await flushPromises();
+			const result = [wrapper.find('[data-live-panel]').isVisible(), wrapper.find('[data-live-panel-toggle]').attributes('aria-expanded')];
+			wrapper.unmount();
+			return result;
+		};
+		expect(await shown('hidden')).toEqual([false, 'false']);
+		expect(await shown(null)).toEqual([true, 'true']);
+		expect(await shown(null, { narrow: true })).toEqual([false, 'false']);
+		expect(await shown('visible', { narrow: true })).toEqual([true, 'true']);
 		window.localStorage.removeItem('test-kit-sidebar');
 	});
 

@@ -440,10 +440,14 @@ try {
 		assert.deepEqual(await page.locator('[data-panel-side="Side A"] a').allTextContents(), ['button', 'card', 'header']);
 		assert.match(await page.locator('[data-panel-side="Side B"]').textContent(), /not in the last run/);
 		await page.locator('[data-live-sentence]').click();
+		// With no stored choice the panel starts hidden at 860 px or less and shown above it.
+		const first = width <= 860 ? 'hidden' : 'visible';
+		const second = width <= 860 ? 'visible' : 'hidden';
+		await page.waitForSelector('[data-live-panel]', { state: first });
 		await page.keyboard.press('[');
-		await page.waitForSelector('[data-live-panel]', { state: 'hidden' });
+		await page.waitForSelector('[data-live-panel]', { state: second });
 		await page.keyboard.press('[');
-		await page.waitForSelector('[data-live-panel]', { state: 'visible' });
+		await page.waitForSelector('[data-live-panel]', { state: first });
 		assert.equal(await page.locator('[data-live-sentence]').textContent(), 'live pages, not evidence · no verdict here');
 		assert.deepEqual(await page.locator('[data-path] a').allTextContents(), ['Live'], 'the path of the Live page is "Live" (R10.70)');
 		assert.deepEqual(await page.locator('iframe').evaluateAll((frames) => frames.map((frame) => frame.getAttribute('src'))), [`${sides[0].origin}/`, `${sides[1].origin}/start`]);
@@ -465,7 +469,8 @@ try {
 		const scroll = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
 		assert.ok(scroll <= 0, `no horizontal page scroll on Live at ${width} px, got ${scroll}`);
 		if (width === 390) {
-			const missed = await page.evaluate(() => [...document.querySelectorAll('nav a, main button, main select, header a, main a')].filter((el) => {
+			// A control of a hidden panel has no box and is not a target.
+			const missed = await page.evaluate(() => [...document.querySelectorAll('nav a, main button, main select, header a, main a')].filter((el) => el.getClientRects().length).filter((el) => {
 				el.scrollIntoView({ block: 'center', inline: 'center' });
 				const r = el.getBoundingClientRect();
 				const cx = r.left + r.width / 2, cy = r.top + r.height / 2;
