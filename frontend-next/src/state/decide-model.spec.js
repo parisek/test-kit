@@ -44,6 +44,14 @@ describe('Finished run model (R10.43)', () => {
 		const missing = run([finding('screenshot', 'desktop')]);
 		expect([missing.toDecide.length, missing.notMeasured.map((item) => item.word)]).toEqual([0, ['missing']]);
 	});
+	it('lists a measured finding of a scope that is not complete, next to "not measured" (R8.12)', () => {
+		const target = (state) => ({ id: 'about', title: 'About', viewports: [{ id: 'desktop', state: 'complete', artifacts: { content: { state, diff: { checks: 2 } } } }] });
+		const finding = { id: 'f', targetId: 'about', viewportId: 'desktop', artifact: 'content' };
+		const items = runItems({ ...report, findings: [finding], entries: [target('missing')] });
+		expect(items.toDecide).toEqual([expect.objectContaining({ artifact: 'content', cls: 'unexplained', change: '1 finding, the other checks are missing' })]);
+		expect(items.notMeasured.map((item) => item.artifact)).toEqual(['content']);
+		expect(runItems({ ...report, findings: [], entries: [target('missing')] }).toDecide).toEqual([]);
+	});
 	it('counts the matching scopes outside a matching cell', () => {
 		const target = { id: 'about', title: 'About', artifacts: { lint: { state: 'complete', result: { checks: 3 } } }, viewports: [{ id: 'desktop', state: 'complete', artifacts: { screenshot: { state: 'complete' }, html: { state: 'complete' } } }] };
 		const items = runItems({ ...report, findings: [{ id: 'f', targetId: 'about', viewportId: 'desktop', artifact: 'html' }], entries: [target] });

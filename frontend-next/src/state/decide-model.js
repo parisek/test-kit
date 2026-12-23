@@ -49,11 +49,13 @@ function looseScopes(report, target, scopes) {
 	return [...loose.values()];
 }
 
+const countFindings = (findings) => `${findings.length} ${findings.length === 1 ? 'finding' : 'findings'}`;
+
 // What changed, in one short phrase: the pixel ratio of a screenshot, else the count of findings of the scope.
 function changeOf(report, target, scope) {
 	if (scope.artifact === 'screenshot' && typeof scope.row?.ratio === 'number') return `pixel difference ${formatRatio(scope.row.ratio)}`;
-	const count = findingsFor(report, target.id, { viewportId: scope.viewportId, artifact: scope.artifact }).length;
-	return count ? `${count} ${count === 1 ? 'finding' : 'findings'}` : null;
+	const findings = findingsFor(report, target.id, { viewportId: scope.viewportId, artifact: scope.artifact });
+	return findings.length ? countFindings(findings) : null;
 }
 
 /**
@@ -64,6 +66,10 @@ function changeOf(report, target, scope) {
  */
 export function runItems(report) {
 	const result = { toDecide: [], explained: [], notMeasured: [], match: 0, oracle: 0, unclassified: 0, matchCells: 0, matchOther: 0 };
+	const addLoose = (item) => {
+		if (item.cls === 'oracle') result.oracle += 1;
+		else result[item.cls === 'explained' ? 'explained' : 'toDecide'].push(item);
+	};
 	for (const target of report?.entries ?? []) {
 		// The folded line counts cells, a target in a viewport, as DESIGN.md does ("238 match cells are not listed").
 		const matching = new Set((target.viewports ?? []).filter((row) => cellClass(report, target, row.id) === 'match').map((row) => row.id));
@@ -72,8 +78,19 @@ export function runItems(report) {
 		for (const scope of scopes) {
 			const state = artifactState(target, scope.viewportId, scope.artifact);
 			const item = { targetId: target.id, title: target.title ?? target.id, viewportId: scope.viewportId, artifact: scope.artifact, state };
-			if (state !== 'complete') { result.notMeasured.push({ ...item, cls: null, word: STATE_WORDS[state] ?? 'not measured' }); continue; }
+			const word = STATE_WORDS[state] ?? 'not measured';
+			if (state !== 'complete') result.notMeasured.push({ ...item, cls: null, word });
 			const cls = artifactClass(report, target, scope.viewportId, scope.artifact);
+			// R8.12: a measured defect never hides behind an incomplete state. A scope without a class can still hold
+			// findings that Runs counts (one check of it was incomplete), so it shows with them too.
+			const findings = cls === null ? findingsFor(report, target.id, { viewportId: scope.viewportId, artifact: scope.artifact })
+				.filter((finding) => scope.viewportId !== null || finding.viewportId == null) : [];
+			const measured = findings.length ? looseClass(report, target, { ...scope, findings }) : null;
+			if (measured) {
+				addLoose({ ...item, cls: measured, change: `${countFindings(findings)}, the other checks are ${state === 'complete' ? 'not measured' : word}` });
+				continue;
+			}
+			if (state !== 'complete') continue;
 			if (cls === 'unexplained') result.toDecide.push({ ...item, cls, change: changeOf(report, target, scope) });
 			else if (cls === 'explained') result.explained.push({ ...item, cls, change: changeOf(report, target, scope) });
 			else if (cls === 'match' || cls === 'oracle') result[cls] += 1;
@@ -84,10 +101,8 @@ export function runItems(report) {
 			const { findings, ...place } = scope;
 			const cls = looseClass(report, target, scope);
 			const item = { targetId: target.id, title: target.title ?? target.id, ...place, state: 'missing', cls };
-			const change = `${findings.length} ${findings.length === 1 ? 'finding' : 'findings'}`;
 			if (cls === null) result.notMeasured.push({ ...item, word: STATE_WORDS.missing });
-			else if (cls === 'oracle') result.oracle += 1;
-			else result[cls === 'explained' ? 'explained' : 'toDecide'].push({ ...item, change });
+			else addLoose({ ...item, change: countFindings(findings) });
 		}
 	}
 	return result;

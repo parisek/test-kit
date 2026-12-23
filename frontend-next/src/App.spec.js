@@ -175,6 +175,15 @@ describe('Finished run and keys (R10.43, R10.29)', () => {
 		expect(wrapper.find('[data-folded-other]').text()).toMatch(/^\d+ oracle results are not listed\. Open Tests to see them by component\.$/);
 		wrapper.unmount();
 	});
+	it('says that a report without a delta does not hold the change (R10.21)', async () => {
+		const report = structuredClone(V4);
+		delete report.delta;
+		serve(files(report));
+		const wrapper = await open('#r-rep2');
+		expect(wrapper.find('[data-no-delta]').text()).toMatch(/^Not in this report\. after --delta or diff --since adds/);
+		expect(wrapper.find('[data-fixed-none]').exists()).toBe(false);
+		wrapper.unmount();
+	});
 	it('links Tests only from the report that Tests shows, never from a custom folder name (R10.60)', async () => {
 		const report = structuredClone(V4);
 		report.findings = [];

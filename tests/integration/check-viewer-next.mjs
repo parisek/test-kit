@@ -278,6 +278,24 @@ try {
 		}
 		await page.close();
 	}
+	// R10.43, R10.28: the folded line of Finished run links Tests, with a 44 px hit area on a coarse pointer, and
+	// "Slower than usual" reads the history of the store (R10.62).
+	{
+		const page = await browser.newPage({ viewport: { width: 390, height: 800 }, hasTouch: true, isMobile: true });
+		await page.goto(`${url}atlas/#r-${ATLAS_IDS[1]}`);
+		await page.waitForSelector('[data-slower-rest]');
+		assert.equal(await page.locator('[data-folded] a').getAttribute('href'), '#tests', 'the folded line links Tests');
+		const missed = await page.evaluate(() => [...document.querySelectorAll('main a, main button')].filter((el) => {
+			el.scrollIntoView({ block: 'center' });
+			const r = el.getBoundingClientRect();
+			const cx = r.left + r.width / 2, cy = r.top + r.height / 2;
+			return [[cx, cy - 21], [cx, cy + 21]].map(([x, y]) => document.elementFromPoint(x, y)).some((hit) => !el.contains(hit));
+		}).map((el) => el.textContent.trim().slice(0, 30)));
+		assert.deepEqual(missed, [], 'every control of Finished run has a 44 px hit area on a coarse pointer at 390 px (R10.28)');
+		const scroll = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+		assert.ok(scroll <= 0, `no horizontal page scroll on Finished run with a folded line, got ${scroll}`);
+		await page.close();
+	}
 	// R10.64, R10.66: Component with its run strip and tabs, under the CSP, without sideways scroll, with 44 px hit
 	// areas on a coarse pointer at 390 px. An unknown id opens Tests with a notice (R10.67).
 	for (const width of [390, 1440]) {

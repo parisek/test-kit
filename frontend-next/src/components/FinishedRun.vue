@@ -125,7 +125,7 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onKey));
 			<p v-if="items.matchCells" class="tk-muted" data-folded>{{ items.matchCells }} match {{ items.matchCells === 1 ? 'cell is' : 'cells are' }} not listed.<template v-if="!adjacent && newest">{{ " " }}<a href="#tests" data-folded-tests>Open Tests</a> to see them by component.</template><template v-else-if="!adjacent">{{ " " }}Tests shows the last finished run only; the viewport row of an item on its Evidence shows them.</template><template v-else>{{ " " }}This report has no Tests list; the viewport row of an item on its Evidence shows them.</template></p>
 			<p v-if="foldedOther" class="tk-muted" data-folded-other>{{ foldedOther }}<template v-if="!adjacent && newest">{{ " " }}<a href="#tests">Open Tests</a> to see them by component.</template><template v-else>{{ " " }}The viewport row and the types of an item on its Evidence show them.</template></p>
 
-			<p class="tk-muted" data-later>Not built yet on this screen: the decision group of each item and Collected, the thumbnail and the cause of each card, Run details and Exceptions. They arrive in the next steps of the 2.0 viewer.</p>
+			<p class="tk-muted" data-later>Not built yet on this screen: the decision group of each item and Collected, the thumbnail and the cause of each card, the note line of an "Explained (standing)" class, the capture warning line of a cell, Run details and Exceptions. They arrive in the next steps of the 2.0 viewer.</p>
 			</div>
 			<!-- DESIGN.md Layout: the context column (22rem at the right; under the main column below 1024px). -->
 			<aside class="tk-context" aria-label="Run context" data-context>
@@ -142,6 +142,11 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onKey));
 			</template>
 				<!-- R10.43, DESIGN.md "Run sentence": "Fixed since" shows only for a complete delta (both runs compare). -->
 				<p v-if="report.delta?.state === 'complete' && !fixed.items.length && !fixed.omitted" class="tk-muted" data-fixed-none>Fixed since: nothing.</p>
+				<!-- R10.21: a part whose data the report does not hold says so, and names what adds it (R9.22). -->
+				<template v-if="!report.delta">
+					<h2>Fixed since</h2>
+					<p class="tk-muted" data-no-delta>Not in this report. <code>after --delta</code> or <code>diff --since</code> adds the change against the previous run.</p>
+				</template>
 				<section aria-labelledby="tk-slower" data-slower>
 					<h2 id="tk-slower">Slower than usual</h2>
 					<p v-if="slower.loading" class="tk-muted" aria-busy="true">Reading the older reports</p>
