@@ -86,11 +86,12 @@ test('a symlink that leaves the report folder makes the report unavailable', asy
 test('an a11y sidecar that fails the file rules makes the report unavailable (R10.81, R6.48)', async t => {
   const f = await fixture(t);
   const sidecar = 'runs/b/a11y/home/mobile.json';
-  const make = async (id, body) => {
+  const make = async (id, body, scope = 'cell') => {
     await f.addReport(id);
     const dir = join(f.store, 'reports', id), file = join(dir, 'report.json');
     const value = JSON.parse(await readFile(file, 'utf8'));
-    value.entries[0].viewports[0].artifacts.a11y = { state: 'complete', evidence: { src: sidecar, tool: 'test-kit', version: '1.0.0', settingsHash: H1 }, result: { violations: false, checks: 1 } };
+    const artifacts = scope === 'cell' ? value.entries[0].viewports[0].artifacts : (value.entries[0].artifacts = {});
+    artifacts.a11y = { state: 'complete', evidence: { src: sidecar, tool: 'test-kit', version: '1.0.0', settingsHash: H1 }, result: { violations: false, checks: 1 } };
     await writeFile(file, JSON.stringify(value));
     await mkdir(join(dir, 'runs/b/a11y/home'), { recursive: true });
     if (body !== null) await writeFile(join(dir, sidecar), body);
@@ -100,6 +101,7 @@ test('an a11y sidecar that fails the file rules makes the report unavailable (R1
   await make('limit', ' '.repeat(2 * 1024 * 1024));
   await make('large', ' '.repeat(2 * 1024 * 1024 + 1));
   await make('missing', null);
+  await make('target', null, 'target');
   // The link stays inside the folder of the report: the rule refuses it too.
   await writeFile(join(await make('link', null), 'other.json'), '{}');
   await symlink('../../../../other.json', join(f.store, 'reports/link', sidecar));
@@ -109,7 +111,7 @@ test('an a11y sidecar that fails the file rules makes the report unavailable (R1
   await writeFile(join(folder, 'real/mobile.json'), '{}');
   await symlink('../../../real', join(folder, 'runs/b/a11y/home'));
   const result = await refreshStoreViewer({ store: f.store, now: NOW });
-  assert.deepEqual([...result.unavailable].sort(), ['folder', 'large', 'link', 'missing']);
+  assert.deepEqual([...result.unavailable].sort(), ['folder', 'large', 'link', 'missing', 'target']);
   assert.match(result.warnings.join('\n'), /report link has missing or oversized evidence, or a symbolic link in its path \(runs\/b\/a11y\/home\/mobile\.json\)/);
   const paths = Object.fromEntries((await f.index()).reports.map(row => [row.id, row.path]));
   assert.deepEqual([paths.good, paths.limit, paths.link], ['reports/good/report.json', 'reports/limit/report.json', null]);
