@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Run the Codex gate on each open PR labelled `gate/codex-pending`, and on each `gate/codex-approved` PR whose head
 # lost its approval. It runs on the owner's machine (by hand, cron, launchd or a Remote Control session).
+# One run reviews every layer of a stack: a PR whose base is the head branch of another open PR counts too.
 # A PR is reviewed only when the newest run of each check on its head is green. A gate that cannot run keeps the label for the next run.
 # Usage: scripts/process/codex-queue.sh [--dry-run]
 # Env: GH, CODEX_GATE, GATE_LABEL (binaries and scripts); CODEX_QUEUE_SETUP, CODEX_QUEUE_SETUP_UNTRUSTED
@@ -39,10 +40,15 @@ labelled() {
 head_sha() { "$GH" api "repos/{owner}/{repo}/pulls/$1" --jq .head.sha; }
 # "true" when the head branch lives in this repository. A fork head is never set up or reviewed here.
 same_repo() { "$GH" api "repos/{owner}/{repo}/pulls/$1" --jq '.head.repo.full_name == .base.repo.full_name'; }
-# The newest review/codex state of a SHA. Empty when it has none.
+# The status context of the gate for a PR: a layer of a stack has its own (codex-gate.sh).
+codex_context() {
+	"$GH" api "repos/{owner}/{repo}/pulls/$1" \
+		--jq 'if .base.ref == .base.repo.default_branch then "review/codex" else "review/codex-stack" end'
+}
+# codex_state <sha> <context>: the newest state of the context on the SHA. Empty when it has none.
 codex_state() {
 	"$GH" api "repos/{owner}/{repo}/commits/$1/statuses?per_page=100" --paginate \
-		--jq '.[] | select(.context == "review/codex") | .state' | sed -n 1p
+		--jq ".[] | select(.context == \"$2\") | .state" | sed -n 1p
 }
 # 0 when the SHA has at least one check run and the newest run of each check name in each workflow is green, 1 when
 # not, 2 on an API error.
@@ -74,7 +80,8 @@ APPROVED=$(labelled codex-approved) || { echo "codex-queue: cannot list gate/cod
 # A push after an approval voids it (docs/process.md, section 4). Such a PR is gated again.
 for pr in $APPROVED; do
 	sha=$(head_sha "$pr") || { echo "codex-queue: cannot read the head of #$pr" >&2; failed=1; continue; }
-	state=$(codex_state "$sha") || { echo "codex-queue: cannot read review/codex of #$pr" >&2; failed=1; continue; }
+	context=$(codex_context "$pr") || { echo "codex-queue: cannot read the base of #$pr" >&2; failed=1; continue; }
+	state=$(codex_state "$sha" "$context") || { echo "codex-queue: cannot read $context of #$pr" >&2; failed=1; continue; }
 	case "$state" in success|pending) continue ;; esac
 	PENDING=$(printf '%s\n%s\n' "$PENDING" "$pr")
 done
