@@ -18,6 +18,7 @@ import { createRunWatch } from './state/run-watch.js';
 import { clockTime } from './state/time.js';
 import { classifySource, loadSource } from './state/source.js';
 import { createViewer } from './state/viewer.js';
+import { inHistory } from './state/slower-model.js';
 import { historyKey as historyKeyOf, readHistory } from './state/tests-model.js';
 
 const storage = (() => {
@@ -120,9 +121,12 @@ watch(() => [state.route.screen, state.route.reportId, state.index], async () =>
 // and keeps each read report in the memory of the page. A new index.json reads it again.
 const historyCache = new Map();
 const HISTORY_SCREENS = ['tests', 'component'];
+// R10.62: Finished run needs the history for "slower than usual", and only for a report that the walk holds.
+const needsHistory = computed(() => HISTORY_SCREENS.includes(state.route.screen)
+	|| (state.route.screen === 'report' && Boolean(state.index) && inHistory(state.index, state.route.reportId)));
 const historyKey = computed(() => (state.index ? historyKeyOf(state.index) : null));
-watch(() => [state.route.screen, historyKey.value], async ([screen, key]) => {
-	if (!HISTORY_SCREENS.includes(screen) || !state.index || state.adjacent || key === null) return;
+watch(() => [needsHistory.value, historyKey.value], async ([needed, key]) => {
+	if (!needed || !state.index || state.adjacent || key === null) return;
 	if (state.history?.key === key) return;
 	dispatch('history-loading', key);
 	const result = await readHistory(state.index, get, historyCache);
@@ -214,7 +218,7 @@ const view = computed(() => {
 		<TestsView v-else-if="view === 'tests'" :index="state.index" :history="state.history" :route="state.route" :running="Boolean(chip)" @query="replaceHash" />
 		<ComponentView v-else-if="view === 'component'" :key="state.route.id" :index="state.index" :history="state.history" :id="state.route.id" :running="Boolean(chip)" @missing="(id) => dispatch('item-gone', id)" />
 		<EvidenceView v-else-if="view === 'evidence'" :route="state.route" :entry="state.reports[reportKey] ?? null" :source="reportSource" :adjacent="state.adjacent" @gone="(notice) => dispatch('evidence-gone', notice)" />
-		<FinishedRun v-else-if="view === 'report'" :key="reportKey" :route="state.route" :entry="state.reports[reportKey] ?? null" :adjacent="state.adjacent" :newest="newestReport === state.route.reportId" />
+		<FinishedRun v-else-if="view === 'report'" :key="reportKey" :route="state.route" :entry="state.reports[reportKey] ?? null" :adjacent="state.adjacent" :newest="newestReport === state.route.reportId" :index="state.index" :history="state.history" />
 		<RunReview v-else-if="view === 'run'" :key="state.route.runId" :run-id="state.route.runId" :entry="state.progress[state.route.runId] ?? null" :report-id="state.runReport[state.route.runId] ?? null" />
 		<section v-else class="tk-state" data-state="not-built">
 			<h1>Not built yet</h1>

@@ -158,8 +158,42 @@ describe('Finished run and keys (R10.43, R10.29)', () => {
 		expect(wrapper.find('[data-folded-tests]').attributes('href')).toBe('#tests');
 		expect(wrapper.find('[data-context] [data-fixed]').text(), 'Fixed since sits in the context column').toContain('Home · desktop · HTML');
 		expect(wrapper.find('[data-fixed]').text()).toContain('the baseline changed: run A is new');
+		expect(wrapper.find('[data-fixed] [data-fixed-evidence]').attributes('href')).toBe('#r-rep2/evidence/home/desktop/html');
 		expect(wrapper.find('[data-delta]').text()).toContain('1 fixed (new baseline)');
 		wrapper.unmount();
+	});
+	it('counts the oracle results that it does not list (DESIGN.md, Folded line)', async () => {
+		const report = structuredClone(V4);
+		report.entries[0].judge = 'oracle';
+		serve(files(report));
+		const wrapper = await open('#r-rep2');
+		expect(wrapper.find('[data-folded-other]').text()).toMatch(/^\d+ oracle results are not listed\. Open Tests to see them by component\.$/);
+		wrapper.unmount();
+	});
+	it('lists the items slower than usual from the history, and reads no history for a report outside it (R10.62)', async () => {
+		const id = (n) => `2026-12-18T10-00-0${n}-000Z-1-abcdef0`;
+		const timed = (ms) => {
+			const report = structuredClone(V4);
+			for (const run of report.runs) run.settingsHash = `sha256:${'a'.repeat(64)}`;
+			for (const row of report.entries[0].viewports) {
+				row.durations = { a: ms, b: ms };
+				for (const artifact of Object.values(row.artifacts)) artifact.state = 'complete';
+			}
+			return report;
+		};
+		const rows = [4, 3, 2, 1].map((n) => ({ ...INDEX.reports[0], id: id(n), path: `reports/${id(n)}/report.json` }));
+		const served = { 'index.json': { ...INDEX, reports: [...rows, INDEX.reports[0]] }, 'reports/rep2/report.json': V4 };
+		for (const n of [4, 3, 2, 1]) served[`reports/${id(n)}/report.json`] = timed(n === 4 ? 4000 : 2000);
+		serve(served);
+		const wrapper = await open(`#r-${id(4)}`);
+		expect(wrapper.find('[data-context] [data-slower-list]').text()).toBe('Home4.0 s · median 2.0 s · +100 %');
+		expect(wrapper.find('[data-slower]').text()).toContain('measured on the machine of each run');
+		wrapper.unmount();
+		serve(served);
+		const other = await open('#r-rep2');
+		expect(other.find('[data-slower-note]').text()).toBe('no median: not in the last 10 reports');
+		expect(fetch.mock.calls.filter(([path]) => /^reports\//.test(path)).map(([path]) => path)).toEqual(['reports/rep2/report.json']);
+		other.unmount();
 	});
 	it('shows no delta line and no "Fixed since" for an incompatible delta (R10.43)', async () => {
 		const report = structuredClone(V4);
