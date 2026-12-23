@@ -821,9 +821,11 @@ describe('Site layers (R10.80 to R10.86)', () => {
 		wrapper.unmount();
 	});
 	it('opens next to an adjacent report, and says when the contrast data is not served (R10.60, R10.81)', async () => {
-		serveAll({ 'report.json': withContrast() });
+		// The sidecar is there, but no store viewer index checked it: the page asks for none (R10.81).
+		const calls = serveAll({ 'report.json': withContrast() }, { [SRC]: sidecar });
 		const wrapper = await open('#layer/contrast');
 		await settle(wrapper);
+		expect(calls.filter((path) => String(path).endsWith(SRC))).toEqual([]);
 		expect(wrapper.find('[data-not-served]').text()).toBe('The contrast data is not served in this view. Open the store viewer.');
 		expect(wrapper.find('[data-folded]').exists()).toBe(false);
 		expect(wrapper.findAll('[data-path] a').map((part) => part.text())).toEqual([expect.stringMatching(/^Run /), 'Contrast']);

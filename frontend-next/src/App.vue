@@ -150,6 +150,9 @@ async function readLayer(layer) {
 	const { reportId, report } = source;
 	if (state.layers?.reportId === reportId && state.layers[layer]) return;
 	dispatch('layer-loading', { reportId, layer });
+	// R10.81: a contrast sidecar is read only from a report that the index of the store viewer passed. Nothing checked an
+	// adjacent report.json, so the page asks for none and says that the data is not served.
+	if (state.adjacent && layer === 'contrast') { dispatch('layer-read', { reportId, layer, values: new Map() }); return; }
 	const base = new URL(reportId === '' ? 'report.json' : `reports/${reportId}/report.json`, window.location.href).href;
 	dispatch('layer-read', { reportId, layer, values: await readLayerSidecars(report, layer, sidecarReader(base)) });
 }

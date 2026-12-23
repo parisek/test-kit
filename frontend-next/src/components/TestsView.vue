@@ -45,7 +45,11 @@ function onSearch() {
 const readStatus = ref('');
 watch(() => Object.fromEntries((view.value?.layers ?? []).map((layer) => [layer.id, layer.reading])), async (now, before) => {
 	const done = (view.value?.layers ?? []).find((layer) => before?.[layer.id] === 'loading' && now[layer.id] === 'ready');
-	if (!done) return;
+	if (!done) {
+		// A new run takes the place of the report while its column is read: the read is over and nothing reads now.
+		if (Object.entries(before ?? {}).some(([id, reading]) => reading === 'loading' && now[id] !== 'loading')) readStatus.value = '';
+		return;
+	}
 	// This runs before the page changes, so the button of the read still has the focus here.
 	const hadFocus = document.activeElement?.dataset.readLayer === done.id;
 	readStatus.value = `The ${done.label} is read.`;

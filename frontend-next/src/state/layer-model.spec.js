@@ -45,6 +45,11 @@ describe('layerView: contrast (R10.80, R10.81)', () => {
 		expect([view.folded, view.atLeast, view.notRead, view.notServed]).toEqual(['1 page has no contrast problem in the stored nodes.', true, null, false]);
 		expect(view.omitted).toContain('7 nodes not read');
 	});
+	it('names a color that axe did not store as unknown', () => {
+		const values = sidecarsOf({ 'home desktop': contrast([node('violation', 2, '.a', { background: null })]) });
+		const view = layerView(CONTRAST, { id: 'contrast', sidecars: values, link });
+		expect(view.byCause.map((item) => item.title)).toEqual(['#777777 on unknown']);
+	});
 	it('says that the data is not served when no sidecar can be read, and never "no problem"', () => {
 		const view = layerView(CONTRAST, { id: 'contrast', link: { reportId: '', adjacent: true } });
 		expect([view.state, view.notServed, view.notRead, view.folded, view.noPage, view.byPage]).toEqual(['partial', true, null, null, false, []]);

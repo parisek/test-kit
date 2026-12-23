@@ -123,7 +123,7 @@ function causeRow(report, id, item, lcp) {
 	const contrast = id === 'contrast';
 	return {
 		key: JSON.stringify([item.cause, item.origin]), pages: item.pages, nodes: item.nodes, lowestRatio: item.lowestRatio, expected: item.expected, origin: item.origin,
-		title: contrast ? `${item.cause.foreground} on ${item.cause.background}` : id === 'speed' ? metricLabel(item.cause) : checkTitle(report, item.cause),
+		title: contrast ? `${item.cause.foreground ?? 'unknown'} on ${item.cause.background ?? 'unknown'}` : id === 'speed' ? metricLabel(item.cause) : checkTitle(report, item.cause),
 		checkId: contrast || id === 'speed' ? null : item.cause,
 		elements: item.cause === 'lcp_ms' ? lcp : [],
 	};
