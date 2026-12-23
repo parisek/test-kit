@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Set the hand-over state of a PR: exactly one `gate/*` label. The label is only the queue.
-# The proof stays the review record and the commit status `review/codex` on the head SHA.
+# The proof is never the label: see docs/codex-gate.md, section "Labels".
 # States: codex-pending, codex-changes, codex-approved, owner, none (remove every gate/* label).
 # Usage: scripts/process/gate-label.sh <pr-number> <state>
 # Exit: 0 the PR carries exactly the requested label, 1 it does not, 64 usage. GH overrides gh.

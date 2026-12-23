@@ -309,6 +309,10 @@ on_head() { setup "$GOOD" "$OLD" "$M0"; cp "$T/carried.json" "$T/api/comments.js
 on_head '.[1].body |= sub("the change of this pull request is the same"; "it is fine")'; no_carry "a carried comment with another text does not count" 'another text than this script writes'
 on_head '.[1].body += "\n\nMore."'; no_carry "text under a carried comment does not count" 'its status does not belong'
 on_head '.[1].updated_at = "2026-02-09T00:00:00Z"'; no_carry "an edited carried comment does not count" 'was edited'
+on_head '.[1].body |= sub("\"principle\":1,"; "")'; no_carry "an invalid carried comment does not count" 'is invalid'
+for name in owner codex-changes; do
+	on_head .; edit pull.json ".labels += [{name: \"gate/$name\"}]"; no_carry "the label gate/$name stops the proof of a carried comment" "gate/$name waits"
+done
 on_head '[.[1]]'; no_carry "a carried comment without the record of the gate does not count" 'no Codex record'
 on_head '.'; jq --argjson b "$(record "$OLD" conflicts 2 "")" '.[0].body = $b' "$T/api/comments.json" > "$T/tmp"; mv "$T/tmp" "$T/api/comments.json"
 no_carry "a carried comment does not hide a rejection below it" 'verdict conflicts'
