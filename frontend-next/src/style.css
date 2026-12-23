@@ -72,8 +72,9 @@
 .tk-viewports { display: flex; flex-wrap: wrap; gap: 16px 8px; margin: 16px 0; }
 .tk-viewports a { display: inline-flex; align-items: center; text-decoration: none; }
 .tk-viewports a[aria-current=true] { background: var(--ui-active-surface); color: var(--ui-active-text); }
-.tk-tabs { display: flex; flex-wrap: wrap; gap: 8px 16px; margin: 0 0 16px; border-bottom: 1px solid var(--ui-border); }
-.tk-tab { display: inline-flex; align-items: center; min-height: 2rem; margin-bottom: -1px; padding: 0 4px; color: var(--ui-muted); text-decoration: none; font-size: 0.8125rem; font-weight: 500; border-bottom: 2px solid transparent; }
+/* Wrapped rows of tabs keep 16 px: a 2rem tab with its 2.75rem hit area (shifted 1 px down) and the -1px margin need 13 px (R10.28). */
+.tk-tabs { display: flex; flex-wrap: wrap; gap: 16px; margin: 0 0 16px; border-bottom: 1px solid var(--ui-border); }
+.tk-tab { display: inline-flex; align-items: center; min-height: 2rem; margin-bottom: -1px; padding: 0 8px; color: var(--ui-muted); text-decoration: none; font-size: 0.8125rem; font-weight: 500; border-bottom: 2px solid transparent; }
 .tk-tab[aria-current=true] { color: var(--ui-text); border-bottom-color: currentColor; }
 .tk-shot-grid { display: grid; gap: 16px; grid-template-columns: minmax(0, 1fr); }
 @media (min-width: 1024px) { .tk-shot-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
@@ -81,6 +82,7 @@
 .tk-shot figcaption { display: flex; flex-wrap: wrap; gap: 8px; padding: 8px 16px; border-bottom: 1px solid var(--ui-border); font-size: 0.8125rem; font-weight: 500; }
 .tk-shot img { display: block; width: 100%; height: auto; }
 .tk-shot p { padding: 24px 16px; text-align: center; }
+.tk-filter-static { display: inline-flex; align-items: center; border-style: dashed; color: var(--ui-muted); }
 .tk-filter[aria-current=true] { background: var(--ui-active-surface); color: var(--ui-active-text); }
 .tk-segments .tk-filter, .tk-blink-bar .tk-filter { display: inline-flex; align-items: center; }
 .tk-filter:disabled { color: var(--ui-muted); border-style: dashed; cursor: not-allowed; }
@@ -96,6 +98,8 @@
 .tk-stage { position: relative; max-width: none; }
 .tk-shot .tk-stage img { display: block; width: 100%; height: auto; max-width: none; }
 .tk-shot .tk-stage img.tk-over { position: absolute; top: 0; left: 0; }
+/* The split line of the Slider, in the active surface color with an outline for contrast on any image. */
+.tk-split { position: absolute; top: 0; bottom: 0; width: 2px; margin-left: -1px; background: var(--ui-active-surface); outline: 1px solid var(--ui-surface); pointer-events: none; }
 /* DESIGN.md "Evidence marks": border and active colors, a dashed line, a legend in words under the image. */
 .tk-area { position: absolute; border: 2px dashed var(--ui-active-surface); outline: 1px solid var(--ui-surface); pointer-events: none; }
 .tk-area span { position: absolute; top: 0; left: 0; padding: 0 4px; background: var(--ui-active-surface); color: var(--ui-active-text); font: 500 0.75rem/1.4 ui-monospace, SFMono-Regular, Menlo, monospace; }
@@ -143,6 +147,12 @@ a.tk-cell:hover .tk-verdict { text-decoration: underline; }
 @media (pointer: coarse) { .tk-cell, .tk-filter, .tk-search input, .tk-atlas tbody th a { min-height: 2.75rem; }
 	.tk-atlas tbody th a { display: inline-flex; align-items: center; min-width: 2.75rem; } }
 .tk-filters a.tk-filter { display: inline-flex; align-items: center; text-decoration: none; }
+/* The check list of an item (R10.30): one row for each finding, text only; a 1px border between rows (DESIGN.md). */
+.tk-checks h2 { margin: 24px 0 8px; font-size: 1.125rem; font-weight: 600; }
+.tk-check-rows { margin: 0; padding: 0; list-style: none; }
+.tk-check-rows li { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 16px; min-width: 0; padding: 8px 0; border-top: 1px solid var(--ui-border); overflow-wrap: anywhere; }
+.tk-check-rows li > span { min-width: 0; }
+.tk-checks-label { margin: 16px 0 4px; color: var(--ui-muted); font-size: 0.8125rem; font-weight: 500; }
 
 /* Component (R10.64) and the run strip (R10.66, DESIGN.md "Run strip"). */
 button.tk-tab { background: none; border: 0; border-bottom: 2px solid transparent; font: inherit; font-size: 0.8125rem; font-weight: 500; cursor: pointer; }
