@@ -27,6 +27,8 @@ export function createViewer({ storage, hash = '', adjacent = false } = {}) {
 		// R10.60: the history walk of the test screens: { status: 'loading' | 'ready', key, history, reportsOmitted }.
 		// `key` names the index rows it read, so a new index.json reads the history again.
 		history: null,
+		// R10.81, R10.82: the sidecars read for the site layers of one report: { reportId, <layer id>: { status, values } }.
+		layers: null,
 	});
 	const setRoute = (value) => {
 		state.hash = value;
@@ -82,6 +84,15 @@ export function createViewer({ storage, hash = '', adjacent = false } = {}) {
 		} else if (action === 'history-read') {
 			// Reads may finish out of order: only the walk of the current key is applied. Reports are untrusted and stay raw.
 			if (state.history?.key === value.key) state.history = { status: 'ready', key: value.key, history: markRaw(value.history), reportsOmitted: value.reportsOmitted };
+		} else if (action === 'layer-loading') {
+			// Only the sidecars of one report stay in the memory of the page.
+			const { reportId, layer } = value;
+			if (state.layers?.reportId !== reportId) state.layers = { reportId };
+			state.layers[layer] = { status: 'loading', values: markRaw(new Map()) };
+		} else if (action === 'layer-read') {
+			// Reads may finish out of order: a read of an older report is dropped. The values are untrusted and stay raw.
+			const { reportId, layer, values } = value;
+			if (state.layers?.reportId === reportId) state.layers[layer] = { status: 'ready', values: markRaw(values) };
 		} else if (action === 'report-loading') {
 			state.reports[value] = { status: 'loading', report: null, error: null };
 		} else if (action === 'report-read') {

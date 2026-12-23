@@ -3,6 +3,7 @@
 // against the median. The facts come from src/report/atlas.js, which `tests --atlas` uses too (R11.32).
 // Report data is untrusted text: only text nodes. Links come from buildRoute.
 import { computed, ref, watch } from 'vue';
+import LayerCell from './layers/LayerCell.vue';
 import { clockTime } from '../state/time.js';
 import { NOTICES, buildRoute } from '../state/route.js';
 import { FILTER_LABELS, testsView, unreadNewer } from '../state/tests-model.js';
@@ -13,12 +14,15 @@ const props = defineProps({
 	history: { type: Object, default: null },
 	route: { type: Object, required: true },
 	running: { type: Boolean, default: false },
+	// R10.85: the sidecars read for the layer columns (state/viewer.js), or null.
+	layers: { type: Object, default: null },
 });
-// A change of filter, viewport or search replaces the history entry (R10.63).
-const emit = defineEmits(['query']);
+// `query`: a change of filter, viewport or search replaces the history entry (R10.63). `read-layer`: the person opens a
+// layer column, so the page reads its sidecars (R10.81, R10.85).
+const emit = defineEmits(['query', 'read-layer']);
 
 const ready = computed(() => props.history?.status === 'ready');
-const view = computed(() => (ready.value ? testsView(props.history.history, props.route) : null));
+const view = computed(() => (ready.value ? testsView(props.history.history, props.route, props.layers) : null));
 const unread = computed(() => (ready.value ? unreadNewer(props.index, props.history.history) : []));
 const search = ref(props.route.q ?? '');
 watch(() => props.route.q, (value) => { search.value = value ?? ''; });
@@ -93,6 +97,10 @@ const shownCount = computed(() => (view.value ? view.value.rows.length + view.va
 						<tr>
 							<th scope="col">Target</th>
 							<th v-for="column in view.columns" :key="column.kind" scope="col">{{ column.label }}</th>
+							<th v-for="layer in view.layers" :key="layer.id" scope="col" :data-layer-column="layer.id">
+								<a :href="layer.href" class="tk-layer-link">{{ layer.label }}</a>
+								<button v-if="layer.reading !== 'ready'" type="button" class="tk-filter" :disabled="layer.reading === 'loading'" :data-read-layer="layer.id" @click="emit('read-layer', layer.id)">{{ layer.reading === 'loading' ? 'Reading' : 'Read' }}<span class="sr-only"> the {{ layer.label }}</span></button>
+							</th>
 							<th scope="col">Time</th>
 						</tr>
 					</thead>
@@ -118,6 +126,9 @@ const shownCount = computed(() => (view.value ? view.value.rows.length + view.va
 									<span v-else class="tk-muted">{{ item.view.word }}</span>
 								</span>
 							</td>
+							<td v-for="item in line.row.layers" :key="`layer-${item.id}`" :data-layer-cell="item.id">
+								<component :is="item.href ? 'a' : 'span'" :href="item.href ?? undefined" class="tk-cell"><LayerCell :view="item.view" /></component>
+							</td>
 							<td data-time :title="line.row.time.ms === null ? undefined : 'measured on the machine of each run'">
 								<span class="tk-record">{{ line.row.timeText }}</span>
 								<span v-if="line.row.time.slower" class="tk-slower"> slower than usual</span>
@@ -126,6 +137,7 @@ const shownCount = computed(() => (view.value ? view.value.rows.length + view.va
 						<tr v-else :data-row="line.item.targetId" data-cannot-run>
 							<th scope="row"><span class="tk-record">{{ line.item.targetId }}</span><span class="tk-muted tk-kind">{{ line.item.kind }}</span></th>
 							<td v-for="column in view.columns" :key="column.kind" data-kind="cannot-run"><span class="tk-muted" title="no fixture in the styleguide">cannot run</span></td>
+							<td v-for="layer in view.layers" :key="`layer-${layer.id}`"><span class="tk-muted">—</span></td>
 							<td><span class="tk-muted">—</span></td>
 						</tr>
 						</template>

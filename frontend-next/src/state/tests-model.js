@@ -7,6 +7,7 @@ import { reportPath } from './index-list.js';
 import { buildRoute } from './route.js';
 import { classifySource } from './source.js';
 import { formatDuration } from './runs-model.js';
+import { layerColumns } from './layer-model.js';
 
 export const TYPE_LABEL = Object.fromEntries(TEST_TYPES.map((type) => [type.kind, type.label]));
 export const FILTER_LABELS = [
@@ -102,14 +103,16 @@ export function hasDesignCheck(history, targetId) {
 const searchable = (value) => (typeof value === 'string' ? value.toLowerCase() : '');
 
 // The whole atlas of the last finished run of `history`, for the route of `#tests`. Returns null when the history
-// holds no report that is not a gap.
-export function testsView(history, { filter = null, viewport = null, q = null } = {}) {
+// holds no report that is not a gap. `layers` holds the sidecars read for the layer columns (state/viewer.js).
+export function testsView(history, { filter = null, viewport = null, q = null } = {}, layers = null) {
 	const at = lastFinished(history);
 	if (at < 0) return null;
 	const { reportId, report } = history[at];
 	const viewports = (report.meta.viewports ?? []).map((item) => item.id).filter((id) => typeof id === 'string');
 	const viewportId = viewport && viewports.includes(viewport) ? viewport : null;
 	const model = atlasModel(report, { viewportId });
+	// R10.85: the sidecars that the page read count only for the report that shows.
+	const site = layerColumns(report, { viewportId, sidecars: layers?.reportId === reportId ? layers : {} });
 	const entries = new Map(report.entries.map((entry) => [entry.id, entry]));
 	const rows = model.rows.map((row) => {
 		const entry = entries.get(row.targetId);
@@ -118,6 +121,7 @@ export function testsView(history, { filter = null, viewport = null, q = null } 
 			...row,
 			href: buildRoute({ screen: row.kind, id: row.targetId }),
 			cells: model.columns.map((kind) => ({ kind, cell: row.cells[kind], view: cellView(row.cells[kind]), href: cellHref(reportId, report, entry, kind, row.cells[kind], viewportId) })),
+			layers: site.cellsOf(row),
 			time, timeText: timeText(time),
 			designCheck: row.kind === 'component' ? hasDesignCheck(history, row.targetId) : true,
 		};
@@ -138,6 +142,7 @@ export function testsView(history, { filter = null, viewport = null, q = null } 
 		reportId, generated: report.meta.generated, viewports, viewportId,
 		viewportUnknown: Boolean(viewport) && !viewportId,
 		columns: model.columns.map((kind) => ({ kind, label: TYPE_LABEL[kind] ?? kind })),
+		layers: site.columns.map(({ id, label, href, reading }) => ({ id, label, href, reading })),
 		rows: kept, project,
 		cannotRun,
 		// R10.61 item 4: a component cannot run row follows the component rows; a `page--<id>` row follows the page rows.
@@ -150,7 +155,7 @@ export function testsView(history, { filter = null, viewport = null, q = null } 
 		// R10.60: an older report of the walk that is a gap says so; it counts in no median and in no filter.
 		olderGaps: history.slice(at + 1).filter((item) => item.gap).length,
 		total: rows.length + model.cannotRun.length,
-		notSelected: model.notSelected.map((kind) => TYPE_LABEL[kind] ?? kind),
+		notSelected: [...model.notSelected.map((kind) => TYPE_LABEL[kind] ?? kind), ...site.notSelected],
 		slowerAny: rows.some((row) => row.time.slower === true),
 	};
 }

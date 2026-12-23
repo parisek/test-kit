@@ -26,8 +26,13 @@ describe('headerPath (R10.22)', () => {
 	it('shows only ids matched against the loaded data (R10.26)', () => {
 		expect(headerPath(parseRoute('#r-rep2'), { index })).toEqual([]);
 		expect(headerPath(parseRoute('#r-rep1/evidence/ghost/mobile'), { index, time }).map((part) => part.label)).toEqual(['Run T(2026-12-18T09:40:00.000Z)']);
-		for (const hash of ['#component/hero', '#page/home', '#layer/fonts']) expect(headerPath(parseRoute(hash), { index })).toEqual([]);
+		for (const hash of ['#component/hero', '#page/home']) expect(headerPath(parseRoute(hash), { index })).toEqual([]);
 		expect(headerPath(parseRoute('', { adjacent: true }), { adjacent: true })).toEqual([]);
+	});
+	it('puts a layer under Tests, and under the run next to an adjacent report (R10.85, R10.60)', () => {
+		expect(headerPath(parseRoute('#layer/health?page=home'), { index }).map((part) => [part.label, part.href])).toEqual([['Tests', '#tests'], ['Site health', '#layer/health']]);
+		const report = { meta: { generated: '2026-12-18T08:00:00.000Z' } };
+		expect(headerPath(parseRoute('#layer/speed', { adjacent: true }), { adjacent: true, report, time }).map((part) => [part.label, part.href])).toEqual([['Run T(2026-12-18T08:00:00.000Z)', '#'], ['Speed', '#layer/speed']]);
 	});
 	it('uses the report id when the index has no time, and meta.generated next to a report', () => {
 		expect(headerPath(parseRoute('#r-rep3'), { index: { reports: [{ id: 'rep3', createdAt: null }] } })).toEqual([{ label: 'rep3', href: '#r-rep3', record: true, time: null }]);

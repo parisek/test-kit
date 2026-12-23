@@ -566,3 +566,83 @@ describe('Tests atlas (R10.60, R10.63)', () => {
 		wrapper.unmount();
 	});
 });
+
+describe('Site layers (R10.80 to R10.86)', () => {
+	const ONE = '2026-12-18T10-00-02-000Z-1-abcdef0';
+	const index = { schemaVersion: 1, reports: [
+		{ id: ONE, path: `reports/${ONE}/report.json`, createdAt: '2026-12-18T10:00:02.000Z', kind: 'update', targets: 1, viewports: 1, summary: null },
+	], runs: [] };
+	const SRC = 'runs/b/a11y/home/desktop.json';
+	const node = (result, ratio, selector) => ({ result, selector, ratio, expected: 4.5, foreground: '#777777', background: '#ffffff', fontSizePx: 16, fontWeight: 'normal' });
+	const sidecar = { status: 'complete', contrast: { version: 1, omitted: 0, nodes: [node('violation', 2.1, '<b>a</b>'), node('incomplete', null, '<i>b</i>')] } };
+	const withContrast = () => {
+		const report = structuredClone(V4);
+		report.entries.find((entry) => entry.id === 'home').viewports[0].artifacts.a11y = { state: 'complete', evidence: { src: SRC, tool: 'test-kit', version: '1.0.0', settingsHash: `sha256:${'a'.repeat(64)}` }, result: { violations: true, checks: 1 } };
+		return report;
+	};
+	// The sidecars go through a stream, so this mock answers with a real Response (R10.81).
+	const serveAll = (files, sidecars = {}) => {
+		const calls = [];
+		vi.stubGlobal('fetch', vi.fn(async (path) => {
+			calls.push(path);
+			const key = Object.keys(sidecars).find((name) => String(path).endsWith(name));
+			const body = key ? sidecars[key] : files[path];
+			return body === undefined ? new Response('', { status: 404 }) : new Response(JSON.stringify(body));
+		}));
+		return calls;
+	};
+	const settle = async (wrapper) => { for (let i = 0; i < 5; i++) { await new Promise((ok) => setTimeout(ok, 0)); await wrapper.vm.$nextTick(); } };
+	it('shows the contrast layer by page and by cause, as text', async () => {
+		serveAll({ 'index.json': index, [`reports/${ONE}/report.json`]: withContrast() }, { [SRC]: sidecar });
+		const wrapper = await open('#layer/contrast');
+		await settle(wrapper);
+		expect(wrapper.find('[data-screen=layer] h1').text()).toBe('Contrast');
+		expect(wrapper.find('[data-page-row=home]').attributes('href')).toBe(`#r-${ONE}/evidence/home/desktop`);
+		expect(wrapper.find('[data-by-page]').text()).toContain('1 node below the limit, lowest ratio 2.1:1');
+		expect(wrapper.find('[data-by-cause] [data-cause]').text()).toBe('#777777 on #ffffff');
+		expect(wrapper.find('[data-ratio]').text()).toBe('lowest ratio 2.1:1, limit 4.5:1');
+		expect(wrapper.find('[data-uncomputed]').text()).toContain('<i>b</i>');
+		expect(wrapper.find('[data-uncomputed] i').exists()).toBe(false);
+		expect(wrapper.find('[data-folded]').exists()).toBe(false);
+		expect(wrapper.findAll('[data-path] a').map((part) => part.text())).toEqual(['Tests', 'Contrast']);
+		expect(wrapper.find('nav a[aria-current=page]').text()).toBe('Tests');
+		wrapper.unmount();
+	});
+	it('reads the sidecars of a layer column only when the person asks (R10.81, R10.85)', async () => {
+		const calls = serveAll({ 'index.json': index, [`reports/${ONE}/report.json`]: withContrast() }, { [SRC]: sidecar });
+		const wrapper = await open('#tests');
+		await settle(wrapper);
+		const cell = () => wrapper.find('[data-row=home] [data-layer-cell=contrast]');
+		expect(wrapper.find('[data-layer-column=contrast] a').attributes('href')).toBe('#layer/contrast');
+		expect(cell().text()).toBe('not read yet');
+		expect(calls.some((path) => String(path).endsWith(SRC))).toBe(false);
+		await wrapper.find('[data-read-layer=contrast]').trigger('click');
+		await settle(wrapper);
+		expect(cell().text()).toBe('1 below the limit');
+		expect(cell().find('a').attributes('href')).toBe('#layer/contrast?page=home');
+		expect(wrapper.find('[data-read-layer]').exists()).toBe(false);
+		expect(calls.filter((path) => String(path).endsWith(SRC))).toHaveLength(1);
+		wrapper.unmount();
+	});
+	it('opens next to an adjacent report, and says when the contrast data is not served (R10.60, R10.81)', async () => {
+		serveAll({ 'report.json': withContrast() });
+		const wrapper = await open('#layer/contrast');
+		await settle(wrapper);
+		expect(wrapper.find('[data-not-served]').text()).toBe('The contrast data is not served in this view. Open the store viewer.');
+		expect(wrapper.find('[data-folded]').exists()).toBe(false);
+		expect(wrapper.findAll('[data-path] a').map((part) => part.text())).toEqual([expect.stringMatching(/^Run /), 'Contrast']);
+		wrapper.unmount();
+	});
+	it('says what turns on a layer that the run did not select, and names an unknown page', async () => {
+		serveAll({ 'index.json': index, [`reports/${ONE}/report.json`]: withContrast() }, { [SRC]: sidecar });
+		const wrapper = await open('#layer/health');
+		await settle(wrapper);
+		expect(wrapper.find('[data-message=not-selected]').text()).toContain('Not selected in this run: --artifacts console');
+		window.location.hash = '#layer/contrast?page=%3Cb%3Enope';
+		await new Promise((ok) => setTimeout(ok, 20));
+		await settle(wrapper);
+		expect(wrapper.find('[data-page-unknown]').text()).toBe('The report has no page of that name. The whole layer shows instead.');
+		expect(wrapper.find('[data-page-row=home]').exists()).toBe(true);
+		wrapper.unmount();
+	});
+});

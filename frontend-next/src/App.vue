@@ -9,8 +9,13 @@ import RunReview from './components/RunReview.vue';
 import RunsView from './components/RunsView.vue';
 import TestsView from './components/TestsView.vue';
 import ComponentView from './components/ComponentView.vue';
+import LayerView from './components/LayerView.vue';
+import { readLayerSidecars } from '../../src/report/site-layers.js';
+import { lastFinished } from '../../src/report/atlas.js';
 import { artifactIndex } from '../../src/report/classify.js';
 import { resolveItem, targetOf } from './state/evidence-model.js';
+import { SIDECAR_LAYERS } from './state/layer-model.js';
+import { sidecarReader } from './state/sidecar.js';
 import { headerPath } from './state/header-path.js';
 import { chipText, runningRunId } from './state/progress.js';
 import { createRunWatch } from './state/run-watch.js';
@@ -115,7 +120,7 @@ watch(() => [state.route.screen, state.route.reportId, state.index], async () =>
 // R10.60: the history walk of the test screens. It reads at most 10 report files, only while a test screen shows,
 // and keeps each read report in the memory of the page. A new index.json reads it again.
 const historyCache = new Map();
-const HISTORY_SCREENS = ['tests', 'component'];
+const HISTORY_SCREENS = ['tests', 'component', 'layer'];
 const historyKey = computed(() => (state.index ? historyKeyOf(state.index) : null));
 watch(() => [state.route.screen, historyKey.value], async ([screen, key]) => {
 	if (!HISTORY_SCREENS.includes(screen) || !state.index || state.adjacent || key === null) return;
@@ -124,6 +129,23 @@ watch(() => [state.route.screen, historyKey.value], async ([screen, key]) => {
 	const result = await readHistory(state.index, get, historyCache);
 	dispatch('history-read', { key, history: result.history, reportsOmitted: result.reportsOmitted });
 }, { immediate: true });
+// R10.60: the report of the site layers: the last finished run, or the adjacent report.json. '' is the adjacent one.
+const layerReport = computed(() => {
+	if (state.adjacent) return state.reports['']?.report ? { reportId: '', report: state.reports[''].report } : null;
+	const at = state.history?.status === 'ready' ? lastFinished(state.history.history) : -1;
+	return at < 0 ? null : state.history.history[at];
+});
+// R10.81, R10.82: the sidecars of a layer, read once for a report, when the person opens the layer or its column.
+async function readLayer(layer) {
+	const source = layerReport.value;
+	if (!source || !SIDECAR_LAYERS.includes(layer)) return;
+	const { reportId, report } = source;
+	if (state.layers?.reportId === reportId && state.layers[layer]) return;
+	dispatch('layer-loading', { reportId, layer });
+	const base = new URL(reportId === '' ? 'report.json' : `reports/${reportId}/report.json`, window.location.href).href;
+	dispatch('layer-read', { reportId, layer, values: await readLayerSidecars(report, layer, sidecarReader(base)) });
+}
+watch(() => [state.route.screen, state.route.id, layerReport.value?.reportId], ([screen, id]) => { if (screen === 'layer') readLayer(id); }, { immediate: true });
 // R10.63: a change of filter, viewport or search replaces the history entry.
 const replaceHash = (hash) => {
 	window.history.replaceState(null, '', hash);
@@ -156,6 +178,7 @@ const view = computed(() => {
 	if (state.route.screen === 'evidence' && (state.index || state.adjacent)) return 'evidence';
 	if (state.route.screen === 'tests' && state.index) return 'tests';
 	if (state.route.screen === 'component' && state.index && state.route.id) return 'component';
+	if (state.route.screen === 'layer' && (state.index || state.adjacent)) return 'layer';
 	if (state.route.screen === 'runs' && state.index) {
 		return state.index.reports.length || state.index.runs.length || state.index.skipped ? 'runs' : 'empty';
 	}
@@ -204,8 +227,9 @@ const view = computed(() => {
 			<p><code>npx test-kit run</code></p>
 		</section>
 		<RunsView v-else-if="view === 'runs'" :index="state.index" :read-report="readReport" :running="running" />
-		<TestsView v-else-if="view === 'tests'" :index="state.index" :history="state.history" :route="state.route" :running="Boolean(chip)" @query="replaceHash" />
+		<TestsView v-else-if="view === 'tests'" :index="state.index" :history="state.history" :route="state.route" :running="Boolean(chip)" :layers="state.layers" @query="replaceHash" @read-layer="readLayer" />
 		<ComponentView v-else-if="view === 'component'" :key="state.route.id" :index="state.index" :history="state.history" :id="state.route.id" :running="Boolean(chip)" @missing="(id) => dispatch('item-gone', id)" />
+		<LayerView v-else-if="view === 'layer'" :key="`${state.route.id}?${state.route.page}`" :index="state.index" :history="state.history" :route="state.route" :source="layerReport" :layers="state.layers" :adjacent="state.adjacent" :error="state.adjacent ? state.reports['']?.error ?? null : null" :running="Boolean(chip)" />
 		<EvidenceView v-else-if="view === 'evidence'" :route="state.route" :entry="state.reports[reportKey] ?? null" :source="reportSource" :adjacent="state.adjacent" @gone="(notice) => dispatch('evidence-gone', notice)" />
 		<RunReview v-else-if="view === 'run'" :key="state.route.runId" :run-id="state.route.runId" :entry="state.progress[state.route.runId] ?? null" :report-id="state.runReport[state.route.runId] ?? null" />
 		<section v-else class="tk-state" data-state="not-built">
