@@ -119,6 +119,11 @@ describe('sources and states (R10.23, R10.27)', () => {
 
 describe('Finished run and keys (R10.43, R10.29)', () => {
 	const files = (report = V4) => ({ 'index.json': INDEX, 'reports/rep2/report.json': report });
+	const NEWEST = '2026-12-16T10-00-00-000Z-1-abcdef0';
+	const newestFiles = (report) => ({
+		'index.json': { ...INDEX, reports: [INDEX.reports[0], { ...INDEX.reports[0], id: NEWEST, path: `reports/${NEWEST}/report.json` }] },
+		[`reports/${NEWEST}/report.json`]: report,
+	});
 	it('shows the run sentence, the delta line, the cards to decide and the scopes not measured', async () => {
 		serve(files());
 		const wrapper = await open('#r-rep2');
@@ -149,25 +154,39 @@ describe('Finished run and keys (R10.43, R10.29)', () => {
 		report.delta.items.push({ status: 'fixed', targetId: 'home', viewportId: 'desktop', artifact: 'html', stateA: 'complete', stateB: 'complete', classA: 'unexplained', classB: 'match' });
 		report.findings = [];
 		report.runs[1].noFixture = ['card', 'hero'];
-		serve(files(report));
-		const wrapper = await open('#r-rep2');
+		serve(newestFiles(report));
+		const wrapper = await open(`#r-${NEWEST}`);
 		expect(wrapper.find('[data-none-to-decide]').exists()).toBe(true);
 		expect(wrapper.find('[data-scope-line]').text(), 'the 1.x header line (R10.21)').toBe('Not compared: 2 components have no fixture.');
-		// DESIGN.md "Folded line": a count with a link to Tests, which shows the newest report (rep2 here).
+		// DESIGN.md "Folded line": a count with a link to Tests, which shows the newest report.
 		expect(wrapper.find('[data-folded]').text()).toBe('1 match cell is not listed. Open Tests to see them by component.');
 		expect(wrapper.find('[data-folded-tests]').attributes('href')).toBe('#tests');
 		expect(wrapper.find('[data-context] [data-fixed]').text(), 'Fixed since sits in the context column').toContain('Home · desktop · HTML');
 		expect(wrapper.find('[data-fixed]').text()).toContain('the baseline changed: run A is new');
-		expect(wrapper.find('[data-fixed] [data-fixed-evidence]').attributes('href')).toBe('#r-rep2/evidence/home/desktop/html');
+		expect(wrapper.find('[data-fixed] [data-fixed-evidence]').attributes('href')).toBe(`#r-${NEWEST}/evidence/home/desktop/html`);
 		expect(wrapper.find('[data-delta]').text()).toContain('1 fixed (new baseline)');
 		wrapper.unmount();
 	});
 	it('counts the oracle results that it does not list (DESIGN.md, Folded line)', async () => {
 		const report = structuredClone(V4);
 		report.entries[0].judge = 'oracle';
-		serve(files(report));
-		const wrapper = await open('#r-rep2');
+		serve(newestFiles(report));
+		const wrapper = await open(`#r-${NEWEST}`);
 		expect(wrapper.find('[data-folded-other]').text()).toMatch(/^\d+ oracle results are not listed\. Open Tests to see them by component\.$/);
+		wrapper.unmount();
+	});
+	it('links Tests only from the report that Tests shows, never from a custom folder name (R10.60)', async () => {
+		const report = structuredClone(V4);
+		report.findings = [];
+		serve({ ...newestFiles(report), 'reports/rep2/report.json': report });
+		const wrapper = await open(`#r-${NEWEST}`);
+		expect(wrapper.find('[data-folded-tests]').exists()).toBe(true);
+		window.location.hash = '#r-rep2';
+		window.dispatchEvent(new HashChangeEvent('hashchange'));
+		await flushPromises();
+		// "rep2" sorts after every capture run ID, but the history walk never reads it.
+		expect(wrapper.find('[data-folded]').exists()).toBe(true);
+		expect(wrapper.find('[data-folded-tests]').exists()).toBe(false);
 		wrapper.unmount();
 	});
 	it('lists the items slower than usual from the history, and reads no history for a report outside it (R10.62)', async () => {

@@ -50,7 +50,9 @@
 .tk-context h2:first-child { margin-top: 0; }
 .tk-position { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; margin: 0 0 16px; }
 .tk-position p { margin: 0; }
-.tk-list { margin: 0; padding: 0; list-style: none; }
+.tk-list { margin: 0; padding: 0; list-style: none; font-size: 0.9375rem; }
+/* The link of 1.x (DESIGN.md, Kept from 1.x) has an underline. */
+.tk-list a, [data-folded] a, [data-folded-other] a { color: var(--ui-text); text-decoration: underline; }
 .tk-list li { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: baseline; padding: 8px 0; border-bottom: 1px solid var(--ui-border); overflow-wrap: anywhere; }
 .tk-list a { position: relative; display: inline-flex; align-items: center; min-height: 2rem; color: var(--ui-text); }
 /* The key help (PRODUCT.md, WCAG 2.1.4): a dialog with a border and the surface color (DESIGN.md, Elevation). */

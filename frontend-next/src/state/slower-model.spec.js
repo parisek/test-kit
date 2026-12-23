@@ -25,7 +25,7 @@ describe('Slower than usual (R10.43, R10.62)', () => {
 	it('says that none is slower only for the rows with a median', () => {
 		const same = () => report([entry('a', 1000)]);
 		expect(slowerSentence(view([same(), same(), same(), same()]))).toBe('None is slower, of 1 item with a median');
-		expect(slowerSentence(view([same(), same()]))).toBe('1 item without a median yet');
+		expect(slowerSentence(view([same(), same()]))).toBe('1 item with no median yet (1 run)');
 		expect(slowerSentence(view([report([])]))).toBe('No component or page in this report');
 	});
 	it('says why there is no median', () => {

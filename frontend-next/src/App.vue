@@ -11,6 +11,7 @@ import RunsView from './components/RunsView.vue';
 import TestsView from './components/TestsView.vue';
 import ComponentView from './components/ComponentView.vue';
 import { artifactIndex } from '../../src/report/classify.js';
+import { lastFinished } from '../../src/report/atlas.js';
 import { resolveItem, targetOf } from './state/evidence-model.js';
 import { headerPath } from './state/header-path.js';
 import { chipText, runningRunId } from './state/progress.js';
@@ -156,8 +157,9 @@ const path = computed(() => headerPath(pathRoute.value, {
 }));
 const themeLabel = computed(() => (state.theme === 'dark' ? 'Light theme' : 'Dark theme'));
 // The page part: a state of R10.27, Runs, or "not built yet" for a screen of a later pull request.
-// Tests shows the last finished run (R10.63): the newest report of the index that loads. Report ids sort by time.
-const newestReport = computed(() => (state.index?.reports ?? []).filter((row) => row.available).map((row) => row.id).sort().at(-1) ?? null);
+// R10.60: Tests shows the last finished run, the newest report of the history walk that is not a gap. Until the walk is
+// read, or for an id that it never holds (a folder name that is no capture run ID), no report is that one.
+const newestReport = computed(() => (state.history?.status === 'ready' ? state.history.history[lastFinished(state.history.history)]?.reportId ?? null : null));
 const view = computed(() => {
 	if (state.source === 'loading') return 'loading';
 	if (state.source === 'error') return 'error';

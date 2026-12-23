@@ -1,7 +1,8 @@
 // Pure facts of the Finished run (R10.43, R4.4): the items of a report by class, the run sentence, the delta line
 // and "fixed since". An item is one scope of the report, as in the delta of R9.22: a target, a viewport (null for
 // an artifact at target scope, R9.9) and an artifact. Report data is untrusted: the view shows these values as text.
-import { artifactClass, artifactState, cellClass, findingsFor } from '../../../src/report/classify.js';
+import { artifactClass, artifactState, cellClass, findingIsExplained, findingsFor } from '../../../src/report/classify.js';
+import { TARGET_SCOPE_ARTIFACTS } from '../../../src/report/catalog.js';
 import { ARTIFACT_LABELS } from './header-path.js';
 import { ARTIFACTS } from './route.js';
 import { formatRatio } from './runs-model.js';
@@ -25,6 +26,29 @@ function scopesOf(target) {
 	return scopes;
 }
 
+// A finding can name an artifact that its target does not index. Runs counts it (`targetClass`), so the page lists it
+// too and never says "nothing to decide" over it. Screenshot, HTML and status evidence without an index entry was not
+// measured (R8.7); only an HTML finding at target scope counts there. Null when the finding counts in no class.
+function looseClass(report, target, scope) {
+	if (['screenshot', 'html', 'status'].includes(scope.artifact) && !(scope.artifact === 'html' && scope.viewportId === null)) return null;
+	if (target.judge === 'oracle') return 'oracle';
+	return scope.findings.every((finding) => findingIsExplained(report, finding)) ? 'explained' : 'unexplained';
+}
+function looseScopes(report, target, scopes) {
+	const key = (viewportId, artifact) => `${viewportId ?? ''}\u0000${artifact ?? ''}`;
+	const known = new Set(scopes.map((scope) => key(scope.viewportId, scope.artifact)));
+	const loose = new Map();
+	for (const finding of findingsFor(report, target.id)) {
+		const id = key(finding.viewportId, finding.artifact);
+		// A finding without a viewport belongs to each viewport scope of its artifact (`findingsFor`).
+		const spread = finding.viewportId == null && !TARGET_SCOPE_ARTIFACTS.includes(finding.artifact);
+		if (known.has(id) || (spread && scopes.some((scope) => scope.viewportId !== null && scope.artifact === finding.artifact))) continue;
+		if (!loose.has(id)) loose.set(id, { viewportId: finding.viewportId ?? null, artifact: finding.artifact ?? null, findings: [] });
+		loose.get(id).findings.push(finding);
+	}
+	return [...loose.values()];
+}
+
 // What changed, in one short phrase: the pixel ratio of a screenshot, else the count of findings of the scope.
 function changeOf(report, target, scope) {
 	if (scope.artifact === 'screenshot' && typeof scope.row?.ratio === 'number') return `pixel difference ${formatRatio(scope.row.ratio)}`;
@@ -35,14 +59,17 @@ function changeOf(report, target, scope) {
 /**
  * The scopes of a report by class: `toDecide` (unexplained), `explained`, `notMeasured` (a scope that is not
  * complete: never "fixed" and never "match", principle 1) and the counts of the scopes that are not listed
- * (`match`, `oracle`, `unclassified`), and `matchCells`, the cells of class match. Report order inside each list.
+ * (`match`, `oracle`, `unclassified`), `matchCells`, the cells of class match, and `matchOther`, the matching scopes
+ * outside those cells. Report order inside each list.
  */
 export function runItems(report) {
-	const result = { toDecide: [], explained: [], notMeasured: [], match: 0, oracle: 0, unclassified: 0, matchCells: 0 };
+	const result = { toDecide: [], explained: [], notMeasured: [], match: 0, oracle: 0, unclassified: 0, matchCells: 0, matchOther: 0 };
 	for (const target of report?.entries ?? []) {
 		// The folded line counts cells, a target in a viewport, as DESIGN.md does ("238 match cells are not listed").
-		for (const row of target.viewports ?? []) if (cellClass(report, target, row.id) === 'match') result.matchCells += 1;
-		for (const scope of scopesOf(target)) {
+		const matching = new Set((target.viewports ?? []).filter((row) => cellClass(report, target, row.id) === 'match').map((row) => row.id));
+		result.matchCells += matching.size;
+		const scopes = scopesOf(target);
+		for (const scope of scopes) {
 			const state = artifactState(target, scope.viewportId, scope.artifact);
 			const item = { targetId: target.id, title: target.title ?? target.id, viewportId: scope.viewportId, artifact: scope.artifact, state };
 			if (state !== 'complete') { result.notMeasured.push({ ...item, cls: null, word: STATE_WORDS[state] ?? 'not measured' }); continue; }
@@ -51,6 +78,16 @@ export function runItems(report) {
 			else if (cls === 'explained') result.explained.push({ ...item, cls, change: changeOf(report, target, scope) });
 			else if (cls === 'match' || cls === 'oracle') result[cls] += 1;
 			else result.unclassified += 1;
+			if (cls === 'match' && !matching.has(scope.viewportId)) result.matchOther += 1;
+		}
+		for (const scope of looseScopes(report, target, scopes)) {
+			const { findings, ...place } = scope;
+			const cls = looseClass(report, target, scope);
+			const item = { targetId: target.id, title: target.title ?? target.id, ...place, state: 'missing', cls };
+			const change = `${findings.length} ${findings.length === 1 ? 'finding' : 'findings'}`;
+			if (cls === null) result.notMeasured.push({ ...item, word: STATE_WORDS.missing });
+			else if (cls === 'oracle') result.oracle += 1;
+			else result[cls === 'explained' ? 'explained' : 'toDecide'].push({ ...item, change });
 		}
 	}
 	return result;

@@ -24,12 +24,12 @@ const fixed = computed(() => fixedSince(report.value?.delta));
 // R10.62: the times against the median, from the history walk that Tests uses.
 const slower = computed(() => slowerView({ index: props.index, history: props.history, reportId: props.route.reportId, adjacent: props.adjacent }));
 const slowerText = computed(() => slowerSentence(slower.value));
-// DESIGN.md "Folded line": every list that hides results says how many. A result of an oracle target or of no class
-// is no difference to decide and no match, so it has its own count.
+// DESIGN.md "Folded line": every list that hides results says how many. A result of an oracle target, of no class,
+// or a match outside a matching cell is in no list and not in the count of cells, so it has its own count.
 const foldedOther = computed(() => {
 	const count = (n, word) => (n ? `${n} ${word} ${n === 1 ? 'result' : 'results'}` : null);
-	const parts = [count(items.value?.oracle, 'oracle'), count(items.value?.unclassified, 'unclassified')].filter(Boolean);
-	return parts.length ? `${parts.join(' and ')} ${(items.value.oracle + items.value.unclassified) === 1 ? 'is' : 'are'} not listed.` : null;
+	const parts = [count(items.value?.matchOther, 'other match'), count(items.value?.oracle, 'oracle'), count(items.value?.unclassified, 'unclassified')].filter(Boolean);
+	return parts.length ? `${parts.join(' · ')} ${(items.value.matchOther + items.value.oracle + items.value.unclassified) === 1 ? 'is' : 'are'} not listed.` : null;
 });
 const title = computed(() => report.value?.meta?.title ?? 'Finished run');
 // R10.21: the 1.x report header line (scope, noFixture, capture warnings) is the run sentence area of Finished run.

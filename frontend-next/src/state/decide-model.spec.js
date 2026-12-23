@@ -34,6 +34,21 @@ describe('Finished run model (R10.43)', () => {
 		expect(items.toDecide.map((item) => [item.viewportId, item.artifact, item.change])).toEqual([['desktop', 'screenshot', 'pixel difference 4%']]);
 		expect(items.notMeasured.map((item) => [item.viewportId, item.artifact])).toEqual([['mobile', 'screenshot']]);
 	});
+	it('lists a finding whose artifact the target does not index, and never twice', () => {
+		const target = { id: 'about', title: 'About', viewports: [{ id: 'desktop', state: 'complete', artifacts: { a11y: { state: 'complete', result: { checks: 1 } } } }] };
+		const finding = (artifact, viewportId) => ({ id: `${artifact}-${viewportId}`, targetId: 'about', viewportId, artifact });
+		const run = (findings) => runItems({ ...report, findings, entries: [target] });
+		expect(run([finding('layout', 'desktop')]).toDecide).toEqual([expect.objectContaining({ viewportId: 'desktop', artifact: 'layout', cls: 'unexplained', change: '1 finding' })]);
+		expect(run([finding('a11y', null)]).toDecide.map((item) => [item.viewportId, item.artifact])).toEqual([['desktop', 'a11y']]);
+		// Screenshot evidence without an index entry was not measured (R8.7).
+		const missing = run([finding('screenshot', 'desktop')]);
+		expect([missing.toDecide.length, missing.notMeasured.map((item) => item.word)]).toEqual([0, ['missing']]);
+	});
+	it('counts the matching scopes outside a matching cell', () => {
+		const target = { id: 'about', title: 'About', artifacts: { lint: { state: 'complete', result: { checks: 3 } } }, viewports: [{ id: 'desktop', state: 'complete', artifacts: { screenshot: { state: 'complete' }, html: { state: 'complete' } } }] };
+		const items = runItems({ ...report, findings: [{ id: 'f', targetId: 'about', viewportId: 'desktop', artifact: 'html' }], entries: [target] });
+		expect([items.match, items.matchCells, items.matchOther]).toEqual([2, 0, 2]);
+	});
 	it('says "No differences" only when every scope matches', () => {
 		expect(runSentence({ toDecide: [], explained: [], notMeasured: [], match: 4, oracle: 0, unclassified: 0 })).toBe('No differences · 4 results match');
 		// DESIGN.md "Color": each count of the sentence carries its verdict status.
