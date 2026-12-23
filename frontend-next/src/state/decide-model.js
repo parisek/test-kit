@@ -1,7 +1,7 @@
 // Pure facts of the Finished run (R10.43, R4.4): the items of a report by class, the run sentence, the delta line
 // and "fixed since". An item is one scope of the report, as in the delta of R9.22: a target, a viewport (null for
 // an artifact at target scope, R9.9) and an artifact. Report data is untrusted: the view shows these values as text.
-import { artifactClass, artifactState, cellClass, findingIsExplained, findingsFor } from '../../../src/report/classify.js';
+import { artifactClass, artifactState, cellClass, cellState, findingIsExplained, findingsFor } from '../../../src/report/classify.js';
 import { TARGET_SCOPE_ARTIFACTS } from '../../../src/report/catalog.js';
 import { ARTIFACT_LABELS } from './header-path.js';
 import { ARTIFACTS } from './route.js';
@@ -83,6 +83,17 @@ export function runItems(report) {
 		const matching = new Set((target.viewports ?? []).filter((row) => cellClass(report, target, row.id) === 'match').map((row) => row.id));
 		result.matchCells += matching.size;
 		const scopes = scopesOf(target);
+		const notMeasured = (viewportId, state) => result.notMeasured.push({ targetId: target.id, title: target.title ?? target.id, viewportId, artifact: null, state, cls: null, word: STATE_WORDS[state] ?? 'not measured' });
+		// R8.7, principle 1: a cell can fail while each of its artifacts is complete. The cell itself is then not measured,
+		// and no artifact of it counts as a match. A target without any scope is missing (`targetState`).
+		const failed = new Set();
+		for (const row of target.viewports ?? []) {
+			const state = cellState(target, row.id);
+			if (state === 'complete') continue;
+			failed.add(row.id);
+			if (!scopes.some((scope) => scope.viewportId === row.id && artifactState(target, row.id, scope.artifact) !== 'complete')) notMeasured(row.id, state);
+		}
+		if (!scopes.length) notMeasured(null, 'missing');
 		for (const scope of scopes) {
 			const state = artifactState(target, scope.viewportId, scope.artifact);
 			const item = { targetId: target.id, title: target.title ?? target.id, viewportId: scope.viewportId, artifact: scope.artifact, state };
@@ -101,6 +112,7 @@ export function runItems(report) {
 			if (state !== 'complete') continue;
 			if (cls === 'unexplained') result.toDecide.push({ ...item, cls, change: changeOf(report, target, scope) });
 			else if (cls === 'explained') result.explained.push({ ...item, cls, change: changeOf(report, target, scope) });
+			else if (cls === 'match' && failed.has(scope.viewportId)) continue;
 			else if (cls === 'match' || cls === 'oracle') result[cls] += 1;
 			else result.unclassified += 1;
 			if (cls === 'match' && !matching.has(scope.viewportId)) result.matchOther += 1;
@@ -132,8 +144,8 @@ export function runSentenceParts(items) {
 		items.toDecide.length ? { status: 'unexplained', text: `${plural(items.toDecide.length, 'unexplained result')}${inItems(items.toDecide)}` } : null,
 		items.explained.length ? { status: 'explained', text: `${plural(items.explained.length, 'explained result')}${inItems(items.explained)}` } : null,
 		items.notMeasured.length ? { status: 'incomplete', text: `${plural(items.notMeasured.length, 'result')} not measured${inItems(items.notMeasured)}` } : null,
-		items.oracle ? { status: null, text: `${plural(items.oracle, 'result')} judged by an oracle` } : null,
-		items.unclassified ? { status: null, text: `${plural(items.unclassified, 'unclassified result')}` } : null,
+		items.oracle ? { status: 'oracle', text: `${plural(items.oracle, 'result')} judged by an oracle` } : null,
+		items.unclassified ? { status: 'unclassified', text: `${plural(items.unclassified, 'unclassified result')}` } : null,
 	].filter(Boolean);
 	const match = items.match ? { status: 'match', text: `${plural(items.match, 'result')} match` } : null;
 	// Without a result to look at, the matches show too: equal status evidence is always unclassified (R6.1), and a run
