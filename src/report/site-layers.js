@@ -102,9 +102,11 @@ function speedFactsOf(value) {
 	let detail;
 	try { detail = validatePerformanceComparison(value); } catch { return null; }
 	const failed = new Set(detail.findings.map((finding) => finding.metric));
+	// A sidecar written before 1.8 has no `budgets` (R9.26). A budget that failed is then in its finding.
+	const broken = new Map(detail.findings.filter((finding) => finding.cause === 'performance-budget').map((finding) => [finding.metric, finding.budget]));
 	// A pair that was not compared has no finding: each value stands apart, with no delta (R6.10).
 	const metrics = Object.keys(METRICS).filter((metric) => !detail.compatible || failed.has(metric))
-		.map((metric) => ({ metric, a: range(detail.a.metrics[metric]), b: range(detail.b.metrics[metric]), budget: detail.budgets?.[metric] ?? null }));
+		.map((metric) => ({ metric, a: range(detail.a.metrics[metric]), b: range(detail.b.metrics[metric]), budget: detail.budgets?.[metric] ?? broken.get(metric) ?? null }));
 	const weight = { metric: WEIGHT_METRIC, a: range(detail.facts?.a?.weight), b: range(detail.facts?.b?.weight), budget: null };
 	if (weight.a || weight.b) metrics.push(weight);
 	return { environments: !detail.compatible && detail.reason === TWO_ENVIRONMENTS ? 'two' : 'same', metrics, lcpElement: detail.facts?.b?.lcpElement ?? null };

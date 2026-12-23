@@ -144,6 +144,12 @@ test('R10.81, R10.85: contrast orders by nodes, groups by color pair and never r
 		const small = await queryLayer(path, { layer: 'contrast', limits: { output: 900 } });
 		assert.ok(JSON.stringify(small).length <= 900 && small.cellsOmitted > 0, 'R11.2: the answer fits its byte limit and counts the cut');
 	} finally { await done(); }
+	const many = report(Array.from({ length: 201 }, (_, n) => page(`p${n}`, cell(`p${n}`, 'complete'))));
+	let read = 0;
+	const layer = siteLayer(many, 'contrast', await readLayerSidecars(many, 'contrast', async (src, { maxBytes, budget }) => { read++; assert.deepEqual([maxBytes, budget.max], [2 * 1024 * 1024, 64 * 1024 * 1024]); return contrast([]); }));
+	assert.deepEqual([read, layer.notRead, layer.folded], [200, 1, 200], 'R10.81: at most 200 sidecars of 2 MiB, 64 MiB in all');
+	const long = await written(report([page('x'.repeat(300), cell('clean', 'complete'))]));
+	try { const [item] = (await queryLayer(long.path, { layer: 'contrast' })).cells; assert.deepEqual([item.targetId.length, item.idTruncated], [200, true]); } finally { await long.done(); }
 	const seen = [];
 	await readLayerSidecars(value, 'contrast', async (src, { budget }) => { seen.push(src); budget.read += 10; if (seen.length === 3) { budget.over = true; throw new Error('bound'); } return {}; });
 	assert.equal(seen.length, 3, 'the reading stops at the byte bound');
@@ -171,6 +177,10 @@ test('R10.82: speed names the metric that fails, keeps two environments apart an
 		assert.deepEqual(slow.facts, { environments: 'same', lcpElement, metrics: [{ metric: 'lcp_ms', a: { median: 100, min: 100, max: 100 }, b: { median: 200, min: 200, max: 200 }, budget: 150 },
 			{ metric: 'total-byte-weight', a: null, b: { median: 2000, min: 1900, max: 2100 }, budget: null }] });
 		assert.deepEqual(fast.cell.checks, ['lighthouse-change']);
+		const { budgets, ...older } = sidecars.slow;
+		assert.deepEqual(budgets, { lcp_ms: 150 });
+		const before = siteLayer(value, 'speed', await readLayerSidecars(value, 'speed', async (src) => (src.includes('slow') ? older : sidecars.same)));
+		assert.equal(before.byPage[0].facts.metrics[0].budget, 150, 'a sidecar before 1.8 names a failed budget in its finding');
 		assert.equal(two.facts.environments, 'two');
 		assert.deepEqual([two.cell.class, two.cell.state, two.facts.metrics.length], [null, 'incompatible', Object.keys(METRICS).length]);
 		assert.deepEqual(answer.byCause.map((item) => [item.cause, item.pages]), [['lcp_ms', 1]], 'a faster metric does not fail');
