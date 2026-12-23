@@ -23,7 +23,9 @@ const windowHeight = ref(typeof window === 'undefined' ? 0 : window.innerHeight)
 const frames = { a: null, b: null };
 const setFrame = (side) => (element) => { frames[side] = element; };
 const ratio = reactive({ a: 0, b: 0 });
-const ready = reactive({ a: false, b: false });
+// `ready`: a ready message came, and the load of its page did not come yet.
+const ready = { a: false, b: false };
+const loadedAt = { a: -Infinity, b: -Infinity };
 const blocked = reactive({ a: false, b: false });
 const copied = ref('');
 const timers = {};
@@ -93,7 +95,7 @@ function onMessage(event) {
 	for (const side of ['a', 'b']) {
 		if (!origins.value[side] || event.origin !== origins.value[side] || event.source !== frames[side]?.contentWindow) continue;
 		const data = event.data;
-		if (data?.type === 'test-kit/live-ready') { ready[side] = true; blocked[side] = false; }
+		if (data?.type === 'test-kit/live-ready') answered(side);
 		if (data?.type === 'test-kit/live-scroll' && validRatio(data.ratio)) {
 			ratio[side] = data.ratio;
 			// R10.17 item 2 (#468): side by side with sync on, the other frame follows by ratio.
@@ -121,9 +123,20 @@ function scheduleSettle() {
 	}, Math.max(0, Math.min(...ends) - performance.now()) + 1);
 }
 // A page whose policy blocks the scroll script never says it is ready.
+// The script sends one ready message while its page loads, so each load needs its own message: a page that the person
+// opens inside the frame can fail although the page before it answered. The message comes before the load, or just
+// after it. A message that comes much later is from the next page, whose load follows.
+const JUST_AFTER_MS = 1000;
+function answered(side) {
+	clearTimeout(timers[side]);
+	blocked[side] = false;
+	ready[side] = !(performance.now() - loadedAt[side] < JUST_AFTER_MS);
+}
 function loaded(side) {
 	clearTimeout(timers[side]);
-	timers[side] = setTimeout(() => { if (!ready[side]) blocked[side] = true; }, 2000);
+	loadedAt[side] = performance.now();
+	if (ready[side]) { ready[side] = false; return; }
+	timers[side] = setTimeout(() => { blocked[side] = true; }, 2000);
 }
 // R10.17 item 2: the space bar swaps only outside a form control, a link and a frame.
 function onKey(event) {
@@ -142,8 +155,14 @@ async function copy() {
 		copied.value = 'Copy is not available. Select the text and copy it.';
 	}
 }
+// A side whose frame stays (same src and viewport) keeps its state: only a new frame starts again.
+for (const side of ['a', 'b']) {
+	watch(() => `${sources.value[side]} ${choice.viewportId}`, () => {
+		clearTimeout(timers[side]);
+		ready[side] = false; loadedAt[side] = -Infinity; blocked[side] = false; ratio[side] = 0;
+	});
+}
 watch(() => [choice.targetId, choice.sideA, choice.sideB, choice.viewportId], () => {
-	for (const side of ['a', 'b']) { ready[side] = false; blocked[side] = false; ratio[side] = 0; }
 	guard = { a: null, b: null };
 	clearTimeout(timers.settle);
 });
@@ -231,7 +250,7 @@ watch(stage, (element) => {
 			<div class="tk-live-bar">
 				<p v-if="viewport" data-live-scale>{{ viewport.id }} · {{ viewport.width }}<template v-if="choice.height === 'window'"> × {{ height }}</template> px at {{ percent }} %</p>
 				<p v-if="choice.layout === 'swap'" data-live-showing>Showing side {{ choice.show === 'a' ? 'A' : 'B' }}: {{ choice.show === 'a' ? choice.sideA : choice.sideB }}</p>
-				<button v-if="choice.layout === 'swap'" type="button" class="tk-filter" @click="swap">Swap sides <kbd v-if="shortcuts">Space</kbd></button>
+				<button v-if="choice.layout === 'swap'" type="button" class="tk-filter tk-button" @click="swap">Swap sides <kbd v-if="shortcuts">Space</kbd></button>
 				<KeyHelp v-if="choice.layout === 'swap'" />
 			</div>
 			<p v-if="scrollBlocked" class="tk-note" data-live-blocked>The page does not answer the scroll script (its policy blocks it, or it left the side), so {{ choice.layout === 'swap' ? 'a swap does not carry the scroll position' : 'the scroll does not sync' }}.</p>
@@ -249,7 +268,7 @@ watch(stage, (element) => {
 				<h2 id="measure-title">Measure this view</h2>
 				<p>Copy the command and run it in the project. <code>before</code> replaces the stored baseline of this selection. Copying runs nothing and stores nothing.<template v-if="choice.height === 'window'"> A measurement uses the viewport height of the config, not the frame height.</template></p>
 				<pre><code>{{ command }}</code></pre>
-				<button type="button" class="tk-filter" @click="copy">Copy command</button>
+				<button type="button" class="tk-filter tk-button" @click="copy">Copy command</button>
 				<span role="status" class="tk-muted">{{ copied }}</span>
 			</section>
 		</template>

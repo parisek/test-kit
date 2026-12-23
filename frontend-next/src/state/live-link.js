@@ -43,7 +43,9 @@ export function parseLiveHash(hash) {
 		const eq = pair.indexOf('=');
 		const key = decode(eq < 0 ? pair : pair.slice(0, eq));
 		const value = decode(eq < 0 ? '' : pair.slice(eq + 1));
-		const allowed = { layout: LAYOUTS, zoom: ZOOMS, show: SHOWS, sync: SYNCS, height: HEIGHTS }[key];
+		// The key is text of a link: a name that every object inherits ("constructor") is an unknown key too.
+		const known = { layout: LAYOUTS, zoom: ZOOMS, show: SHOWS, sync: SYNCS, height: HEIGHTS };
+		const allowed = Object.hasOwn(known, key) ? known[key] : null;
 		if (!allowed) { result.extra = true; continue; }
 		result[key] = allowed.includes(value) ? value : undefined;
 	}
