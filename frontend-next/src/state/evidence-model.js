@@ -1,7 +1,9 @@
 // Pure model of the Evidence screen (R10.30, R4.4): one item of one report. The report is the validated version 4
 // report of src/report/model.js; the classes come from src/report/classify.js, so the viewer and the report agree.
 import { validSizes } from '../../../src/report/size.js';
-import { artifactClass, artifactIndex, artifactState, cellClass, cellState, worstTarget } from '../../../src/report/classify.js';
+import { artifactClass, artifactIndex, artifactState, cellClass, cellState, findingIsExplained, worstTarget } from '../../../src/report/classify.js';
+import { findingBasis, isPlain } from '../../../src/report/catalog.js';
+import { allowlistEntriesFor } from '../../../src/allowlist/model.js';
 
 // The evidence types of R10.4 in tab order, with the names of R10.30.
 // The order is the one of DESIGN.md, "Evidence type tabs".
@@ -13,25 +15,93 @@ export const EVIDENCE_TYPES = [
 	{ id: 'html', label: 'HTML' },
 	{ id: 'behavior', label: 'Behavior' },
 ];
-// The accessibility checks (Accessibility) show with the check list of the item, in a later step of #575.
+// The accessibility checks get their own Accessibility tab in a later step of #575. Until then their findings list in
+// the check list of the item, so no finding is hidden (principle 1).
 // The class in words (verdict wording of 1.x). A cell without a class names its state, never a class (R10.27).
 const CLASS_WORDS = { unexplained: 'unexplained', explained: 'explained', oracle: 'oracle', match: 'match' };
-export const STATE_WORDS = { failed: 'capture failed', missing: 'missing', incompatible: 'not comparable', complete: 'not measured' };
+// A complete cell without a class is "unclassified" (DESIGN.md, verdict words): it was measured, but no class applies.
+export const STATE_WORDS = { failed: 'capture failed', missing: 'missing', incompatible: 'not comparable', complete: 'unclassified' };
 
 export const targetOf = (report, targetId) => report?.entries?.find((target) => target.id === targetId) ?? null;
 
 /**
- * The viewport row (R10.30): each viewport of the report that the item has, in the order of `meta.viewports`, with
- * its class, or its state in words when it has none. A viewport the report does not list is never shown.
+ * The viewport row (R10.30): each viewport of `meta.viewports` in its order, with its class, or its state in words
+ * when it has none. A viewport the item has no cell for stays in the row as "missing" and is not a link
+ * (`present: false`), as in the 1.x matrix, so a gap is never hidden (principle 1).
  */
 export function viewportRow(report, target) {
 	if (!report || !target) return [];
+	// An entry with no viewport rows (the `@project` entry) has no viewport row at all, never a row of "missing" cells.
+	if (!target.viewports?.length) return [];
 	const own = new Set(target.viewports.map((row) => row.id));
-	return (report.meta?.viewports ?? []).filter((row) => own.has(row.id)).map((row) => {
+	return (report.meta?.viewports ?? []).map((row) => {
+		if (!own.has(row.id)) return { id: row.id, cls: null, word: 'missing', present: false };
 		const cls = cellClass(report, target, row.id);
 		const state = cellState(target, row.id);
-		return { id: row.id, cls, word: cls ? CLASS_WORDS[cls] : (STATE_WORDS[state] ?? state) };
+		return { id: row.id, cls, word: cls ? CLASS_WORDS[cls] : (STATE_WORDS[state] ?? state), present: true };
 	});
+}
+
+const text = (value, max = 2000) => (typeof value === 'string' && value ? value.slice(0, max) : null);
+/**
+ * The facts of a cell that explain its state (R10.27): the diagnostic of the cell (`diagnostic`, as `compareRuns`
+ * writes it; a v1 row has `error`, as text or as `{ message }`) and the availability of A and B. Report data is untrusted: only short strings, shown as text.
+ */
+export function cellFacts(target, viewportId) {
+	const row = target?.viewports?.find((item) => item.id === viewportId);
+	if (!row) return { error: null, availability: null };
+	const error = text(row.diagnostic) ?? text(row.error) ?? text(row.error?.message) ?? (row.error || row.diagnostic ? 'The cell failed. The report gives no message.' : null);
+	const side = (id) => text(row.availability?.[id], 40);
+	// A row without an availability object reads as unknown on both sides, as 1.x does: "Availability not measured".
+	const availability = { a: side('a') ?? 'unknown', b: side('b') ?? 'unknown' };
+	return { error, availability };
+}
+
+/**
+ * The availability line of a cell, as 1.x shows it: only the sides that are not "ok" (exceptions first, DESIGN.md);
+ * two unmeasured sides read as one phrase. A subject report has no sides A and B, so it has no line.
+ */
+export function availabilityText(availability, subject) {
+	if (!availability || subject) return null;
+	const sides = ['a', 'b'].map((side) => [side, availability[side] ?? 'unknown']).filter(([, value]) => value !== 'ok');
+	if (!sides.length) return null;
+	if (sides.length === 2 && sides.every(([, value]) => value === 'unknown')) return 'Availability not measured';
+	return sides.map(([side, value]) => `${side.toUpperCase()}: ${value}`).join(' · ');
+}
+
+const cap = (value, max) => (typeof value === 'string' ? (value.length > max ? `${value.slice(0, max)}…` : value) : null);
+const placeOf = (location) => {
+	if (!isPlain(location)) return null;
+	if (typeof location.selector === 'string') return cap(location.selector, 200);
+	if (typeof location.file !== 'string') return null;
+	return cap([location.file, location.line, location.line === undefined ? undefined : location.column].filter((part) => part !== undefined).join(':'), 200);
+};
+
+/**
+ * The check list of an item (R10.30): the findings outside the evidence types (for example `lint`), of the whole item
+ * or of the viewport in view, as 1.x lists them under "Checks". An absolute finding is
+ * explained only through an allowlist entry (R9.12), so the word says so. Text only: the viewer writes each value as
+ * a text node.
+ */
+export function checkList(report, targetId, viewportId = null) {
+	// Every finding outside the evidence types lists here, absolute or not: a finding never disappears (principle 1).
+	const types = EVIDENCE_TYPES.map((type) => type.id);
+	return (report?.findings ?? []).filter((finding) => isPlain(finding) && finding.targetId === targetId && !types.includes(finding.artifact)
+		&& (finding.viewportId == null || finding.viewportId === viewportId))
+		.map((finding, index) => {
+			const entry = typeof finding.checkId === 'string' && isPlain(report.checks) && isPlain(report.checks[finding.checkId]) ? report.checks[finding.checkId] : null;
+			const explained = findingIsExplained(report, finding);
+			const absolute = findingBasis(report, finding) === 'absolute';
+			return {
+				key: `${typeof finding.id === 'string' ? finding.id : 'finding'}\u0000${index}`,
+				message: cap(finding.message ?? finding.title, 500) ?? `${cap(finding.artifact, 40) ?? 'A check'} reports a finding.`,
+				check: typeof finding.checkId === 'string' ? cap(typeof entry?.title === 'string' ? `${entry.title} (${finding.checkId})` : finding.checkId, 120) : null,
+				where: finding.viewportId == null ? 'whole item' : cap(finding.viewportId, 40),
+				place: placeOf(finding.location),
+				explained,
+				word: explained ? (absolute ? 'explained · allowlist entry' : 'explained') : 'unexplained',
+			};
+		});
 }
 
 // The tabs of a cell: only the evidence types the report indexes for it (R10.30, R10.4).
@@ -62,14 +132,17 @@ export function resolveItem(report, linked) {
 		}
 	}
 	const result = resolvePlace(report, route);
-	return findingNotice && !result.missing && !result.notice ? { ...result, notice: findingNotice } : result;
+	if (result.missing) return { ...result, notices: [result.notice] };
+	// Every part of the link that changed gets its notice: the finding first, then the place (principle 9).
+	const notices = [findingNotice, result.notice].filter(Boolean);
+	return { ...result, notice: notices[0] ?? null, notices };
 }
 
 function resolvePlace(report, route) {
 	// R10.14: an omitted item takes the first valid value, the worst item first; a named item must be in the report.
 	const target = route.targetId ? targetOf(report, route.targetId) : worstTarget(report);
 	if (!target) return { missing: true, target: null, viewportId: null, artifact: null, notice: route.targetId ? 'item' : 'empty' };
-	const row = viewportRow(report, target);
+	const row = viewportRow(report, target).filter((item) => item.present);
 	let notice = null;
 	let viewportId = row.find((item) => item.id === route.viewportId)?.id ?? null;
 	if (!viewportId) {
@@ -90,7 +163,7 @@ export const EVIDENCE_NOTICES = {
 	empty: 'The report has no item. The run opens instead.',
 	finding: 'The report has no finding of this link. The item opens without it.',
 	findingPlace: 'The finding of this link belongs to another place. Its place opens instead.',
-	findingCheck: 'The finding of this link is in the check list of the item, which the 2.0 viewer does not show yet. The item opens.',
+	findingCheck: 'The finding of this link belongs to no evidence type. It is in the check list of the item, below the tabs, at its own viewport. The item opens.',
 	viewport: 'The item has no viewport of this link. Its first viewport opens instead.',
 	artifact: 'The cell has no evidence of the type of this link. Its first evidence type opens instead.',
 };
@@ -101,7 +174,7 @@ export function evidenceTabsWithClass(report, target, viewportId) {
 		const cls = artifactClass(report, target, viewportId, tab.id);
 		const state = artifactState(target, viewportId, tab.id);
 		// A type with no class names its state in words, never a class (R10.27).
-		return { ...tab, cls, word: cls ?? (state === 'complete' ? null : STATE_WORDS[state] ?? state) };
+		return { ...tab, cls, word: cls ?? STATE_WORDS[state] ?? state };
 	});
 }
 
@@ -138,4 +211,29 @@ export function heightChange(sizes) {
 	if (!sizes) return 'page height not recorded';
 	const delta = sizes.b.height - sizes.a.height;
 	return `page height ${delta > 0 ? '+' : delta < 0 ? '−' : '±'}${Math.abs(delta)} px`;
+}
+
+const shortPrint = (value) => (typeof value === 'string' ? value.slice(0, 19) : null);
+/**
+ * The allowlist entries of the item (R9.12; docs/viewer-workflow.md, "Checks list"): the check, the status, the
+ * reason, the owner, the expiry and a short fingerprint, through the shared checker of src/allowlist/model.js. Text
+ * only, capped.
+ */
+export function allowlistRows(report, targetId) {
+	return allowlistEntriesFor(report, targetId).map((entry, index) => {
+		const catalog = isPlain(report.checks) && isPlain(report.checks[entry.checkId]) ? report.checks[entry.checkId] : null;
+		return {
+			key: `${entry.checkId}\u0000${entry.fingerprint}\u0000${index}`,
+			// DESIGN.md (1.x allowlist list, meaning unchanged): the check title, and its id in the record style.
+			title: cap(typeof catalog?.title === 'string' ? catalog.title : entry.checkId, 120),
+			checkId: cap(entry.checkId, 120),
+			status: cap(entry.status, 40),
+			reason: cap(entry.reason, 500),
+			owner: cap(entry.owner, 120),
+			expires: cap(entry.expires, 40),
+			diagnostic: cap(entry.diagnostic, 500),
+			fingerprint: entry.fingerprint,
+			print: shortPrint(entry.fingerprint),
+		};
+	});
 }

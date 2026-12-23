@@ -131,8 +131,8 @@ try {
 		await page.close();
 	}
 	// R10.28: on a coarse pointer every control has a 2.75rem (44 px) touch area: on a tablet width, and at the
-	// mobile width of 390 px, where the bottom bar sits on the screen edge.
-	for (const [width, height] of [[768, 1024], [390, 800]]) {
+	// mobile width of 390 px, where the bottom bar sits on the screen edge, and at 360 px, where the tabs wrap.
+	for (const [width, height] of [[768, 1024], [390, 800], [360, 800]]) {
 		const touch = await browser.newContext({ viewport: { width, height }, hasTouch: true, isMobile: true });
 		const tablet = await touch.newPage();
 	for (const hash of ['', '#run/run13', '#r-rep12', '#r-rep12/evidence/home/desktop/screenshot', '#r-rep12/evidence/home/desktop/screenshot?mode=slider', '#r-rep12/evidence/home/desktop/screenshot?mode=blink']) {
@@ -218,6 +218,7 @@ try {
 		for (const mode of ['slider', 'difference', 'blink']) {
 			await page.locator(`[data-mode-link=${mode}]`).click();
 			await page.waitForSelector(`[data-evidence=screenshot][data-view=${mode}]`);
+			if (mode === 'slider') assert.ok(await page.locator('[data-split]').isVisible(), 'Slider shows its split line (R10.31)');
 		}
 		assert.match(await page.locator('[data-blink-side]').textContent(), /^Showing [AB] · /);
 		assert.equal(await page.evaluate(() => window.location.hash), '#r-rep12/evidence/home/desktop/screenshot?mode=blink', 'the hash holds the mode (R10.26)');
@@ -335,7 +336,7 @@ try {
 	await linked.waitForSelector('[data-notice]', { state: 'detached' });
 	assert.equal(await linked.locator('nav a[aria-current=page]').textContent(), 'Tests', 'a page link marks Tests (R10.22)');
 	await linked.close();
-	console.log('viewer-next: CSP clean, tooltip and theme work, bottom bar at 390 px, 44 px touch targets at 768 and 390 px, hash router notice, Runs from index.json, run chip, header path and Run review, thumbnails, Evidence with screenshots, modes, zoom, marks and sync scroll, Tests atlas with its filter, Component with its run strip and tabs, Finished run with keys, decision group, Collected and key help, no horizontal scroll');
+	console.log('viewer-next: CSP clean, tooltip and theme work, bottom bar at 390 px, 44 px touch targets at 768, 390 and 360 px, hash router notice, Runs from index.json, run chip, header path and Run review, thumbnails, Evidence with screenshots, modes, zoom, marks and sync scroll, Tests atlas with its filter, Component with its run strip and tabs, Finished run with keys, decision group, Collected and key help, no horizontal scroll');
 } finally {
 	await browser.close();
 	server.close();

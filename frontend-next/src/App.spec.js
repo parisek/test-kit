@@ -512,12 +512,44 @@ describe('Evidence (R10.30, R10.31)', () => {
 		expect(wrapper.find('[data-checks-note]').text()).toBe('Only the checks set up in the config run. Nothing runs by default.');
 		expect(wrapper.find('[data-caption]').text()).toMatch(/^A = local \(before\) · B = local \(after\) · /);
 		expect(wrapper.find('[data-later]').text()).toContain('Not built yet on this screen');
+		expect(wrapper.find('[data-later]').text(), 'principle 9: the unbuilt parts of the check list are named').toContain('the 1.x viewer shows the whole check list today');
 		expect(wrapper.find('[data-tab=content]').attributes('href')).toBe('#r-rep2/evidence/home/desktop/content');
 		const images = wrapper.findAll('[data-evidence=screenshot] img');
 		expect(images).toHaveLength(2);
 		expect(images[0].attributes('src')).toMatch(/\/reports\/rep2\/runs\/.+\/screenshots\/home\/desktop\.png$/);
 		expect(wrapper.find('[data-measured]').text()).toMatch(/^Measured: pixel difference 0\.5% \(display hint: match below 3%\) · page height /);
 		expect(wrapper.findAll('[data-path] a').map((a) => a.text())).toEqual([expect.stringMatching(/^Run /), 'home · desktop · Visual']);
+		wrapper.unmount();
+	});
+	it('shows an absent viewport, the cell facts and the check list as text (R10.27, R10.30)', async () => {
+		const report = structuredClone(V4);
+		report.meta.viewports.push({ id: 'mobile', width: 390, height: 800 });
+		const cell = report.entries.find((entry) => entry.id === 'home').viewports[0];
+		cell.availability = { a: 'ok', b: 'http-error' };
+		cell.diagnostic = '<b>B answers 500.</b>';
+		// A content tab with no executed check has no class (classify.js): it reads "unclassified", never a blank.
+		cell.artifacts.content.diff = { ...cell.artifacts.content.diff, checks: 0 };
+		// R10.30: a finding of an absolute check outside the evidence types (here a11y) shows in the check list, as text.
+		report.findings.push({ id: 'home-a11y', targetId: 'home', viewportId: 'desktop', artifact: 'a11y', checkId: 'heading-outline', runId: report.runs[1].id, layer: 'package', severity: 'warning', message: '<i>No label</i>', location: { selector: 'input#q' } });
+		// R9.12: the allowlist entries of the item list in Checks, with the check id in the record style. Text only.
+		report.allowlist = [{ checkId: 'heading-outline', targetId: 'home', fingerprint: `sha256:${'b'.repeat(64)}`, reason: '<b>Legacy page.</b>', owner: 'team-a', status: 'active' }];
+		serve({ 'index.json': INDEX, 'reports/rep2/report.json': report });
+		const wrapper = await open('#r-rep2/evidence/home/desktop/screenshot');
+		const absent = wrapper.find('[data-absent]');
+		expect(absent.text()).toBe('mobile · missing');
+		expect(absent.element.tagName).toBe('SPAN');
+		expect(wrapper.find('[data-availability]').text()).toBe('B: http-error');
+		expect(wrapper.find('[data-tab=content]').text().replace(/\u00a0/g, ' ')).toBe('Content · unclassified');
+		expect(wrapper.find('[data-cell-error]').text()).toBe('<b>B answers 500.</b>');
+		expect(wrapper.find('[data-cell-error] b').exists()).toBe(false);
+		const listed = wrapper.findAll('[data-check-list] [data-check-finding]').map((row) => row.findAll(':scope > span').map((part) => part.text()));
+		expect(listed).toEqual([['<i>No label</i>', 'Heading outline (heading-outline) · desktop · input#q', 'unexplained']]);
+		const entry = wrapper.find('[data-allowlist] [data-allowlist-entry]');
+		expect(entry.exists(), 'the allowlist group renders').toBe(true);
+		expect(entry.find('.tk-record').text()).toBe('heading-outline');
+		expect(entry.text()).toContain('Reason: <b>Legacy page.</b> Owner: team-a.');
+		expect(entry.find('b').exists()).toBe(false);
+		expect(wrapper.find('[data-check-list] i').exists()).toBe(false);
 		wrapper.unmount();
 	});
 	it('opens the worst item of the report for an evidence link without an item (R10.14)', async () => {
