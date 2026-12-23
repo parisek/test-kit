@@ -28,9 +28,11 @@ export function configuredFiles(conf, key) {
 }
 
 // The blocks of the specification that name one of these requirements. A block starts at a list item without indent or at a
-// heading. The reviewer judged the change by these blocks, so a new text there needs a new review.
+// heading. The reviewer judged the change by these blocks, so a new text there needs a new review. The section "Verification
+// status" is left out: its table reports on many requirements and holds no text of one.
 export function requirementBlocks(text, ids) {
-	const blocks = String(text).split(/\r?\n(?=[-*#] ?|\d+\. )/).map((block) => block.trimEnd());
+	const rules = String(text).split(/^(?=## )/m).filter((section) => !/^## .*\bVerification status\s*$/m.test(section.split('\n')[0])).join('');
+	const blocks = rules.split(/\r?\n(?=[-*#] ?|\d+\. )/).map((block) => block.trimEnd());
 	const names = ids.filter((id) => id !== 'none').map((id) => new RegExp(`(?<![\\w.])${id.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?!\\w|\\.\\d)`));
 	return blocks.filter((block) => names.some((name) => name.test(block)));
 }
@@ -186,6 +188,8 @@ function main(argv) {
 	const no = (message) => { console.log(`#${pr}: not carried: ${message}`); return 1; };
 	// A replace ref of this clone must not change what a commit holds.
 	process.env.GIT_NO_REPLACE_OBJECTS = '1';
+	// git prints some paths relative to the current folder.
+	process.chdir(git('rev-parse', '--show-toplevel'));
 	const pull = api(`repos/{owner}/{repo}/pulls/${pr}`);
 	const sha = pull.head.sha;
 	const target = pull.base.repo.default_branch;
@@ -250,8 +254,12 @@ function main(argv) {
 		const number = record.layer.slice(1).split(' ')[0];
 		const below = api(`repos/{owner}/{repo}/pulls/${number}`);
 		if (below.merged !== true || !SHA.test(below.merge_commit_sha ?? '') || !isAncestor(below.merge_commit_sha, base)) return no(`the head does not hold the merge of #${number}, the layer below that Codex relied on.`);
-		const read = new Set(changedFiles(git('merge-base', reviewed.base, base), reviewed.base));
-		lower = changedFiles(reviewed.base, base).filter((path) => path !== CHANGELOG && read.has(path));
+		// The files of the layers below as Codex read them, and those of the merge of the layer directly below.
+		const touched = new Set([
+			...changedFiles(git('merge-base', reviewed.base, base), reviewed.base),
+			...changedFiles(`${below.merge_commit_sha}^1`, below.merge_commit_sha),
+		]);
+		lower = changedFiles(reviewed.base, base).filter((path) => path !== CHANGELOG && touched.has(path));
 	}
 	const reasons = treeDifferences({ reviewedBase: reviewed.base, reviewed: record.sha, base, sha });
 	for (const reason of reasons) console.log(`- ${reason}`);

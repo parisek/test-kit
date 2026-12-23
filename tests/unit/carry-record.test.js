@@ -23,6 +23,9 @@ test('requirementBlocks gives each block that names a cited requirement, with th
 	assert.deepEqual(requirementBlocks(text, ['R1.1']), ['- R1.1 One.\n  - more\n\nA paragraph.\n\n| a table |', '- R1.2 Two (see R1.1).', '## R1.1 in a heading']);
 	assert.deepEqual(requirementBlocks(text, ['R1']), []);
 	assert.deepEqual(requirementBlocks('- none of this\n', ['none']), []);
+	// The status table names many requirements and defines none.
+	const status = '## 1. A\n\n- R1.1 One.\n\n## 16. Verification status\n\n| R1.1 | done |\n\n## 17. R1.1 open\n\n- none\n';
+	assert.deepEqual(requirementBlocks(status, ['R1.1']), ['- R1.1 One.', '## 17. R1.1 open']);
 });
 
 test('splitChangelog separates the section [Unreleased] and needs exactly one', () => {

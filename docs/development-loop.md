@@ -142,7 +142,8 @@ stack. Keep the issue dependency unresolved until the lower layer merges. Review
 each layer's own diff and test the cumulative stack. Record base and head SHAs.
 After a lower-layer edit, use `gh stack rebase` and `gh stack push`, then rerun
 affected checks and reviews. After merges, use `gh stack sync` and verify
-the remaining diffs. Native stack support must work before this exception applies.
+the remaining diffs. Both commands rebase, so a layer with a Codex record loses it.
+For such a layer, follow `docs/codex-gate.md`, "Stacks", after a merge. Native stack support must work before this exception applies.
 
 GitHub evaluates native stack checks against the trunk. Keep checks enabled on
 every layer. A stack does not bypass independent review, CI, migration prerequisites,

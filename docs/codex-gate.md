@@ -67,12 +67,12 @@ The script also refuses when:
 - the gate ran on a commit between the reviewed one and the new head, with any result. This holds also for a record that the secret scan stopped. A result of the layer below on its own commits does not count,
 - the label `gate/codex-changes` is on the pull request, or `gate/owner` is on it and the record is an approval,
 - a rule file changed on `main` since the review: the review instruction, `.agent/project.conf` or a design file,
-- the specification of a requirement that the record cites changed on `main` since the review: a list item or a section that names its R-number. Other changes of the specification do not count, because the new Claude review reads the whole specification,
+- the specification of a requirement that the record cites changed on `main` since the review: a list item or a section that names its R-number. The section "Verification status" does not count, because it only reports. Other changes of the specification do not count, because the new Claude review reads the whole specification,
 - the record reviews a layer, and the new head does not hold the merge of the layer below into `main`,
 - the new head does not hold the reviewed commit, or it has more than one merge base with `main`,
 - the pull request is closed, has a fork head, or does not target the default branch.
 
-When the layer below reached `main` with another content than Codex read, the new record names these files in `unverified`. The Claude reviewer of the new head reads them.
+When the layer below reached `main` with another content than Codex read, the new record names these files in `unverified`. The Claude reviewer of the new head reads them. In a stack of three or more layers, the record does not name a file that only a layer further down touched after the review.
 
 The script does not run (exit 2) when its own files differ from the files of `main`. Run it from a checkout of `main`. A pull request that changes the script then cannot judge itself.
 

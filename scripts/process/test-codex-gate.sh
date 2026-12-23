@@ -386,6 +386,7 @@ refused() { # refused <name>: the gate of layer-two posts nothing and sets no st
 	else bad "gate: $1 (exit $rc): $out"; fi
 }
 rm "$T/pulls/layer-one.json"; refused "a base branch without an open pull request"
+pull layer-one 5 "$ONE_SHA" main; jq '. + .' "$T/pulls/layer-one.json" > "$T/two.json"; mv "$T/two.json" "$T/pulls/layer-one.json"; refused "a base branch with two open pull requests"
 pull layer-one 5 "$ONE_SHA" main someone/fork; refused "a layer on the head of a fork"
 pull layer-one 5 "$ONE_SHA" layer-two; pull layer-two 7 "$TWO_SHA" layer-one; refused "a loop of pull requests"
 pull layer-one 5 "$ONE_SHA" loose; refused "a stack that does not end at the default branch"

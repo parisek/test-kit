@@ -193,6 +193,8 @@ if node "$HERE/check-record.mjs" "$T/comment.md" --sha "$GOOD" | grep -q 'Counts
 else bad "carry: comment ($(cat "$T/comment.md"))"; fi
 setup "$GOOD" "$OLD" "$M0"; FROM="$T/link" carry --post
 [ "$rc" -eq 0 ] && [ -f "$T/posted" ] && pass "carry: a call through a symbolic link runs" || bad "carry: symbolic link (exit $rc): $out"
+setup "$GOOD" "$OLD" "$M0"; git -C "$T/run" config diff.relative true; rc=0; out=$(cd "$T/run/docs" && node ../scripts/process/carry-record.mjs 7 2>&1) || rc=$?
+[ "$rc" -eq 0 ] && pass "carry: a call from a subfolder runs" || bad "carry: subfolder (exit $rc): $out"
 
 # The head is not the merge of main and the reviewed change.
 setup "$EVIL" "$OLD" "$M0"; no_carry "a merge commit that changes a file of the change does not count" 'src/new.js: it differs'
@@ -282,16 +284,16 @@ rc=0; node "$HERE/carry-record.mjs" 7x >/dev/null 2>&1 || rc=$?
 # A stack whose lower layer gets a fix after the review. The fix commit has its own result, and the upper layer merges it.
 g checkout -q -b low main; echo safe > "$T/wt/src/helper.js"; LOW=$(commit low)
 g checkout -q -b high; echo high > "$T/wt/src/high.js"; HIGH=$(commit high)
-g checkout -q low; echo changed > "$T/wt/src/helper.js"; LOW_FIX=$(commit fix)
+g checkout -q low; echo changed > "$T/wt/src/helper.js"; echo new > "$T/wt/src/first.js"; LOW_FIX=$(commit fix)
 g checkout -q -b high-new "$HIGH"; g merge -q -m merge low
 g checkout -q main; g merge -q --squash low >/dev/null; M3=$(commit "squash low")
 g checkout -q high-new; g merge -q -m merge main >/dev/null; HIGH_NEW=$(g rev-parse HEAD)
 push --all
 LOWER=$M3 setup "$HIGH_NEW" "$HIGH" "$LOW" fits 2 "#5 $LOW"; status "$LOW_FIX" review/codex success "Codex: fits" "u5"; carry --post
 jq -r .body "$T/comment.json" > "$T/comment.md" 2>/dev/null || true
-if [ "$rc" -eq 0 ] && grep -q '^- Not verified: the layer below (#5) has another content .*: src/helper.js\. ' "$T/comment.md" \
+if [ "$rc" -eq 0 ] && grep -q '^- Not verified: the layer below (#5) has another content .*: src/first.js, src/helper.js\. ' "$T/comment.md" \
 	&& [ "$(sed -n 3p "$T/comment.md" | jq -c .unverified | grep -c 'src/helper.js')" -eq 1 ] && node "$HERE/check-record.mjs" "$T/comment.md" --sha "$HIGH_NEW" | grep -q 'Counts as an approval'; then
-	pass "carry: the record names a file of the layer below that changed after the review, and a result of that layer does not stop it"
+	pass "carry: the record names each file of the layer below that changed after the review, and a result of that layer does not stop it"
 else bad "carry: changed lower layer (exit $rc): $out"; fi
 
 # main gets a release. A clean merge puts the entry of an open pull request under the new version.
