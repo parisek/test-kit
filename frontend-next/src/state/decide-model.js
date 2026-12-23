@@ -135,8 +135,12 @@ export function runSentenceParts(items) {
 		items.oracle ? { status: null, text: `${plural(items.oracle, 'result')} judged by an oracle` } : null,
 		items.unclassified ? { status: null, text: `${plural(items.unclassified, 'unclassified result')}` } : null,
 	].filter(Boolean);
-	if (parts.length) return parts;
-	return items.match ? [{ status: null, text: 'No differences' }, { status: 'match', text: `${plural(items.match, 'result')} match` }] : [{ status: null, text: 'The report holds no result' }];
+	const match = items.match ? { status: 'match', text: `${plural(items.match, 'result')} match` } : null;
+	// Without a result to look at, the matches show too: equal status evidence is always unclassified (R6.1), and a run
+	// of matches must not read as a run without one.
+	const look = items.toDecide.length || items.explained.length || items.notMeasured.length;
+	if (parts.length) return match && !look ? [...parts, match] : parts;
+	return match ? [{ status: null, text: 'No differences' }, match] : [{ status: null, text: 'The report holds no result' }];
 }
 
 export const runSentence = (items) => runSentenceParts(items).map((part) => part.text).join(' · ');
@@ -156,7 +160,7 @@ export function deltaLine(delta, time = (iso) => iso) {
 	const parts = [
 		[n(c.fixed), delta.baselineChanged ? 'fixed (new baseline)' : 'fixed'], [n(c.new), 'new'], [n(c.changed), 'changed'],
 		[n(c.open), 'still open'], [n(c.explained), 'explained'], [n(c.unmeasured), 'not measured'],
-		[n(c.added), 'added'], [n(c.gone), 'gone'], [n(c.skipped), 'not selected'],
+		[n(c.added), 'added'], [n(c.gone), 'gone'], [n(c.skipped), 'oracle or unclassified'],
 	].filter(([count]) => count > 0).map(([count, word]) => `${count} ${word}`);
 	return `${since}: ${parts.length ? parts.join(' · ') : 'no change'}`;
 }

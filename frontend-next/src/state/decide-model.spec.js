@@ -78,7 +78,7 @@ describe('Finished run model (R10.43)', () => {
 		expect(runSentence({ toDecide: [], explained: [], notMeasured: [], match: 4, oracle: 0, unclassified: 0 })).toBe('No differences · 4 results match');
 		// DESIGN.md "Color": each count of the sentence carries its verdict status.
 		expect(runSentenceParts({ toDecide: [], explained: [], notMeasured: [], match: 4, oracle: 0, unclassified: 0 }).map((part) => part.status)).toEqual([null, 'match']);
-		expect(runSentence({ toDecide: [], explained: [], notMeasured: [], match: 4, oracle: 0, unclassified: 1 })).toBe('1 unclassified result');
+		expect(runSentence({ toDecide: [], explained: [], notMeasured: [], match: 4, oracle: 0, unclassified: 1 })).toBe('1 unclassified result · 4 results match');
 		expect(runSentence({ toDecide: [], explained: [], notMeasured: [], match: 0, oracle: 0, unclassified: 0 })).toBe('The report holds no result');
 	});
 	it('writes the delta line only for a complete delta, with the new baseline next to fixed (R9.22)', () => {
@@ -91,7 +91,7 @@ describe('Finished run model (R10.43)', () => {
 		expect(deltaLine({ state: 'incompatible', counts: null, since: { reportId: null, generated: null } }, time)).toBeNull();
 		expect(deltaLine({ state: 'incompatible', counts: { fixed: 2 }, since: { reportId: 'r1', generated: 'x' } }, time), 'counts of an incompatible delta never show').toBeNull();
 		const others = { ...counts, fixed: 0, changed: 0, open: 0, unmeasured: 0, explained: 2, added: 3, gone: 4, skipped: 1 };
-		expect(deltaLine({ ...report.delta, counts: others }, time)).toBe('vs T(2026-12-01T10:05:00.000Z): 2 explained · 3 added · 4 gone · 1 not selected');
+		expect(deltaLine({ ...report.delta, counts: others }, time)).toBe('vs T(2026-12-01T10:05:00.000Z): 2 explained · 3 added · 4 gone · 1 oracle or unclassified');
 		expect(deltaLine(undefined, time)).toBeNull();
 	});
 	it('names the change of a card against the previous run', () => {
