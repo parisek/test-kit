@@ -80,6 +80,10 @@ describe('Decision group (R10.40, R10.41)', () => {
 		const content = group({ ...missing, findings: missing.findings.map((f) => ({ ...f, evidenceFingerprint: HASH })) }, { targetId: 'home', viewportId: 'desktop', artifact: 'content' });
 		expect(action(content, 'allowed')).toBeUndefined();
 		expect(content.groups[0].note).toMatch(/not complete/);
+		const both = { ...report, findings: report.findings.map((f) => ({ ...f, evidenceFingerprint: HASH })), allowlist: [{ checkId: 'heading-outline', targetId: 'home', fingerprint: HASH, status: 'expired' }] };
+		const expired = group(both, { targetId: 'home', viewportId: 'desktop', artifact: 'content' });
+		expect(action(expired, 'allowed')).toBeUndefined();
+		expect(expired.groups[0].note).toMatch(/already has an entry/);
 		const whole = group(report, { targetId: 'home', viewportId: null, artifact: 'lint' });
 		expect(action(whole, 'noise')).toBeUndefined();
 		expect(whole.groups[2].note).toMatch(/one viewport/);

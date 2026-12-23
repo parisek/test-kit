@@ -315,6 +315,10 @@ describe('Finished run and keys (R10.43, R10.29)', () => {
 		await wrapper.find('[data-copy-all]').trigger('click');
 		await flushPromises();
 		expect(writes[2]).toBe(`${writes[0]}\n${writes[1]}`);
+		expect(wrapper.find('[data-collected-status]').text()).toBe('Copied 2 lines.');
+		await panel.find('[data-action=pass]').trigger('click');
+		await flushPromises();
+		expect(wrapper.find('[data-collected-status]').text(), 'a new entry clears the status of the last copy').not.toContain('Copied');
 		wrapper.unmount();
 	});
 	it('reaches the decision group of each card without a single key (PRODUCT.md)', async () => {

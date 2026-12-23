@@ -59,6 +59,11 @@ const action = (id, label, kind, lines, reason, opensBox = false) => ({ id, labe
 const hasDecision = (report, finding) => (Array.isArray(report?.decisions) ? report.decisions : []).some((entry) => entry?.targetId === finding.targetId
 	&& entry.viewportId === finding.viewportId && entry.part === finding.part && entry.property === finding.property && entry.fingerprint === finding.designFingerprint);
 
+// The allowlist holds one entry for a check, a target and a fingerprint (R9.12). An entry that expired explains nothing,
+// and `record-allowed` refuses a second one.
+const hasEntry = (report, finding) => (Array.isArray(report?.allowlist) ? report.allowlist : []).some((entry) => entry?.checkId === finding.checkId
+	&& entry.targetId === finding.targetId && entry.fingerprint === finding.evidenceFingerprint);
+
 /**
  * The decision group of one item (one scope: target, viewport, artifact) of a report (R10.40): three groups with their
  * actions. An action that cannot apply is absent and its group says why (`note`). "Cannot apply" follows the checks that
@@ -117,7 +122,9 @@ export function decisionGroup(report, item, { source = null, page = '', reportId
 	}
 	// R9.12: an allowlist entry matches only a finding with an evidence fingerprint, and never a budget finding.
 	const matchable = absolute.filter((finding) => finding.checkId !== 'lighthouse-budget' && isHash(finding.evidenceFingerprint));
-	const allowable = matchable.filter(measured);
+	const listed = matchable.filter((finding) => hasEntry(report, finding));
+	const allowable = matchable.filter((finding) => measured(finding) && !hasEntry(report, finding));
+	if (listed.length) okNotes.push('The allowlist already has an entry for this evidence that no longer explains it, for example because it expired. Edit test-kit.allowlist.json to change it (R9.12).');
 	if (allowable.length) {
 		// One line for each finding: the fingerprint selects exactly that finding (R9.12). The viewport is the finding's own.
 		const lines = allowable.map((finding) => {
@@ -128,9 +135,9 @@ export function decisionGroup(report, item, { source = null, page = '', reportId
 		}).filter(Boolean);
 		ok.push(action('allowed', 'Allowlist entry…', 'record-allowed', lines, unsafe, true));
 		if (!relative.length) okNotes.push('A known difference applies to a relative check only; an absolute finding uses the allowlist (R9.12).');
-	} else if (matchable.length) {
+	} else if (matchable.length > listed.length) {
 		if (!okNotes.includes(incomplete)) okNotes.push(incomplete);
-	} else if (absolute.length) {
+	} else if (absolute.length > matchable.length) {
 		okNotes.push('An allowlist entry matches only a finding with an evidence fingerprint, and never a speed budget: no finding of this item has one. A speed budget changes in the config (R9.12).');
 	}
 	if (!ok.length && !okNotes.length) okNotes.push('No finding of this item is open, so nothing can be recorded.');

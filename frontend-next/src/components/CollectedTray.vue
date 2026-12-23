@@ -1,12 +1,14 @@
 <script setup>
 // Collected (R10.42, DESIGN.md "Collected tray"): what the person copied in this page view, by kind, with "Copy all".
 // It lives in the memory of the page only; a reload empties it. The lines were built by state/commands.js.
-import { computed, ref } from 'vue';
+import { computed, ref, watch } from 'vue';
 import { collectedText, linesText } from '../state/commands.js';
 
 const props = defineProps({ entries: { type: Array, required: true } });
 const lines = computed(() => props.entries.flatMap((entry) => entry.lines));
 const status = ref(null);
+// The count of the last copy says nothing about an entry that came after it.
+watch(lines, () => { status.value = null; });
 const copyAll = async () => {
 	try {
 		await navigator.clipboard.writeText(lines.value.join('\n'));
