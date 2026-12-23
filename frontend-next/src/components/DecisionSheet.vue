@@ -21,6 +21,8 @@ const focusPart = (event) => {
 const focusBack = (event) => {
 	event.preventDefault();
 	props.returnTo?.focus();
+	// A window that grew hides the button: the card takes the focus then.
+	if (document.activeElement !== props.returnTo) props.returnTo?.closest('[data-card]')?.focus();
 };
 </script>
 

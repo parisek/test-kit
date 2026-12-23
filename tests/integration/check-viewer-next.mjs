@@ -60,6 +60,15 @@ const ATLAS_REPORT = (() => {
 	report.entries.unshift({ ...structuredClone(home), id: 'card', kind: 'component', title: 'Card' });
 	return JSON.stringify(report);
 })();
+const ENDED = (() => {
+	const pair = JSON.parse(REPORT).pair;
+	const at = '2026-12-19T10:00:00.000Z';
+	return {
+		'index.json': JSON.stringify({ schemaVersion: 1, reports: [{ id: 'rep14', path: 'reports/rep14/report.json', createdAt: '2026-12-19T10:05:00.000Z', kind: 'update', targets: 1, viewports: 1, summary: null }], runs: [{ id: 'run14', createdAt: at, path: 'runs/run14/run.json', progress: 'runs/run14/progress.json' }] }),
+		'runs/run14/progress.json': JSON.stringify({ ...JSON.parse(progressFile()), runId: 'run14', state: 'complete', startedAt: at, updatedAt: '2026-12-19T10:04:00.000Z', current: null, cells: { total: 8, done: 8, failed: 0 } }),
+		'reports/rep14/report.json': REPORT.replaceAll(`"${pair.bRunId}"`, '"run14"'),
+	};
+})();
 const server = createServer(async (req, res) => {
 	let path = decodeURIComponent(new URL(req.url, 'http://127.0.0.1').pathname);
 	if (path === '/atlas/index.json') {
@@ -71,6 +80,12 @@ const server = createServer(async (req, res) => {
 		return res.end(ATLAS_REPORT);
 	}
 	if (path.startsWith('/atlas/')) path = path.slice('/atlas'.length);
+	// R10.24: /ended/ is a store with one ended run and its report.
+	if (path === '/ended/index.json' || path === '/ended/runs/run14/progress.json' || path === '/ended/reports/rep14/report.json') {
+		res.writeHead(200, { 'Content-Type': 'application/json', 'Content-Security-Policy': CSP });
+		return res.end(ENDED[path.slice('/ended/'.length)]);
+	}
+	if (path.startsWith('/ended/')) path = path.slice('/ended'.length);
 	if (path === '/store/index.json') {
 		res.writeHead(200, { 'Content-Type': 'application/json', 'Content-Security-Policy': CSP });
 		return res.end(INDEX);
@@ -285,6 +300,29 @@ try {
 		const scroll = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
 		assert.ok(scroll <= 0, `no horizontal page scroll on Finished run at ${width} px, got ${scroll}`);
 		assert.deepEqual(await page.evaluate(() => window.__violations), [], `no CSP violation on Finished run and the key help at ${width} px`);
+		await page.close();
+	}
+	// R10.24, R10.43, R10.45: Run review of an ended run shows the decision cards of its report, with the sheet at 390 px.
+	for (const width of [390, 1440]) {
+		const page = await browser.newPage({ viewport: { width, height: 800 } });
+		await page.addInitScript(() => { window.__violations = []; document.addEventListener('securitypolicyviolation', (event) => window.__violations.push(event.violatedDirective)); });
+		await page.goto(`${url}ended/#run/run14`);
+		await page.waitForSelector('[data-screen=run] [data-card]');
+		if (width === 390) {
+			await page.locator('[data-screen=run] [data-sheet-ok]').first().click();
+			await page.waitForSelector('[data-decision-sheet]');
+			assert.equal(await page.evaluate(() => document.activeElement?.dataset.group), 'ok', '"OK…" starts on its group');
+			await page.keyboard.press('Escape');
+			await page.waitForSelector('[data-decision-sheet]', { state: 'detached' });
+			// A key without an action opens the sheet too: its group says why the action is absent.
+			await page.locator('[data-card]').first().focus();
+			await page.keyboard.press('1');
+			assert.ok(await page.locator('[data-decision-sheet] [data-note=ok]').isVisible(), 'key 1 without an action shows the reason');
+			await page.keyboard.press('Escape');
+		} else assert.equal(await page.locator('[data-screen=run] [data-context] [data-decisions]').isVisible(), true, 'the context column holds the decision group');
+		const scroll = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+		assert.ok(scroll <= 0, `no horizontal page scroll on an ended Run review at ${width} px, got ${scroll}`);
+		assert.deepEqual(await page.evaluate(() => window.__violations), [], `no CSP violation on an ended Run review at ${width} px`);
 		await page.close();
 	}
 	// R10.60, R10.63: the Tests atlas of the last finished run, under the CSP, without sideways scroll; its filter

@@ -1,7 +1,7 @@
 <script setup>
 // Run review of a run (R10.24, R10.27): the progress block while the run runs, the states run failed and run seems
 // stalled, and the wait for the report of the run. During a run no report exists, so no result shows (owner decision
-// of 2026-12-15). Report data and the progress file are untrusted: only text nodes.
+// of 2026-12-15); once it is listed, the slot holds its decision cards (R10.43). Report data and the progress file are untrusted: only text nodes.
 import { computed } from 'vue';
 import { basisText, cellText, cellsText, estimateText, runStateWord, sinceUpdate, usualCellMs, writesReport } from '../state/progress.js';
 import { formatDuration } from '../state/runs-model.js';
@@ -74,6 +74,7 @@ const stopCell = computed(() => {
 				<p v-else-if="ended" class="tk-muted" role="status" data-report-wait="waiting">Waiting for the report of this run. It shows here when the comparison ends. <a href="#runs">Runs</a></p>
 				<p v-else class="tk-muted" data-report-wait="running">Results arrive when the comparison ends.</p>
 			</template>
+			<slot v-if="reportId && view !== 'failed'"></slot>
 		</template>
 	</section>
 </template>

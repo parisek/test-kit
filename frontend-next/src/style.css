@@ -38,6 +38,8 @@
 /* DESIGN.md Typography: the run sentence is Body, the headings are Heading. */
 .tk-sentence { margin: 0 0 8px; font-size: 0.9375rem; max-width: 75ch; }
 .tk-finished h2 { margin: 24px 0 8px; font-size: 1.125rem; font-weight: 600; line-height: 1.3; }
+.tk-finished .tk-result-title { font-size: 1.125rem; }
+.tk-finished h1.tk-result-title { font-size: 1.875rem; }
 .tk-cards { display: grid; gap: 16px; margin: 0; padding: 0; list-style: none; grid-template-columns: repeat(auto-fill, minmax(min(100%, 18rem), 1fr)); }
 .tk-card { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; height: 100%; padding: 16px; border: 1px solid var(--ui-border); border-radius: 0.25rem; background: var(--ui-surface); min-width: 0; overflow-wrap: anywhere; }
 .tk-card h3 { margin: 0; font-size: 0.9375rem; }
@@ -111,7 +113,7 @@
 .tk-row-title { flex: 1 1 0; display: block; font-weight: 600; overflow-wrap: anywhere; }
 .tk-chip { display: inline-flex; align-items: center; min-height: 2rem; padding: 0 12px; border: 1px solid var(--ui-control-border); border-radius: 9999px; color: var(--ui-text); text-decoration: none; font-size: 0.8125rem; font-weight: 500; white-space: nowrap; }
 .tk-review h1 { font-size: 1.875rem; font-weight: 600; line-height: 1.2; margin: 0 0 8px; }
-.tk-review h2 { font-size: 1.125rem; font-weight: 600; line-height: 1.3; margin: 0 0 8px; }
+.tk-review .tk-state h2 { font-size: 1.125rem; font-weight: 600; line-height: 1.3; margin: 0 0 8px; }
 .tk-progress { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 8px 16px; margin: 16px 0; font-size: 0.9375rem; max-width: 75ch; }
 .tk-progress dt { color: var(--ui-muted); font-size: 0.8125rem; font-weight: 500; }
 .tk-progress dd { margin: 0; overflow-wrap: anywhere; }
@@ -179,7 +181,7 @@
 	.tk-wide-only.tk-wide-only { display: none; }
 	.tk-overlay { z-index: 20; }
 	.tk-dialog { z-index: 21; }
-	.tk-sheet { top: auto; bottom: 0; left: 0; transform: none; width: 100%; max-height: calc(100vh - 48px); border-width: 1px 0 0; padding-bottom: max(24px, env(safe-area-inset-bottom)); }
+	.tk-sheet { top: auto; bottom: 0; left: 0; transform: none; width: 100%; max-height: calc(100dvh - 48px); border-width: 1px 0 0; padding-bottom: max(24px, env(safe-area-inset-bottom)); }
 }
 .tk-sheet-body { width: 100%; min-width: 0; }
 .tk-tests h1 { font-size: 1.875rem; font-weight: 600; line-height: 1.2; margin: 0 0 8px; }

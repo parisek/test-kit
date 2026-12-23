@@ -596,6 +596,20 @@ describe('running run (R10.24, R10.27)', () => {
 		expect(wrapper.find('[data-report-wait="found"] a').attributes('href')).toBe('#r-rep9');
 		wrapper.unmount();
 	});
+	it('shows the decision cards and the sheet on Run review once the report is listed (R10.24, R10.43, R10.45)', async () => {
+		const done = { ...index, reports: [{ ...INDEX.reports[0], id: 'rep9', path: 'reports/rep9/report.json', createdAt: new Date(Date.now() + 1000).toISOString() }] };
+		const report = JSON.parse(JSON.stringify(V4).replaceAll(`"${V4.pair.bRunId}"`, '"run9"'));
+		serve({ 'index.json': done, 'runs/run9/progress.json': progress({ state: 'complete', current: null }), 'reports/rep9/report.json': report });
+		const wrapper = await open('#run/run9');
+		await vi.waitFor(() => expect(wrapper.findAll('[data-screen=run] [data-card]').length).toBeGreaterThan(0));
+		expect(window.location.hash, 'the person stays on the screen').toBe('#run/run9');
+		expect(wrapper.findAll('h1')).toHaveLength(1);
+		expect(wrapper.find('[data-open-evidence]').attributes('href')).toMatch(/^#r-rep9\/evidence\//);
+		await wrapper.find('[data-sheet-ok]').trigger('click');
+		await flushPromises();
+		expect(document.querySelectorAll('[data-decision-sheet] [data-group]')).toHaveLength(3);
+		wrapper.unmount();
+	});
 	it('opens Runs with a notice when the run has no readable progress (R10.26)', async () => {
 		for (const file of ['{"bad": true}', undefined]) {
 			serve(file === undefined ? { 'index.json': index } : { 'index.json': index, 'runs/run9/progress.json': file });

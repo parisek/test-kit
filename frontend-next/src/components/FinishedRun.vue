@@ -19,7 +19,9 @@ import { collectedText, decisionGroup, linesText } from '../state/commands.js';
 import { slowerSentence, slowerView } from '../state/slower-model.js';
 import { clockTime } from '../state/time.js';
 
-const props = defineProps({ route: { type: Object, required: true }, entry: { type: Object, default: null }, adjacent: { type: Boolean, default: false }, newest: { type: Boolean, default: false }, testsKnown: { type: Boolean, default: true }, index: { type: Object, default: null }, history: { type: Object, default: null }, source: { type: String, default: null } });
+const props = defineProps({ route: { type: Object, required: true }, entry: { type: Object, default: null }, adjacent: { type: Boolean, default: false }, newest: { type: Boolean, default: false }, testsKnown: { type: Boolean, default: true }, index: { type: Object, default: null }, history: { type: Object, default: null }, source: { type: String, default: null }, embedded: { type: Boolean, default: false } });
+// Run review shows the same parts under its own heading once the report of the run is listed (R10.24, R10.43).
+const heading = computed(() => (props.embedded ? 'h2' : 'h1'));
 const shortcuts = inject('shortcuts', ref(true));
 // R10.42: Collected lives in the memory of the page (viewer state); a reload empties it.
 const collected = inject('collected', ref([]));
@@ -67,6 +69,8 @@ const copyText = async (text) => {
 const act = async (index, action) => {
 	if (!action?.lines.length) return;
 	const item = items.value.toDecide[index];
+	// An empty status first: the same text again is then a change that a screen reader announces.
+	status.value = { ...status.value, [index]: null };
 	collect({ kind: action.kind, label: action.label, item: `${item.title} · ${placeText(item)}`, lines: action.lines });
 	const copied = await copyText(action.lines.join('\n'));
 	if (action.opensBox || !copied) open.value = { ...open.value, [index]: action.id };
@@ -109,11 +113,12 @@ const onKey = (event) => {
 	if (index < 0) return;
 	const id = groups.value[index]?.keys[key];
 	const action = groups.value[index]?.groups.flatMap((g) => g.actions).find((a) => a.id === id);
-	if (!action) return;
-	event.preventDefault();
-	// The mobile width has no group in the context column: the sheet shows the command box and the copy status.
+	// The mobile width has no group in the context column: the sheet shows the command box, the copy status, and the note
+	// that says why an action is absent.
 	if (isMobile()) openSheet(index, { 1: 'ok', 2: 'not-ok' }[key] ?? 'unsure', cards.value[index]);
-	act(index, action);
+	else if (!action) return;
+	event.preventDefault();
+	if (action) act(index, action);
 };
 const focused = (index) => { current.value = index; };
 // The decision group sits after every card, so Tab alone reaches only the group of the last card. "Decide" on a card
@@ -130,6 +135,8 @@ const isMobile = () => window.matchMedia?.(MOBILE).matches === true;
 const sheet = ref(null);
 const openSheet = (index, part, returnTo) => {
 	current.value = index;
+	// The status of an earlier copy is not a new copy.
+	status.value = { ...status.value, [index]: null };
 	sheet.value = { index, part, returnTo };
 };
 onMounted(() => document.addEventListener('keydown', onKey));
@@ -137,19 +144,19 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onKey));
 </script>
 
 <template>
-	<section class="tk-finished" data-screen="report">
+	<section class="tk-finished" :data-screen="embedded ? undefined : 'report'" data-run-result>
 		<div v-if="!entry || entry.status === 'loading'" class="tk-state" aria-busy="true" data-state="loading">
 			<span class="sr-only">Loading</span>
 			<div v-for="n in 3" :key="n" class="tk-skeleton" aria-hidden="true"></div>
 		</div>
 		<div v-else-if="entry.status === 'error'" class="tk-state" data-state="error">
-			<h1>The report cannot be read</h1>
+			<component :is="heading">The report cannot be read</component>
 			<p>{{ entry.error }}</p>
 		</div>
 		<template v-else-if="items">
 			<div class="tk-columns">
 			<div class="tk-main-column">
-			<h1>{{ title }}</h1>
+			<component :is="heading" class="tk-result-title">{{ title }}</component>
 			<p class="tk-sentence" data-run-sentence><template v-for="(part, i) in sentence" :key="i">{{ i ? ' · ' : '' }}<span :class="part.status ? 'tk-count' : undefined" :data-status="part.status ?? undefined">{{ part.text }}</span></template></p>
 			<p v-if="scopeText" class="tk-muted" data-scope-line>{{ scopeText }}</p>
 			<p v-if="delta" class="tk-muted" :title="sinceIso" data-delta>{{ delta }}</p>
