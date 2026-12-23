@@ -193,8 +193,9 @@ Process documents, code, commits and pull requests are in English, in ASD-STE100
 ## 13. This repository
 
 - Tools: `scripts/process/check-record.mjs` (with `records.mjs`), `scripts/process/check-decision-request.sh`, `scripts/process/project-config.sh`; their tests are `scripts/process/test.sh`. The Codex gate is `scripts/process/codex-gate.sh`, its queue `scripts/process/codex-queue.sh` and the hand-over labels `scripts/process/gate-label.sh` (`docs/codex-gate.md`). The CI check `test-integrity` runs `scripts/process/check-test-integrity.mjs` (`docs/process-skills.md`).
-- Carry: a push still voids every earlier record (section 4). `scripts/process/carry-record.mjs` writes a new Codex record for the new head, but only when the new head is exactly the merge of `main` and the reviewed change (`docs/codex-gate.md`, "Carry a record"). Claude reviews the new head again.
-- Stack: a record with the field `layer` reviews only one layer of a stack. It is no approval for a merge (`docs/codex-gate.md`, "Stacks").
+- Carry: a push still voids every earlier record (section 4). `scripts/process/carry-record.mjs` writes a new Codex record for the new head, but only when the new head is the merge of `main` and the reviewed change. Only the place of the entries in `CHANGELOG.md` may differ (`docs/codex-gate.md`, "Carry a record"). Claude reviews the new head again.
+- Stack: a record can hold the optional field `layer` (`"#<pull request below> <start commit>"`, mode `pr`). It reviews only one layer of a stack and is no approval for a merge (`docs/codex-gate.md`, "Stacks").
+- Steps: the field `unverified` also lists each clause of a cited requirement that the diff leaves out (`docs/skills/vision-check.md`, step 4). A reader of the record sees there what is still open.
 - Files: generic part in `docs/process.md`, `docs/skills/vision-check.md` and `scripts/process/`; project part in `docs/vision.md`, `docs/specification.md`, `PRODUCT.md`, `DESIGN.md`, `docs/viewer-workflow.md` and `.agent/project.conf`.
 - Normative source: `docs/specification.md` (R-numbers).
 - Gate: `npm test`; for viewer work also `npm run test:viewer` and `npm run check:viewer`.

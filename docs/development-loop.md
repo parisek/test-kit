@@ -133,7 +133,8 @@ creates drafts by default. Keep each PR a draft until final review and CI pass. 
 each PR to `parisek`, link its leaf issue, and describe its layer and prerequisites.
 Do not emulate native stacks by changing PR base branches manually. One exception: a
 cloud session has no `gh stack`. It sets the base branches by hand and follows
-`docs/codex-gate.md`, "Stacks".
+`docs/codex-gate.md`, "Stacks". That flow merges `main` and does not rebase, because a
+rebase voids the Codex record for good.
 
 A dependent layer may start before merge only when its prerequisite contract is
 settled, its lower layer passes local checks, and both belong to the same feature

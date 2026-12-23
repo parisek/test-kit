@@ -11,7 +11,8 @@
 #   CODEX_GATE_SANDBOX_ROOTS: the folders that the Codex sandbox can write besides the worktree (default TMPDIR, /tmp
 #   and /private/tmp; an empty value means the default). The gate refuses a gate folder under any of them and under
 #   the worktree. Only the test script sets it, because its own runs live in TMPDIR.
-# Exit: 0 the record is an approval, 1 the record is posted but is no approval, 2 the gate could not run.
+# Exit: 0 the record is an approval (of the layer alone for a stacked PR, which allows no merge), 1 the record is posted
+# but is no approval, 2 the gate could not run.
 set -euo pipefail
 
 GH=${GH:-gh}
@@ -75,8 +76,8 @@ done
 # A fork head is never reviewed, also when a person runs the gate by hand.
 SAME=$("$GH" api "repos/{owner}/{repo}/pulls/$PR" --jq '.head.repo.full_name == .base.repo.full_name') || fail "cannot read the head repository of #$PR"
 [ "$SAME" = true ] || fail "#$PR has a head outside this repository; not reviewed"
-git -C "$WT" fetch -q origin "$DEFAULT" || fail "cannot fetch origin/$DEFAULT"
-# One commit for the whole run, by its full ref name: a tag `origin/main` cannot take its place.
+git -C "$WT" fetch -q origin "+refs/heads/$DEFAULT:refs/remotes/origin/$DEFAULT" || fail "cannot fetch origin/$DEFAULT"
+# One commit for the whole run, by its full ref name: a tag `main` or `origin/main` cannot take its place.
 RULES=$(git -C "$WT" rev-parse --verify -q "refs/remotes/origin/$DEFAULT^{commit}") || fail "cannot read origin/$DEFAULT"
 TIP=$RULES
 if [ -n "$PARENT" ]; then
@@ -87,7 +88,7 @@ fi
 # Two merge bases (main merged into two layers one by one) could hide a part of the change from the diff.
 MERGE_BASE=$(git -C "$WT" merge-base --all "$TIP" "$SHA") || fail "#$PR shares no commit with ${PARENT:+#$PARENT, }$TIP"
 [ "$(printf '%s\n' "$MERGE_BASE" | grep -c .)" -eq 1 ] || fail "#$PR has more than one merge base with ${PARENT:+#$PARENT, }$TIP; merge that commit into it first; not reviewed"
-REVIEWED="(base $MERGE_BASE, rules ${RULES:0:12})"
+REVIEWED="(base $MERGE_BASE, rules $RULES)"
 
 # Issue #546: the Codex sandbox can write the worktree, TMPDIR and /tmp, and a process of the PR head can outlive
 # `codex exec`. So the files of the gate (prompt, base copies, result, record) live in a folder under HOME that the
@@ -226,6 +227,7 @@ jq -r --arg marker "$MARKER" --arg sha "$SHA" --arg base "$MERGE_BASE" --arg par
 		"```",
 		"",
 		(if ((.findings // []) | length) == 0 then "- No findings." else ((.findings // [])[:20][] | "- " + (gsub("\n"; " ") | .[0:500])) end),
+		((.unverified | if type == "array" then map(select(type == "string" and . != "none")) else [] end)[:20][] | "- Not verified or left out: " + (gsub("\n"; " ") | .[0:500])),
 		"",
 		"---",
 		"_Codex review of `\($sha[0:7])` against `\($base[0:7])`\(if $parent == "" then "" else " (stacked on #\($parent))" end), run by `scripts/process/codex-gate.sh` on the owner'"'"'s machine._"
@@ -332,7 +334,7 @@ if printf '%s\n' "$RESULT" | grep -q 'Counts as an approval'; then
 		fail "approved, but could not move #$PR to gate/codex-approved"
 	fi
 	status success "Codex: fits $REVIEWED" -f target_url="$URL"
-	echo "approval $URL"
+	echo "${PARENT:+layer }approval $URL"
 	exit 0
 fi
 

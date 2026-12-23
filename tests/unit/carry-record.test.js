@@ -2,7 +2,7 @@
 // scripts/process/test-carry-record.sh runs the script with real git repositories and a fake gh.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { carriedComment, changedEntries, changelogDifferences, codexRecords, configuredRuleFiles, reviewedAgainst, splitChangelog, unusable } from '../../scripts/process/carry-record.mjs';
+import { carriedComment, changedEntries, changelogDifferences, codexRecords, configuredFiles, requirementBlocks, reviewedAgainst, splitChangelog, unusable } from '../../scripts/process/carry-record.mjs';
 import { approvalBlockers, parseRecord, validateRecord } from '../../scripts/process/records.mjs';
 
 const A = 'a'.repeat(40);
@@ -11,9 +11,18 @@ const C = 'c'.repeat(40);
 const changelog = (unreleased, released = '- old') => `# Changelog\n\n## [Unreleased]\n\n${unreleased}\n\n## [1.0.0]\n\n${released}\n`;
 const patch = (...lines) => ['--- a/CHANGELOG.md', '+++ b/CHANGELOG.md', '@@ -5,0 +6 @@', ...lines, ''].join('\n');
 
-test('configuredRuleFiles reads the specification and the design files', () => {
-	assert.deepEqual(configuredRuleFiles('# spec = no\nspec = docs/a.md docs/b.md\ndesign_files = D.md\nspec_x = no\n'), ['docs/a.md', 'docs/b.md', 'D.md']);
-	assert.deepEqual(configuredRuleFiles(''), []);
+test('configuredFiles reads the files of one key', () => {
+	const conf = '# spec = no\nspec = docs/a.md docs/b.md\ndesign_files = D.md\nspec_x = no\n';
+	assert.deepEqual(configuredFiles(conf, 'spec'), ['docs/a.md', 'docs/b.md']);
+	assert.deepEqual(configuredFiles(conf, 'design_files'), ['D.md']);
+	assert.deepEqual(configuredFiles('', 'spec'), []);
+});
+
+test('requirementBlocks gives each block that names a cited requirement, with the lines that belong to it', () => {
+	const text = '# Head\n\nText.\n\n- R1.1 One.\n  - more\n\nA paragraph.\n\n| a table |\n- R1.10 Ten.\n- R1.2 Two (see R1.1).\n\n## R1.1 in a heading\n';
+	assert.deepEqual(requirementBlocks(text, ['R1.1']), ['- R1.1 One.\n  - more\n\nA paragraph.\n\n| a table |', '- R1.2 Two (see R1.1).', '## R1.1 in a heading']);
+	assert.deepEqual(requirementBlocks(text, ['R1']), []);
+	assert.deepEqual(requirementBlocks('- none of this\n', ['none']), []);
 });
 
 test('splitChangelog separates the section [Unreleased] and needs exactly one', () => {
@@ -66,9 +75,9 @@ test('a broken or edited newest record stays in front, so no older record takes 
 });
 
 test('reviewedAgainst reads the base and the rules only from the status that belongs to the record', () => {
-	const status = (fields = {}) => ({ context: 'review/codex', state: 'success', description: `Codex: fits (base ${B}, rules ${C.slice(0, 12)})`, target_url: 'u1', ...fields });
+	const status = (fields = {}) => ({ context: 'review/codex', state: 'success', description: `Codex: fits (base ${B}, rules ${C})`, target_url: 'u1', ...fields });
 	const wanted = { url: 'u1', record: record(), approved: true };
-	const found = { base: B, rules: C.slice(0, 12) };
+	const found = { base: B, rules: C };
 	assert.deepEqual(reviewedAgainst([status()], wanted), found);
 	assert.equal(reviewedAgainst([status({ context: 'review/codex-stack' })], wanted), undefined);
 	const layer = { ...wanted, record: record({ layer: `#5 ${B}` }) };
@@ -77,7 +86,9 @@ test('reviewedAgainst reads the base and the rules only from the status that bel
 	assert.equal(reviewedAgainst([status({ description: 'Codex: fits' })], wanted), undefined);
 	assert.equal(reviewedAgainst([status({ target_url: 'u2' })], wanted), undefined);
 	assert.equal(reviewedAgainst([status({ state: 'failure' })], wanted), undefined);
-	// Only the newest status of the context counts.
+	// Only the newest status of the gate counts, in either context.
+	assert.equal(reviewedAgainst([status({ context: 'review/codex', state: 'pending' }), status({ context: 'review/codex-stack' })], layer), undefined);
+	assert.deepEqual(reviewedAgainst([status({ context: 'ci', state: 'failure' }), status()], wanted), found);
 	assert.equal(reviewedAgainst([status({ state: 'pending' }), status()], wanted), undefined);
 });
 
@@ -88,6 +99,19 @@ test('carriedComment changes the SHA, adds one evidence line and drops the layer
 	assert.equal(parsed.record.evidence.length, 2);
 	assert.match(parsed.record.evidence[1], new RegExp(`${B} is the merge of ${C} and the reviewed change ${A}..${A}`));
 	assert.deepEqual({ ...parsed.record, evidence: ['git diff'] }, record({ sha: B }));
+	assert.deepEqual(approvalBlockers(parsed.record), []);
+	assert.match(parsed.record.evidence[1], /the layer on top of #5, which is merged/);
+	assert.doesNotMatch(text, /Not verified/);
+});
+
+test('carriedComment names the files of the layer below that changed', () => {
+	const lower = ['src/a.js', 'src/```json.js', ...Array.from({ length: 10 }, (_, at) => `src/${at}.js`)];
+	const text = carriedComment({ record: record({ layer: `#5 ${C}` }), url: 'https://example.invalid/1' }, { sha: B, base: C, reviewedBase: A, lower });
+	const parsed = parseRecord(text);
+	assert.ok(parsed.ok);
+	assert.equal(parsed.record.unverified.length, 1);
+	assert.match(parsed.record.unverified[0], /^the layer below \(#5\) .*: src\/a\.js, a file with an unusual name, src\/0\.js.* and 2 more$/);
+	assert.match(text, /^- Not verified: the layer below/m);
 	assert.deepEqual(approvalBlockers(parsed.record), []);
 });
 

@@ -306,8 +306,13 @@ reset
 GH_STALE=1 CODEX_RESULT=$(result fits 1 R1.1) run_gate
 if [ "$rc" -eq 2 ] && grep -q 'is not the head' <<<"$out"; then pass "gate: a worktree off the PR head does not run"; else bad "gate: stale head (exit $rc): $out"; fi
 
+reset; CODEX_RESULT=$(result fits 1 R1.1 | jq -c '.unverified = ["none", "R1.1: the second clause is left out"] | .layer = "#5 x"') run_gate
+if [ "$rc" -eq 0 ] && grep -qx -- '- Not verified or left out: R1.1: the second clause is left out' "$T/comment.md" && [ "$(grep -c 'Not verified' "$T/comment.md")" -eq 1 ] \
+	&& ! grep -q '"layer"' "$T/comment.md" && grep -q '^approval ' <<<"$out"; then
+	pass "gate: the comment shows what the reviewer left open, and the model cannot make a layer record"
+else bad "gate: unverified (exit $rc): $out"; fi
 # rules <commit>: the rules commit as the status names it.
-rules() { local sha; sha=$(g rev-parse "$1"); echo "${sha:0:12}"; }
+rules() { g rev-parse "refs/heads/$1"; }
 # A stack: main <- layer-one (#5) <- layer-two (#7). The lower layer rewrites the review and the design file.
 MAIN_SHA=$(g rev-parse main)
 reset; CODEX_RESULT=$(result fits 1 R1.1) run_gate
@@ -337,7 +342,7 @@ pull() { # pull <file> <number> <head sha> <base ref> [<head repository>]
 }
 pull layer-one 5 "$ONE_SHA" main
 reset; HEAD_SHA=$TWO_SHA GH_BASE=layer-one CODEX_RESULT=$(result fits 1 R1.1) run_gate
-if [ "$rc" -eq 0 ] && grep -q "git diff $ONE_SHA $TWO_SHA" "$T/prompt.md" && grep -q 'builds on pull request 5' "$T/prompt.md" \
+if [ "$rc" -eq 0 ] && grep -q "^layer approval " <<<"$out" && grep -q "git diff $ONE_SHA $TWO_SHA" "$T/prompt.md" && grep -q 'builds on pull request 5' "$T/prompt.md" \
 	&& grep -q 'stacked on #5' "$T/comment.md" && ! grep -qx 'context=review/codex' "$T/status-fields" \
 	&& grep -qx 'context=review/codex-stack' "$T/status-fields" && grep -qx "description=Codex: fits (base $ONE_SHA, rules $(rules main))" "$T/status-fields"; then
 	pass "gate: a layer of a stack is reviewed against the layer below, with its own status context"
@@ -367,13 +372,14 @@ reset; HEAD_SHA=$TWO_B GH_BASE=layer-one CODEX_RESULT=$(result fits 1 R1.1) run_
 if [ "$rc" -eq 2 ] && [ ! -f "$T/comment.md" ] && [ ! -f "$T/statuses" ] && grep -q 'more than one merge base with #5' <<<"$out"; then
 	pass "gate: two merge bases with the layer below are not reviewed"
 else bad "gate: merge bases (exit $rc): $out"; fi
-# A tag named origin/main does not replace the default branch.
+# A tag named origin/main or main does not replace the default branch, also when origin/main is old here.
 g checkout -q layer-two; g tag origin/main layer-two; pull layer-one 5 "$ONE_SHA" main
+g -c push.negotiate=false push -q origin main~1:refs/tags/main 2>/dev/null; g update-ref refs/remotes/origin/main main~1
 reset; HEAD_SHA=$TWO_SHA GH_BASE=layer-one CODEX_RESULT=$(result fits 1 R1.1) run_gate
 if [ "$rc" -eq 0 ] && grep -q "rules $(rules main))" "$T/status-fields" && grep -qx 'base docs/skills/vision-check.md' "$T/seen-skill.md"; then
-	pass "gate: a tag named origin/main does not bring other rules"
+	pass "gate: a tag named origin/main or main does not bring other rules"
 else bad "gate: tag (exit $rc): $out"; fi
-g tag -d origin/main >/dev/null
+g tag -d origin/main >/dev/null; g -c push.negotiate=false push -q origin :refs/tags/main 2>/dev/null
 refused() { # refused <name>: the gate of layer-two posts nothing and sets no status
 	reset; HEAD_SHA=$TWO_SHA GH_BASE=layer-one CODEX_RESULT=$(result fits 1 R1.1) run_gate
 	if [ "$rc" -eq 2 ] && [ ! -f "$T/comment.md" ] && [ ! -f "$T/statuses" ] && grep -q 'not reviewed' <<<"$out"; then pass "gate: $1 is not reviewed"
