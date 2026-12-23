@@ -231,6 +231,12 @@ function main(argv) {
 	const { record } = newest;
 	const approved = approvalBlockers(record, { layer: true }).length === 0;
 	if (!approved && record.verdict !== 'needs-owner') return no(`the newest Codex record is no approval (verdict ${record.verdict}). Fix or rebut it, then Codex reviews the head.`);
+	// A rewritten branch can drop a commit with a later result of the gate. The commits of the head then do not show it.
+	// The gate sets a pending status when it starts.
+	const gated = statusesOf(record.sha);
+	const started = gated.find((status) => status.state === 'pending')?.created_at ?? newest.at;
+	const rewritten = (event) => event.event === 'head_ref_force_pushed' && event.created_at >= started;
+	if (allPages(`repos/{owner}/{repo}/issues/${pr}/events`).some(rewritten)) return no('the branch was rewritten (force push) after the review started.');
 	const post = options.includes('--post');
 	const done = approved ? 0 : 3;
 	const setLabel = () => run(fileURLToPath(new URL('gate-label.sh', import.meta.url)), [pr, approved ? 'codex-approved' : 'owner']);
@@ -248,9 +254,6 @@ function main(argv) {
 	if (onHead === newest) return no('the head has a Codex record, but its status does not belong to it.');
 	const blocking = labels.find((name) => name === 'gate/codex-changes' || (approved && name === 'gate/owner'));
 	if (blocking) return no(`the label ${blocking} waits for a person or a fix.`);
-	// A rewritten branch can drop a commit with a later result of the gate. The commits of the head then do not show it.
-	const rewritten = (event) => event.event === 'head_ref_force_pushed' && event.created_at >= newest.at;
-	if (allPages(`repos/{owner}/{repo}/issues/${pr}/events`).some(rewritten)) return no('the branch was rewritten (force push) after the review.');
 
 	fetch(target, sha, record.sha);
 	if (!isAncestor(record.sha, sha)) return no(`the head does not hold the reviewed commit ${record.sha.slice(0, 7)}.`);
@@ -260,7 +263,7 @@ function main(argv) {
 	// A status that this script set for one of its own comments is no result of the gate.
 	const ofCarry = (status, commit) => carried.some((entry) => entry.record.sha === commit && entry.url === status.target_url);
 	for (const commit of later) if (!statusesOf(commit).every((status) => ofCarry(status, commit))) return no(`the gate already ran on the later commit ${commit.slice(0, 7)}.`);
-	const reviewed = reviewedAgainst(statusesOf(record.sha), { url: newest.url, record, approved });
+	const reviewed = reviewedAgainst(gated, { url: newest.url, record, approved });
 	if (!reviewed) return no(`no gate status of ${record.sha.slice(0, 7)} belongs to that record, names its base and its rules, and is the newest one there.`);
 	const { rules } = reviewed;
 	if (!isAncestor(rules, tip)) return no(`the rules commit ${rules.slice(0, 12)} is not on ${target}.`);

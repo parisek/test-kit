@@ -10,7 +10,9 @@ if ! git --attr-source=4b825dc642cb6eb9a060e54bf8d69288fbee4904 version >/dev/nu
 fi
 
 HERE=$(cd "$(dirname "$0")" && pwd)
-T=$(cd "$(mktemp -d)" && pwd -P)
+# Two steps: with a failed mktemp, `cd ""` stays here, and the trap would delete this folder.
+T=$(mktemp -d)
+T=$(cd "$T" && pwd -P)
 trap 'rm -rf "$T"' EXIT
 fail=0
 pass() { echo "ok   $1"; }
@@ -158,9 +160,9 @@ record() {
 			+ (if $l == "" then {} else {layer: $l} end))
 		| "<!-- agent:review -->\n```json\n" + tojson + "\n```\n\n- No findings."'
 }
-status() { # status <sha> <context> <state> <description> <url>: one status in front of the others
+status() { # status <sha> <context> <state> <description> <url> [<time>]: one status in front of the others
 	local file="$T/api/statuses-$1.json"; [ -f "$file" ] || echo '[]' > "$file"
-	jq --arg c "$2" --arg s "$3" --arg d "$4" --arg u "$5" '[{context: $c, state: $s, description: $d, target_url: $u}] + .' "$file" > "$T/tmp" && mv "$T/tmp" "$file"
+	jq --arg c "$2" --arg s "$3" --arg d "$4" --arg u "$5" --arg at "${6:-2026-01-01T00:00:00Z}" '[{context: $c, state: $s, description: $d, target_url: $u, created_at: $at}] + .' "$file" > "$T/tmp" && mv "$T/tmp" "$file"
 }
 # setup <head> <reviewed SHA> <left side of the reviewed diff> [<verdict>] [<tier>] [<layer>]
 # LOWER: the merge commit of the layer below, #5.
@@ -170,7 +172,7 @@ setup() {
 	[ "${4:-fits}" = fits ] || { state=failure; words="Codex: $4, no approval"; }
 	[ -z "${6:-}" ] || context=review/codex-stack
 	jq -n --arg sha "$1" '{state: "open", labels: [{name: "lane:viewer"}], head: {sha: $sha, repo: {full_name: "o/r"}}, base: {ref: "main", repo: {full_name: "o/r", default_branch: "main"}}}' > "$T/api/pull.json"
-	status "$2" "$context" pending "Codex review running" ""
+	status "$2" "$context" pending "Codex review running" "" 2025-12-31T23:50:00Z
 	status "$2" "$context" "$state" "$words (base $3, rules $M0)" "$URL"
 	jq -n --arg sha "${LOWER:-$M2}" '{state: "closed", merged: true, merge_commit_sha: $sha}' > "$T/api/lower.json"
 	jq -n --arg u "$URL" --argjson b "$(record "$2" "${4:-fits}" "${5:-2}" "${6:-}")" \
@@ -329,10 +331,11 @@ no_carry "a record of the gate that quotes a carried comment stays a record of t
 # A later rejection on GOOD loses its first line, and the branch gets a new merge of the same two commits: neither shows it.
 REBUILT=$(g commit-tree "$GOOD^{tree}" -p "$OLD" -p "$M1" -m rebuilt); push "$REBUILT:refs/heads/rebuilt"
 hidden() { setup "$REBUILT" "$OLD" "$M0"; status "$GOOD" review/codex failure "Codex: conflicts, no approval (base $M0, rules $M0)" u2; }
-for at in 2026-01-01T00:00:00Z 2026-01-05T00:00:00Z; do
-	hidden; events head_ref_force_pushed "$at"; no_carry "a branch that was rewritten after the review does not count ($at)" 'rewritten \(force push\) after the review'
+for at in 2025-12-31T23:50:00Z 2026-01-05T00:00:00Z; do
+	hidden; events head_ref_force_pushed "$at"; no_carry "a branch that was rewritten after the review started does not count ($at)" 'rewritten \(force push\) after the review'
+	setup "$OLD" "$OLD" "$M0"; events head_ref_force_pushed "$at"; no_carry "a force push back to a head with its status does not count ($at)" 'rewritten \(force push\) after the review'
 done
-for event in "head_ref_force_pushed 2025-12-31T23:59:59Z" "base_ref_changed 2026-01-05T00:00:00Z"; do
+for event in "head_ref_force_pushed 2025-12-31T23:49:59Z" "base_ref_changed 2026-01-05T00:00:00Z"; do
 	setup "$GOOD" "$OLD" "$M0"; events $event; carry --post
 	[ "$rc" -eq 0 ] && [ -f "$T/posted" ] && pass "carry: the event $event does not stop the carry" || bad "carry: event $event (exit $rc): $out"
 done
@@ -371,10 +374,9 @@ for cloud in 1 ""; do
 		&& jq -r .body "$T/comment.json" | grep -qF "($URL)"; then
 		pass "carry: a second merge of main moves the record again (cloud: ${cloud:-0})"
 	else bad "carry: second carry, cloud ${cloud:-0} (exit $first, $rc): $out"; fi
-	# A force push takes the branch back to the first merge. Its comment is not the newest one, and only its status counts now.
+	# A force push takes the branch back to the first merge.
 	edit pull.json ".head.sha = \"$GOOD\""; events head_ref_force_pushed 2026-02-03T00:00:00Z; GH_CLOUD=$cloud carry --post
-	want=0; words='is on the head'; [ -z "$cloud" ] || { want=1; words='was rewritten'; }
-	[ "$rc" -eq "$want" ] && [ "$(grep -c comment "$T/posted")" -eq 2 ] && grep -q "$words" <<<"$out" && pass "carry: a branch that goes back to an earlier carried head needs its status (cloud: ${cloud:-0})" || bad "carry: back to the first merge, cloud ${cloud:-0} (exit $rc): $out"
+	[ "$rc" -eq 1 ] && [ "$(grep -c comment "$T/posted")" -eq 2 ] && grep -q 'was rewritten' <<<"$out" && pass "carry: a branch that goes back to an earlier carried head does not count (cloud: ${cloud:-0})" || bad "carry: back to the first merge, cloud ${cloud:-0} (exit $rc): $out"
 done
 rm "$T/posted" "$T/api/events.json"; edit pull.json ".head.sha = \"$TWICE\""; status "$GOOD" review/codex pending "Codex review running" ""
 no_carry "a gate run on a head with a carried status stops the next carry" 'already ran on the later commit'
