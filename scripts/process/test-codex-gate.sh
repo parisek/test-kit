@@ -4,7 +4,9 @@
 set -euo pipefail
 
 HERE=$(cd "$(dirname "$0")" && pwd)
-T=$(cd "$(mktemp -d)" && pwd -P)
+# Two steps: with a failed mktemp, `cd ""` stays here, and the trap would delete this folder.
+T=$(mktemp -d)
+T=$(cd "$T" && pwd -P)
 trap 'rm -rf "$T"' EXIT
 # The gate refuses a folder of its own under TMPDIR or /tmp, and $T is there. So the gate runs of this script name
 # their own sandbox folder ($T/tmp). One refusal test below uses the default list.
