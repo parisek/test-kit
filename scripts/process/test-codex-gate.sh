@@ -455,10 +455,17 @@ approved 0 --dry-run
 	&& pass "queue: a dry run only asks the carry and lists no review" || bad "queue: carry, dry run ($out)"
 approved 0
 [ "$(cat "$T/carry-args")" = '7 --post' ] && [ ! -f "$T/gated" ] && pass "queue: an approved head with a carried record gets its status and no review" || bad "queue: carry ($out)"
+for option in --dry-run ""; do
+	approved 3 "$option"
+	[ ! -f "$T/gated" ] && grep -q '#7 .* needs the owner, no new review' <<<"$out" && ! grep -q 'would review' <<<"$out" && pass "queue: a needs-owner record gets no new review (${option:-real run})" || bad "queue: carry exit 3 ($out)"
+done
 for code in 1 2; do
 	approved "$code"
 	[ "$(cat "$T/gated" 2>/dev/null)" = 'gate 7' ] && pass "queue: Codex reviews when the carry exits $code" || bad "queue: carry exit $code ($out)"
 done
+echo 7 > "$T/pending"; approved 0
+[ ! -f "$T/carry-args" ] && [ "$(cat "$T/gated" 2>/dev/null)" = 'gate 7' ] && pass "queue: gate/codex-pending beside gate/codex-approved gets its review" || bad "queue: both labels ($out)"
+: > "$T/pending"
 echo '[]' > "$T/commit-statuses.json"; GH_BASE=layer-one approved 0 --dry-run
 [ ! -f "$T/carry-args" ] && grep -q 'would review #7' <<<"$out" && pass "queue: a layer without a status is reviewed again" || bad "queue: layer without a status ($out)"
 g worktree remove --force .claude/worktrees/codex-queue

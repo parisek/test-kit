@@ -129,6 +129,7 @@ test('isCarried and holdsText accept the footer of the cloud proxy and no other 
 	for (const body of [`${text}\nMore.`, `${text}${footer}\nMore.`, `${text}${footer}${footer}`, `${text}\n\n---\n_Codex review of \`x\`._`, comment(1).body]) assert.equal(isCarried(entry(body)), false, body.slice(-60));
 	assert.equal(holdsText(entry(text.replace('is the same', 'is new') + footer), text), false);
 	assert.equal(isCarried({ ok: false, body: text }), false);
+	assert.equal(isCarried(codexRecords([comment(1, {}, { body: text, updated_at: '2026-02-01T00:00:00Z' })])[0]), false);
 });
 
 test('isRefused reads only HTTP 403 as a refused write', () => {

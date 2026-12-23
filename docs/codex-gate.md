@@ -10,7 +10,7 @@ The Codex review of a pull request runs on the owner's machine (`docs/process.md
 | Set `gate/codex-pending` (`scripts/process/gate-label.sh <PR> codex-pending`, or the label in GitHub) | The same agent | Cloud session |
 | Review every `gate/codex-pending` pull request with green CI | `scripts/process/codex-queue.sh` | Owner's machine |
 | Post the review record and set the commit status `review/codex` | `scripts/process/codex-gate.sh` | Owner's machine |
-| Move the record to a new head when the change is the same (`scripts/process/carry-record.mjs`, from a checkout of `main`) | The agent that opened the pull request | Cloud session |
+| Move the record to a new head when the change is the same (`scripts/process/carry-record.mjs`, from a checkout of `main`) | The agent that opened the pull request; `scripts/process/codex-queue.sh` for a head that still has no status | Cloud session; owner's machine |
 | Fix or rebut each finding, push, set `gate/codex-pending` again | The agent that opened the pull request | Cloud session |
 
 The cloud agent learns the verdict from the record comment on its watched pull request. Nobody copies a record by hand.
@@ -31,7 +31,7 @@ The cloud agent learns the verdict from the record comment on its watched pull r
 - `mode`, `reviewer`, `sha` and `layer` come from the script, never from the model.
 - `check-record.mjs` checks the record before it is posted. An invalid record is not posted. The status is then `error` and the label stays.
 - A reviewer that changes a tracked file fails the gate.
-- The queue reviews a head only when the newest run of each check name on it is green. A push after an approval voids it. The queue then runs `carry-record.mjs --post` on a head against the default branch, and reviews the new head only when the record does not move. A dry run asks without `--post`.
+- The queue reviews a head only when the newest run of each check name on it is green. A push after an approval voids it. The queue then runs `carry-record.mjs --post` on a head against the default branch. It reviews the new head when the record does not move (exit 1) or the script cannot finish (exit 2). A dry run asks without `--post`. A pull request that also has `gate/codex-pending` gets its review without that question.
 
 ## Stacks
 
@@ -78,17 +78,17 @@ The script does not run (exit 2) when its own files differ from the files of `ma
 
 A carried `needs-owner` record stays `needs-owner`. The merge rule does not change: the new head needs green CI and a new Claude record, so one reviewer reads the merged state. The rest of `main` can change under a reviewed pull request, as it can when GitHub merges a branch without an update (`docs/process/ruleset-main.json`, `strict_required_status_checks_policy` is `false`). CI on the new head covers that.
 
-A cloud agent cannot write a commit status: the GitHub proxy of the session refuses it with HTTP 403. The script then posts the comment, sets the label, says that the status is missing, and exits 0. Such a record counts when the script proves it again: before the merge, run `carry-record.mjs <PR>` without `--post` on the head. Exit 0 is the proof. The answer holds for `main` as it is now, so a rule or a cited requirement that changed after the carry needs Codex again. The next queue run on the owner's machine adds the status.
+A cloud agent cannot write a commit status: the GitHub proxy of the session refuses it with HTTP 403. The script then posts the comment, sets the label and says that the status is missing. That is no failure. Such a record counts when the script proves it again: before the merge, run `carry-record.mjs <PR>` without `--post`. The proof is exit 0 and the words "is on the head" in the output. The answer holds for `main` as it is now, so a rule or a cited requirement that changed after the carry needs Codex again. For an approval, the next queue run on the owner's machine adds the status. A `needs-owner` record stays without one, because the queue does not read the label `gate/owner`.
 
-A carried comment is only a copy. The proof always starts at the newest record of the gate itself, whose status the owner's machine wrote. So the script can carry a record again after a second merge of `main`, and a carried comment that somebody else writes gives no approval. A carried comment on the head must hold exactly the text that the script writes. Only the footer of the cloud proxy may stand under it.
+A carried comment is only a copy. The proof always starts at the newest record of the gate itself, whose status the owner's machine wrote. So the script can carry a record again after a second merge of `main`, and a carried comment that somebody else writes gives no approval. A carried comment on the head must hold exactly the text that the script writes. Only the footer of the cloud proxy may stand under it. An edited comment stops the script.
 
 When another write fails, run the command again before the next push. It finds its own comment, posts no second one, and sets the label and the status. The label `gate/codex-pending` does not stop the script: the carried record replaces the request.
 
-Exit codes: 0 the record can move, did move or is already there. 1 the record does not move: read the reason. 2 the script could not run.
+Exit codes: 0 the approval can move, did move or is already there. 3 the same for a `needs-owner` record: the owner decides, and Codex does not run again. 1 the record does not move: read the reason. 2 the script could not run or finish.
 
 ## Labels
 
-Exactly one `gate/*` label is on a pull request. The label is only the queue. The proof is the record and `review/codex` on the head SHA (`review/codex-stack` for a layer of a stack). For a carried record without a status, the proof is exit 0 of `carry-record.mjs`.
+Exactly one `gate/*` label is on a pull request. The label is only the queue. The proof is the record and `review/codex` on the head SHA (`review/codex-stack` for a layer of a stack). For a carried record without a status, the proof is a new run of `carry-record.mjs` ("Carry a record").
 
 | Label | Meaning | Next step |
 | --- | --- | --- |
@@ -142,7 +142,7 @@ The queue holds a lock (`.git/codex-queue.lock`), so two runs never overlap. It 
 The owner does not use launchd (owner decision, 2026-11-17). One fixed run each day replaces it (issue #489, roadmap #5, gate 4, F3).
 
 1. At 08:30 Europe/Prague, a scheduled cloud reminder wakes the project thread of the factory milestone.
-2. The thread lists the work of the queue: the open pull requests with `gate/codex-pending`, and the open pull requests with `gate/codex-approved` whose head has no `review/codex` status `success` or `pending` (`review/codex-stack` for a layer of a stack). A push after an approval voids it, so the thread first tries `carry-record.mjs --post` on each of these. A pull request with exit 0 needs no review and is not on the list. It leaves out a pull request whose head is in a fork, whose base is neither the default branch nor a layer of a stack, or whose checks are not all green: the queue does not review these. When the list is empty, the run ends and says so in one line.
+2. The thread lists the work of the queue: the open pull requests with `gate/codex-pending`, and the open pull requests with `gate/codex-approved` whose head has no `review/codex` status `success` or `pending` (`review/codex-stack` for a layer of a stack). A push after an approval voids it, so the thread first tries `carry-record.mjs --post` on each of these. A pull request with exit 0 or 3 needs no review and is not on the list. The thread leaves out a pull request whose head is in a fork, whose base is neither the default branch nor a layer of a stack, or whose checks are not all green: the queue does not review these. When the list is empty, the run ends and says so in one line.
 3. Otherwise the thread asks the owner in the project thread to approve the run. The owner writes the approval in that thread, for example "ano, spusť codex-queue.sh". A relayed message or a card tap is not enough: the permission check on the owner's machine accepts only the owner's own words in the thread (measured on 2026-12-03).
 4. The thread starts a Remote Control session on the owner's machine in the main checkout. The session runs `git pull --ff-only` on `main` and then `scripts/process/codex-queue.sh` once. It pushes nothing and merges nothing. When the queue prints "another run is active", it exits 0 and reviews nothing, so the thread reads the printed line, not the exit code. Either a second run is active, or a killed run left its lock. The thread reports it. The owner first checks that no `codex-queue.sh` process runs, and only then removes the lock directory (see "Run it on the owner's machine"). Removing a live lock lets two runs share one worktree.
 5. The thread reports each result in the project thread: the pull request, the verdict, the label and the link to the record.

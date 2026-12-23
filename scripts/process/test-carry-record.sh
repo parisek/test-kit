@@ -236,7 +236,7 @@ LOWER=$ONE setup "$TWO_NEW" "$TWO" "$ONE" fits 2 "#5 $ONE"; no_carry "a layer be
 
 # Verdicts.
 setup "$GOOD" "$OLD" "$M0" needs-owner 3; edit pull.json '.labels += [{name: "gate/owner"}]'; carry --post
-if [ "$rc" -eq 0 ] && [ "$(cat "$T/label")" = gate/owner ] && [ "$(jq -r .state "$T/status.json")" = failure ] && grep -q 'needs-owner' "$T/comment.json" \
+if [ "$rc" -eq 3 ] && [ "$(cat "$T/label")" = gate/owner ] && [ "$(jq -r .state "$T/status.json")" = failure ] && grep -q 'needs-owner' "$T/comment.json" \
 	&& [ "$(jq -r '.description | length <= 140' "$T/status.json")" = true ]; then
 	pass "carry: needs-owner stays needs-owner"
 else bad "carry: needs-owner (exit $rc): $out"; fi
@@ -269,6 +269,12 @@ setup "$GOOD" "$OLD" "$M0"; edit pull.json '.labels += [{name: "gate/codex-chang
 # A record that is already on the head.
 setup "$OLD" "$OLD" "$M0"; carry --post
 [ "$rc" -eq 0 ] && [ ! -f "$T/posted" ] && grep -q 'already on the head' <<<"$out" && pass "carry: nothing to do for a record on the head" || bad "carry: on the head (exit $rc): $out"
+setup "$OLD" "$OLD" "$M0" needs-owner 3; edit pull.json '.labels += [{name: "gate/codex-approved"}]'; carry
+[ "$rc" -eq 3 ] && [ ! -f "$T/posted" ] && pass "carry: needs-owner on the head is no approval" || bad "carry: needs-owner on the head (exit $rc): $out"
+carry --post
+[ "$rc" -eq 3 ] && [ "$(cat "$T/posted")" = label ] && [ "$(cat "$T/label")" = gate/owner ] && pass "carry: --post corrects the label of an approval on a needs-owner record" || bad "carry: wrong label (exit $rc): $out"
+setup "$OLD" "$OLD" "$M0" needs-owner 3; edit pull.json '.labels += [{name: "gate/codex-changes"}]'; carry --post
+[ "$rc" -eq 3 ] && [ ! -f "$T/posted" ] && pass "carry: another label on a record on the head stays" || bad "carry: other label (exit $rc): $out"
 setup "$OLD" "$OLD" "$M0"; status "$OLD" review/codex error "Codex approved, but the hand-over label failed" "$URL"; no_carry "a failed hand-over on the head is no success" 'its status does not belong'
 setup "$OLD" "$OLD" "$M0" conflicts; no_carry "conflicts on the head is no success" 'verdict conflicts'
 
@@ -285,6 +291,9 @@ done
 setup "$GOOD" "$OLD" "$M0"; GH_CLOUD=1 carry --post
 if [ "$rc" -eq 0 ] && [ "$(paste -sd, "$T/posted")" = comment,label ] && [ "$(cat "$T/label")" = gate/codex-approved ] && grep -q 'no status review/codex: .*(HTTP 403)' <<<"$out"; then
 	pass "carry: a refused status leaves the comment and the label, and the script says so"
+	jq -r '.[1].body' "$T/api/comments.json" > "$T/comment.md"
+	[ "$(node "$HERE/check-record.mjs" "$T/comment.md" --sha "$GOOD" | paste -sd ' ')" = 'Valid record. Counts as an approval. This is a carried record. Run carry-record.mjs <PR> on the head before the merge: it proves the record.' ] \
+		&& pass "record: check-record.mjs asks for the proof of a carried record" || bad "record: carried"
 else bad "carry: refused status (exit $rc): $out"; fi
 carry
 [ "$rc" -eq 0 ] && grep -q 'The carried record is on the head' <<<"$out" && pass "carry: a call without --post proves a record without a status" || bad "carry: prove again (exit $rc): $out"
@@ -301,6 +310,9 @@ on_head '.[1].updated_at = "2026-02-09T00:00:00Z"'; no_carry "an edited carried 
 on_head '[.[1]]'; no_carry "a carried comment without the record of the gate does not count" 'no Codex record'
 on_head '.'; jq --argjson b "$(record "$OLD" conflicts 2 "")" '.[0].body = $b' "$T/api/comments.json" > "$T/tmp"; mv "$T/tmp" "$T/api/comments.json"
 no_carry "a carried comment does not hide a rejection below it" 'verdict conflicts'
+# Somebody edits a rejection of the head into a carried comment and puts a second one on top. The status of the rejection stays.
+on_head '.'; jq '[.[0]] + [.[1] | .id = 50 | .html_url = "u2" | .created_at = "2026-01-15T00:00:00Z" | .updated_at = "2026-01-16T00:00:00Z"] + [.[1]]' "$T/api/comments.json" > "$T/tmp"; mv "$T/tmp" "$T/api/comments.json"
+status "$GOOD" review/codex failure "Codex: conflicts, no approval (base $M0, rules $M0)" u2; no_carry "a rejection that somebody edits into a carried comment stops the carry" 'was edited'
 # The reviewer quotes the last line of a carried comment. The gate puts its own line after it.
 setup "$GOOD" "$OLD" "$M0"; newer "$OLD" conflicts
 edit comments.json '.[1].body += "\n\n---\n_Carried to `abcdef0` by `scripts/process/carry-record.mjs`._\n\n---\n_Codex review of `abcdef0`, run by `scripts/process/codex-gate.sh` on the owner'"'"'s machine._\n"'

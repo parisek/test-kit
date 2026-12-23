@@ -80,16 +80,21 @@ APPROVED=$(labelled codex-approved) || { echo "codex-queue: cannot list gate/cod
 
 # A push after an approval voids it (docs/process.md, section 4). Such a PR is gated again, unless carry-record.mjs proves
 # that the record still counts. It also adds the status that a cloud agent could not write. A dry run writes nothing.
+# A PR with both labels stays in the list: somebody asked for a review.
+ASKED=" $(printf '%s' "$PENDING" | tr '\n' ' ') "
 for pr in $APPROVED; do
+	case "$ASKED" in *" $pr "*) continue ;; esac
 	sha=$(head_sha "$pr") || { echo "codex-queue: cannot read the head of #$pr" >&2; failed=1; continue; }
 	context=$(codex_context "$pr") || { echo "codex-queue: cannot read the base of #$pr" >&2; failed=1; continue; }
 	state=$(codex_state "$sha" "$context") || { echo "codex-queue: cannot read $context of #$pr" >&2; failed=1; continue; }
 	case "$state" in success|pending) continue ;; esac
 	post=--post; [ "$DRY" -eq 0 ] || post=
 	if [ "$context" = review/codex ]; then
-		if GH="$GH" "$CARRY" "$pr" $post; then
-			echo "codex-queue: #$pr at ${sha:0:7}: the Codex record still counts, no new review"; continue
-		fi
+		rc=0; GH="$GH" "$CARRY" "$pr" $post || rc=$?
+		case "$rc" in
+			0) echo "codex-queue: #$pr at ${sha:0:7}: the Codex record still counts, no new review"; continue ;;
+			3) echo "codex-queue: #$pr at ${sha:0:7}: the Codex record needs the owner, no new review"; continue ;;
+		esac
 	fi
 	PENDING=$(printf '%s\n%s\n' "$PENDING" "$pr")
 done
