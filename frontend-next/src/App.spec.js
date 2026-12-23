@@ -296,7 +296,7 @@ describe('Finished run and keys (R10.43, R10.29)', () => {
 		await wrapper.find('[data-key-help-open]').trigger('click');
 		await flushPromises();
 		const help = document.querySelector('[data-key-help]');
-		expect([...help.querySelectorAll('dt kbd')].map((kbd) => kbd.textContent)).toEqual(['j', 'k', 's']);
+		expect([...help.querySelectorAll('dt kbd')].map((kbd) => kbd.textContent)).toEqual(['j', 'k', 's', 'Space']);
 		const box = help.querySelector('[data-shortcuts] input');
 		expect(box.checked).toBe(true);
 		box.checked = false;

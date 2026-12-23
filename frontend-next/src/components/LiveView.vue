@@ -3,11 +3,14 @@
 // viewport, as live pages. It shows no class, no verdict and no count of a class (R10.71): a live look is not
 // evidence (V3). R10.76: the `src` of a frame is the only URL attribute that leaves the page origin, and the page
 // accepts only the ready and scroll messages of the scroll script, from the origin and the window of its frame.
-import { computed, nextTick, onMounted, onUnmounted, reactive, ref, watch } from 'vue';
+import { computed, inject, nextTick, onMounted, onUnmounted, reactive, ref, watch } from 'vue';
 import {
 	HEIGHTS, LAYOUTS, SYNCS, ZOOMS, buildLiveHash, isLiveHash, frameHeight, frameSource, measureCommand, parseLiveHash, readLiveIndex, resolveLive, scaleFactor, syncSettle, syncStep, targetsFor, validRatio,
 } from '../state/live-link.js';
+import KeyHelp from './KeyHelp.vue';
 
+// The key help turns the single-key shortcuts off (PRODUCT.md, WCAG 2.1.4). Without a provider they are on.
+const shortcuts = inject('shortcuts', ref(true));
 const index = ref(null);
 const failed = ref(false);
 const unusable = ref(false);
@@ -123,6 +126,7 @@ function loaded(side) {
 }
 // R10.17 item 2: the space bar swaps only outside a form control, a link and a frame.
 function onKey(event) {
+	if (!shortcuts.value || event.defaultPrevented || event.target?.closest?.('[role=dialog]')) return;
 	if (!index.value?.usable || event.key !== ' ' || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey || choice.layout !== 'swap') return;
 	if (event.target?.closest?.('input, textarea, select, button, a, iframe, [contenteditable]:not([contenteditable="false"])')) return;
 	event.preventDefault();
@@ -219,7 +223,8 @@ watch(stage, (element) => {
 			<div class="tk-live-bar">
 				<p v-if="viewport" data-live-scale>{{ viewport.id }} · {{ viewport.width }}<template v-if="choice.height === 'window'"> × {{ height }}</template> px at {{ percent }} %</p>
 				<p v-if="choice.layout === 'swap'" data-live-showing>Showing side {{ choice.show === 'a' ? 'A' : 'B' }}: {{ choice.show === 'a' ? choice.sideA : choice.sideB }}</p>
-				<button v-if="choice.layout === 'swap'" type="button" class="tk-filter" @click="swap">Swap sides <kbd>Space</kbd></button>
+				<button v-if="choice.layout === 'swap'" type="button" class="tk-filter" @click="swap">Swap sides <kbd v-if="shortcuts">Space</kbd></button>
+				<KeyHelp v-if="choice.layout === 'swap'" />
 			</div>
 			<p v-if="scrollBlocked" class="tk-note" data-live-blocked>The page does not answer the scroll script (its policy blocks it, or it left the side), so {{ choice.layout === 'swap' ? 'a swap does not carry the scroll position' : 'the scroll does not sync' }}.</p>
 			<p v-if="choice.height === 'window' && viewport && height > viewport.height" class="tk-note">The frame is {{ height }} px tall, not {{ viewport.height }} px. Elements sized by the viewport height (<code>100vh</code>) grow with it.</p>
