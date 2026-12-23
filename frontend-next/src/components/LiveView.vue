@@ -16,6 +16,8 @@ import { localTime } from '../state/time.js';
 // `loading` is true while the data source or the history walk is still read: the page then states nothing about a
 // comparison (R10.27 loading, R10.21).
 const props = defineProps({ history: { type: Object, default: null }, adjacentReport: { type: Object, default: null }, adjacent: { type: Boolean, default: false }, loading: { type: Boolean, default: false } });
+// `usable`: /live.json lists sides, so the page shows a comparison and needs its reports (R10.60, R10.73).
+const emit = defineEmits(['usable']);
 
 // The key help turns the single-key shortcuts off (PRODUCT.md, WCAG 2.1.4). Without a provider they are on.
 const shortcuts = inject('shortcuts', ref(true));
@@ -202,6 +204,7 @@ onMounted(async () => {
 		// The person can leave the page before the answer: the address then names another screen (R10.26, V2).
 		if (left || !isLiveHash(location.hash)) return;
 		index.value = read;
+		if (read?.usable) emit('usable');
 		if (!index.value) throw new Error('no live.json');
 		if (!index.value.usable) unusable.value = true;
 		readHash();
