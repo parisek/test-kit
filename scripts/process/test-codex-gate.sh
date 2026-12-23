@@ -441,6 +441,27 @@ out=$(cd "$T/wt" && GH_BASE=layer-one "$HERE/codex-queue.sh" --dry-run 2>&1) || 
 grep -q 'nothing to review' <<<"$out" && pass "queue: an approved layer of a stack is not reviewed again" || bad "queue: approved layer ($out)"
 out=$(cd "$T/wt" && "$HERE/codex-queue.sh" --dry-run 2>&1) || true
 grep -q "would review #7" <<<"$out" && pass "queue: a layer approval does not count once the base is the default branch" || bad "queue: retargeted layer ($out)"
+# The carry decides about an approved head without a status. It is not asked about a layer.
+cat > "$T/bin/fake-carry" <<'FAKE'
+#!/usr/bin/env bash
+echo "$*" >> "$GH_T/carry-args"; exit "$CARRY_RC"
+FAKE
+printf '#!/usr/bin/env bash\necho "gate $1" >> "$GH_T/gated"\n' > "$T/bin/log-gate"
+chmod +x "$T/bin/fake-carry" "$T/bin/log-gate"
+# approved <exit code of the carry> [<option>]: one run of the queue over the approved PR
+approved() { rm -f "$T/carry-args" "$T/gated"; out=$(cd "$T/wt" && CARRY_RC=$1 CODEX_CARRY="$T/bin/fake-carry" CODEX_GATE="$T/bin/log-gate" CODEX_QUEUE_SETUP=true GATE_LABEL=true "$HERE/codex-queue.sh" ${2:-} 2>&1) || true; }
+approved 0 --dry-run
+[ "$(cat "$T/carry-args")" = 7 ] && grep -q '#7 .* the Codex record still counts' <<<"$out" && ! grep -q 'would review' <<<"$out" \
+	&& pass "queue: a dry run only asks the carry and lists no review" || bad "queue: carry, dry run ($out)"
+approved 0
+[ "$(cat "$T/carry-args")" = '7 --post' ] && [ ! -f "$T/gated" ] && pass "queue: an approved head with a carried record gets its status and no review" || bad "queue: carry ($out)"
+for code in 1 2; do
+	approved "$code"
+	[ "$(cat "$T/gated" 2>/dev/null)" = 'gate 7' ] && pass "queue: Codex reviews when the carry exits $code" || bad "queue: carry exit $code ($out)"
+done
+echo '[]' > "$T/commit-statuses.json"; GH_BASE=layer-one approved 0 --dry-run
+[ ! -f "$T/carry-args" ] && grep -q 'would review #7' <<<"$out" && pass "queue: a layer without a status is reviewed again" || bad "queue: layer without a status ($out)"
+g worktree remove --force .claude/worktrees/codex-queue
 echo 7 > "$T/pending"; rm "$T/approved"
 rc=0; (cd "$T/wt" && "$HERE/codex-queue.sh" --now >/dev/null 2>&1) || rc=$?
 [ "$rc" -eq 64 ] && pass "queue: unknown option is a usage error" || bad "queue: usage (exit $rc)"

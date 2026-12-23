@@ -4,7 +4,7 @@
 # One run reviews every layer of a stack: a PR whose base is the head branch of another open PR counts too.
 # A PR is reviewed only when the newest run of each check on its head is green. A gate that cannot run keeps the label for the next run.
 # Usage: scripts/process/codex-queue.sh [--dry-run]
-# Env: GH, CODEX_GATE, GATE_LABEL (binaries and scripts); CODEX_QUEUE_SETUP, CODEX_QUEUE_SETUP_UNTRUSTED
+# Env: GH, CODEX_GATE, CODEX_CARRY, GATE_LABEL (binaries and scripts); CODEX_QUEUE_SETUP, CODEX_QUEUE_SETUP_UNTRUSTED
 #      (else `setup`, `setup_untrusted` of .agent/project.conf).
 # Exit: 0 queue processed (or empty), 1 a gate could not run, 64 usage.
 set -euo pipefail
@@ -12,6 +12,7 @@ set -euo pipefail
 GH=${GH:-gh}
 HERE=$(cd "$(dirname "$0")" && pwd)
 GATE=${CODEX_GATE:-$HERE/codex-gate.sh}
+CARRY=${CODEX_CARRY:-$HERE/carry-record.mjs}
 GATE_LABEL=${GATE_LABEL:-$HERE/gate-label.sh}
 SETUP=${CODEX_QUEUE_SETUP:-}
 
@@ -77,12 +78,19 @@ failed=0
 PENDING=$(labelled codex-pending) || { echo "codex-queue: cannot list gate/codex-pending" >&2; exit 1; }
 APPROVED=$(labelled codex-approved) || { echo "codex-queue: cannot list gate/codex-approved" >&2; exit 1; }
 
-# A push after an approval voids it (docs/process.md, section 4). Such a PR is gated again.
+# A push after an approval voids it (docs/process.md, section 4). Such a PR is gated again, unless carry-record.mjs proves
+# that the record still counts. It also adds the status that a cloud agent could not write. A dry run writes nothing.
 for pr in $APPROVED; do
 	sha=$(head_sha "$pr") || { echo "codex-queue: cannot read the head of #$pr" >&2; failed=1; continue; }
 	context=$(codex_context "$pr") || { echo "codex-queue: cannot read the base of #$pr" >&2; failed=1; continue; }
 	state=$(codex_state "$sha" "$context") || { echo "codex-queue: cannot read $context of #$pr" >&2; failed=1; continue; }
 	case "$state" in success|pending) continue ;; esac
+	post=--post; [ "$DRY" -eq 0 ] || post=
+	if [ "$context" = review/codex ]; then
+		if GH="$GH" "$CARRY" "$pr" $post; then
+			echo "codex-queue: #$pr at ${sha:0:7}: the Codex record still counts, no new review"; continue
+		fi
+	fi
 	PENDING=$(printf '%s\n%s\n' "$PENDING" "$pr")
 done
 PENDING=$(printf '%s\n' "$PENDING" | grep . | sort -n -u || true)
