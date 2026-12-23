@@ -259,7 +259,7 @@ setup "$GOOD" "$OLD" "$M0"; newer "$EVIL" conflicts; edit comments.json '.[1].bo
 setup "$GOOD" "$OLD" "$M0"; newer "$EVIL" conflicts; mv "$T/api/comments.json" "$T/tmp"; jq '[.[0]] + [range(99) | {body: "text"}]' "$T/tmp" > "$T/api/comments.json"; jq '[.[1]]' "$T/tmp" > "$T/api/comments-2.json"
 no_carry "a record on the second page of comments counts" 'verdict conflicts'
 setup "$GOOD" "$OLD" "$M0"; newer "$GOOD" conflicts; no_carry "a rejection on the head without a status does not bring back an older approval" 'verdict conflicts'
-setup "$GOOD" "$OLD" "$M0"; newer "$GOOD" fits; no_carry "an approval on the head without a status does not count" 'its status does not belong'
+setup "$GOOD" "$OLD" "$M0"; newer "$GOOD" fits; no_carry "an approval on the head without a status does not count" 'no gate status'
 setup "$GOOD" "$OLD" "$M0"; edit "statuses-$OLD.json" ".[0].description |= sub(\"rules .*\"; \"rules $OLD)\")"; no_carry "rules that are not on main do not count" 'is not on main'
 
 # Results and labels that came after the record.
@@ -281,7 +281,7 @@ for labels in '[{name: "gate/codex-changes"}]' '[{name: "gate/codex-approved"}, 
 	setup "$OLD" "$OLD" "$M0" needs-owner 3; edit pull.json ".labels += $labels"; carry --post
 	[ "$rc" -eq 3 ] && [ ! -f "$T/posted" ] && pass "carry: another gate label on a record on the head stays ($labels)" || bad "carry: other label $labels (exit $rc): $out"
 done
-setup "$OLD" "$OLD" "$M0"; status "$OLD" review/codex error "Codex approved, but the hand-over label failed" "$URL"; no_carry "a failed hand-over on the head is no success" 'its status does not belong'
+setup "$OLD" "$OLD" "$M0"; status "$OLD" review/codex error "Codex approved, but the hand-over label failed" "$URL"; no_carry "a failed hand-over on the head is no success" 'no gate status'
 setup "$OLD" "$OLD" "$M0" conflicts; no_carry "conflicts on the head is no success" 'verdict conflicts'
 
 # A write that fails half way. The next run finishes it and posts no second comment.
@@ -311,7 +311,7 @@ else bad "carry: late status (exit $rc): $out"; fi
 # on_head <jq edit>: the head with a carried comment that this edit changes.
 on_head() { setup "$GOOD" "$OLD" "$M0"; cp "$T/carried.json" "$T/api/comments.json"; edit comments.json "$1"; }
 on_head '.[1].body |= sub("the change of this pull request is the same"; "it is fine")'; no_carry "a carried comment with another text does not count" 'another text than this script writes'
-on_head '.[1].body += "\n\nMore."'; no_carry "text under a carried comment does not count" 'its status does not belong'
+on_head '.[1].body += "\n\nMore."'; no_carry "text under a carried comment does not count" 'no gate status'
 on_head '.[1].updated_at = "2026-02-09T00:00:00Z"'; no_carry "an edited carried comment does not count" 'was edited'
 on_head '.[1].body |= sub("\"principle\":1,"; "")'; no_carry "an invalid carried comment does not count" 'is invalid'
 for name in owner codex-changes; do
@@ -335,6 +335,16 @@ for at in 2025-12-31T23:50:00Z 2026-01-05T00:00:00Z; do
 	hidden; events head_ref_force_pushed "$at"; no_carry "a branch that was rewritten after the review started does not count ($at)" 'rewritten \(force push\) after the review'
 	setup "$OLD" "$OLD" "$M0"; events head_ref_force_pushed "$at"; no_carry "a force push back to a head with its status does not count ($at)" 'rewritten \(force push\) after the review'
 done
+# Codex reviews the same commit again after a carry. The carried head has its status, and somebody deletes the new record.
+for state in pending failure error; do
+	setup "$GOOD" "$OLD" "$M0"; carry --post; first=$rc; rm "$T/posted"
+	status "$OLD" review/codex "$state" "Codex: conflicts, no approval (base $M0, rules $M0)" u2 2026-01-05T00:00:00Z
+	[ "$first" -eq 0 ] && no_carry "a later run on the reviewed commit ($state) stops a carried head with its status" 'is the newest one there' || bad "carry: before the later run (exit $first)"
+done
+# A rejected commit beside the reviewed one: the head holds both.
+SIBLING=$(g commit-tree "$OLD^{tree}" -p "$M0" -m sibling); BOTH=$(g commit-tree "$GOOD^{tree}" -p "$SIBLING" -p "$GOOD" -m both); push "$BOTH:refs/heads/both"
+setup "$BOTH" "$OLD" "$M0"; status "$SIBLING" review/codex failure "Codex: conflicts, no approval (base $M0, rules $M0)" u2
+no_carry "a rejection on a commit beside the reviewed one stops the carry" 'already ran on the later commit'
 for event in "head_ref_force_pushed 2025-12-31T23:49:59Z" "base_ref_changed 2026-01-05T00:00:00Z"; do
 	setup "$GOOD" "$OLD" "$M0"; events $event; carry --post
 	[ "$rc" -eq 0 ] && [ -f "$T/posted" ] && pass "carry: the event $event does not stop the carry" || bad "carry: event $event (exit $rc): $out"
