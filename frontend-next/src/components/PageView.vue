@@ -139,7 +139,7 @@ const STATE_WORD = { 'not-recorded': 'not recorded' };
 					</ul>
 					<p v-for="line in view.checkNotes" :key="line" class="tk-muted" data-check-note>{{ line }}</p>
 					<AllowlistRows v-if="view.allowed.length" :items="view.allowed" />
-					<p class="tk-muted" data-later>Not built yet on this screen: "Open in Live", and the state line of each result, the overrides and the other checks of the catalog in this list. They arrive in later steps of the 2.0 viewer.</p>
+					<p class="tk-muted" data-checks-later>Not built yet in this list: the state line of each result, the overrides and the other checks of the catalog. They arrive in later steps of the 2.0 viewer.</p>
 				</template>
 
 				<template v-else>
@@ -153,6 +153,7 @@ const STATE_WORD = { 'not-recorded': 'not recorded' };
 					<p class="tk-muted" data-time-note>Time is measured on the machine of each run. Slower than usual is a change of time, never a verdict.</p>
 				</template>
 			</div>
+			<p class="tk-muted" data-later>Not built yet on this screen: "Open in Live". It arrives in a later step of the 2.0 viewer.</p>
 		</template>
 	</section>
 </template>

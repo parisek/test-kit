@@ -51,7 +51,7 @@ export const pageContract = (report, entry, component) => contractClass(report, 
 export const absoluteFindings = (report, entry) => findingsFor(report, entry.id).filter((finding) => findingBasis(report, finding) === 'absolute');
 
 // R8.6, R8.7: what an empty list of absolute findings can say. `ran` counts the results that hold an absolute check and
-// are `complete`; `unmeasured` lists the ones that are not, which say nothing; `unrecorded` lists the results of a report
+// are `complete`; `unmeasured` lists the ones that are not, so a finding of them can be absent (R8.12, R9.10); `unrecorded` lists the results of a report
 // that does not record its checks (`scope.checks`, R9.10), so nothing is claimed about them.
 export function absoluteCoverage(report, entry) {
 	const coverage = { ran: 0, unmeasured: [], unrecorded: [] };

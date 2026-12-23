@@ -73,14 +73,15 @@ function checkList(reportId, report, entry) {
 	});
 }
 
-// R8.6, R8.7: the sentences about the absolute checks. "No finding" stands only for a check that was measured.
+// R8.6, R8.7: the sentences about the absolute checks. "No finding" stands only for a check that was measured. A result
+// that is not complete can still hold findings of the checks that ended (R9.10), so its sentence does not deny them.
 function checkSentences(report, entry, found) {
 	const { ran, unmeasured, unrecorded } = absoluteCoverage(report, entry);
 	const name = ({ kind, viewportId, state }) => [TYPE_LABEL[kind] ?? kind, viewportId, state].filter(Boolean).join(' ');
 	const lines = [];
-	if (!found && ran) lines.push(unmeasured.length || unrecorded.length ? 'No finding in the absolute checks that were measured.' : 'No finding of an absolute check on this page in this run.');
+	if (!found && ran) lines.push(unmeasured.length || unrecorded.length ? 'No finding in the absolute checks with a complete result.' : 'No finding of an absolute check on this page in this run.');
 	if (!found && !ran && !unmeasured.length && !unrecorded.length) lines.push('This run had no absolute check on this page.');
-	if (unmeasured.length) lines.push(`Not measured, so the list says nothing about them: ${unmeasured.map(name).join(', ')}.`);
+	if (unmeasured.length) lines.push(`Not complete, so findings can be absent from this list: ${unmeasured.map(name).join(', ')}.`);
 	if (unrecorded.length) lines.push(`The report does not record which checks ran: ${unrecorded.map(name).join(', ')}.`);
 	return lines;
 }
