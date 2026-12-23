@@ -43,7 +43,9 @@ export function parseLiveHash(hash) {
 		const eq = pair.indexOf('=');
 		const key = decode(eq < 0 ? pair : pair.slice(0, eq));
 		const value = decode(eq < 0 ? '' : pair.slice(eq + 1));
-		const allowed = { layout: LAYOUTS, zoom: ZOOMS, show: SHOWS, sync: SYNCS, height: HEIGHTS }[key];
+		// The key is text of a link: a name that every object inherits ("constructor") is an unknown key too.
+		const known = { layout: LAYOUTS, zoom: ZOOMS, show: SHOWS, sync: SYNCS, height: HEIGHTS };
+		const allowed = Object.hasOwn(known, key) ? known[key] : null;
 		if (!allowed) { result.extra = true; continue; }
 		result[key] = allowed.includes(value) ? value : undefined;
 	}
@@ -211,12 +213,13 @@ export function syncSettle(guard, ratios, now) {
 // R10.75: "Open in Live" of Evidence and Page. The Live link of one cell of a report: side A is the side of the run
 // of `pair.aRunId`, side B the side of the run of `pair.bRunId`. When the two are the same side (a pair of `before`
 // and `after`), or the report is a subject report, side B is left out and the Live page takes the first side that is
-// not side A (R10.17 item 5). The Live page checks each part against /live.json; a design side has no proxy there
-// (R5.5), so it shows a notice and takes the first valid value. Returns null when an id fails `validId`.
+// not side A (R10.17 item 5). A design side is not offered (R5.5): the browser side of that pair is then side A, and a
+// pair of two design sides has no link. Returns null when an id fails `validId`.
 export function liveLinkOf(report, targetId, viewportId) {
-	const sideOf = (runId) => (typeof runId === 'string' ? report?.runs?.find((run) => run.id === runId)?.side ?? null : null);
-	const sideA = report?.pair ? sideOf(report.pair.aRunId) : sideOf(report?.subject?.runId);
-	const sideB = report?.pair ? sideOf(report.pair.bRunId) : null;
+	const runOf = (runId) => (typeof runId === 'string' ? report?.runs?.find((run) => run.id === runId) ?? null : null);
+	const isDesign = (run) => run?.settings?.sides?.[run.side]?.kind === 'design';
+	const runs = report?.pair ? [runOf(report.pair.aRunId), runOf(report.pair.bRunId)] : [runOf(report?.subject?.runId)];
+	const [sideA, sideB = null] = runs.filter((run) => !isDesign(run)).map((run) => run?.side ?? null);
 	if (!validId(sideA)) return null;
 	return buildLiveHash({ targetId, sideA, sideB: sideB !== null && validId(sideB) && sideB !== sideA ? sideB : null, viewportId }, { path: true });
 }

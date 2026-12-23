@@ -344,6 +344,57 @@ describe('the Live page (R10.17, R10.70, R10.71, R10.76)', () => {
 		vi.useRealTimers();
 	});
 
+	it('asks each load of a frame for its own ready message, and keeps the state of a side that stays (R10.74)', async () => {
+		vi.useFakeTimers();
+		history.replaceState(null, '', '/#live/home/local/production/desktop?layout=side-by-side&zoom=fit&show=a');
+		vi.stubGlobal('fetch', respond({ ...index, sides: [...index.sides, { id: 'staging', origin: 'http://127.0.0.1:4103' }], targets: [{ id: 'home', paths: { local: '/', production: '/start', staging: '/' } }] }));
+		const wrapper = mount(LiveView, { attachTo: document.body });
+		await flushPromises();
+		const [frameA, frameB] = wrapper.findAll('iframe');
+		const ready = (frame, port) => window.dispatchEvent(new MessageEvent('message', { origin: `http://127.0.0.1:${port}`, source: frame.element.contentWindow, data: { type: 'test-kit/live-ready' } }));
+		const note = async (ms) => { vi.advanceTimersByTime(ms); await flushPromises(); return wrapper.find('[data-live-unreachable]').exists(); };
+		// The message comes before the load (side A) or just after it (side B).
+		ready(frameA, 4101);
+		await frameA.trigger('load');
+		await frameB.trigger('load');
+		vi.advanceTimersByTime(50);
+		ready(frameB, 4102);
+		expect(await note(15000)).toBe(false);
+		// The person opens a page inside frame A, and that page does not answer.
+		await frameA.trigger('load');
+		expect(await note(15000)).toBe(true);
+		// A new side B says nothing about side A, whose frame stays.
+		await wrapper.findAll('.tk-live-pickers select')[2].setValue('staging');
+		await flushPromises();
+		ready(wrapper.findAll('iframe')[1], 4103);
+		await wrapper.findAll('iframe')[1].trigger('load');
+		expect(await note(15000)).toBe(true);
+		// The next page of frame A answers before its load: the note goes away and stays away.
+		ready(frameA, 4101);
+		expect(await note(100)).toBe(false);
+		await frameA.trigger('load');
+		expect(await note(15000)).toBe(false);
+		wrapper.unmount();
+		vi.useRealTimers();
+	});
+
+	it('names the side that did not answer when the swap layout hides it (R10.74)', async () => {
+		vi.useFakeTimers();
+		vi.stubGlobal('fetch', respond(index));
+		const wrapper = mount(LiveView, { attachTo: document.body });
+		await flushPromises();
+		await wrapper.findAll('iframe')[1].trigger('load');
+		vi.advanceTimersByTime(10100);
+		await flushPromises();
+		expect(wrapper.find('[data-live-other-unreachable]').text()).toBe('Side B did not answer. Swap sides to see its state.');
+		document.body.dispatchEvent(new KeyboardEvent('keydown', { key: ' ', bubbles: true }));
+		await flushPromises();
+		expect(wrapper.find('[data-live-other-unreachable]').exists()).toBe(false);
+		expect(wrapper.find('[data-live-unreachable=b]').isVisible()).toBe(true);
+		wrapper.unmount();
+		vi.useRealTimers();
+	});
+
 	it('copies the measure command and names its effect (R10.17 item 8)', async () => {
 		vi.stubGlobal('fetch', respond(index));
 		const writeText = vi.fn(async () => {});

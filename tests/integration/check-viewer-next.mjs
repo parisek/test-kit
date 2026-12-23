@@ -489,6 +489,8 @@ try {
 			// The state wraps in its pane: the stage does not grow (R10.22, R10.27).
 			for (const narrowWidth of [1440, 390]) {
 				await page.setViewportSize({ width: narrowWidth, height: 800 });
+				// The frames follow the window in the next frames (a ResizeObserver), so wait for that; the assertion then names the width.
+				await page.waitForFunction(() => { const stage = document.querySelector('.tk-live-stage'); return stage.scrollWidth <= stage.clientWidth; }, null, { timeout: 5000 }).catch(() => {});
 				const stateOver = await page.locator('.tk-live-stage').evaluate((stage) => stage.scrollWidth - stage.clientWidth);
 				assert.ok(stateOver <= 0, `the state of a side keeps the stage width at ${narrowWidth} px, got ${stateOver}`);
 			}

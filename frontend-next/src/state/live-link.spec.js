@@ -29,6 +29,9 @@ describe('the Live hash (R10.14, R10.17 item 5)', () => {
 	it('replaces an unknown part and says so, without repeating the link', () => {
 		expect(resolveLive(parseLiveHash('#live?sync=maybe'), index)).toMatchObject({ sync: 'on', notice: expect.stringMatching(/unknown part/) });
 		expect(resolveLive(parseLiveHash('#live?height=page'), index)).toMatchObject({ height: 'viewport', notice: expect.stringMatching(/unknown part/) });
+		for (const key of ['constructor', 'toString', '__proto__', 'hasOwnProperty']) {
+			expect(resolveLive(parseLiveHash(`#live/home/local/production/desktop?${key}=1&show=b`), index)).toMatchObject({ show: 'b', notice: expect.stringMatching(/unknown part/) });
+		}
 		const resolved = resolveLive(parseLiveHash('#live/<script>/local/nope/desktop?layout=grid&extra=1'), index);
 		expect(resolved).toMatchObject({ targetId: 'home', sideA: 'local', sideB: 'production', layout: 'swap' });
 		expect(resolved.notice).toMatch(/unknown part/);
@@ -200,6 +203,13 @@ describe('the Live link of a report cell (R10.75)', () => {
 		// The Live page takes the first side that is not side A (R10.17 item 5).
 		expect(resolveLive(parseLiveHash('#live/home/local//desktop'), index)).toMatchObject({ sideA: 'local', sideB: 'production', notice: null });
 		expect(liveLinkOf({ runs, subject: { runId: 'r2' } }, 'home', 'desktop')).toBe('#live/home/local//desktop');
+	});
+	it('does not offer a design side (R10.75, R5.5)', () => {
+		const design = (id) => ({ id, side: 'figma', settings: { sides: { figma: { kind: 'design' } } } });
+		const pair = { aRunId: 'r1', bRunId: 'r2' };
+		expect(liveLinkOf({ runs: [design('r1'), { id: 'r2', side: 'production' }], pair }, 'home', 'desktop')).toBe('#live/home/production//desktop');
+		expect(liveLinkOf({ runs: [{ id: 'r1', side: 'local' }, design('r2')], pair }, 'home', 'desktop')).toBe('#live/home/local//desktop');
+		expect(liveLinkOf({ runs: [design('r1'), design('r2')], pair }, 'home', 'desktop')).toBe(null);
 	});
 	it('gives no link for an id that fails validId or a run with no side', () => {
 		const report = { runs, pair: { aRunId: 'r1', bRunId: 'r2' } };
