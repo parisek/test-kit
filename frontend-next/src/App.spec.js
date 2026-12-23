@@ -30,6 +30,8 @@ async function open(hash = '') {
 afterEach(() => {
 	vi.unstubAllGlobals();
 	window.location.hash = '';
+	// A failed test never leaves the single-key shortcuts off for the next one.
+	window.localStorage.removeItem('test-kit-shortcuts');
 });
 
 describe('App frame (R10.22, R10.28)', () => {
@@ -126,8 +128,198 @@ describe('sources and states (R10.23, R10.27)', () => {
 		expect(wrapper.findAll('nav[aria-label=Main] a').map((a) => a.text())).toEqual(['Live']);
 		// The header path starts at that run (docs/viewer-workflow.md); report.json holds no valid time here.
 		expect(wrapper.findAll('[data-path] a').map((a) => a.text())).toEqual(['Run']);
-		expect(wrapper.find('[data-state=not-built]').exists()).toBe(true);
+		// The report fails validation: the Finished run says so (R10.27).
+		expect(wrapper.find('[data-screen=report] [data-state=error]').exists()).toBe(true);
 		wrapper.unmount();
+	});
+});
+
+describe('Finished run and keys (R10.43, R10.29)', () => {
+	const files = (report = V4) => ({ 'index.json': INDEX, 'reports/rep2/report.json': report });
+	const NEWEST = '2026-12-16T10-00-00-000Z-1-abcdef0';
+	const newestFiles = (report) => ({
+		'index.json': { ...INDEX, reports: [INDEX.reports[0], { ...INDEX.reports[0], id: NEWEST, path: `reports/${NEWEST}/report.json` }] },
+		[`reports/${NEWEST}/report.json`]: report,
+	});
+	it('shows the run sentence, the delta line, the cards to decide and the scopes not measured', async () => {
+		serve(files());
+		const wrapper = await open('#r-rep2');
+		expect(wrapper.find('[data-screen=report] h1').text()).toBe(V4.meta.title);
+		expect(wrapper.find('[data-run-sentence]').text()).toBe('2 unexplained results in 1 item · 1 result not measured in 1 item');
+		expect(wrapper.findAll('[data-run-sentence] .tk-count').map((count) => count.attributes('data-status')), 'each count has its verdict color (DESIGN.md)').toEqual(['unexplained', 'incomplete']);
+		expect(wrapper.find('[data-delta]').text()).toMatch(/^vs .+: 1 new$/);
+		const cards = wrapper.findAll('[data-card]');
+		expect(cards.map((card) => card.find('.tk-record').text())).toEqual(['desktop · Visual', 'desktop · Content']);
+		expect(cards[0].find('.tk-verdict[data-status=unexplained]').text()).toBe('unexplained');
+		expect(cards[0].find('[data-change]').text()).toBe('pixel difference 0.5% · new');
+		expect(cards[0].find('[data-open-evidence]').attributes('href')).toBe('#r-rep2/evidence/home/desktop/screenshot');
+		expect(wrapper.find('[data-position]').text()).toBe('1 of 2 to decide · keys j and k');
+		expect(wrapper.find('[data-not-measured]').text()).toContain('whole item · lint');
+		expect(wrapper.find('[data-not-measured] a').attributes('href')).toBe('#r-rep2/evidence/home');
+		expect(wrapper.find('[data-folded]').exists()).toBe(false);
+		expect(wrapper.find('[data-delta]').attributes('title')).toBe(V4.delta.since.generated);
+		expect(wrapper.find('[data-scope-line]').exists(), 'the fixture has no scope, noFixture or warning').toBe(false);
+		expect(wrapper.find('header [data-key-help-open]').exists(), 'the key help sits on the screen, not in the header').toBe(false);
+		expect(wrapper.find('[data-later]').text()).toContain('Not built yet on this screen');
+		expect(wrapper.find('[data-context] [data-fixed-none]').text()).toBe('Fixed since: nothing.');
+		wrapper.unmount();
+	});
+	it('lists fixed items with the baseline flag and folds the matching scopes', async () => {
+		const report = structuredClone(V4);
+		report.delta.baselineChanged = true;
+		report.delta.counts.fixed = 1;
+		report.delta.items.push({ status: 'fixed', targetId: 'home', viewportId: 'desktop', artifact: 'html', stateA: 'complete', stateB: 'complete', classA: 'unexplained', classB: 'match' });
+		report.findings = [];
+		report.runs[1].noFixture = ['card', 'hero'];
+		serve(newestFiles(report));
+		const wrapper = await open(`#r-${NEWEST}`);
+		expect(wrapper.find('[data-none-to-decide]').exists()).toBe(true);
+		expect(wrapper.find('[data-scope-line]').text(), 'the 1.x header line (R10.21)').toBe('Not compared: 2 components have no fixture.');
+		// DESIGN.md "Folded line": a count with a link to Tests, which shows the newest report.
+		expect(wrapper.find('[data-folded]').text()).toBe('1 match cell is not listed. Open Tests to see them by component.');
+		expect(wrapper.find('[data-folded-tests]').attributes('href')).toBe('#tests');
+		expect(wrapper.find('[data-context] [data-fixed]').text(), 'Fixed since sits in the context column').toContain('Home · desktop · HTML');
+		expect(wrapper.find('[data-fixed]').text()).toContain('the baseline changed: run A is new');
+		expect(wrapper.find('[data-fixed] [data-fixed-evidence]').attributes('href')).toBe(`#r-${NEWEST}/evidence/home/desktop/html`);
+		expect(wrapper.find('[data-delta]').text()).toContain('1 fixed (new baseline)');
+		wrapper.unmount();
+	});
+	it('counts the oracle results that it does not list (DESIGN.md, Folded line)', async () => {
+		const report = structuredClone(V4);
+		report.entries[0].judge = 'oracle';
+		serve(newestFiles(report));
+		const wrapper = await open(`#r-${NEWEST}`);
+		expect(wrapper.find('[data-folded-other]').text()).toMatch(/^\d+ oracle results are not listed\. Open Tests to see them by component\.$/);
+		wrapper.unmount();
+	});
+	it('says that a report without a delta does not hold the change (R10.21)', async () => {
+		const report = structuredClone(V4);
+		delete report.delta;
+		serve(files(report));
+		const wrapper = await open('#r-rep2');
+		expect(wrapper.find('[data-no-delta]').text()).toMatch(/^Not in this report\. after --delta or diff --since adds/);
+		expect(wrapper.find('[data-fixed-none]').exists()).toBe(false);
+		wrapper.unmount();
+	});
+	it('links Tests only from the report that Tests shows, never from a custom folder name (R10.60)', async () => {
+		const report = structuredClone(V4);
+		report.findings = [];
+		serve({ ...newestFiles(report), 'reports/rep2/report.json': report });
+		const wrapper = await open(`#r-${NEWEST}`);
+		expect(wrapper.find('[data-folded-tests]').exists()).toBe(true);
+		window.location.hash = '#r-rep2';
+		window.dispatchEvent(new HashChangeEvent('hashchange'));
+		await flushPromises();
+		// "rep2" sorts after every capture run ID, but the history walk never reads it.
+		expect(wrapper.find('[data-folded]').exists()).toBe(true);
+		expect(wrapper.find('[data-folded-tests]').exists()).toBe(false);
+		wrapper.unmount();
+	});
+	it('lists the items slower than usual from the history, and reads no history for a report outside it (R10.62)', async () => {
+		const id = (n) => `2026-12-18T10-00-0${n}-000Z-1-abcdef0`;
+		const timed = (ms) => {
+			const report = structuredClone(V4);
+			for (const run of report.runs) run.settingsHash = `sha256:${'a'.repeat(64)}`;
+			for (const row of report.entries[0].viewports) {
+				row.durations = { a: ms, b: ms };
+				for (const artifact of Object.values(row.artifacts)) artifact.state = 'complete';
+			}
+			return report;
+		};
+		const rows = [4, 3, 2, 1].map((n) => ({ ...INDEX.reports[0], id: id(n), path: `reports/${id(n)}/report.json` }));
+		const served = { 'index.json': { ...INDEX, reports: [...rows, INDEX.reports[0]] }, 'reports/rep2/report.json': V4 };
+		for (const n of [4, 3, 2, 1]) served[`reports/${id(n)}/report.json`] = timed(n === 4 ? 4000 : 2000);
+		serve(served);
+		const wrapper = await open(`#r-${id(4)}`);
+		expect(wrapper.find('[data-context] [data-slower-list]').text()).toBe('Home4.0 s · median 2.0 s · +100 %');
+		expect(wrapper.find('[data-slower]').text()).toContain('measured on the machine of each run');
+		wrapper.unmount();
+		serve(served);
+		const other = await open('#r-rep2');
+		expect(other.find('[data-slower-note]').text()).toBe('no median: not in the last 10 reports');
+		expect(fetch.mock.calls.filter(([path]) => /^reports\//.test(path)).map(([path]) => path)).toEqual(['reports/rep2/report.json']);
+		other.unmount();
+	});
+	it('shows no delta line and no "Fixed since" for an incompatible delta (R10.43)', async () => {
+		const report = structuredClone(V4);
+		report.delta = { ...report.delta, state: 'incompatible', counts: null, items: [], itemsOmitted: 0, diagnostic: 'the settings hash differs' };
+		serve(files(report));
+		const wrapper = await open('#r-rep2');
+		expect(wrapper.find('[data-run-sentence]').exists()).toBe(true);
+		expect(wrapper.find('[data-delta]').exists()).toBe(false);
+		expect(wrapper.find('[data-fixed]').exists()).toBe(false);
+		expect(wrapper.find('[data-fixed-none]').exists()).toBe(false);
+		expect(wrapper.find('[data-fixed-omitted]').exists()).toBe(false);
+		expect(wrapper.text()).not.toMatch(/no change|nothing changed/i);
+		wrapper.unmount();
+	});
+	it('moves the focus between the cards with j and k, and never from a form control', async () => {
+		serve(files());
+		const wrapper = await open('#r-rep2');
+		const cards = wrapper.findAll('[data-card]');
+		const key = (k, target = document.body) => target.dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true }));
+		key('j');
+		await flushPromises();
+		expect(document.activeElement).toBe(cards[0].element);
+		key('j', document.activeElement);
+		await flushPromises();
+		expect(document.activeElement).toBe(cards[1].element);
+		expect(wrapper.find('[data-position]').text()).toMatch(/^2 of 2 to decide/);
+		expect(cards[1].attributes('aria-current')).toBe('true');
+		key('j', document.activeElement);
+		await flushPromises();
+		expect(document.activeElement, 'j stops at the last card').toBe(cards[1].element);
+		key('K', document.activeElement);
+		await flushPromises();
+		expect(document.activeElement, 'Caps Lock K').toBe(cards[0].element);
+		const dialog = document.createElement('div');
+		dialog.setAttribute('role', 'dialog');
+		dialog.tabIndex = -1;
+		document.body.append(dialog);
+		dialog.focus();
+		key('j', dialog);
+		await flushPromises();
+		expect(document.activeElement, 'a key inside a dialog belongs to the dialog').toBe(dialog);
+		dialog.remove();
+		const input = document.createElement('input');
+		document.body.append(input);
+		input.focus();
+		key('j', input);
+		await flushPromises();
+		expect(document.activeElement).toBe(input);
+		input.remove();
+		wrapper.unmount();
+	});
+	it('turns the single-key shortcuts off in the key help, and keeps the choice (WCAG 2.1.4)', async () => {
+		serve(files());
+		const wrapper = await open('#r-rep2');
+		await wrapper.find('[data-key-help-open]').trigger('click');
+		await flushPromises();
+		const help = document.querySelector('[data-key-help]');
+		expect([...help.querySelectorAll('dt kbd')].map((kbd) => kbd.textContent)).toEqual(['j', 'k', 's']);
+		const box = help.querySelector('[data-shortcuts] input');
+		expect(box.checked).toBe(true);
+		box.checked = false;
+		box.dispatchEvent(new Event('change'));
+		await flushPromises();
+		expect(window.localStorage.getItem('test-kit-shortcuts')).toBe('off');
+		expect(wrapper.find('[data-position]').text()).toBe('1 of 2 to decide');
+		// Close the key help first: with the dialog open, a key never reaches the page anyway.
+		document.querySelector('[data-key-help-close]').click();
+		await flushPromises();
+		expect(document.querySelector('[data-key-help]')).toBeNull();
+		document.body.focus();
+		document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'j', bubbles: true }));
+		await flushPromises();
+		expect(document.activeElement?.hasAttribute('data-card'), 'j does nothing with the shortcuts off').toBe(false);
+		// With the shortcuts on again, the same key moves the focus: the test above can fail.
+		window.localStorage.removeItem('test-kit-shortcuts');
+		wrapper.unmount();
+		const again = await open('#r-rep2');
+		document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'j', bubbles: true }));
+		await flushPromises();
+		expect(document.activeElement?.hasAttribute('data-card')).toBe(true);
+		again.unmount();
 	});
 });
 
@@ -350,12 +542,44 @@ describe('Evidence (R10.30, R10.31)', () => {
 		expect(wrapper.find('[data-checks-note]').text()).toBe('Only the checks set up in the config run. Nothing runs by default.');
 		expect(wrapper.find('[data-caption]').text()).toMatch(/^A = local \(before\) · B = local \(after\) · /);
 		expect(wrapper.find('[data-later]').text()).toContain('Not built yet on this screen');
+		expect(wrapper.find('[data-later]').text(), 'principle 9: the unbuilt parts of the check list are named').toContain('the 1.x viewer shows the whole check list today');
 		expect(wrapper.find('[data-tab=content]').attributes('href')).toBe('#r-rep2/evidence/home/desktop/content');
 		const images = wrapper.findAll('[data-evidence=screenshot] img');
 		expect(images).toHaveLength(2);
 		expect(images[0].attributes('src')).toMatch(/\/reports\/rep2\/runs\/.+\/screenshots\/home\/desktop\.png$/);
 		expect(wrapper.find('[data-measured]').text()).toMatch(/^Measured: pixel difference 0\.5% \(display hint: match below 3%\) · page height /);
 		expect(wrapper.findAll('[data-path] a').map((a) => a.text())).toEqual([expect.stringMatching(/^Run /), 'home · desktop · Visual']);
+		wrapper.unmount();
+	});
+	it('shows an absent viewport, the cell facts and the check list as text (R10.27, R10.30)', async () => {
+		const report = structuredClone(V4);
+		report.meta.viewports.push({ id: 'mobile', width: 390, height: 800 });
+		const cell = report.entries.find((entry) => entry.id === 'home').viewports[0];
+		cell.availability = { a: 'ok', b: 'http-error' };
+		cell.diagnostic = '<b>B answers 500.</b>';
+		// A content tab with no executed check has no class (classify.js): it reads "unclassified", never a blank.
+		cell.artifacts.content.diff = { ...cell.artifacts.content.diff, checks: 0 };
+		// R10.30: a finding of an absolute check outside the evidence types (here a11y) shows in the check list, as text.
+		report.findings.push({ id: 'home-a11y', targetId: 'home', viewportId: 'desktop', artifact: 'a11y', checkId: 'heading-outline', runId: report.runs[1].id, layer: 'package', severity: 'warning', message: '<i>No label</i>', location: { selector: 'input#q' } });
+		// R9.12: the allowlist entries of the item list in Checks, with the check id in the record style. Text only.
+		report.allowlist = [{ checkId: 'heading-outline', targetId: 'home', fingerprint: `sha256:${'b'.repeat(64)}`, reason: '<b>Legacy page.</b>', owner: 'team-a', status: 'active' }];
+		serve({ 'index.json': INDEX, 'reports/rep2/report.json': report });
+		const wrapper = await open('#r-rep2/evidence/home/desktop/screenshot');
+		const absent = wrapper.find('[data-absent]');
+		expect(absent.text()).toBe('mobile · missing');
+		expect(absent.element.tagName).toBe('SPAN');
+		expect(wrapper.find('[data-availability]').text()).toBe('B: http-error');
+		expect(wrapper.find('[data-tab=content]').text().replace(/\u00a0/g, ' ')).toBe('Content · unclassified');
+		expect(wrapper.find('[data-cell-error]').text()).toBe('<b>B answers 500.</b>');
+		expect(wrapper.find('[data-cell-error] b').exists()).toBe(false);
+		const listed = wrapper.findAll('[data-check-list] [data-check-finding]').map((row) => row.findAll(':scope > span').map((part) => part.text()));
+		expect(listed).toEqual([['<i>No label</i>', 'Heading outline (heading-outline) · desktop · input#q', 'unexplained']]);
+		const entry = wrapper.find('[data-allowlist] [data-allowlist-entry]');
+		expect(entry.exists(), 'the allowlist group renders').toBe(true);
+		expect(entry.find('.tk-record').text()).toBe('heading-outline');
+		expect(entry.text()).toContain('Reason: <b>Legacy page.</b> Owner: team-a.');
+		expect(entry.find('b').exists()).toBe(false);
+		expect(wrapper.find('[data-check-list] i').exists()).toBe(false);
 		wrapper.unmount();
 	});
 	it('opens the worst item of the report for an evidence link without an item (R10.14)', async () => {

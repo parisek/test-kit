@@ -1,4 +1,5 @@
 import { mount } from '@vue/test-utils';
+import { ref } from 'vue';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import ScreenshotComparison from './ScreenshotComparison.vue';
 
@@ -20,6 +21,9 @@ describe('ScreenshotComparison (R10.31)', () => {
 		expect(over.element.style.clipPath).toBe('inset(0 50% 0 0)');
 		await wrapper.find('[data-slider] input').setValue('70');
 		expect(over.element.style.clipPath).toBe('inset(0 30% 0 0)');
+		expect(wrapper.find('[data-split]').element.style.left).toBe('70%');
+		expect(wrapper.find('[data-slider] input').attributes('aria-valuetext')).toBe('B 70 %, A 30 %');
+		expect(wrapper.find('[data-slider] label').attributes('for')).toBe(wrapper.find('[data-slider] input').attributes('id'));
 		expect(wrapper.find('[data-sync]').exists()).toBe(false);
 	});
 	it('falls back to Side by side when the sizes differ', () => {
@@ -130,6 +134,13 @@ describe('ScreenshotComparison (R10.31)', () => {
 		expect(box()).toBe(false);
 		await wrapper.find('[data-side=b] .tk-frame').trigger('keydown', { key: 's' });
 		expect(box()).toBe(true);
+	});
+	it('ignores the key s when the single-key shortcuts are off (WCAG 2.1.4)', async () => {
+		const wrapper = mount(ScreenshotComparison, { props: { screenshot: shot(), source: SOURCE, item: 'Home', viewportId: 'desktop', sides: { a: 'A', b: 'B' }, modes: MODES }, global: { provide: { shortcuts: ref(false) } } });
+		await wrapper.find('[data-side=a] .tk-frame').trigger('keydown', { key: 's' });
+		expect(wrapper.find('[data-sync] input').element.checked).toBe(true);
+		expect(wrapper.find('[data-sync] kbd').exists()).toBe(false);
+		expect(wrapper.find('[data-sync] input').attributes('aria-keyshortcuts')).toBeUndefined();
 	});
 	it('never loads an image from another origin or outside the report folder (R10.6)', () => {
 		const wrapper = make({ mode: 'difference', screenshot: { a: { src: 'https://example.com/a.png' }, b: { src: '../b.png' }, diff: { src: 'javascript:alert(1)' } } });

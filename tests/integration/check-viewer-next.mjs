@@ -152,11 +152,11 @@ try {
 		await page.close();
 	}
 	// R10.28: on a coarse pointer every control has a 2.75rem (44 px) touch area: on a tablet width, and at the
-	// mobile width of 390 px, where the bottom bar sits on the screen edge.
-	for (const [width, height] of [[768, 1024], [390, 800]]) {
+	// mobile width of 390 px, where the bottom bar sits on the screen edge, and at 360 px, where the tabs wrap.
+	for (const [width, height] of [[768, 1024], [390, 800], [360, 800]]) {
 		const touch = await browser.newContext({ viewport: { width, height }, hasTouch: true, isMobile: true });
 		const tablet = await touch.newPage();
-	for (const hash of ['', '#run/run13', '#r-rep12/evidence/home/desktop/screenshot', '#r-rep12/evidence/home/desktop/screenshot?mode=slider', '#r-rep12/evidence/home/desktop/screenshot?mode=blink']) {
+	for (const hash of ['', '#run/run13', '#r-rep12', '#r-rep12/evidence/home/desktop/screenshot', '#r-rep12/evidence/home/desktop/screenshot?mode=slider', '#r-rep12/evidence/home/desktop/screenshot?mode=blink']) {
 		await tablet.goto(`${url}store/${hash}`);
 		await tablet.waitForSelector(hash ? '[data-path] a' : '[data-screen=runs]');
 		await tablet.waitForSelector('[data-run-chip]');
@@ -239,12 +239,36 @@ try {
 		for (const mode of ['slider', 'difference', 'blink']) {
 			await page.locator(`[data-mode-link=${mode}]`).click();
 			await page.waitForSelector(`[data-evidence=screenshot][data-view=${mode}]`);
+			if (mode === 'slider') assert.ok(await page.locator('[data-split]').isVisible(), 'Slider shows its split line (R10.31)');
 		}
 		assert.match(await page.locator('[data-blink-side]').textContent(), /^Showing [AB] · /);
 		assert.equal(await page.evaluate(() => window.location.hash), '#r-rep12/evidence/home/desktop/screenshot?mode=blink', 'the hash holds the mode (R10.26)');
 		const scroll = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
 		assert.ok(scroll <= 0, `no horizontal page scroll on Evidence at ${width} px, got ${scroll}`);
 		assert.deepEqual(await page.evaluate(() => window.__violations), [], `no CSP violation on Evidence at ${width} px`);
+		await page.close();
+	}
+	// R10.43, R10.29: the Finished run with its cards, the keys j and k, and the key help that turns them off.
+	for (const width of [390, 1440]) {
+		const page = await browser.newPage({ viewport: { width, height: 800 } });
+		await page.addInitScript(() => { window.__violations = []; document.addEventListener('securitypolicyviolation', (event) => window.__violations.push(event.violatedDirective)); });
+		await page.goto(`${url}store/#r-rep12`);
+		await page.waitForSelector('[data-run-sentence]');
+		assert.equal(await page.locator('[data-card]').count(), 2, 'the v4 fixture has two scopes to decide');
+		await page.keyboard.press('j');
+		assert.equal(await page.evaluate(() => document.activeElement?.hasAttribute('data-card')), true, 'j focuses the first card (R10.29)');
+		const [main, context] = await page.evaluate(() => ['.tk-main-column', '[data-context]'].map((sel) => document.querySelector(sel).getBoundingClientRect()).map((r) => ({ left: r.left, right: r.right, top: r.top, bottom: r.bottom })));
+		if (width >= 1024) assert.ok(context.left >= main.right, 'the context column sits at the right at 1024 px and wider (DESIGN.md)');
+		else assert.ok(context.top >= main.bottom, 'the context column sits under the main column below 1024 px (DESIGN.md)');
+		await page.locator('[data-key-help-open]').first().click();
+		await page.waitForSelector('[data-key-help]');
+		assert.ok(await page.locator('[data-key-help] [data-shortcuts] input').isChecked(), 'the shortcuts are on by default');
+		await page.locator('[data-key-help] [data-shortcuts] input').uncheck();
+		await page.locator('[data-key-help-close]').click();
+		assert.equal(await page.evaluate(() => window.localStorage.getItem('test-kit-shortcuts')), 'off', 'the key help turns the shortcuts off (WCAG 2.1.4)');
+		const scroll = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+		assert.ok(scroll <= 0, `no horizontal page scroll on Finished run at ${width} px, got ${scroll}`);
+		assert.deepEqual(await page.evaluate(() => window.__violations), [], `no CSP violation on Finished run and the key help at ${width} px`);
 		await page.close();
 	}
 	// R10.60, R10.63: the Tests atlas of the last finished run, under the CSP, without sideways scroll; its filter
@@ -273,6 +297,24 @@ try {
 			}).map((el) => el.textContent.trim().slice(0, 30) || el.tagName));
 			assert.deepEqual(missed, [], 'every control of Tests has a 44 px hit area on a coarse pointer at 390 px (R10.28)');
 		}
+		await page.close();
+	}
+	// R10.43, R10.28: the folded line of Finished run links Tests, with a 44 px hit area on a coarse pointer, and
+	// "Slower than usual" reads the history of the store (R10.62).
+	{
+		const page = await browser.newPage({ viewport: { width: 390, height: 800 }, hasTouch: true, isMobile: true });
+		await page.goto(`${url}atlas/#r-${ATLAS_IDS[1]}`);
+		await page.waitForSelector('[data-slower-rest]');
+		assert.equal(await page.locator('[data-folded] a').getAttribute('href'), '#tests', 'the folded line links Tests');
+		const missed = await page.evaluate(() => [...document.querySelectorAll('main a, main button')].filter((el) => {
+			el.scrollIntoView({ block: 'center' });
+			const r = el.getBoundingClientRect();
+			const cx = r.left + r.width / 2, cy = r.top + r.height / 2;
+			return [[cx, cy - 21], [cx, cy + 21]].map(([x, y]) => document.elementFromPoint(x, y)).some((hit) => !el.contains(hit));
+		}).map((el) => el.textContent.trim().slice(0, 30)));
+		assert.deepEqual(missed, [], 'every control of Finished run has a 44 px hit area on a coarse pointer at 390 px (R10.28)');
+		const scroll = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+		assert.ok(scroll <= 0, `no horizontal page scroll on Finished run with a folded line, got ${scroll}`);
 		await page.close();
 	}
 	// R10.64, R10.66: Component with its run strip and tabs, under the CSP, without sideways scroll, with 44 px hit
@@ -420,7 +462,7 @@ try {
 	await linked.waitForSelector('[data-notice]', { state: 'detached' });
 	assert.equal(await linked.locator('nav a[aria-current=page]').textContent(), 'Tests', 'a page link marks Tests (R10.22)');
 	await linked.close();
-	console.log('viewer-next: CSP clean, tooltip and theme work, bottom bar at 390 px, 44 px touch targets at 768 and 390 px, hash router notice, Runs from index.json, run chip, header path and Run review, thumbnails, Evidence with screenshots, modes, zoom, marks and sync scroll, Tests atlas with its filter, Component with its run strip and tabs, Page with its tabs, Live with two side frames, no horizontal scroll');
+	console.log('viewer-next: CSP clean, tooltip and theme work, bottom bar at 390 px, 44 px touch targets at 768, 390 and 360 px, hash router notice, Runs from index.json, run chip, header path and Run review, thumbnails, Evidence with screenshots, modes, zoom, marks and sync scroll, Tests atlas with its filter, Component with its run strip and tabs, Page with its tabs, Finished run with keys and key help, Live with two side frames, no horizontal scroll');
 } finally {
 	await browser.close();
 	server.close();
