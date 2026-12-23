@@ -47,6 +47,32 @@ describe('the Live page (R10.17, R10.70, R10.71, R10.76)', () => {
 		wrapper.unmount();
 	});
 
+	it('writes no Live hash when the person left before /live.json answered (R10.26, V2)', async () => {
+		let answer;
+		vi.stubGlobal('fetch', vi.fn(() => new Promise((done) => { answer = done; })));
+		const wrapper = mount(LiveView, { attachTo: document.body });
+		await flushPromises();
+		expect(wrapper.find('[data-state=loading] .tk-skeleton').exists()).toBe(true);
+		history.pushState(null, '', '/#runs');
+		wrapper.unmount();
+		answer({ ok: true, headers: { get: () => 'application/json' }, json: async () => index });
+		await flushPromises();
+		expect(location.hash).toBe('#runs');
+	});
+
+	it('swaps once for a held space bar', async () => {
+		vi.stubGlobal('fetch', respond(index));
+		const wrapper = mount(LiveView, { attachTo: document.body });
+		await flushPromises();
+		document.body.dispatchEvent(new KeyboardEvent('keydown', { key: ' ', bubbles: true }));
+		const held = new KeyboardEvent('keydown', { key: ' ', bubbles: true, cancelable: true, repeat: true });
+		document.body.dispatchEvent(held);
+		await flushPromises();
+		expect(held.defaultPrevented).toBe(true);
+		expect(location.hash).toContain('show=b');
+		wrapper.unmount();
+	});
+
 	it('reads no key while the single-key shortcuts are off, and keeps the button (R10.29, WCAG 2.1.4)', async () => {
 		vi.stubGlobal('fetch', respond(index));
 		const wrapper = mount(LiveView, { attachTo: document.body, global: { provide: { shortcuts: ref(false) } } });
