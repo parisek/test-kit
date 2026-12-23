@@ -6,6 +6,7 @@ import { computed, ref, watch } from 'vue';
 import { clockTime } from '../state/time.js';
 import { pageView } from '../state/page-model.js';
 import { unreadNewer } from '../state/tests-model.js';
+import AllowlistRows from './AllowlistRows.vue';
 import RunStrip from './RunStrip.vue';
 
 // `history` is the state of the walk (state/viewer.js). `running` says that a run is running now (R10.24).
@@ -72,7 +73,7 @@ const STATE_WORD = { 'not-recorded': 'not recorded' };
 						<section v-for="side in view.structure" :key="`${side.viewportId}-${side.side}`" :data-map="`${side.viewportId}-${side.side}`">
 							<h2><span class="tk-record">{{ side.viewportId }}</span> · {{ side.label }}</h2>
 							<p v-if="!side.measured" class="tk-muted" data-not-measured>Not measured: {{ STATE_WORD[side.state] ?? side.state }}.</p>
-							<p v-else-if="!side.items.length" class="tk-muted">No component in the server HTML.</p>
+							<p v-else-if="!side.items.length && !side.omitted" class="tk-muted">No component in the server HTML.</p>
 							<div v-if="side.items.length" class="tk-table-box">
 								<table class="tk-atlas" data-structure>
 									<thead><tr><th scope="col">Component</th><th scope="col">In the styleguide</th><th scope="col">Behavior contract on this page</th></tr></thead>
@@ -86,6 +87,7 @@ const STATE_WORD = { 'not-recorded': 'not recorded' };
 											<td>
 												<template v-if="item.result">
 													<span class="tk-verdict" :data-status="item.result.view.status"><span class="tk-dot" aria-hidden="true"></span>{{ item.result.view.word }}</span>
+													<span v-if="item.result.view.incomplete" class="tk-incomplete" :title="item.result.view.incomplete"> incomplete</span>
 													<span v-if="item.result.byPrefix" class="tk-muted" title="matched by the prefix ID--; it can be a variant or another component"> by prefix</span>
 												</template>
 												<span v-else class="tk-muted">not tested in this run</span>
@@ -101,7 +103,7 @@ const STATE_WORD = { 'not-recorded': 'not recorded' };
 									</tbody>
 								</table>
 							</div>
-							<p v-if="side.omitted" class="tk-muted" data-omitted-items>{{ side.omitted }} more {{ side.omitted === 1 ? 'component is' : 'components are' }} not listed: the list was cut.</p>
+							<p v-if="side.omitted" class="tk-muted" data-omitted-items>{{ side.omitted }} {{ side.items.length ? 'more ' : '' }}{{ side.omitted === 1 ? 'component is' : 'components are' }} not in this report, so their results are not shown here: a report keeps at most 500 components for each side and 20000 in all. Open Tests to see each component of the styleguide.</p>
 						</section>
 					</template>
 				</template>
@@ -128,15 +130,17 @@ const STATE_WORD = { 'not-recorded': 'not recorded' };
 						</table>
 					</div>
 					<h2>Absolute checks</h2>
-					<ul v-if="view.checks.length" class="tk-plain-list" data-check-list>
-						<li v-for="item in view.checks" :key="item.key">
-							<a v-if="item.href" :href="item.href">{{ item.check }}</a>
-							<span v-else>{{ item.check }}</span>
-							<span v-if="item.viewportId" class="tk-record tk-muted"> · {{ item.viewportId }}</span>
-							<span class="tk-verdict" :data-status="item.view.status"> <span class="tk-dot" aria-hidden="true"></span>{{ item.view.word }}</span>
+					<ul v-if="view.checks.length" class="tk-check-rows" data-check-list>
+						<li v-for="item in view.checks" :key="item.key" data-check-finding>
+							<a v-if="item.href" :href="item.href">{{ item.message }}</a>
+							<span v-else>{{ item.message }}</span>
+							<span class="tk-record tk-muted">{{ [item.check, item.where, item.place].filter(Boolean).join(' · ') }}</span>
+							<span class="tk-verdict" :data-status="item.status"><span class="tk-dot" aria-hidden="true"></span>{{ item.word }}</span>
 						</li>
 					</ul>
-					<p v-else class="tk-muted" data-no-checks>No finding of an absolute check on this page in this run.</p>
+					<p v-for="line in view.checkNotes" :key="line" class="tk-muted" data-check-note>{{ line }}</p>
+					<AllowlistRows v-if="view.allowed.length" :items="view.allowed" />
+					<p class="tk-muted" data-checks-later>Not built yet in this list: the state line of each result, the overrides and the other checks of the catalog. They arrive in later steps of the 2.0 viewer.</p>
 				</template>
 
 				<template v-else>

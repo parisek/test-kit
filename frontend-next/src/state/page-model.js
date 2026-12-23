@@ -2,14 +2,15 @@
 // src/report/page.js, src/report/component.js and src/report/atlas.js, which `tests --page` uses too (R11.6, R11.32).
 // Report data is untrusted: the views put every value in as text, and every link comes from buildRoute.
 import { TEST_TYPES, lastFinished, timeFacts, typeCell } from '../../../src/report/atlas.js';
-import { findingIsExplained, targetClass, targetState } from '../../../src/report/classify.js';
+import { targetClass, targetState } from '../../../src/report/classify.js';
 import { TARGET_SCOPE_ARTIFACTS } from '../../../src/report/catalog.js';
 import { MAP_COMPONENT_ID } from '../../../src/report/component.js';
-import { absoluteFindings, pageContract, pageMap, styleguideResult } from '../../../src/report/page.js';
+import { absoluteCoverage, absoluteFindings, pageContract, pageMap, styleguideResult } from '../../../src/report/page.js';
+import { allowlistRows, checkRow } from './evidence-model.js';
 import { liveLinkOf } from './live-link.js';
 import { buildRoute } from './route.js';
 import { SIDE_LABEL, strip } from './component-model.js';
-import { cellHref, cellView, timeText } from './tests-model.js';
+import { TYPE_LABEL, cellHref, cellView, timeText } from './tests-model.js';
 
 // The evidence types that have a value in the hash of R10.14 (R10.26).
 const HASH_ARTIFACTS = new Set(['screenshot', 'html', 'status', 'content', 'behavior', 'lighthouse']);
@@ -18,17 +19,23 @@ const pageOf = (report, id) => report.entries.find((entry) => entry.kind === 'pa
 
 // R10.65 item 1: one viewport and side of the map, with the styleguide result and the contract of each component.
 function structureOf(report, entry) {
-	return pageMap(report, entry, { cut: whole }).map((side) => {
+	// A component shows once for each viewport and side, so its result is read once.
+	const results = new Map();
+	const resultOf = (id) => {
+		if (!results.has(id)) results.set(id, styleguideResult(report, id));
+		return results.get(id);
+	};
+	return pageMap(report, entry, { cut: whole, limit: Infinity }).map((side) => {
 		const measured = side.state === 'complete';
 		return {
 			viewportId: side.viewportId, side: side.side, label: SIDE_LABEL[side.side], state: side.state, measured, omitted: side.omitted ?? 0,
 			items: (side.items ?? []).map((item) => {
-				const result = styleguideResult(report, item.id);
+				const result = resultOf(item.id);
 				const contract = pageContract(report, entry, item.id);
 				return {
 					id: item.id, count: item.count,
 					href: MAP_COMPONENT_ID.test(item.id) ? buildRoute({ screen: 'component', id: item.id }) : null,
-					result: result ? { view: cellView({ class: result.class, state: 'complete' }), byPrefix: result.byPrefix } : null,
+					result: result ? { view: cellView({ class: result.class, state: result.state }), byPrefix: result.byPrefix } : null,
 					contract: contract ? cellView({ class: contract.class, state: contract.state }) : null,
 				};
 			}),
@@ -52,19 +59,32 @@ function testsOf(reportId, report, entry) {
 	return { viewports, rows };
 }
 
-// R10.65 item 2, R10.30: the check list of the absolute checks of the page.
+// R10.65 item 2, R10.30: the check list of the absolute checks of the page, with the row of the Evidence screen. A
+// finding of an oracle item is "oracle".
 function checkList(reportId, report, entry) {
 	return absoluteFindings(report, entry).map((finding, index) => {
-		const title = report.checks?.[finding.checkId]?.title;
-		const word = entry.judge === 'oracle' ? 'oracle' : findingIsExplained(report, finding) ? 'explained' : 'unexplained';
+		const row = checkRow(report, finding, index);
+		const oracle = entry.judge === 'oracle';
 		const viewportId = finding.viewportId ?? entry.viewports[0]?.id ?? null;
 		return {
-			key: `${finding.id ?? 'finding'}-${index}`, check: typeof title === 'string' ? title : finding.checkId ?? finding.artifact ?? 'check',
-			viewportId: finding.viewportId ?? null, view: cellView({ class: word, state: 'complete' }),
+			...row, word: oracle ? 'oracle' : row.word, status: oracle ? 'oracle' : row.explained ? 'explained' : 'unexplained',
 			href: typeof finding.id === 'string' ? buildRoute({ screen: 'evidence', reportId, targetId: entry.id, viewportId,
 				artifact: HASH_ARTIFACTS.has(finding.artifact) ? finding.artifact : null, findingId: finding.id }) : null,
 		};
 	});
+}
+
+// R8.6, R8.7: the sentences about the absolute checks. "No finding" stands only for a check that was measured. A result
+// that is not complete can still hold findings of the checks that ended (R9.10), so its sentence does not deny them.
+function checkSentences(report, entry, found) {
+	const { ran, unmeasured, unrecorded } = absoluteCoverage(report, entry);
+	const name = ({ kind, viewportId, state }) => [TYPE_LABEL[kind] ?? kind, viewportId, state].filter(Boolean).join(' ');
+	const lines = [];
+	if (!found && ran) lines.push(unmeasured.length || unrecorded.length ? 'No finding in the absolute checks with a complete result.' : 'No finding of an absolute check on this page in this run.');
+	if (!found && !ran && !unmeasured.length && !unrecorded.length) lines.push('This run had no absolute check on this page.');
+	if (unmeasured.length) lines.push(`Not complete, so findings can be absent from this list: ${unmeasured.map(name).join(', ')}.`);
+	if (unrecorded.length) lines.push(`The report does not record which checks ran: ${unrecorded.map(name).join(', ')}.`);
+	return lines;
 }
 
 /**
@@ -79,6 +99,7 @@ export function pageView(history, id) {
 	if (!entry) return { missing: true, reportId };
 	const time = timeFacts(history, at, id);
 	const structure = structureOf(report, entry);
+	const checks = checkList(reportId, report, entry);
 	return {
 		// R10.75: "Open in Live" at the first viewport of the page.
 		liveHref: liveLinkOf(report, entry.id, entry.viewports[0]?.id),
@@ -87,7 +108,7 @@ export function pageView(history, id) {
 		// R10.64 item 3: a report without `components` on any row has no map at all.
 		hasMap: report.entries.some((item) => item.viewports.some((row) => row.components)),
 		structure,
-		tests: testsOf(reportId, report, entry), checks: checkList(reportId, report, entry),
+		tests: testsOf(reportId, report, entry), checks, checkNotes: checkSentences(report, entry, checks.length > 0), allowed: allowlistRows(report, entry.id),
 		time, timeText: timeText(time),
 		strip: strip(history, (other) => {
 			const item = pageOf(other, id);

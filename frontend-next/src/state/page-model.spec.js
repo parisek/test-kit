@@ -46,7 +46,25 @@ describe('Page model (R10.65, R10.66, R10.67)', () => {
 		expect(view.tests.rows.map((row) => [row.kind, row.cells.length])).toEqual([['screenshot', 2], ['behavior', 2], ['lint', 1]]);
 		expect(view.tests.rows[0].cells[0].href).toBe(`#r-${ID(1)}/evidence/home/desktop/screenshot`);
 		expect(view.tests.rows[1].cells[1].view.kind).toBe('not-selected');
-		expect(view.checks).toEqual([{ key: 'home-desktop-lang-0', check: 'Declared page language', viewportId: 'desktop', view: expect.objectContaining({ word: 'unexplained' }), href: `#r-${ID(1)}/evidence/home/desktop/content/home-desktop-lang` }]);
+		expect(view.checks).toEqual([expect.objectContaining({ message: 'content reports a finding.', check: 'Declared page language (lang)', where: 'desktop', word: 'unexplained', status: 'unexplained', href: `#r-${ID(1)}/evidence/home/desktop/content/home-desktop-lang` })]);
+	});
+	it('shows the message, the place and the allowlist entries of the check list (R10.30, R9.12)', () => {
+		const HASH = `sha256:${'a'.repeat(64)}`;
+		const alt = (id, file) => ({ ...finding('home', 'desktop', 'content', 'empty-alt'), id, message: `No alt on ${file}`, location: { selector: `img.${file}` } });
+		const value = { ...report({ findings: [{ ...alt('e1', 'logo'), evidenceFingerprint: HASH }, alt('e2', 'hero')], checks: { 'empty-alt': { basis: 'absolute', layer: 'package', title: 'Image alternative text' } } }),
+			allowlist: [{ checkId: 'empty-alt', targetId: 'home', fingerprint: HASH, reason: 'Logo.', owner: 'team-a', status: 'active' }] };
+		const view = pageView([item(1, value)], 'home');
+		expect(view.checks.map((row) => [row.message, row.place, row.word])).toEqual([['No alt on logo', 'img.logo', 'explained · allowlist entry'], ['No alt on hero', 'img.hero', 'unexplained']]);
+		expect(view.allowed).toMatchObject([{ checkId: 'empty-alt', reason: 'Logo.', owner: 'team-a' }]);
+	});
+	it('lists each component of the report and names an incomplete styleguide result (R6.51, R10.61 item 2)', () => {
+		const ids = Array.from({ length: 151 }, (_, n) => `c${n}`);
+		const failed = { ...card, viewports: [...card.viewports, { id: 'mobile', artifacts: { screenshot: { state: 'failed' } } }] };
+		const view = pageView([item(1, report({ entries: [failed, home({ a: { state: 'complete', items: [], omitted: 37 }, b: map([...ids, 'card']) })] }))], 'home');
+		const [a, b] = view.structure;
+		expect([a.measured, a.items.length, a.omitted]).toEqual([true, 0, 37]);
+		expect([b.items.length, b.omitted]).toEqual([152, 0]);
+		expect(b.items.at(-1).result.view.incomplete).toBe('failed');
 	});
 	it('shows the history as a run strip with the time against the median (R10.65 item 3)', () => {
 		const view = pageView([item(3, report()), { reportId: ID(2), gap: true }, item(1, report({ entries: [card] }))], 'home');

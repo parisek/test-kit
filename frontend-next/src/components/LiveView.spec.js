@@ -3,6 +3,7 @@ import { flushPromises, mount } from '@vue/test-utils';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { adaptReport } from '../../../src/report/model.js';
+import { ref } from 'vue';
 import LiveView from './LiveView.vue';
 
 // The v4 fixture: target home at desktop, both runs on side local; side b lists button, card and header.
@@ -48,6 +49,24 @@ describe('the Live page (R10.17, R10.70, R10.71, R10.76)', () => {
 		expect(location.hash).toContain('show=b');
 		expect(history.length).toBe(length);
 		wrapper.find('select').element.dispatchEvent(new KeyboardEvent('keydown', { key: ' ', bubbles: true }));
+		await flushPromises();
+		expect(location.hash).toContain('show=b');
+		wrapper.unmount();
+	});
+
+	it('reads no key while the single-key shortcuts are off, and keeps the button (R10.29, WCAG 2.1.4)', async () => {
+		vi.stubGlobal('fetch', respond(index));
+		const wrapper = mount(LiveView, { attachTo: document.body, global: { provide: { shortcuts: ref(false) } } });
+		await flushPromises();
+		document.body.dispatchEvent(new KeyboardEvent('keydown', { key: ' ', bubbles: true }));
+		document.body.dispatchEvent(new KeyboardEvent('keydown', { key: '[', bubbles: true }));
+		await flushPromises();
+		expect(location.hash).toContain('show=a');
+		expect(wrapper.find('[data-live-panel-toggle]').attributes('aria-expanded')).toBe('true');
+		expect(wrapper.find('[data-live-panel-toggle]').attributes('aria-keyshortcuts')).toBeUndefined();
+		expect(wrapper.findAll('kbd')).toHaveLength(0);
+		expect(wrapper.find('[data-key-help-open]').exists()).toBe(true);
+		await wrapper.findAll('.tk-live-bar button').find((button) => button.text() === 'Swap sides').trigger('click');
 		await flushPromises();
 		expect(location.hash).toContain('show=b');
 		wrapper.unmount();

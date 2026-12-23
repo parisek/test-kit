@@ -3,10 +3,12 @@
 // viewport, as live pages. It shows no class, no verdict and no count of a class (R10.71): a live look is not
 // evidence (V3). R10.76: the `src` of a frame is the only URL attribute that leaves the page origin, and the page
 // accepts only the ready and scroll messages of the scroll script, from the origin and the window of its frame.
-import { computed, nextTick, onMounted, onUnmounted, reactive, ref, watch } from 'vue';
+import { computed, inject, nextTick, onMounted, onUnmounted, reactive, ref, watch } from 'vue';
 import {
 	HEIGHTS, LAYOUTS, SYNCS, ZOOMS, buildLiveHash, isLiveHash, frameHeight, frameSource, measureCommand, parseLiveHash, readLiveIndex, resolveLive, scaleFactor, syncSettle, syncStep, targetsFor, validRatio,
 } from '../state/live-link.js';
+import { singleKey } from '../state/keys.js';
+import KeyHelp from './KeyHelp.vue';
 import { comparisonLine, comparisonOf, componentsPanel } from '../state/live-model.js';
 import { localTime } from '../state/time.js';
 
@@ -15,6 +17,8 @@ import { localTime } from '../state/time.js';
 // comparison (R10.27 loading, R10.21).
 const props = defineProps({ history: { type: Object, default: null }, adjacentReport: { type: Object, default: null }, adjacent: { type: Boolean, default: false }, loading: { type: Boolean, default: false } });
 
+// The key help turns the single-key shortcuts off (PRODUCT.md, WCAG 2.1.4). Without a provider they are on.
+const shortcuts = inject('shortcuts', ref(true));
 const index = ref(null);
 const failed = ref(false);
 const unusable = ref(false);
@@ -164,9 +168,9 @@ function loaded(side) {
 }
 // R10.17 item 2: the space bar swaps only outside a form control, a link and a frame.
 function onKey(event) {
+	if (!shortcuts.value || event.defaultPrevented || event.target?.closest?.('[role=dialog]')) return;
 	// R10.72, R10.29: `[` shows or hides the panel, outside a form control and a frame.
-	if (index.value?.usable && event.key === '[' && !event.altKey && !event.ctrlKey && !event.metaKey
-		&& !event.target?.closest?.('input, textarea, select, iframe, [contenteditable]:not([contenteditable="false"])')) {
+	if (index.value?.usable && singleKey(event) === '[') {
 		event.preventDefault();
 		togglePanel();
 		return;
@@ -278,12 +282,13 @@ watch(stage, (element) => {
 			<div class="tk-live-bar">
 				<p v-if="viewport" data-live-scale>{{ viewport.id }} · {{ viewport.width }}<template v-if="choice.height === 'window'"> × {{ height }}</template> px at {{ percent }} %</p>
 				<p v-if="choice.layout === 'swap'" data-live-showing>Showing side {{ choice.show === 'a' ? 'A' : 'B' }}: {{ choice.show === 'a' ? choice.sideA : choice.sideB }}</p>
-				<button v-if="choice.layout === 'swap'" type="button" class="tk-filter" @click="swap">Swap sides <kbd>Space</kbd></button>
+				<button v-if="choice.layout === 'swap'" type="button" class="tk-filter" @click="swap">Swap sides <kbd v-if="shortcuts">Space</kbd></button>
+				<KeyHelp />
 			</div>
 			<p v-if="choice.height === 'window' && viewport && height > viewport.height" class="tk-note">The frame is {{ height }} px tall, not {{ viewport.height }} px. Elements sized by the viewport height (<code>100vh</code>) grow with it.</p>
 			<p v-if="!targets.length" class="tk-note">No target has a path on both picked sides.</p>
 			<!-- One toggle that stays in place, as the 1.x side list toggle: the focus stays on it (DESIGN.md "Kept from 1.x"). -->
-			<button ref="panelToggle" type="button" class="tk-filter tk-live-panel-toggle" aria-keyshortcuts="[" aria-controls="live-panel" :aria-expanded="panelShown ? 'true' : 'false'" data-live-panel-toggle @click="togglePanel">{{ panelShown ? 'Hide components' : 'Show components' }} <kbd>[</kbd></button>
+			<button ref="panelToggle" type="button" class="tk-filter tk-live-panel-toggle" aria-controls="live-panel" :aria-expanded="panelShown ? 'true' : 'false'" :aria-keyshortcuts="shortcuts ? '[' : undefined" data-live-panel-toggle @click="togglePanel">{{ panelShown ? 'Hide components' : 'Show components' }} <kbd v-if="shortcuts">[</kbd></button>
 			<div class="tk-live-body" :data-panel="panelShown ? 'shown' : 'hidden'">
 			<aside v-show="panelShown" ref="panelBox" id="live-panel" class="tk-live-panel" aria-labelledby="live-panel-title" data-live-panel>
 				<h2 id="live-panel-title">Components</h2>
