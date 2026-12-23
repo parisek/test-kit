@@ -4,7 +4,7 @@
 import { dirname, basename, resolve } from 'node:path';
 import { adaptReport } from '../report/model.js';
 import { readSidecar } from '../artifacts/compare.js';
-import { artifactIndex } from '../report/classify.js';
+import { artifactIndex, artifactState } from '../report/classify.js';
 import { LAYER_ARTIFACTS } from '../report/catalog.js';
 import { LAYER_IDS, TURN_ON, readLayerSidecars, siteLayer } from '../report/site-layers.js';
 import { readPlainJson } from './plain-file.js';
@@ -12,6 +12,8 @@ import { nextCommand } from './exceptions.js';
 import { markCut, wasCut, fitLists } from './bound.js';
 
 const VIEWER = 'Open the report in the viewer with test-kit serve.';
+// R10.81: `serve` does not serve the contrast data, so the viewer is no next step.
+const CONTRAST_UNREAD = 'Some contrast data was not read. Query one page: query REPORT --target ID --viewport ID --artifact a11y.';
 const NOT_RECORDED = {
 	contrast: 'Contrast is not recorded in this report. Run capture --packs with the a11y pack (R13.51) again, then compare.',
 	speed: 'The speed comparison is not recorded in this report. Run perf for both sides, then diff.',
@@ -23,12 +25,13 @@ const named = ({ targetId, viewportId, ...rest }) => ({ targetId: markCut(target
 function nextOf(report, model) {
 	if (model.state === 'not-selected') return TURN_ON[model.layer];
 	const first = model.byPage[0];
+	if (!first && model.layer === 'contrast' && model.notRead) return CONTRAST_UNREAD;
 	if (!first) return model.state === 'not-recorded' ? NOT_RECORDED[model.layer] : model.siteFiles && (model.siteFiles.changed !== false || model.siteFiles.absent !== 0) ? 'query REPORT --artifact site-files' : VIEWER;
 	const entry = report.entries.find((item) => item.id === first.targetId);
-	// The artifact of the first failing check, else the first artifact of the layer that the cell indexes.
+	// The artifact of the first failing check, else one that is not complete, else the first one that the cell indexes.
 	const failing = report.findings.find((finding) => finding.targetId === first.targetId && finding.checkId === first.cell.checks?.[0] && LAYER_ARTIFACTS.includes(finding.artifact))?.artifact;
 	const artifact = { contrast: 'a11y', speed: 'lighthouse', readability: 'content' }[model.layer]
-		?? failing ?? LAYER_ARTIFACTS.find((kind) => artifactIndex(entry, first.viewportId, kind));
+		?? failing ?? LAYER_ARTIFACTS.find((kind) => artifactIndex(entry, first.viewportId, kind) && artifactState(entry, first.viewportId, kind) !== 'complete') ?? LAYER_ARTIFACTS.find((kind) => artifactIndex(entry, first.viewportId, kind));
 	return nextCommand(first.targetId, first.viewportId, artifact, VIEWER);
 }
 

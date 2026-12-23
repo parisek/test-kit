@@ -4,6 +4,7 @@
 // their own reader before they enter a result.
 import { artifactClass, artifactState, findingsFor, WORST_FIRST } from './classify.js';
 import { LAYER_ARTIFACTS, PROJECT_TARGET } from './catalog.js';
+import { isOrigin } from '../layers/text.js';
 import { readContrast } from '../packs/a11y/contrast.js';
 import { validatePerformanceComparison } from '../perf/schema.js';
 import { METRICS } from '../perf/core.js';
@@ -26,8 +27,8 @@ export const WEIGHT_METRIC = 'total-byte-weight';
 // The reason that `comparePerformance` stores for a pair of two environments (R6.10). A test compares the two.
 export const TWO_ENVIRONMENTS = 'Different environments must not be compared for speed.';
 const HEALTH_ARTIFACTS = [...LAYER_ARTIFACTS, 'site-files'];
-const STATE_ORDER = ['failed', 'incompatible', 'missing'];
-const ORIGIN = /^[a-z][a-z0-9+.-]*:\/\/[^/?#\s]+$/;
+// R8.7, and `not-read` for a cell whose sidecar was not read (R10.85).
+const STATE_ORDER = ['failed', 'incompatible', 'missing', 'not-read'];
 
 const rank = (value) => WORST_FIRST.indexOf(value ?? 'unclassified');
 const worstClass = (values) => values.reduce((best, item) => (rank(item) < rank(best) ? item : best));
@@ -83,7 +84,8 @@ function readabilityCell(report, scoped, entry, row) {
 	const content = row.artifacts?.content;
 	if (!content) return null;
 	const listed = content.scope?.checks;
-	if (Array.isArray(listed) && !listed.some((check) => READABILITY_CHECKS.includes(check))) return { recorded: false };
+	// A complete artifact without a list of its checks makes no claim that one of the eight ran (R9.10).
+	if (Array.isArray(listed) ? !listed.some((check) => READABILITY_CHECKS.includes(check)) : content.state === 'complete') return { recorded: false };
 	const state = worstState([artifactState(entry, row.id, 'content'), artifactState(entry, row.id, 'html')]);
 	const findings = state === 'complete' ? failing(scoped, entry, row, ['content']) : [];
 	return { recorded: true, findings, cell: { class: state === 'complete' ? artifactClass(scoped, entry, row.id, 'content') : null, state, checks: checkIds(findings) } };
@@ -146,23 +148,26 @@ function classLayer(report, id, sidecars) {
 			const result = id === 'readability' ? readabilityCell(report, scoped, entry, row) : artifactsCell(report, entry, row, kinds);
 			if (!result) continue;
 			if (!result.recorded) { notRecorded++; whole = false; continue; }
-			let facts = null;
+			let facts = null, unread = false;
 			if (id === 'speed') {
 				const src = sidecarPath(id, row), key = keyOf(entry.id, row.id);
 				facts = sidecars.has(key) ? speedFactsOf(sidecars.get(key)) : null;
-				if (src !== null && !facts) { notRead++; whole = false; }
+				if (src !== null && !facts) { notRead++; whole = false; unread = true; }
 				else if (src === null && result.cell.state === 'complete') { notRecorded++; whole = false; }
 			}
+			// R10.85: a cell that was not read shows "not read", never a match. It keeps a finding of the report.
+			const value = result.cell.class;
+			if (unread) Object.assign(result.cell, { class: value === 'match' ? null : value, state: worstState([result.cell.state, 'not-read']) });
 			found.push(result.cell);
 			// R10.80: a result that is not `match` is an exception, also a cell that was not measured.
-			if (result.cell.class !== 'match') byPage.push({ targetId: entry.id, viewportId: row.id, cell: result.cell, facts });
+			if (value !== 'match') byPage.push({ targetId: entry.id, viewportId: row.id, cell: result.cell, facts });
 			for (const finding of result.findings) {
 				if (id === 'speed') {
 					// An improvement is a change, not a metric that fails.
 					if (typeof finding.metric === 'string' && Object.hasOwn(METRICS, finding.metric) && finding.state !== 'improvement') causes.add(finding.metric, entry.id, () => cause(finding.metric));
 					continue;
 				}
-				const origin = finding.checkId === 'consent-requests' && typeof finding.evidence?.origin === 'string' && finding.evidence.origin.length <= 300 && ORIGIN.test(finding.evidence.origin) ? finding.evidence.origin : null;
+				const origin = finding.checkId === 'consent-requests' && isOrigin(finding.evidence?.origin) ? finding.evidence.origin : null;
 				causes.add(JSON.stringify([finding.checkId, origin]), entry.id, () => cause(finding.checkId, origin));
 			}
 		}
@@ -221,7 +226,7 @@ function siteFilesOf(report) {
 	const index = report.entries.find((entry) => entry.id === PROJECT_TARGET)?.artifacts?.['site-files'];
 	if (!index) return null;
 	const complete = index.state === 'complete', absent = index.files?.absent;
-	return { changed: complete ? index.diff.changed : null, absent: complete && Number.isSafeInteger(absent) && absent >= 0 ? absent : null };
+	return { changed: complete ? index.diff?.changed ?? null : null, absent: complete && Number.isSafeInteger(absent) && absent >= 0 ? absent : null };
 }
 
 // R11.33: one layer of a report, with no cut. `sidecars` is the result of `readLayerSidecars`; `readability` and

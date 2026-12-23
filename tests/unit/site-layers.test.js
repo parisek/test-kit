@@ -83,6 +83,8 @@ test('R10.80, R10.85: a layer that the run did not select, or whose data is not 
 	const other = report([page('home', [row('desktop', { content: content('complete', ['lang']), html })])], [], CONTENT_CHECKS);
 	const layer = siteLayer(other, 'readability');
 	assert.deepEqual([layer.state, layer.notRecorded, layer.folded], ['not-recorded', 1, 0], 'no selected check is never "no problem"');
+	delete other.entries[0].viewports[0].artifacts.content.scope;
+	assert.equal(siteLayer(other, 'readability').state, 'not-recorded', 'an artifact without a list of checks makes no claim');
 	assert.throws(() => siteLayer(none, 'score'), /Unknown site layer/);
 });
 
@@ -95,7 +97,7 @@ test('R10.84: health keeps the artifacts apart, splits consent requests by origi
 	const entries = [page('ok', [row('desktop', { console: layer('console'), consent: layer('consent') })]), page('home', [row('desktop', { console: layer('console'), consent: layer('consent') })]),
 		page('shop', [row('desktop', { console: layer('console', 'failed'), consent: layer('consent') })])];
 	const findings = [finding('home', 'desktop', 'console', 'console-errors'), consent('home', 'https://cdn.example', 0), consent('home', 'https://ads.example', 1), consent('shop', 'https://cdn.example', 0),
-		consent('shop', 'https://x.example/path?token=1', 1), finding('shop', 'desktop', 'console', 'console-errors')];
+		consent('shop', 'https://x.example/path?token=1', 1), consent('shop', 'https://user:secret@x.example', 2), finding('shop', 'desktop', 'console', 'console-errors')];
 	const checks = { ...strip(LAYER_CHECKS), ...strip(SITE_FILES_CHECKS) };
 	const { path, done } = await written(report([...entries, project(siteFiles)], findings, checks));
 	try {
@@ -110,6 +112,13 @@ test('R10.84: health keeps the artifacts apart, splits consent requests by origi
 		assert.deepEqual(answer.notSelected, ['security', 'aria', 'interaction']);
 		assert.equal(answer.next, 'query REPORT --target home --viewport desktop --artifact console');
 	} finally { await done(); }
+	const subject = { kind: 'single-run', runId: FIXTURE.pair.bRunId };
+	const single = { ...report([]), subject, rules: {}, checks: {}, entries: [project({ state: 'complete', evidence: provenance('runs/b/site.json'), result: { violations: false, checks: 1 } })] };
+	for (const key of ['pair', 'known_diffs', 'standing', 'decisions']) delete single[key];
+	assert.deepEqual(validateReport(single), []);
+	assert.deepEqual(siteLayer(single, 'health').siteFiles, { changed: null, absent: null }, 'a single run compares nothing');
+	const broken = await written(report([page('home', [row('desktop', { console: layer('console'), security: layer('security', 'failed') })])], [], checks));
+	try { assert.equal((await queryLayer(broken.path, { layer: 'health' })).next, 'query REPORT --target home --viewport desktop --artifact security', 'next names the artifact that needs work'); } finally { await broken.done(); }
 	const failed = siteLayer(report([project({ ...siteFiles, state: 'failed' })], [], checks), 'health');
 	assert.deepEqual([failed.state, failed.siteFiles], ['complete', { changed: null, absent: null }], 'a comparison that did not finish never reads as "no change"');
 });
@@ -185,6 +194,7 @@ test('R10.82: speed names the metric that fails, keeps two environments apart an
 		assert.deepEqual([two.cell.class, two.cell.state, two.facts.metrics.length], [null, 'incompatible', Object.keys(METRICS).length]);
 		assert.deepEqual(answer.byCause.map((item) => [item.cause, item.pages]), [['lcp_ms', 1]], 'a faster metric does not fail');
 		assert.deepEqual([answer.state, answer.notRead, answer.folded], ['partial', 1, 1]);
+		assert.deepEqual(answer.cells.find((cell) => cell.targetId === 'unread'), { targetId: 'unread', class: null, state: 'not-read', checks: [] }, 'R10.85: never a match');
 	} finally { await done(); }
 });
 
