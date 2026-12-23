@@ -13,7 +13,7 @@ import KeyHelp from './KeyHelp.vue';
 import { slowerSentence, slowerView } from '../state/slower-model.js';
 import { clockTime } from '../state/time.js';
 
-const props = defineProps({ route: { type: Object, required: true }, entry: { type: Object, default: null }, adjacent: { type: Boolean, default: false }, newest: { type: Boolean, default: false }, index: { type: Object, default: null }, history: { type: Object, default: null } });
+const props = defineProps({ route: { type: Object, required: true }, entry: { type: Object, default: null }, adjacent: { type: Boolean, default: false }, newest: { type: Boolean, default: false }, testsKnown: { type: Boolean, default: true }, index: { type: Object, default: null }, history: { type: Object, default: null } });
 const shortcuts = inject('shortcuts', ref(true));
 const report = computed(() => (props.entry?.status === 'ready' ? props.entry.report : null));
 const items = computed(() => (report.value ? runItems(report.value) : null));
@@ -122,7 +122,7 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onKey));
 			</template>
 
 			<!-- DESIGN.md "Folded line": a count with a link to where the results are. Tests shows the last finished run only. -->
-			<p v-if="items.matchCells" class="tk-muted" data-folded>{{ items.matchCells }} match {{ items.matchCells === 1 ? 'cell is' : 'cells are' }} not listed.<template v-if="!adjacent && newest">{{ " " }}<a href="#tests" data-folded-tests>Open Tests</a> to see them by component.</template><template v-else-if="!adjacent">{{ " " }}Tests shows the last finished run only; the viewport row of an item on its Evidence shows them.</template><template v-else>{{ " " }}This report has no Tests list; the viewport row of an item on its Evidence shows them.</template></p>
+			<p v-if="items.matchCells" class="tk-muted" data-folded>{{ items.matchCells }} match {{ items.matchCells === 1 ? 'cell is' : 'cells are' }} not listed.<template v-if="!adjacent && newest">{{ " " }}<a href="#tests" data-folded-tests>Open Tests</a> to see them by component.</template><template v-else-if="!adjacent && !testsKnown"></template><template v-else-if="!adjacent">{{ " " }}Tests shows the last finished run only; the viewport row of an item on its Evidence shows them.</template><template v-else>{{ " " }}This report has no Tests list; the viewport row of an item on its Evidence shows them.</template></p>
 			<p v-if="foldedOther" class="tk-muted" data-folded-other>{{ foldedOther }}<template v-if="!adjacent && newest">{{ " " }}<a href="#tests">Open Tests</a> to see them by component.</template><template v-else>{{ " " }}The viewport row and the types of an item on its Evidence show them.</template></p>
 
 			<p class="tk-muted" data-later>Not built yet on this screen: the decision group of each item and Collected, the thumbnail and the cause of each card, the note line of an "Explained (standing)" class, the capture warning line of a cell, Run details and Exceptions. They arrive in the next steps of the 2.0 viewer.</p>

@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { adaptReport } from '../../../src/report/model.js';
+import { summarize } from '../../../src/report/classify.js';
 import { buildRoute } from './route.js';
 import { changeWord, deltaLine, evidenceRoute, fixedSince, placeText, runItems, runSentence, runSentenceParts } from './decide-model.js';
 
@@ -40,9 +41,11 @@ describe('Finished run model (R10.43)', () => {
 		const run = (findings) => runItems({ ...report, findings, entries: [target] });
 		expect(run([finding('layout', 'desktop')]).toDecide).toEqual([expect.objectContaining({ viewportId: 'desktop', artifact: 'layout', cls: 'unexplained', change: '1 finding' })]);
 		expect(run([finding('a11y', null)]).toDecide.map((item) => [item.viewportId, item.artifact])).toEqual([['desktop', 'a11y']]);
-		// Screenshot evidence without an index entry was not measured (R8.7).
-		const missing = run([finding('screenshot', 'desktop')]);
-		expect([missing.toDecide.length, missing.notMeasured.map((item) => item.word)]).toEqual([0, ['missing']]);
+		// A screenshot finding counts while its cell has a class (`cellClass`); in a failed cell it was not measured (R8.7).
+		expect(run([finding('screenshot', 'desktop')]).toDecide.map((item) => item.artifact)).toEqual(['screenshot']);
+		target.viewports[0].state = 'failed';
+		const failed = run([finding('screenshot', 'desktop')]);
+		expect([failed.toDecide.length, failed.notMeasured.map((item) => item.word)]).toEqual([0, ['missing']]);
 	});
 	it('lists a measured finding of a scope that is not complete, next to "not measured" (R8.12)', () => {
 		const target = (state) => ({ id: 'about', title: 'About', viewports: [{ id: 'desktop', state: 'complete', artifacts: { content: { state, diff: { checks: 2 } } } }] });
@@ -51,6 +54,20 @@ describe('Finished run model (R10.43)', () => {
 		expect(items.toDecide).toEqual([expect.objectContaining({ artifact: 'content', cls: 'unexplained', change: '1 finding, the other checks are missing' })]);
 		expect(items.notMeasured.map((item) => item.artifact)).toEqual(['content']);
 		expect(runItems({ ...report, findings: [], entries: [target('missing')] }).toDecide).toEqual([]);
+	});
+	it('lists something to decide when Runs counts the item as unexplained (R8.12, R11.6)', () => {
+		const checked = [];
+		for (const artifact of ['screenshot', 'html', 'status', 'content', 'a11y', 'behavior', 'layout', 'lint', 'site-files']) for (const viewportId of ['desktop', null])
+			for (const place of ['row', 'target', 'none']) for (const state of ['complete', 'missing', 'failed', 'incompatible']) for (const checks of [0, 2]) {
+				const index = { [artifact]: { state, result: { checks } } };
+				const target = { id: 'about', title: 'About', ...(place === 'target' ? { artifacts: index } : {}), viewports: [{ id: 'desktop', state: 'complete', artifacts: { ...(place === 'row' ? index : { screenshot: { state: 'complete' } }) } }] };
+				const value = { ...report, findings: [{ id: 'f', targetId: 'about', viewportId, artifact }], entries: [target] };
+				const runs = summarize(value).counts.unexplained > 0, listed = runItems(value).toDecide.length > 0;
+				checked.push(runs === listed ? null : [artifact, String(viewportId), place, state, checks].join(' '));
+			}
+		expect(checked.length).toBe(432);
+		// Status evidence has no target scope (R9.9). In that one impossible case the page shows the finding all the same.
+		expect(checked.filter(Boolean)).toEqual(['status null target complete 0']);
 	});
 	it('counts the matching scopes outside a matching cell', () => {
 		const target = { id: 'about', title: 'About', artifacts: { lint: { state: 'complete', result: { checks: 3 } } }, viewports: [{ id: 'desktop', state: 'complete', artifacts: { screenshot: { state: 'complete' }, html: { state: 'complete' } } }] };

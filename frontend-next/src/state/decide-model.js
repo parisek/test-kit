@@ -26,13 +26,21 @@ function scopesOf(target) {
 	return scopes;
 }
 
-// A finding can name an artifact that its target does not index. Runs counts it (`targetClass`), so the page lists it
-// too and never says "nothing to decide" over it. Screenshot, HTML and status evidence without an index entry was not
-// measured (R8.7); only an HTML finding at target scope counts there. Null when the finding counts in no class.
-function looseClass(report, target, scope) {
-	if (['screenshot', 'html', 'status'].includes(scope.artifact) && !(scope.artifact === 'html' && scope.viewportId === null)) return null;
+// A finding can name an artifact that its target does not index, or one that is not complete. Runs counts it
+// (`targetClass`, R8.12), so the page lists it too and never says "nothing to decide" over it. The rule is per finding,
+// as there: screenshot, HTML and status evidence counts only while its artifact is complete, except an HTML finding
+// without a viewport, which always counts, and a screenshot or HTML finding of a cell that has a class (`cellClass`).
+function counted(report, target, finding, state) {
+	if (state === 'complete' || !['screenshot', 'html', 'status'].includes(finding.artifact)) return true;
+	if (finding.artifact === 'html' && finding.viewportId == null) return true;
+	if (finding.artifact === 'status') return false;
+	return (target.viewports ?? []).some((row) => (finding.viewportId == null || row.id === finding.viewportId) && cellClass(report, target, row.id) !== null);
+}
+// The class of the counted findings of a scope that has no class of its own. Null when none counts.
+function looseClass(report, target, findings) {
+	if (!findings.length) return null;
 	if (target.judge === 'oracle') return 'oracle';
-	return scope.findings.every((finding) => findingIsExplained(report, finding)) ? 'explained' : 'unexplained';
+	return findings.every((finding) => findingIsExplained(report, finding)) ? 'explained' : 'unexplained';
 }
 function looseScopes(report, target, scopes) {
 	const key = (viewportId, artifact) => `${viewportId ?? ''}\u0000${artifact ?? ''}`;
@@ -84,8 +92,8 @@ export function runItems(report) {
 			// R8.12: a measured defect never hides behind an incomplete state. A scope without a class can still hold
 			// findings that Runs counts (one check of it was incomplete), so it shows with them too.
 			const findings = cls === null ? findingsFor(report, target.id, { viewportId: scope.viewportId, artifact: scope.artifact })
-				.filter((finding) => scope.viewportId !== null || finding.viewportId == null) : [];
-			const measured = findings.length ? looseClass(report, target, { ...scope, findings }) : null;
+				.filter((finding) => (scope.viewportId !== null || finding.viewportId == null) && counted(report, target, finding, state)) : [];
+			const measured = looseClass(report, target, findings);
 			if (measured) {
 				addLoose({ ...item, cls: measured, change: `${countFindings(findings)}, the other checks are ${state === 'complete' ? 'not measured' : word}` });
 				continue;
@@ -98,8 +106,9 @@ export function runItems(report) {
 			if (cls === 'match' && !matching.has(scope.viewportId)) result.matchOther += 1;
 		}
 		for (const scope of looseScopes(report, target, scopes)) {
-			const { findings, ...place } = scope;
-			const cls = looseClass(report, target, scope);
+			const { findings: all, ...place } = scope;
+			const findings = all.filter((finding) => counted(report, target, finding, 'missing'));
+			const cls = looseClass(report, target, findings);
 			const item = { targetId: target.id, title: target.title ?? target.id, ...place, state: 'missing', cls };
 			if (cls === null) result.notMeasured.push({ ...item, word: STATE_WORDS.missing });
 			else addLoose({ ...item, change: countFindings(findings) });
