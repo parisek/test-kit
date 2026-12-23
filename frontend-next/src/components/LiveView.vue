@@ -35,6 +35,7 @@ const setFrame = (side) => (element) => { frames[side] = element; };
 const ratio = reactive({ a: 0, b: 0 });
 // `ready`: a ready message came, and the load of its page did not come yet.
 const ready = { a: false, b: false };
+// `loadedAt`: the time of a load that waits for its ready message.
 const loadedAt = { a: -Infinity, b: -Infinity };
 const blocked = reactive({ a: false, b: false });
 // R10.74: Retry loads the frame of a side again with the same `src` (a new key makes a new frame).
@@ -168,21 +169,24 @@ function retry(side, event) {
 	ready[side] = false;
 	loadedAt[side] = -Infinity;
 	blocked[side] = false;
+	ratio[side] = 0;
 	retries[side] += 1;
 }
 // The script sends one ready message while its page loads, so each load needs its own message: a page that the person
-// opens inside the frame can fail although the page before it answered. The message comes before the load, or just
-// after it. A message that comes much later is from the next page, whose load follows.
-const JUST_AFTER_MS = 1000;
+// opens inside the frame can fail although the page before it answered. The message comes before the load. The browser
+// can deliver it just after the load: it then answers that load, when the load still waits for an answer. Each other
+// message is from the next page, whose load follows (a page can send the person on within a moment of its load).
+const JUST_AFTER_MS = 100;
 function answered(side) {
 	clearTimeout(timers[side]);
 	blocked[side] = false;
 	ready[side] = !(performance.now() - loadedAt[side] < JUST_AFTER_MS);
+	loadedAt[side] = -Infinity;
 }
 function loaded(side) {
 	clearTimeout(timers[side]);
+	if (ready[side]) { ready[side] = false; loadedAt[side] = -Infinity; return; }
 	loadedAt[side] = performance.now();
-	if (ready[side]) { ready[side] = false; return; }
 	timers[side] = setTimeout(() => { blocked[side] = true; }, ANSWER_MS);
 }
 // R10.17 item 2: the space bar swaps only outside a form control, a link and a frame.
@@ -200,6 +204,8 @@ function onKey(event) {
 	// A held key swaps once, as the shared key rule says (keys.js).
 	if (!event.repeat) swap();
 }
+// The text "Copied." is about the command that was copied.
+watch(command, () => { copied.value = ''; });
 async function copy() {
 	try {
 		await navigator.clipboard.writeText(command.value);
