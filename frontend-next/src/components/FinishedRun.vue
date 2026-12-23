@@ -112,6 +112,13 @@ const onKey = (event) => {
 	act(index, action);
 };
 const focused = (index) => { current.value = index; };
+// The decision group sits after every card, so Tab alone reaches only the group of the last card. "Decide" on a card
+// moves the focus to its group (PRODUCT.md: keyboard operation for every action, also with the shortcuts off).
+const toGroup = async (index) => {
+	current.value = index;
+	await nextTick();
+	decisions.value?.focus();
+};
 onMounted(() => document.addEventListener('keydown', onKey));
 onBeforeUnmount(() => document.removeEventListener('keydown', onKey));
 </script>
@@ -145,6 +152,7 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onKey));
 							<span class="tk-verdict" data-status="unexplained"><span class="tk-dot" aria-hidden="true"></span>unexplained</span>
 							<p v-if="item.change || changeWord(report.delta, item)" class="tk-muted" data-change>{{ [item.change, changeWord(report.delta, item)].filter(Boolean).join(' · ') }}</p>
 							<a v-if="evidence(item)" class="tk-filter tk-button" :href="evidence(item)" data-open-evidence>Open evidence</a>
+							<button type="button" class="tk-filter tk-button" :aria-label="`Decide, ${item.title}, ${placeText(item)}`" data-to-group @click="toGroup(i)">Decide</button>
 						</article>
 					</li>
 				</ol>
@@ -182,7 +190,7 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onKey));
 			</div>
 			<!-- DESIGN.md Layout: the context column (22rem at the right; under the main column below 1024px). -->
 			<aside class="tk-context" aria-label="Run context" data-context>
-				<section v-if="focusItem && groups[current]" ref="decisions" class="tk-decisions" aria-labelledby="tk-decide-focus" data-decisions>
+				<section v-if="focusItem && groups[current]" ref="decisions" class="tk-decisions" tabindex="-1" aria-labelledby="tk-decide-focus" data-decisions>
 					<h2 id="tk-decide-focus">Decide</h2>
 					<p class="tk-muted" data-decide-item>{{ focusItem.title }} · <span class="tk-record">{{ placeText(focusItem) }}</span></p>
 					<DecisionGroup :key="current" :group="groups[current]" :open="open[current] ?? null" :status="status[current] ?? null" :shortcuts="shortcuts" @act="(a) => act(current, a)" @copy="(a) => copyBox(current, a)" />

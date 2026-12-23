@@ -1,7 +1,7 @@
 <script setup>
 // The decision group of one item (R10.40, DESIGN.md "Decision group"): "This is OK", "This is not OK" and "Not sure
 // yet", each with its actions and keys. An action copies a link or a command and adds it to Collected (R10.42). An
-// action with "…" opens the command box first (R10.41). The viewer stores nothing and runs nothing (R5.3, R11.5).
+// action with "…" also opens the command box, which shows what it copied (R10.41). The viewer stores nothing and runs nothing (R5.3, R11.5).
 import { computed } from 'vue';
 import { linesText } from '../state/commands.js';
 

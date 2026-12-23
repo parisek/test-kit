@@ -242,6 +242,11 @@ try {
 		assert.equal(await page.locator('[data-collected-count]').textContent(), '1 re-capture', 'key 4 adds the re-capture command to Collected');
 		// DESIGN.md "Layout": the decision group of the card in focus sits in the context column; j moves it to the next card.
 		assert.equal(await page.locator('[data-context] [data-decisions]').count(), 1, 'the context column holds the decision group of the card in focus');
+		// PRODUCT.md: "Decide" on the first card moves the focus to its group, and the next Tab reaches an action of it.
+		await page.locator('[data-to-group]').first().press('Enter');
+		await page.keyboard.press('Tab');
+		assert.equal(await page.evaluate(() => Boolean(document.activeElement?.closest('[data-decisions]'))), true, 'Tab after "Decide" reaches the decision group');
+		await page.locator('[data-card]').first().focus();
 		const firstItem = await page.locator('[data-decide-item]').textContent();
 		await page.keyboard.press('j');
 		assert.notEqual(await page.locator('[data-decide-item]').textContent(), firstItem, 'j moves the decision group to the next card');

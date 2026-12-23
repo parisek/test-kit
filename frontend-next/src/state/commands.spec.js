@@ -5,12 +5,15 @@ import { adaptReport } from '../../../src/report/model.js';
 import { collectedText, decisionGroup, itemLink, linesText, plainId, reportArgument } from './commands.js';
 
 const raw = JSON.parse(readFileSync(resolve(process.cwd(), '../tests/fixtures/reports/v4.json'), 'utf8'));
-const report = adaptReport(raw);
+const HASH = `sha256:${'a'.repeat(64)}`;
+const bare = adaptReport(raw);
+// The producer gives a relative difference its evidence fingerprint; the fixture has none.
+const report = { ...bare, findings: bare.findings.map((f) => (f.artifact === 'screenshot' ? { ...f, evidenceFingerprint: HASH } : f)) };
 const PAGE = 'http://127.0.0.1:3000/store/';
 const opts = { source: `${PAGE}reports/rep2/report.json`, page: `${PAGE}#r-rep2`, reportId: 'rep2' };
 const shot = { targetId: 'home', viewportId: 'desktop', artifact: 'screenshot' };
 const action = (group, id) => group.groups.flatMap((g) => g.actions).find((a) => a.id === id);
-const HASH = `sha256:${'a'.repeat(64)}`;
+const withState = (artifact, state) => ({ ...report, entries: report.entries.map((e) => ({ ...e, viewports: e.viewports.map((v) => ({ ...v, artifacts: { ...v.artifacts, [artifact]: { ...v.artifacts[artifact], state } } })) })) });
 
 describe('Decision group (R10.40, R10.41)', () => {
 	it('offers Known difference, Fix, Pass on and Noise for a screenshot difference, with keys 1 to 4', () => {
@@ -45,19 +48,46 @@ describe('Decision group (R10.40, R10.41)', () => {
 	});
 	it('offers Record decision report-only and implement for a layout difference, part and property in single quotes (R9.14)', () => {
 		const findings = [
-			{ id: 'l1', targetId: 'home', viewportId: 'desktop', artifact: 'layout', part: 'card[2]', property: 'layout.padding[0]' },
-			{ id: 'l2', targetId: 'home', viewportId: 'desktop', artifact: 'layout', part: "x';rm", property: 'part' },
+			{ id: 'l1', targetId: 'home', viewportId: 'desktop', artifact: 'layout', part: 'card[2]', property: 'layout.padding[0]', designFingerprint: HASH },
+			{ id: 'l2', targetId: 'home', viewportId: 'desktop', artifact: 'layout', part: "x';rm", property: 'part', designFingerprint: HASH },
 		];
-		const group = decisionGroup({ ...report, findings }, { targetId: 'home', viewportId: 'desktop', artifact: 'layout' }, opts);
+		const layout = withState('layout', 'complete');
+		const group = decisionGroup({ ...layout, findings }, { targetId: 'home', viewportId: 'desktop', artifact: 'layout' }, opts);
 		expect(action(group, 'decision-ok').lines).toEqual(["test-kit record-decision reports/rep2/report.json --config FILE --target home --viewport desktop --part 'card[2]' --property 'layout.padding[0]' --decision report-only --reason TEXT --owner TEXT"]);
 		expect(action(group, 'decision-fix').lines[0]).toContain('--decision implement');
 		expect(action(group, 'known'), 'record-known refuses layout').toBeUndefined();
 		expect(group.keys[1]).toBe('decision-ok');
+		// R9.14: the CLI refuses a pair without a design run, a second decision for one design value, and an incomplete artifact.
+		const item = { targetId: 'home', viewportId: 'desktop', artifact: 'layout' };
+		const none = (value, note) => {
+			const refused = decisionGroup(value, item, opts);
+			expect([action(refused, 'decision-ok'), action(refused, 'decision-fix')]).toEqual([undefined, undefined]);
+			expect([refused.groups[0].note, refused.groups[1].note]).toEqual([expect.stringMatching(note), expect.stringMatching(note)]);
+			expect(refused.keys[1]).toBeNull();
+		};
+		none({ ...layout, findings: [{ ...findings[0], designFingerprint: undefined }] }, /needs a pair with a design run/);
+		none({ ...layout, findings: [findings[0]], decisions: [{ targetId: 'home', viewportId: 'desktop', part: 'card[2]', property: 'layout.padding[0]', decision: 'implement', status: 'active', fingerprint: HASH }] }, /already has a decision/);
+		none({ ...withState('layout', 'missing'), findings: [findings[0]] }, /not complete/);
+	});
+	it('offers no record command that the CLI is sure to refuse, and says why (R7.3, R9.7, R9.12)', () => {
+		const group = (value, item) => decisionGroup(value, item, opts);
+		const known = (value, item = shot) => [action(group(value, item), 'known'), group(value, item).groups[0].note];
+		expect(known(withState('screenshot', 'missing'))).toEqual([undefined, expect.stringMatching(/not complete/)]);
+		expect(known({ ...report, pair: null })).toEqual([undefined, expect.stringMatching(/one run has no known differences/)]);
+		expect(known(bare)).toEqual([undefined, expect.stringMatching(/no evidence fingerprint/)]);
+		expect(known({ ...report, findings: [{ id: 'n', targetId: 'home', viewportId: null, artifact: 'screenshot', evidenceFingerprint: HASH }] })).toEqual([undefined, expect.stringMatching(/belongs to one viewport/)]);
+		const missing = withState('content', 'missing');
+		const content = group({ ...missing, findings: missing.findings.map((f) => ({ ...f, evidenceFingerprint: HASH })) }, { targetId: 'home', viewportId: 'desktop', artifact: 'content' });
+		expect(action(content, 'allowed')).toBeUndefined();
+		expect(content.groups[0].note).toMatch(/not complete/);
+		const whole = group(report, { targetId: 'home', viewportId: null, artifact: 'lint' });
+		expect(action(whole, 'noise')).toBeUndefined();
+		expect(whole.groups[2].note).toMatch(/one viewport/);
 	});
 	it('copies no command for a value that is not a plain id, and says why', () => {
 		const odd = { targetId: '-rf', viewportId: 'desktop', artifact: 'screenshot' };
-		const findings = [{ id: 'x', targetId: '-rf', viewportId: 'desktop', artifact: 'screenshot' }];
-		const group = decisionGroup({ ...report, findings }, odd, opts);
+		const findings = [{ id: 'x', targetId: '-rf', viewportId: 'desktop', artifact: 'screenshot', evidenceFingerprint: HASH }];
+		const group = decisionGroup({ ...report, findings, entries: report.entries.map((e) => ({ ...e, id: '-rf' })) }, odd, opts);
 		expect(action(group, 'known').lines).toEqual([]);
 		expect(action(group, 'known').reason).toMatch(/not a plain id/);
 		expect(action(group, 'noise').lines).toEqual([]);

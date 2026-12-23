@@ -2,7 +2,7 @@
 // is a link or a command to copy (R5.3, R11.5). Report data is untrusted. A value reaches a command only when it is a
 // plain id of the 1.x decision builder, a plain relative REPORT, a fingerprint of R9.12, or a layout part and property
 // of R9.14 inside single quotes. Typed text never enters a command; the values a person gives stay placeholders.
-import { findingIsExplained, findingsFor } from '../../../src/report/classify.js';
+import { artifactState, findingIsExplained, findingsFor } from '../../../src/report/classify.js';
 import { findingBasis } from '../../../src/report/catalog.js';
 import { PART, PROPERTY } from '../../../src/layout/compare.js';
 import { isHash } from '../../../src/rules/model.js';
@@ -54,43 +54,70 @@ export function itemLink(item, { reportId = null, adjacent = false, page = '' } 
 
 const action = (id, label, kind, lines, reason, opensBox = false) => ({ id, label, kind, lines, reason: lines.length ? null : reason, opensBox });
 
+// A layout difference takes a decision only in a pair with a design run: the producer then gives its finding the
+// fingerprint of the design value (R9.14). A difference that already has a decision for this value takes no second one.
+const hasDecision = (report, finding) => (Array.isArray(report?.decisions) ? report.decisions : []).some((entry) => entry?.targetId === finding.targetId
+	&& entry.viewportId === finding.viewportId && entry.part === finding.part && entry.property === finding.property && entry.fingerprint === finding.designFingerprint);
+
 /**
  * The decision group of one item (one scope: target, viewport, artifact) of a report (R10.40): three groups with their
- * actions. An action has `lines` to copy, or none and a `reason`. An action that cannot apply is absent and its
- * group says why (`note`). Key 1 belongs to the first action of "This is OK" that has lines.
+ * actions. An action that cannot apply is absent and its group says why (`note`). "Cannot apply" follows the checks that
+ * the command makes on the report (`record-known`, `record-allowed`, `record-decision`), so the viewer copies no command
+ * that the CLI is sure to refuse. An action that applies but holds a value that no command may carry has no `lines` and a
+ * `reason` (R10.41). Key 1 belongs to the first action of "This is OK" that has lines.
  */
 export function decisionGroup(report, item, { source = null, page = '', reportId = null, adjacent = false } = {}) {
 	const target = plainId(item?.targetId);
 	const viewport = item?.viewportId == null ? null : plainId(item.viewportId);
+	const entry = report?.entries?.find((row) => row.id === item?.targetId) ?? null;
 	// The open findings of the scope, as the shared classifier selects them: a finding with no viewport applies to every
 	// viewport of the item, except at target scope (R9.9).
 	const findings = item ? findingsFor(report, item.targetId, { viewportId: item.viewportId ?? null, artifact: item.artifact })
 		.filter((finding) => (item.viewportId != null || finding.viewportId == null) && !findingIsExplained(report, finding)) : [];
 	const absolute = findings.filter((finding) => findingBasis(report, finding) === 'absolute');
 	const relative = findings.filter((finding) => findingBasis(report, finding) !== 'absolute');
+	// Every record command needs a complete artifact at the scope of the finding.
+	const measured = (finding) => Boolean(entry) && artifactState(entry, finding.viewportId ?? null, finding.artifact) === 'complete';
+	const atViewport = relative.filter((finding) => item.viewportId != null && finding.viewportId === item.viewportId);
 	const layout = item?.artifact === 'layout';
 	const reportArg = reportArgument(source, page);
 	const link = itemLink(item ?? {}, { reportId, adjacent, page });
 	const unsafe = 'A value of this item is not a plain id, so the viewer copies no command for it.';
+	const incomplete = 'The evidence of this item is not complete, so nothing can be recorded. Run the check again.';
 
-	const ok = [];
-	let okNote = null;
+	const ok = [], notOk = [action('fix', 'Fix', 'link', link ? [link] : [], 'This item has no valid link.')], unsure = [];
+	const okNotes = [], notOkNotes = [], unsureNotes = [];
 	if (layout) {
-		const lines = target && viewport ? relative.map((finding) => {
-			const part = quoted(finding.part, PART);
-			const property = quoted(finding.property, PROPERTY);
-			return part && property ? `test-kit record-decision ${reportArg} --config FILE --target ${target} --viewport ${viewport} --part ${part} --property ${property} --decision report-only --reason TEXT --owner TEXT` : null;
-		}).filter(Boolean) : [];
-		ok.push(action('decision-ok', 'Record decision… report-only', 'record-decision', lines, target && viewport ? 'No layout difference of this item has a part and a property that a command can name.' : unsafe, true));
-	} else if (relative.length && RECORDABLE.includes(item?.artifact)) {
-		const lines = target && viewport ? [`test-kit record-known ${reportArg} --config FILE --target ${target} --viewport ${viewport} --artifact ${item.artifact} --cause ID --reason TEXT`] : [];
-		ok.push(action('known', 'Known difference…', 'record-known', lines, unsafe, true));
+		const design = atViewport.filter((finding) => isHash(finding.designFingerprint));
+		const open = design.filter((finding) => measured(finding) && !hasDecision(report, finding));
+		if (open.length) {
+			const lines = (decision) => (target && viewport ? open.map((finding) => {
+				const part = quoted(finding.part, PART);
+				const property = quoted(finding.property, PROPERTY);
+				return part && property ? `test-kit record-decision ${reportArg} --config FILE --target ${target} --viewport ${viewport} --part ${part} --property ${property} --decision ${decision} --reason TEXT --owner TEXT` : null;
+			}).filter(Boolean) : []);
+			const reason = target && viewport ? 'No layout difference of this item has a part and a property that a command can name.' : unsafe;
+			ok.push(action('decision-ok', 'Record decision… report-only', 'record-decision', lines('report-only'), reason, true));
+			notOk.push(action('decision-fix', 'Record decision… implement', 'record-decision', lines('implement'), reason, true));
+		} else {
+			const note = !design.length ? 'A decision needs a pair with a design run: this difference has no design value (R9.14).'
+				: design.some(measured) ? 'Each difference of this item already has a decision. Edit test-kit.decisions.json to change it (R9.14).' : incomplete;
+			okNotes.push(note);
+			notOkNotes.push(note);
+		}
 	} else if (relative.length) {
-		okNote = 'Known difference applies to a screenshot, HTML, status or content difference only (R7.3).';
+		const recordable = atViewport.filter((finding) => isHash(finding.evidenceFingerprint));
+		if (!RECORDABLE.includes(item?.artifact)) okNotes.push('Known difference applies to a screenshot, HTML, status or content difference only (R7.3).');
+		else if (!report.pair) okNotes.push('A report of one run has no known differences (R9.7).');
+		else if (!atViewport.length) okNotes.push('A known difference belongs to one viewport, and this one names none.');
+		else if (!atViewport.some(measured)) okNotes.push(incomplete);
+		else if (!recordable.length) okNotes.push('This difference has no evidence fingerprint, so a known difference cannot match it.');
+		else ok.push(action('known', 'Known difference…', 'record-known', target && viewport
+			? [`test-kit record-known ${reportArg} --config FILE --target ${target} --viewport ${viewport} --artifact ${item.artifact} --cause ID --reason TEXT`] : [], unsafe, true));
 	}
-	// R9.12: an allowlist entry matches only a finding with an evidence fingerprint, and never a budget finding. When no
-	// finding of the item can match, the action cannot apply: it is absent and the group says why (R10.40).
-	const allowable = absolute.filter((finding) => finding.checkId !== 'lighthouse-budget' && isHash(finding.evidenceFingerprint));
+	// R9.12: an allowlist entry matches only a finding with an evidence fingerprint, and never a budget finding.
+	const matchable = absolute.filter((finding) => finding.checkId !== 'lighthouse-budget' && isHash(finding.evidenceFingerprint));
+	const allowable = matchable.filter(measured);
 	if (allowable.length) {
 		// One line for each finding: the fingerprint selects exactly that finding (R9.12). The viewport is the finding's own.
 		const lines = allowable.map((finding) => {
@@ -100,34 +127,24 @@ export function decisionGroup(report, item, { source = null, page = '', reportId
 			return `test-kit record-allowed ${reportArg} --config FILE --target ${target} --check ${check}${own ? ` --viewport ${own}` : ''} --fingerprint ${finding.evidenceFingerprint} --reason TEXT --owner TEXT`;
 		}).filter(Boolean);
 		ok.push(action('allowed', 'Allowlist entry…', 'record-allowed', lines, unsafe, true));
+		if (!relative.length) okNotes.push('A known difference applies to a relative check only; an absolute finding uses the allowlist (R9.12).');
+	} else if (matchable.length) {
+		if (!okNotes.includes(incomplete)) okNotes.push(incomplete);
+	} else if (absolute.length) {
+		okNotes.push('An allowlist entry matches only a finding with an evidence fingerprint, and never a speed budget: no finding of this item has one. A speed budget changes in the config (R9.12).');
 	}
-	if (absolute.length && !relative.length) {
-		okNote = okNote ?? (allowable.length
-			? 'A known difference applies to a relative check only; an absolute finding uses the allowlist (R9.12).'
-			: 'An allowlist entry matches only a finding with an evidence fingerprint, and never a speed budget: no finding of this item has one. A speed budget changes in the config (R9.12).');
-	}
-	if (!ok.length && !okNote) okNote = 'No finding of this item is open, so nothing can be recorded.';
+	if (!ok.length && !okNotes.length) okNotes.push('No finding of this item is open, so nothing can be recorded.');
 
-	const notOk = [action('fix', 'Fix', 'link', link ? [link] : [], 'This item has no valid link.')];
-	if (layout) {
-		const lines = target && viewport ? relative.map((finding) => {
-			const part = quoted(finding.part, PART);
-			const property = quoted(finding.property, PROPERTY);
-			return part && property ? `test-kit record-decision ${reportArg} --config FILE --target ${target} --viewport ${viewport} --part ${part} --property ${property} --decision implement --reason TEXT --owner TEXT` : null;
-		}).filter(Boolean) : [];
-		notOk.push(action('decision-fix', 'Record decision… implement', 'record-decision', lines, 'No layout difference of this item has a part and a property that a command can name.', true));
-	}
-	const recapture = target && viewport ? `test-kit run --config FILE --target ${target} --viewport ${viewport}` : null;
-	const unsure = [
-		action('pass', 'Pass on', 'link', link ? [link] : [], 'This item has no valid link.'),
-		action('noise', 'Noise or unstable', 're-capture', recapture ? [recapture] : [], 'A re-capture needs a plain target and a viewport.'),
-	];
+	unsure.push(action('pass', 'Pass on', 'link', link ? [link] : [], 'This item has no valid link.'));
+	if (item?.viewportId == null) unsureNotes.push('Noise or unstable captures one viewport again, and this item has none.');
+	else unsure.push(action('noise', 'Noise or unstable', 're-capture', target && viewport ? [`test-kit run --config FILE --target ${target} --viewport ${viewport}`] : [], unsafe));
+	const noteOf = (notes) => (notes.length ? notes.join(' ') : null);
 	const first = ok.find((entry) => entry.lines.length) ?? null;
 	return {
 		groups: [
-			{ id: 'ok', label: 'This is OK', actions: ok, note: okNote },
-			{ id: 'not-ok', label: 'This is not OK', actions: notOk, note: null },
-			{ id: 'unsure', label: 'Not sure yet', actions: unsure, note: null },
+			{ id: 'ok', label: 'This is OK', actions: ok, note: noteOf(okNotes) },
+			{ id: 'not-ok', label: 'This is not OK', actions: notOk, note: noteOf(notOkNotes) },
+			{ id: 'unsure', label: 'Not sure yet', actions: unsure, note: noteOf(unsureNotes) },
 		],
 		keys: { 1: first?.id ?? null, 2: 'fix', 3: 'pass', 4: 'noise' },
 	};

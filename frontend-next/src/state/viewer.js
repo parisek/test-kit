@@ -46,8 +46,9 @@ export function createViewer({ storage, hash = '', adjacent = false } = {}) {
 			writeShortcuts(storage, state.shortcuts);
 		} else if (action === 'collect') {
 			// Collected keeps every entry until a reload: no entry leaves without a word. The lines are the copied text,
-			// built by state/commands.js.
-			if (value && Array.isArray(value.lines) && value.lines.length) state.collected = [...state.collected, value];
+			// built by state/commands.js. The same action copied twice stays one entry: the CLI refuses a second record.
+			const same = (entry) => entry.label === value.label && entry.lines.join('\n') === value.lines.join('\n');
+			if (value && Array.isArray(value.lines) && value.lines.length && !state.collected.some(same)) state.collected = [...state.collected, value];
 		} else if (action === 'hash') {
 			setRoute(value);
 		} else if (action === 'refresh') {

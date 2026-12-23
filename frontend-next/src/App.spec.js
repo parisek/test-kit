@@ -276,7 +276,9 @@ describe('Finished run and keys (R10.43, R10.29)', () => {
 	it('copies the action of a card with keys 1 to 4 and collects it (R10.40 to R10.42)', async () => {
 		const writes = [];
 		vi.stubGlobal('navigator', { ...navigator, clipboard: { writeText: async (text) => { writes.push(text); } } });
-		serve(files());
+		const report = structuredClone(V4);
+		report.findings[0].evidenceFingerprint = `sha256:${'a'.repeat(64)}`;
+		serve(files(report));
 		const wrapper = await open('#r-rep2');
 		const card = wrapper.findAll('[data-card]')[0];
 		// DESIGN.md "Layout": the context column holds the decision group of the card in focus, not each card.
@@ -305,9 +307,25 @@ describe('Finished run and keys (R10.43, R10.29)', () => {
 		document.body.dispatchEvent(new KeyboardEvent('keydown', { key: '4', bubbles: true }));
 		await flushPromises();
 		expect(writes).toHaveLength(2);
+		// The same action again copies again, but Collected keeps one entry.
+		await panel.find('[data-action=fix]').trigger('click');
+		await flushPromises();
+		expect(writes.splice(2)).toHaveLength(1);
+		expect(wrapper.find('[data-collected-count]').text()).toBe('1 record-known · 1 link');
 		await wrapper.find('[data-copy-all]').trigger('click');
 		await flushPromises();
 		expect(writes[2]).toBe(`${writes[0]}\n${writes[1]}`);
+		wrapper.unmount();
+	});
+	it('reaches the decision group of each card without a single key (PRODUCT.md)', async () => {
+		serve(files());
+		const wrapper = await open('#r-rep2');
+		const cards = wrapper.findAll('[data-card]');
+		cards[1].element.focus();
+		await cards[0].find('[data-to-group]').trigger('click');
+		await flushPromises();
+		expect(document.activeElement).toBe(wrapper.find('[data-decisions]').element);
+		expect(wrapper.find('[data-decide-item]').text()).toContain('desktop · Visual');
 		wrapper.unmount();
 	});
 	it('opens the command box when the browser refuses the copy, and says so', async () => {
