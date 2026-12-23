@@ -1,5 +1,6 @@
 // Pure model of the screenshot comparison (R10.31, R4.4): modes, zoom, changed areas, blink and sync scroll.
 // `diff.regions` is untrusted report data: only finite, non-negative numbers are drawn, at most 50 areas.
+import { singleKey } from './keys.js';
 
 export const MODE_LIST = [
 	{ id: 'side-by-side', label: 'Side by side' },
@@ -75,9 +76,4 @@ export function syncedScroll(from, to) {
 
 // R10.31 key s: toggles sync scroll. WCAG 2.1.4: the key acts only while the focus is inside the comparison, and never
 // in a form control or a frame (PRODUCT.md, the space bar rule of R10.17), never with a modifier and never on repeat.
-export function isSyncKey(event) {
-	if (!event || event.key !== 's' || event.repeat || event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return false;
-	const target = event.target;
-	if (target?.isContentEditable) return false;
-	return !['INPUT', 'SELECT', 'TEXTAREA', 'IFRAME'].includes(target?.tagName);
-}
+export const isSyncKey = (event) => singleKey(event) === 's';
