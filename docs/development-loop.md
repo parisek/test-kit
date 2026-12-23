@@ -131,7 +131,10 @@ A stack stays in one repository. Cross-repository migration PRs use issue links.
 Use `gh stack init`, `gh stack add`, and `gh stack submit --auto`. The last command
 creates drafts by default. Keep each PR a draft until final review and CI pass. Use merge commands only under the merge rule below. Assign
 each PR to `parisek`, link its leaf issue, and describe its layer and prerequisites.
-Do not emulate native stacks by changing PR base branches manually.
+Do not emulate native stacks by changing PR base branches manually. One exception: a
+cloud session has no `gh stack`. It sets the base branches by hand and follows
+`docs/codex-gate.md`, "Stacks". That flow merges `main` and does not rebase, because a
+rebase voids the Codex record for good.
 
 A dependent layer may start before merge only when its prerequisite contract is
 settled, its lower layer passes local checks, and both belong to the same feature
@@ -139,7 +142,8 @@ stack. Keep the issue dependency unresolved until the lower layer merges. Review
 each layer's own diff and test the cumulative stack. Record base and head SHAs.
 After a lower-layer edit, use `gh stack rebase` and `gh stack push`, then rerun
 affected checks and reviews. After merges, use `gh stack sync` and verify
-the remaining diffs. Native stack support must work before this exception applies.
+the remaining diffs. Both commands rebase, so a layer with a Codex record loses it.
+For such a layer, follow `docs/codex-gate.md`, "Stacks", after a merge. Native stack support must work before this exception applies.
 
 GitHub evaluates native stack checks against the trunk. Keep checks enabled on
 every layer. A stack does not bypass independent review, CI, migration prerequisites,

@@ -8,6 +8,8 @@ export const MARKER = '<!-- agent:review -->';
 export const LEGACY_MARKERS = ['<!-- test-kit-review -->', '<!-- styleguide-review -->'];
 
 const FIELDS_PR = ['mode', 'reviewer', 'sha', 'verdict', 'principle', 'tier', 'requirements', 'default_behavior', 'evidence', 'unverified', 'security', 'unexpected_files', 'tests', 'risk', 'citations'];
+// Optional in the mode pr. "layer" marks the review of one layer of a stack: "#<pull request below> <left side of the diff>".
+const OPTIONAL_PR = ['layer'];
 const FIELDS_ISSUE = ['mode', 'reviewer', 'verdict', 'principle', 'tier', 'requirements', 'default_behavior', 'security', 'risk', 'citations'];
 const VERDICTS = ['fits', 'needs-owner', 'conflicts'];
 const REVIEWERS = ['codex', 'claude', 'author'];
@@ -43,7 +45,8 @@ export function validateRecord(record, { headSha, requirementIds, idFormat = R_N
 	if (mode !== 'pr' && mode !== 'issue') return { ok: false, errors: ['mode must be "pr" or "issue".'] };
 	const fields = mode === 'pr' ? FIELDS_PR : FIELDS_ISSUE;
 	for (const field of fields) if (!Object.hasOwn(record, field)) errors.push(`Missing field: ${field}.`);
-	for (const field of Object.keys(record)) if (!fields.includes(field)) errors.push(`Unknown field: ${field}.`);
+	const known = mode === 'pr' ? [...fields, ...OPTIONAL_PR] : fields;
+	for (const field of Object.keys(record)) if (!known.includes(field)) errors.push(`Unknown field: ${field}.`);
 	if (errors.length) return { ok: false, errors };
 
 	if (!REVIEWERS.includes(record.reviewer)) errors.push('reviewer must be codex, claude or author.');
@@ -66,6 +69,7 @@ export function validateRecord(record, { headSha, requirementIds, idFormat = R_N
 	if (mode === 'pr') {
 		if (typeof record.sha !== 'string' || !/^[0-9a-f]{40}$/.test(record.sha)) errors.push('sha must be 40 hex characters.');
 		else if (headSha && record.sha !== headSha) errors.push('sha differs from the head SHA.');
+		if (Object.hasOwn(record, 'layer') && (typeof record.layer !== 'string' || !/^#[0-9]+ [0-9a-f]{40}$/.test(record.layer))) errors.push('layer must be "#<number> <40 hex characters>".');
 		if (!nonEmptyString(record.unexpected_files)) errors.push('unexpected_files must be non-empty text.');
 		if (!nonEmptyString(record.tests) || !(['present', 'docs-only'].includes(record.tests) || /^none: .+/.test(record.tests))) errors.push('tests must be present, docs-only or "none: <reason>".');
 	}
@@ -74,10 +78,12 @@ export function validateRecord(record, { headSha, requirementIds, idFormat = R_N
 
 // Reasons the record does not count as an approval (docs/process.md, section 5). Empty means approve.
 // tier3Named: the owner named this change in a milestone permission (section 4). The caller decides it, never the record.
-export function approvalBlockers(record, { tier3Named = false } = {}) {
+// layer: the caller asks about the layer alone, not about a merge into the default branch.
+export function approvalBlockers(record, { tier3Named = false, layer = false } = {}) {
 	const blockers = [];
 	if (record.mode !== 'pr') blockers.push('A record in mode issue never counts as a merge review.');
 	if (record.verdict !== 'fits') blockers.push(`verdict is ${record.verdict}.`);
+	if (Object.hasOwn(record, 'layer') && layer !== true) blockers.push(`The review covers only the layer on top of ${String(record.layer).split(' ')[0]}.`);
 	if (record.reviewer === 'author') blockers.push('The author is not a reviewer.');
 	if (record.tier === 3 && tier3Named !== true) blockers.push('tier is 3.');
 	if (record.default_behavior !== 'none') blockers.push('default_behavior is not none.');
