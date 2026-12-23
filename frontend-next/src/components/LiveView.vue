@@ -71,7 +71,8 @@ const scrollBlocked = computed(() => (choice.layout === 'swap' || syncing.value)
 // R10.17 item 3 (#469): `window` makes the frame as tall as the window allows at this scale.
 const height = computed(() => (viewport.value ? frameHeight(choice.height, viewport.value.height, windowHeight.value, factor.value) : 0));
 const frameStyle = computed(() => (viewport.value ? { width: `${viewport.value.width}px`, height: `${height.value}px`, transform: `scale(${factor.value})` } : {}));
-const boxStyle = computed(() => (viewport.value ? { width: `${Math.round(viewport.value.width * factor.value)}px`, height: `${Math.round(height.value * factor.value)}px` } : {}));
+// The width rounds down: two boxes side by side at "fit" never pass the stage (R10.17 item 3).
+const boxStyle = computed(() => (viewport.value ? { width: `${Math.floor(viewport.value.width * factor.value)}px`, height: `${Math.round(height.value * factor.value)}px` } : {}));
 
 function readHash() {
 	if (!index.value?.usable) return;
@@ -157,7 +158,8 @@ function onKey(event) {
 	if (!index.value?.usable || event.key !== ' ' || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey || choice.layout !== 'swap') return;
 	if (event.target?.closest?.('input, textarea, select, button, a, iframe, [contenteditable]:not([contenteditable="false"])')) return;
 	event.preventDefault();
-	swap();
+	// A held key swaps once, as the shared key rule says (keys.js).
+	if (!event.repeat) swap();
 }
 async function copy() {
 	try {
@@ -186,6 +188,7 @@ const onHash = () => {
 	write({ replace: true });
 };
 const onResize = () => { windowHeight.value = window.innerHeight; };
+let left = false;
 onMounted(async () => {
 	window.addEventListener('message', onMessage);
 	window.addEventListener('hashchange', onHash);
@@ -195,7 +198,10 @@ onMounted(async () => {
 	try {
 		const response = await fetch(new URL('live.json', location.href), { credentials: 'same-origin', cache: 'no-store', redirect: 'error' });
 		if (!response.ok || !/^application\/json\b/.test(response.headers.get('content-type') ?? '')) throw new Error('no live.json');
-		index.value = readLiveIndex(await response.json(), { viewerOrigin: location.origin });
+		const read = readLiveIndex(await response.json(), { viewerOrigin: location.origin });
+		// The person can leave the page before the answer: the address then names another screen (R10.26, V2).
+		if (left || !isLiveHash(location.hash)) return;
+		index.value = read;
 		if (!index.value) throw new Error('no live.json');
 		if (!index.value.usable) unusable.value = true;
 		readHash();
@@ -203,6 +209,7 @@ onMounted(async () => {
 	} catch {
 		failed.value = true;
 	}
+	if (left) return;
 	await nextTick();
 	if (stage.value && typeof ResizeObserver === 'function') {
 		observer = new ResizeObserver(([entry]) => { stageWidth.value = entry.contentRect.width; });
@@ -210,6 +217,7 @@ onMounted(async () => {
 	}
 });
 onUnmounted(() => {
+	left = true;
 	window.removeEventListener('message', onMessage);
 	window.removeEventListener('hashchange', onHash);
 	window.removeEventListener('popstate', onHash);
@@ -300,6 +308,9 @@ watch(stage, (element) => {
 				<span role="status" class="tk-muted">{{ copied }}</span>
 			</section>
 		</template>
-		<p v-else class="tk-notice" role="status">Loading the live sides.</p>
+		<section v-else class="tk-state" data-state="loading" aria-busy="true">
+			<span class="sr-only">Loading</span>
+			<div v-for="n in 4" :key="n" class="tk-skeleton" aria-hidden="true"></div>
+		</section>
 	</section>
 </template>
