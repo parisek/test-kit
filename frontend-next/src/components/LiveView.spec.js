@@ -336,6 +336,17 @@ describe('the Live page (R10.17, R10.70, R10.71, R10.76)', () => {
 		vi.useRealTimers();
 	});
 
+	it('opens with the panel as the person left it (R10.72, R10.28)', async () => {
+		window.localStorage.setItem('test-kit-sidebar', 'hidden');
+		vi.stubGlobal('fetch', respond(index));
+		const wrapper = mount(LiveView, { attachTo: document.body });
+		await flushPromises();
+		expect(wrapper.find('[data-live-panel]').isVisible()).toBe(false);
+		expect(wrapper.find('[data-live-panel-toggle]').attributes('aria-expanded')).toBe('false');
+		wrapper.unmount();
+		window.localStorage.removeItem('test-kit-sidebar');
+	});
+
 	it('copies the measure command and names its effect (R10.17 item 8)', async () => {
 		vi.stubGlobal('fetch', respond(index));
 		const writeText = vi.fn(async () => {});
