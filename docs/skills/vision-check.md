@@ -5,7 +5,7 @@ Judge whether an issue or a pull request fits `docs/vision.md`. Design: `docs/pr
 ## Input
 
 - A pull request number and the mode `pr`, or an issue number and the mode `issue`. A caller may give a head SHA and a diff file instead of a number.
-- Make your own diff with `git diff origin/main...HEAD` (against the merge base). If a supplied diff differs from it, use yours and say so in `unverified`. If your diff reverts merged work, the base is stale: give the verdict `needs-owner` and say so.
+- Make your own diff with `git diff origin/main...HEAD` (against the merge base). If a supplied diff differs from it, use yours and say so in `unverified`. For a layer of a stack (a pull request whose base is the head branch of another open pull request) the caller names the start commit. Then use `git diff <start commit> HEAD`. The work below the layer has its own review. If your diff reverts merged work, the base is stale: give the verdict `needs-owner` and say so.
 - The mode `pr` is a merge review. The mode `issue` is triage. Its output never counts as a merge review.
 
 ## Rules
@@ -22,11 +22,14 @@ Judge whether an issue or a pull request fits `docs/vision.md`. Design: `docs/pr
 1. Name the principle (`docs/vision.md`, "Principles") and the requirements (`R` numbers) that the change serves. When several principles apply, name the one with the lowest number. A change to product behavior that serves no requirement is a finding. A change to process tooling or documentation may use `["none"]`.
 2. Name the tier (`docs/vision.md`, "How the agent decides"). When in doubt, use the higher tier. Tier 3 gives the verdict `needs-owner`.
 3. Check for a new default behavior, a new runtime dependency, a change to retention or to the default check set. Each is Tier 3.
-4. Check the specification. Does the code meet each cited requirement? Does a changed requirement contradict another one? Cite the lines.
+4. Check the specification. Does the code meet each cited requirement? Does a changed requirement contradict another one? Cite the lines. Go through each cited requirement clause by clause.
+   - What the diff delivers must meet its clause in full. If it does not, that is a finding.
+   - A change may deliver one step of a requirement. List each clause that the diff leaves out in `unverified` with its R-number. A clause that is only left out is not `conflicts`, not `needs-owner` and not a `risk`. The author tracks it on the issue of the requirement.
+   - A left-out clause is a finding when the diff breaks a clause that worked before, when a text in the diff (the changelog, a document, the user interface) says that the clause is done, or when the step misleads or harms a reader without it.
 5. Check the tests. Does a test fail when the change is removed? A test that cannot fail is a finding.
 6. Check for security impact: report data as untrusted text, paths, shell use, data that leaves the machine, new network calls.
 7. Check for unexpected files in the diff: files that the change has no reason to touch.
-8. Viewer change only. When the diff touches `frontend/`, `viewer/`, `PRODUCT.md`, `DESIGN.md` or `docs/viewer-workflow.md`:
+8. Viewer change only. When the diff touches `frontend/`, `frontend-next/`, `viewer/`, `PRODUCT.md`, `DESIGN.md` or `docs/viewer-workflow.md`:
    - A change that touches a screen, a path or a component: cite the lines of `PRODUCT.md`, `DESIGN.md` and `docs/viewer-workflow.md` that it follows. Check tokens, sizes, copy and paths against `DESIGN.md`.
    - A bug, accessibility or copy fix that touches no design point passes without a citation. Say that you checked.
    - A deviation from the files is the verdict `conflicts`. The author must open a design-decision item (`docs/vision.md`, "Design authority", rule 4).

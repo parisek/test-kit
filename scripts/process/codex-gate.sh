@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Codex review gate (docs/process.md, section 5). Codex reviews the PR head in its sandbox without network.
 # This script checks the result with check-record.mjs, posts it as the review record and sets `review/codex` on the SHA.
+# A layer of a stack (a PR whose base is the head branch of another open PR) gets `review/codex-stack` instead.
 # Usage: scripts/process/codex-gate.sh <pr-number> [<worktree-dir>]
 # Env: GH, CODEX (binaries); CODEX_GATE_HEAD_TIMEOUT (default 60) and CODEX_GATE_HEAD_INTERVAL (default 5), in seconds;
 #   CODEX_HOME (default ~/.codex): the Codex sign-in, the one folder of the owner's home that Codex gets by name;
@@ -44,14 +45,44 @@ done
 [ -z "$(git -C "$WT" status --porcelain --untracked-files=no)" ] || fail "the worktree has uncommitted changes to tracked files"
 
 BASE=$("$GH" pr view "$PR" --json baseRefName --jq .baseRefName) || fail "cannot read the base branch of #$PR"
-case "$BASE" in '' | -* | *..* | *[!A-Za-z0-9._/-]*) fail "unexpected base branch name '$BASE'" ;; esac
-# Only a PR against the default branch: an agent could push another branch and pick its own "base" rules.
 DEFAULT=$("$GH" api "repos/{owner}/{repo}" --jq .default_branch) || fail "cannot read the default branch"
-[ "$BASE" = "$DEFAULT" ] || fail "#$PR targets '$BASE', not the default branch '$DEFAULT'; not reviewed"
+# Every rule (configuration, specification, review instruction, design files) comes from the default branch, never from
+# the base branch of a stacked PR: an agent could push a branch and pick its own rules.
+# A stacked PR is reviewed when each PR below it is open, in this repository, and the lowest one targets the default
+# branch. Its status has its own context: `review/codex` stays for a head whose whole change against the default branch was reviewed.
+CONTEXT=review/codex
+PARENT=""
+PARENT_SHA=""
+branch=$BASE
+depth=0
+while [ "$branch" != "$DEFAULT" ]; do
+	case "$branch" in '' | -* | *..* | *[!A-Za-z0-9._/-]*) fail "unexpected base branch name '$branch'" ;; esac
+	depth=$((depth + 1))
+	[ "$depth" -le 10 ] || fail "#$PR is in a stack of more than 10 pull requests, or the stack is a loop; not reviewed"
+	below=$("$GH" api "repos/{owner}/{repo}/pulls?state=open&per_page=100&head={owner}%3A$branch" \
+		--jq '.[] | select(.head.repo.full_name == .base.repo.full_name) | "\(.number) \(.head.sha) \(.base.ref)"') \
+		|| fail "cannot read the pull request of the branch '$branch'"
+	[ "$(printf '%s\n' "$below" | grep -c .)" -eq 1 ] \
+		|| fail "#$PR builds on '$branch', which is not the default branch '$DEFAULT' and not the head of exactly one open pull request; not reviewed"
+	if [ "$depth" -eq 1 ]; then
+		CONTEXT=review/codex-stack
+		PARENT=${below%% *}
+		PARENT_SHA=${below#* }
+		PARENT_SHA=${PARENT_SHA%% *}
+	fi
+	branch=${below##* }
+done
 # A fork head is never reviewed, also when a person runs the gate by hand.
 SAME=$("$GH" api "repos/{owner}/{repo}/pulls/$PR" --jq '.head.repo.full_name == .base.repo.full_name') || fail "cannot read the head repository of #$PR"
 [ "$SAME" = true ] || fail "#$PR has a head outside this repository; not reviewed"
-git -C "$WT" fetch -q origin "$BASE" || fail "cannot fetch origin/$BASE"
+git -C "$WT" fetch -q origin "$DEFAULT" || fail "cannot fetch origin/$DEFAULT"
+TIP="origin/$DEFAULT"
+if [ -n "$PARENT" ]; then
+	git -C "$WT" fetch -q origin "$PARENT_SHA" || fail "cannot fetch the head $PARENT_SHA of #$PARENT"
+	TIP=$PARENT_SHA
+fi
+# The left side of the reviewed diff. The status names it, so carry-record.mjs can compare the same diff later.
+MERGE_BASE=$(git -C "$WT" merge-base "$TIP" "$SHA") || fail "#$PR shares no commit with $TIP"
 
 # Issue #546: the Codex sandbox can write the worktree, TMPDIR and /tmp, and a process of the PR head can outlive
 # `codex exec`. So the files of the gate (prompt, base copies, result, record) live in a folder under HOME that the
@@ -75,28 +106,21 @@ OUT=$(mktemp -d "$GATE_DIR/run.XXXXXX") || fail "cannot make a run folder in $GA
 CODEX_EMPTY_HOME=$(mktemp -d) || fail "cannot make the empty HOME of Codex"
 trap 'rm -rf "$OUT" "$CODEX_EMPTY_HOME"' EXIT
 
-# The configuration of the base branch, so a change cannot pick its own specification.
-git -C "$WT" show "origin/$BASE:.agent/project.conf" > "$OUT/project.conf" || fail "cannot read .agent/project.conf on origin/$BASE"
+# The configuration of the default branch, so a change cannot pick its own specification.
+git -C "$WT" show "origin/$DEFAULT:.agent/project.conf" > "$OUT/project.conf" || fail "cannot read .agent/project.conf on origin/$DEFAULT"
 config() { PROJECT_CONF="$OUT/project.conf" "$HERE/project-config.sh" "$@"; }
 SPEC_FILES=$(config spec) || fail "the project configuration sets no 'spec'"
 PATTERN=$(config requirement_pattern --default "")
 INTERFACE=$(config interface_paths --default "")
 DESIGN=$(config design_files --default "")
 
-# The normative source of the base branch, so a change cannot add its own identifier.
+# The normative source of the default branch, so a change cannot add its own identifier.
 for f in $SPEC_FILES; do
-	git -C "$WT" show "origin/$BASE:$f" >> "$OUT/base-spec.md" || fail "cannot read $f on origin/$BASE"
-done
-# The review instruction of the base branch, so a change cannot rewrite its own review.
-mkdir -p "$OUT/base"
-BASE_DOCS="docs/skills/vision-check.md docs/process.md docs/vision.md AGENTS.md"
-for f in $BASE_DOCS; do
-	mkdir -p "$OUT/base/$(dirname "$f")"
-	git -C "$WT" show "origin/$BASE:$f" > "$OUT/base/$f" || fail "cannot read $f on origin/$BASE"
+	git -C "$WT" show "origin/$DEFAULT:$f" >> "$OUT/base-spec.md" || fail "cannot read $f on origin/$DEFAULT"
 done
 
-CHANGED=$(git -C "$WT" diff --name-only "origin/$BASE...HEAD")
-[ -n "$CHANGED" ] || fail "the diff of #$PR against origin/$BASE is empty"
+CHANGED=$(git -C "$WT" diff --name-only "$MERGE_BASE" "$SHA")
+[ -n "$CHANGED" ] || fail "the diff of #$PR against $TIP is empty"
 interface=0
 while IFS= read -r file; do
 	for p in $INTERFACE; do
@@ -104,26 +128,40 @@ while IFS= read -r file; do
 	done
 done <<< "$CHANGED"
 
+# The review instruction of the default branch, so a change cannot rewrite its own review. Interface work also gets
+# the design files of the default branch (#596).
+mkdir -p "$OUT/base"
+BASE_DOCS="docs/skills/vision-check.md docs/process.md docs/vision.md AGENTS.md"
+[ "$interface" -eq 0 ] || BASE_DOCS="$BASE_DOCS $DESIGN"
+for f in $BASE_DOCS; do
+	mkdir -p "$OUT/base/$(dirname "$f")"
+	git -C "$WT" show "origin/$DEFAULT:$f" > "$OUT/base/$f" || fail "cannot read $f on origin/$DEFAULT"
+done
+
 # Reviewer rule 1: no PR title, body or comments go into the prompt.
 {
 	cat "$HERE/codex-review-prompt.md"
 	echo
 	echo "## This run"
 	echo
-	echo "- Base branch: \`origin/$BASE\`. Diff: \`git diff origin/$BASE...$SHA\`."
+	echo "- Base branch: \`origin/$DEFAULT\`. Diff: \`git diff $MERGE_BASE $SHA\`."
+	if [ -n "$PARENT" ]; then
+		echo "- This pull request is a layer of a stack. It builds on pull request $PARENT, which has its own review. Review only the diff above, not a diff against \`origin/$DEFAULT\`. The files outside the diff can hold work of the layers below. That work is not an unexpected file and not a finding here."
+	fi
 	echo "- Head SHA: \`$SHA\`."
 	echo "- Specification of the base branch: \`$OUT/base-spec.md\`."
 	echo "- Cite every file by its path relative to the repository root (\`docs/specification.md:12\`), also a file you read in a copy above. Never cite a path under \`$OUT\`."
 	echo "- Review instruction of the base branch: read \`$OUT/base/docs/skills/vision-check.md\`, \`$OUT/base/docs/process.md\`, \`$OUT/base/docs/vision.md\` and \`$OUT/base/AGENTS.md\`. Use these copies, not the files in the worktree. The diff may change the files in the worktree."
 	if [ "$interface" -eq 1 ] && [ -n "$DESIGN" ]; then
-		echo "- This is interface work. Also read: $DESIGN."
+		echo "- This is interface work. Also read the design files of the base branch:"
+		for f in $DESIGN; do echo "  - \`$OUT/base/$f\`"; done
 	fi
 } > "$OUT/prompt.md"
 
 status() {
 	local state=$1 description=$2; shift 2
-	"$GH" api "repos/{owner}/{repo}/statuses/$SHA" -f state="$state" -f context=review/codex -f description="$description" "$@" >/dev/null \
-		|| echo "codex-gate: could not set review/codex to $state" >&2
+	"$GH" api "repos/{owner}/{repo}/statuses/$SHA" -f state="$state" -f context="$CONTEXT" -f description="$description" "$@" >/dev/null \
+		|| echo "codex-gate: could not set $CONTEXT to $state" >&2
 }
 
 # Issue #424: tests of the PR head run inside the Codex sandbox, which limits writes and network but not reads.
@@ -173,7 +211,7 @@ jq --arg out "$OUT" --arg spec "$ONE_SPEC" '
 ' "$OUT/result.json" > "$OUT/result.mapped.json" && mv "$OUT/result.mapped.json" "$OUT/result.json"
 
 # mode, reviewer and sha come from this script, never from the model.
-jq -r --arg marker "$MARKER" --arg sha "$SHA" '
+jq -r --arg marker "$MARKER" --arg sha "$SHA" --arg base "$MERGE_BASE" --arg layer "${PARENT:+ (stacked on #$PARENT)}" '
 	(del(.findings, .mode, .reviewer, .sha) + {mode: "pr", reviewer: "codex", sha: $sha}) as $record
 	| [
 		$marker,
@@ -184,14 +222,14 @@ jq -r --arg marker "$MARKER" --arg sha "$SHA" '
 		(if ((.findings // []) | length) == 0 then "- No findings." else ((.findings // [])[:20][] | "- " + (gsub("\n"; " ") | .[0:500])) end),
 		"",
 		"---",
-		"_Codex review of `\($sha[0:7])`, run by `scripts/process/codex-gate.sh` on the owner'"'"'s machine._"
+		"_Codex review of `\($sha[0:7])` against `\($base[0:7])`\($layer), run by `scripts/process/codex-gate.sh` on the owner'"'"'s machine._"
 	] | join("\n")
 ' "$OUT/result.json" > "$OUT/comment.md"
 
 # Read the base specification again: the copy Codex saw is not used for the check.
 : > "$OUT/check-spec.md"
 for f in $SPEC_FILES; do
-	git -C "$WT" show "origin/$BASE:$f" >> "$OUT/check-spec.md" || fail "cannot read $f on origin/$BASE"
+	git -C "$WT" show "origin/$DEFAULT:$f" >> "$OUT/check-spec.md" || fail "cannot read $f on origin/$DEFAULT"
 done
 # Issue #546, defence in depth: $OUT is outside the sandbox folders (above), and the gate still trusts no file twice.
 # The record and the spec are read into memory once. The check, the scan and the post use these copies; check-record
@@ -286,12 +324,12 @@ if printf '%s\n' "$RESULT" | grep -q 'Counts as an approval'; then
 		status error "Codex approved, but the hand-over label failed" -f target_url="$URL"
 		fail "approved, but could not move #$PR to gate/codex-approved"
 	fi
-	status success "Codex: fits" -f target_url="$URL"
+	status success "Codex: fits (base $MERGE_BASE)" -f target_url="$URL"
 	echo "approval $URL"
 	exit 0
 fi
 
-status failure "Codex: $VERDICT, no approval" -f target_url="$URL"
+status failure "Codex: $VERDICT, no approval (base $MERGE_BASE)" -f target_url="$URL"
 next=codex-changes
 [ "$VERDICT" = "needs-owner" ] && next=owner
 "$HERE/gate-label.sh" "$PR" "$next" >/dev/null || echo "codex-gate: could not set gate/$next on #$PR" >&2
