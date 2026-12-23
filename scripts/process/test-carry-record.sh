@@ -139,6 +139,7 @@ case "$*" in
 	*"/labels -f "*) [ "${GH_BREAK:-}" = label ] && exit 1; echo label >> "$GH_T/posted"; echo "${4#labels[]=}" > "$GH_T/label" ;;
 	*"/labels?"*) cat "$GH_T/label" ;;
 	*"/comments?"*) page "$2" "$GH_T/api/comments.json" ;;
+	*"/issues/7/events?"*) page "$2" "$GH_T/api/events.json" ;;
 	*"/statuses?"*) sha=${2#*/commits/}; sha=${sha%%/*}; page "$2" "$GH_T/api/statuses-$sha.json" ;;
 	*"/pulls/7") cat "$GH_T/api/pull.json" ;;
 	*"/pulls/5") cat "$GH_T/api/lower.json" ;;
@@ -175,6 +176,7 @@ setup() {
 	jq -n --arg u "$URL" --argjson b "$(record "$2" "${4:-fits}" "${5:-2}" "${6:-}")" \
 		'[{id: 1, html_url: $u, author_association: "OWNER", created_at: "2026-01-01T00:00:00Z", updated_at: "2026-01-01T00:00:00Z", body: $b}]' > "$T/api/comments.json"
 }
+events() { jq -n --arg e "$1" --arg at "$2" '[{event: $e, created_at: $at}]' > "$T/api/events.json"; }
 edit() { jq "$2" "$T/api/$1" > "$T/tmp" && mv "$T/tmp" "$T/api/$1"; }
 newer() { # newer <sha> <verdict>: a second, newer Codex record
 	jq --argjson b "$(record "$1" "$2" 2 "")" '. + [.[0] | .id = 2 | .html_url = "u2" | .created_at = "2026-01-03T00:00:00Z" | .updated_at = .created_at | .body = $b]' "$T/api/comments.json" > "$T/tmp" && mv "$T/tmp" "$T/api/comments.json"
@@ -324,6 +326,17 @@ setup "$GOOD" "$OLD" "$M0"; newer "$OLD" conflicts
 edit comments.json '.[1].body += "\n\n---\n_Carried to `abcdef0` by `scripts/process/carry-record.mjs`._\n\n---\n_Codex review of `abcdef0`, run by `scripts/process/codex-gate.sh` on the owner'"'"'s machine._\n"'
 no_carry "a record of the gate that quotes a carried comment stays a record of the gate" 'verdict conflicts'
 
+# A later rejection on GOOD loses its first line, and the branch gets a new merge of the same two commits: neither shows it.
+REBUILT=$(g commit-tree "$GOOD^{tree}" -p "$OLD" -p "$M1" -m rebuilt); push "$REBUILT:refs/heads/rebuilt"
+hidden() { setup "$REBUILT" "$OLD" "$M0"; status "$GOOD" review/codex failure "Codex: conflicts, no approval (base $M0, rules $M0)" u2; }
+for at in 2026-01-01T00:00:00Z 2026-01-05T00:00:00Z; do
+	hidden; events head_ref_force_pushed "$at"; no_carry "a branch that was rewritten after the review does not count ($at)" 'rewritten \(force push\) after the review'
+done
+for event in "head_ref_force_pushed 2025-12-31T23:59:59Z" "base_ref_changed 2026-01-05T00:00:00Z"; do
+	setup "$GOOD" "$OLD" "$M0"; events $event; carry --post
+	[ "$rc" -eq 0 ] && [ -f "$T/posted" ] && pass "carry: the event $event does not stop the carry" || bad "carry: event $event (exit $rc): $out"
+done
+
 setup "$GOOD" "$OLD" "$M0"; edit pull.json '.base.ref = "layer-one"'; no_carry "a layer of an open stack waits for the layer below" 'Merge the lower pull request first'
 setup "$GOOD" "$OLD" "$M0"; edit pull.json '.head.repo.full_name = "x/r"'; no_carry "a fork head is refused" 'outside this repository'
 setup "$GOOD" "$OLD" "$M0"; edit pull.json '.state = "closed"'; no_carry "a closed pull request is refused" 'not open'
@@ -358,11 +371,12 @@ for cloud in 1 ""; do
 		&& jq -r .body "$T/comment.json" | grep -qF "($URL)"; then
 		pass "carry: a second merge of main moves the record again (cloud: ${cloud:-0})"
 	else bad "carry: second carry, cloud ${cloud:-0} (exit $first, $rc): $out"; fi
-	# The branch goes back to the first merge. Its comment is not the newest one.
-	edit pull.json ".head.sha = \"$GOOD\""; GH_CLOUD=$cloud carry --post
-	[ "$rc" -eq 0 ] && [ "$(grep -c comment "$T/posted")" -eq 2 ] && grep -q 'is on the head' <<<"$out" && pass "carry: an earlier carried head gets no second comment (cloud: ${cloud:-0})" || bad "carry: back to the first merge, cloud ${cloud:-0} (exit $rc): $out"
+	# A force push takes the branch back to the first merge. Its comment is not the newest one, and only its status counts now.
+	edit pull.json ".head.sha = \"$GOOD\""; events head_ref_force_pushed 2026-02-03T00:00:00Z; GH_CLOUD=$cloud carry --post
+	want=0; words='is on the head'; [ -z "$cloud" ] || { want=1; words='was rewritten'; }
+	[ "$rc" -eq "$want" ] && [ "$(grep -c comment "$T/posted")" -eq 2 ] && grep -q "$words" <<<"$out" && pass "carry: a branch that goes back to an earlier carried head needs its status (cloud: ${cloud:-0})" || bad "carry: back to the first merge, cloud ${cloud:-0} (exit $rc): $out"
 done
-rm "$T/posted"; edit pull.json ".head.sha = \"$TWICE\""; status "$GOOD" review/codex pending "Codex review running" ""
+rm "$T/posted" "$T/api/events.json"; edit pull.json ".head.sha = \"$TWICE\""; status "$GOOD" review/codex pending "Codex review running" ""
 no_carry "a gate run on a head with a carried status stops the next carry" 'already ran on the later commit'
 
 # main gets a release. A clean merge puts the entry of an open pull request under the new version.

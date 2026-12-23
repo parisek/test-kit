@@ -248,6 +248,9 @@ function main(argv) {
 	if (onHead === newest) return no('the head has a Codex record, but its status does not belong to it.');
 	const blocking = labels.find((name) => name === 'gate/codex-changes' || (approved && name === 'gate/owner'));
 	if (blocking) return no(`the label ${blocking} waits for a person or a fix.`);
+	// A rewritten branch can drop a commit with a later result of the gate. The commits of the head then do not show it.
+	const rewritten = (event) => event.event === 'head_ref_force_pushed' && event.created_at >= newest.at;
+	if (allPages(`repos/{owner}/{repo}/issues/${pr}/events`).some(rewritten)) return no('the branch was rewritten (force push) after the review.');
 
 	fetch(target, sha, record.sha);
 	if (!isAncestor(record.sha, sha)) return no(`the head does not hold the reviewed commit ${record.sha.slice(0, 7)}.`);
