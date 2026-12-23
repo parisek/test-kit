@@ -272,6 +272,30 @@ describe('the Live page (R10.17, R10.70, R10.71, R10.76)', () => {
 		vi.useRealTimers();
 	});
 
+	it('swaps to the top of a page that the person opened in a frame (R10.17 item 2)', async () => {
+		vi.stubGlobal('fetch', respond(index));
+		const wrapper = mount(LiveView, { attachTo: document.body });
+		await flushPromises();
+		const [a, b] = wrapper.findAll('iframe').map((frame) => frame.element);
+		const toB = vi.spyOn(b.contentWindow, 'postMessage').mockImplementation(() => {});
+		const toA = vi.spyOn(a.contentWindow, 'postMessage').mockImplementation(() => {});
+		const say = (data) => window.dispatchEvent(new MessageEvent('message', { origin: 'http://127.0.0.1:4101', source: a.contentWindow, data }));
+		const swap = () => document.body.dispatchEvent(new KeyboardEvent('keydown', { key: ' ', bubbles: true }));
+		say({ type: 'test-kit/live-scroll', ratio: 0.9 });
+		say({ type: 'test-kit/live-ready' });
+		swap();
+		expect(toB).toHaveBeenLastCalledWith({ type: 'test-kit/live-scroll-to', ratio: 0 }, 'http://127.0.0.1:4102');
+		swap();
+		say({ type: 'test-kit/live-scroll', ratio: 0.9 });
+		// The next page has no scroll script: only its load tells.
+		await wrapper.findAll('iframe')[0].trigger('load');
+		await wrapper.findAll('iframe')[0].trigger('load');
+		swap();
+		expect(toB).toHaveBeenLastCalledWith({ type: 'test-kit/live-scroll-to', ratio: 0 }, 'http://127.0.0.1:4102');
+		expect(toA).toHaveBeenCalled();
+		wrapper.unmount();
+	});
+
 	it('copies the measure command and names its effect (R10.17 item 8)', async () => {
 		vi.stubGlobal('fetch', respond(index));
 		const writeText = vi.fn(async () => {});

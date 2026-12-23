@@ -96,7 +96,8 @@ function onMessage(event) {
 	for (const side of ['a', 'b']) {
 		if (!origins.value[side] || event.origin !== origins.value[side] || event.source !== frames[side]?.contentWindow) continue;
 		const data = event.data;
-		if (data?.type === 'test-kit/live-ready') answered(side);
+		// A new page stands at its top: a swap must not send the position of the page before it.
+		if (data?.type === 'test-kit/live-ready') { ratio[side] = 0; answered(side); }
 		if (data?.type === 'test-kit/live-scroll' && validRatio(data.ratio)) {
 			ratio[side] = data.ratio;
 			// R10.17 item 2 (#468): side by side with sync on, the other frame follows by ratio.
@@ -138,6 +139,7 @@ function answered(side) {
 function loaded(side) {
 	clearTimeout(timers[side]);
 	if (ready[side]) { ready[side] = false; loadedAt[side] = -Infinity; return; }
+	ratio[side] = 0;
 	loadedAt[side] = performance.now();
 	timers[side] = setTimeout(() => { blocked[side] = true; }, 2000);
 }
