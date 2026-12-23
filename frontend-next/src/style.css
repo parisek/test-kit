@@ -72,7 +72,7 @@
 .tk-filters { display: flex; flex-wrap: wrap; gap: 16px 8px; margin: 0 0 16px; }
 .tk-filter { max-width: 100%; overflow-wrap: anywhere; min-height: 2rem; padding: 0 16px; border: 1px solid var(--ui-control-border); border-radius: 9999px; background: var(--ui-surface); color: var(--ui-text); font-size: 0.8125rem; font-weight: 500; }
 /* DESIGN.md Shapes: a button has the 0.25rem radius; the full radius is for pills only. */
-.tk-filter.tk-button { display: inline-flex; align-items: center; border-radius: 0.25rem; text-decoration: none; }
+.tk-filter.tk-button { display: inline-flex; align-items: center; gap: 8px; border-radius: 0.25rem; text-decoration: none; }
 .tk-filter[aria-pressed=true] { background: var(--ui-active-surface); color: var(--ui-active-text); }
 :root { --verdict-match: #15803d; --verdict-unexplained: #b91c1c; --verdict-explained: #1d4ed8; --verdict-incomplete: #b45309; }
 .dark { --verdict-match: #4ade80; --verdict-unexplained: #f87171; --verdict-explained: #60a5fa; --verdict-incomplete: #fbbf24; }
