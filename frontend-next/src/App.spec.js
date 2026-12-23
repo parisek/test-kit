@@ -332,6 +332,48 @@ describe('Finished run and keys (R10.43, R10.29)', () => {
 		expect(wrapper.find('[data-decide-item]').text()).toContain('desktop · Visual');
 		wrapper.unmount();
 	});
+	it('opens the decision group of a card in a sheet with "OK…" and "Not OK…" (R10.45)', async () => {
+		const writes = [];
+		vi.stubGlobal('navigator', { ...navigator, clipboard: { writeText: async (text) => { writes.push(text); } } });
+		serve(files());
+		const wrapper = await open('#r-rep2');
+		const card = wrapper.findAll('[data-card]')[0];
+		const button = card.find('[data-sheet-not-ok]');
+		button.element.focus();
+		await button.trigger('click');
+		await flushPromises();
+		const sheet = document.querySelector('[data-decision-sheet]');
+		expect(sheet.getAttribute('role')).toBe('dialog');
+		expect(sheet.querySelector('[data-sheet-item]').textContent).toContain('desktop · Visual');
+		expect([...sheet.querySelectorAll('[data-group]')].map((el) => el.dataset.group), '"Not sure yet" is included').toEqual(['ok', 'not-ok', 'unsure']);
+		expect(sheet.querySelector('kbd'), 'a single key does nothing in a dialog, so the sheet names none').toBeNull();
+		await vi.waitFor(() => expect(document.activeElement).toBe(sheet.querySelector('[data-group=not-ok]')));
+		sheet.querySelector('[data-action=noise]').click();
+		await flushPromises();
+		expect(writes).toEqual(['test-kit run --config FILE --target home --viewport desktop']);
+		expect(sheet.querySelector('[data-copy-status]').textContent).toContain('Collected: 1 re-capture');
+		sheet.querySelector('[data-sheet-close]').click();
+		await flushPromises();
+		expect(document.querySelector('[data-decision-sheet]')).toBeNull();
+		await vi.waitFor(() => expect(document.activeElement, 'the focus goes back to the button').toBe(button.element));
+		wrapper.unmount();
+	});
+	it('shows the result of a decision key in the sheet at the mobile width (R10.45)', async () => {
+		vi.stubGlobal('matchMedia', () => ({ matches: true, addEventListener() {}, removeEventListener() {} }));
+		vi.stubGlobal('navigator', { ...navigator, clipboard: { writeText: async () => {} } });
+		serve(files());
+		const wrapper = await open('#r-rep2');
+		const card = wrapper.findAll('[data-card]')[0].element;
+		card.focus();
+		card.dispatchEvent(new KeyboardEvent('keydown', { key: '4', bubbles: true }));
+		await flushPromises();
+		const sheet = document.querySelector('[data-decision-sheet]');
+		expect(sheet.querySelector('[data-copy-status]').textContent).toMatch(/^Copied 1 line: Noise or unstable/);
+		await vi.waitFor(() => expect(document.activeElement).toBe(sheet.querySelector('[data-group=unsure]')));
+		sheet.querySelector('[data-sheet-close]').click();
+		await vi.waitFor(() => expect(document.activeElement, 'the focus goes back to the card').toBe(card));
+		wrapper.unmount();
+	});
 	it('opens the command box when the browser refuses the copy, and says so', async () => {
 		vi.stubGlobal('navigator', { ...navigator, clipboard: { writeText: async () => { throw new Error('denied'); } } });
 		serve(files());

@@ -140,7 +140,7 @@ try {
 		await tablet.waitForSelector(hash ? '[data-path] a' : '[data-screen=runs]');
 		await tablet.waitForSelector('[data-run-chip]');
 		// The visible size stays (DESIGN.md, touch size of 1.x); the hit area reaches 22 px from the centre in each direction.
-		const missed = await tablet.evaluate(() => [...document.querySelectorAll('nav a, button, main a, header a')].filter((el) => {
+		const missed = await tablet.evaluate(() => [...document.querySelectorAll('nav a, button, main a, header a')].filter((el) => el.checkVisibility()).filter((el) => {
 			// elementFromPoint sees only the viewport: bring each control into it first.
 			el.scrollIntoView({ block: 'center' });
 			const r = el.getBoundingClientRect();
@@ -242,10 +242,32 @@ try {
 		assert.equal(await page.locator('[data-collected-count]').textContent(), '1 re-capture', 'key 4 adds the re-capture command to Collected');
 		// DESIGN.md "Layout": the decision group of the card in focus sits in the context column; j moves it to the next card.
 		assert.equal(await page.locator('[data-context] [data-decisions]').count(), 1, 'the context column holds the decision group of the card in focus');
-		// PRODUCT.md: "Decide" on the first card moves the focus to its group, and the next Tab reaches an action of it.
-		await page.locator('[data-to-group]').first().press('Enter');
-		await page.keyboard.press('Tab');
-		assert.equal(await page.evaluate(() => Boolean(document.activeElement?.closest('[data-decisions]'))), true, 'Tab after "Decide" reaches the decision group');
+		if (width === 390) {
+			// R10.45: the sheet replaces the group of the context column. Key 4 opened it; "OK…" opens it for its card.
+			await page.locator('[data-sheet-close]').click();
+			assert.equal(await page.locator('[data-decisions]').isVisible(), false, 'the context column shows no second decision group at 390 px');
+			assert.deepEqual(await page.locator('[data-card]').first().locator('button:visible, a:visible').allInnerTexts(), ['OK…', 'Not OK…', 'Evidence'], 'a card has three controls at 390 px (R10.45)');
+			await page.locator('[data-sheet-not-ok]').first().click();
+			await page.waitForSelector('[data-decision-sheet]');
+			assert.equal(await page.evaluate(() => document.activeElement?.dataset.group), 'not-ok', '"Not OK…" starts on its group');
+			const sheet = await page.locator('[data-decision-sheet]').evaluate((el) => { const r = el.getBoundingClientRect(); return [r.left, r.right, r.bottom, el.scrollWidth - el.clientWidth]; });
+			assert.deepEqual(sheet, [0, 390, 800, 0], 'the sheet lies on the bottom edge and does not scroll sideways');
+			const missed = await page.locator('[data-decision-sheet]').evaluate((el) => [...el.querySelectorAll('button')].filter((b) => {
+				b.scrollIntoView({ block: 'center' });
+				const r = b.getBoundingClientRect();
+				return !b.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2));
+			}).map((b) => b.textContent.trim()));
+			assert.deepEqual(missed, [], 'the bottom bar covers no control of the sheet');
+			await page.keyboard.press('Escape');
+			await page.waitForSelector('[data-decision-sheet]', { state: 'detached' });
+			assert.equal(await page.evaluate(() => document.activeElement?.hasAttribute('data-sheet-not-ok')), true, 'Escape returns the focus to the button of the card');
+		} else {
+			// PRODUCT.md: "Decide" on the first card moves the focus to its group, and the next Tab reaches an action of it.
+			assert.equal(await page.locator('[data-sheet-ok]').first().isVisible(), false, 'the sheet buttons show at 390 px only');
+			await page.locator('[data-to-group]').first().press('Enter');
+			await page.keyboard.press('Tab');
+			assert.equal(await page.evaluate(() => Boolean(document.activeElement?.closest('[data-decisions]'))), true, 'Tab after "Decide" reaches the decision group');
+		}
 		await page.locator('[data-card]').first().focus();
 		const firstItem = await page.locator('[data-decide-item]').textContent();
 		await page.keyboard.press('j');
@@ -300,12 +322,18 @@ try {
 		await page.goto(`${url}atlas/#r-${ATLAS_IDS[1]}`);
 		await page.waitForSelector('[data-slower-rest]');
 		assert.equal(await page.locator('[data-folded] a').getAttribute('href'), '#tests', 'the folded line links Tests');
-		const missed = await page.evaluate(() => [...document.querySelectorAll('main a, main button')].filter((el) => {
+		const missedIn = (selector) => page.evaluate((sel) => [...document.querySelectorAll(sel)].filter((el) => el.checkVisibility()).filter((el) => {
 			el.scrollIntoView({ block: 'center' });
 			const r = el.getBoundingClientRect();
 			const cx = r.left + r.width / 2, cy = r.top + r.height / 2;
 			return [[cx, cy - 21], [cx, cy + 21]].map(([x, y]) => document.elementFromPoint(x, y)).some((hit) => !el.contains(hit));
-		}).map((el) => el.textContent.trim().slice(0, 30)));
+		}).map((el) => el.textContent.trim().slice(0, 30)), selector);
+		await page.locator('[data-sheet-ok]').first().click();
+		await page.waitForSelector('[data-decision-sheet]');
+		assert.deepEqual(await missedIn('[data-decision-sheet] button:enabled'), [], 'every control of the decision sheet has a 44 px hit area on a coarse pointer (R10.28)');
+		await page.locator('[data-sheet-close]').click();
+		await page.waitForSelector('[data-decision-sheet]', { state: 'detached' });
+		const missed = await missedIn('main a, main button');
 		assert.deepEqual(missed, [], 'every control of Finished run has a 44 px hit area on a coarse pointer at 390 px (R10.28)');
 		const scroll = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
 		assert.ok(scroll <= 0, `no horizontal page scroll on Finished run with a folded line, got ${scroll}`);

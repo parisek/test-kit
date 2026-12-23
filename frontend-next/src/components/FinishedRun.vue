@@ -3,7 +3,8 @@
 // explained items, the scopes that were not measured, the folded lines of the other scopes, "fixed since" and
 // "slower than usual" (R10.62).
 // Keys j and k move between the items to decide (R10.29); keys 1 to 4 act on the card in focus (R10.40). The context
-// column holds the decision group of the card in focus and Collected (DESIGN.md "Layout", R10.42). Report data is untrusted: only text nodes,
+// column holds the decision group of the card in focus and Collected (DESIGN.md "Layout", R10.42). At the mobile width
+// the group opens in a sheet instead (R10.45). Report data is untrusted: only text nodes,
 // and links built by buildRoute.
 import { computed, inject, nextTick, onBeforeUnmount, onMounted, ref } from 'vue';
 import { changeWord, deltaLine, evidenceRoute, fixedSince, placeText, runItems, runSentenceParts } from '../state/decide-model.js';
@@ -12,6 +13,7 @@ import { headerLine } from '../../../src/report/scope.js';
 import { buildRoute } from '../state/route.js';
 import KeyHelp from './KeyHelp.vue';
 import DecisionGroup from './DecisionGroup.vue';
+import DecisionSheet from './DecisionSheet.vue';
 import CollectedTray from './CollectedTray.vue';
 import { collectedText, decisionGroup, linesText } from '../state/commands.js';
 import { slowerSentence, slowerView } from '../state/slower-model.js';
@@ -109,6 +111,8 @@ const onKey = (event) => {
 	const action = groups.value[index]?.groups.flatMap((g) => g.actions).find((a) => a.id === id);
 	if (!action) return;
 	event.preventDefault();
+	// The mobile width has no group in the context column: the sheet shows the command box and the copy status.
+	if (isMobile()) openSheet(index, { 1: 'ok', 2: 'not-ok' }[key] ?? 'unsure', cards.value[index]);
 	act(index, action);
 };
 const focused = (index) => { current.value = index; };
@@ -118,6 +122,15 @@ const toGroup = async (index) => {
 	current.value = index;
 	await nextTick();
 	decisions.value?.focus();
+};
+// R10.45: at the mobile width "OK…" and "Not OK…" of a card open its decision group in a sheet. The width is the one
+// of the bottom bar in style.css (R10.22).
+const MOBILE = '(max-width: 390px)';
+const isMobile = () => window.matchMedia?.(MOBILE).matches === true;
+const sheet = ref(null);
+const openSheet = (index, part, returnTo) => {
+	current.value = index;
+	sheet.value = { index, part, returnTo };
 };
 onMounted(() => document.addEventListener('keydown', onKey));
 onBeforeUnmount(() => document.removeEventListener('keydown', onKey));
@@ -151,8 +164,12 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onKey));
 							<p class="tk-record">{{ placeText(item) }}</p>
 							<span class="tk-verdict" data-status="unexplained"><span class="tk-dot" aria-hidden="true"></span>unexplained</span>
 							<p v-if="item.change || changeWord(report.delta, item)" class="tk-muted" data-change>{{ [item.change, changeWord(report.delta, item)].filter(Boolean).join(' · ') }}</p>
-							<a v-if="evidence(item)" class="tk-filter tk-button" :href="evidence(item)" data-open-evidence>Open evidence</a>
-							<button type="button" class="tk-filter tk-button" :aria-label="`Decide, ${item.title}, ${placeText(item)}`" data-to-group @click="toGroup(i)">Decide</button>
+							<div class="tk-card-decide tk-mobile-only">
+								<button type="button" class="tk-filter tk-button" aria-haspopup="dialog" :aria-label="`OK…, ${item.title}, ${placeText(item)}`" data-sheet-ok @click="openSheet(i, 'ok', $event.currentTarget)">OK…</button>
+								<button type="button" class="tk-filter tk-button" aria-haspopup="dialog" :aria-label="`Not OK…, ${item.title}, ${placeText(item)}`" data-sheet-not-ok @click="openSheet(i, 'not-ok', $event.currentTarget)">Not OK…</button>
+							</div>
+							<a v-if="evidence(item)" class="tk-filter tk-button" :href="evidence(item)" data-open-evidence><span class="tk-wide-only">Open evidence</span><span class="tk-mobile-only">Evidence</span></a>
+							<button type="button" class="tk-filter tk-button tk-wide-only" :aria-label="`Decide, ${item.title}, ${placeText(item)}`" data-to-group @click="toGroup(i)">Decide</button>
 						</article>
 					</li>
 				</ol>
@@ -186,11 +203,11 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onKey));
 			<p v-if="items.matchCells" class="tk-muted" data-folded>{{ items.matchCells }} match {{ items.matchCells === 1 ? 'cell is' : 'cells are' }} not listed.<template v-if="!adjacent && newest">{{ " " }}<a href="#tests" data-folded-tests>Open Tests</a> to see them by component.</template><template v-else-if="!adjacent && !testsKnown"></template><template v-else-if="!adjacent">{{ " " }}Tests shows the last finished run only; the viewport row of an item on its Evidence shows them.</template><template v-else>{{ " " }}This report has no Tests list; the viewport row of an item on its Evidence shows them.</template></p>
 			<p v-if="foldedOther" class="tk-muted" data-folded-other>{{ foldedOther }}<template v-if="!adjacent && newest">{{ " " }}<a href="#tests">Open Tests</a> to see them by component.</template><template v-else>{{ " " }}The viewport row and the types of an item on its Evidence show them.</template></p>
 
-			<p class="tk-muted" data-later>Not built yet on this screen: the thumbnail and the cause of each card, the decision sheet at 390 px, the note line of an "Explained (standing)" class, the capture warning line of a cell, Run details and Exceptions. They arrive in the next steps of the 2.0 viewer.</p>
+			<p class="tk-muted" data-later>Not built yet on this screen: the thumbnail and the cause of each card, the note line of an "Explained (standing)" class, the capture warning line of a cell, Run details and Exceptions. They arrive in the next steps of the 2.0 viewer.</p>
 			</div>
 			<!-- DESIGN.md Layout: the context column (22rem at the right; under the main column below 1024px). -->
 			<aside class="tk-context" aria-label="Run context" data-context>
-				<section v-if="focusItem && groups[current]" ref="decisions" class="tk-decisions" tabindex="-1" aria-labelledby="tk-decide-focus" data-decisions>
+				<section v-if="focusItem && groups[current]" ref="decisions" class="tk-decisions tk-wide-only" tabindex="-1" aria-labelledby="tk-decide-focus" data-decisions>
 					<h2 id="tk-decide-focus">Decide</h2>
 					<p class="tk-muted" data-decide-item>{{ focusItem.title }} · <span class="tk-record">{{ placeText(focusItem) }}</span></p>
 					<DecisionGroup :key="current" :group="groups[current]" :open="open[current] ?? null" :status="status[current] ?? null" :shortcuts="shortcuts" @act="(a) => act(current, a)" @copy="(a) => copyBox(current, a)" />
@@ -228,6 +245,7 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onKey));
 				</section>
 			</aside>
 			</div>
+			<DecisionSheet v-if="sheet && groups[sheet.index]" :key="sheet.index" :item="items.toDecide[sheet.index]" :place="placeText(items.toDecide[sheet.index])" :group="groups[sheet.index]" :part="sheet.part" :return-to="sheet.returnTo" :open="open[sheet.index] ?? null" :status="status[sheet.index] ?? null" @act="(a) => act(sheet.index, a)" @copy="(a) => copyBox(sheet.index, a)" @close="sheet = null" />
 		</template>
 	</section>
 </template>
