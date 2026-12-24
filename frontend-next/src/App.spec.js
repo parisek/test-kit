@@ -835,6 +835,45 @@ describe('Page (R10.65, R10.67)', () => {
 	});
 });
 
+describe('Component and Page next to an adjacent report.json (R10.60)', () => {
+	it('opens a component without history and links the evidence of the report', async () => {
+		serve({ 'report.json': V4 });
+		const wrapper = await open('#component/card');
+		expect(wrapper.find('[data-last-finished]').text()).toContain('Results of this report');
+		await wrapper.find('[data-tab=where]').trigger('click');
+		expect(wrapper.find('[data-side=b] a').attributes('href')).toBe('#page/home');
+		wrapper.unmount();
+	});
+	it('opens a page from its item and says what needs the store', async () => {
+		serve({ 'report.json': V4 });
+		const evidence = await open('#evidence/home/desktop');
+		expect(evidence.find('[data-item-link]').attributes('href')).toBe('#page/home');
+		evidence.unmount();
+		const wrapper = await open('#page/home');
+		expect(wrapper.find('[data-map="desktop-b"] [data-component=card] a').attributes('href')).toBe('#component/card');
+		await wrapper.find('[data-tab=tests]').trigger('click');
+		expect(wrapper.find('[data-test=screenshot] a').attributes('href')).toBe('#evidence/home/desktop/screenshot');
+		await wrapper.find('[data-tab=history]').trigger('click');
+		expect(wrapper.find('[data-needs-store]').text()).toBe('The run strip needs the store of the project.');
+		expect(wrapper.find('[data-strip]').exists()).toBe(false);
+		wrapper.unmount();
+	});
+	it('opens the Finished run with a notice that names an unknown id (R10.67)', async () => {
+		serve({ 'report.json': V4 });
+		const wrapper = await open('#page/about');
+		await wrapper.vm.$nextTick();
+		expect(wrapper.find('[data-notice]').text()).toBe('The report has no page “about”. The report opens instead.');
+		expect(wrapper.find('[data-screen=page]').exists()).toBe(false);
+		wrapper.unmount();
+	});
+	it('says why a report that the viewer refuses has no page', async () => {
+		serve({ 'report.json': { schemaVersion: 99 } });
+		const wrapper = await open('#page/home');
+		expect(wrapper.find('[data-state=error]').exists()).toBe(true);
+		wrapper.unmount();
+	});
+});
+
 describe('Tests atlas (R10.60, R10.63)', () => {
 	const NEW = '2026-12-18T10-00-02-000Z-1-abcdef0';
 	const OLD = '2026-12-18T10-00-01-000Z-1-abcdef0';

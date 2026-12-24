@@ -8,7 +8,7 @@ import {
 	runStrip, stripChanges, stripSentence, usedOn,
 } from '../../../src/report/component.js';
 import { buildRoute } from './route.js';
-import { TYPE_LABEL, cellView, timeText } from './tests-model.js';
+import { ADJACENT, TYPE_LABEL, cellView, timeText } from './tests-model.js';
 
 // The evidence types that have a value in the hash of R10.14 (R10.26).
 const HASH_ARTIFACTS = new Set(['screenshot', 'html', 'status', 'content', 'behavior', 'lighthouse']);
@@ -20,7 +20,7 @@ export const SIDE_LABEL = { a: 'Side A', b: 'Side B' };
 export function evidenceHref(reportId, entry, kind = null) {
 	const row = (kind && entry.viewports.find((item) => item.artifacts?.[kind])) || entry.viewports[0];
 	if (!row) return null;
-	return buildRoute({ screen: 'evidence', reportId, targetId: entry.id, viewportId: row.id, artifact: kind && HASH_ARTIFACTS.has(kind) ? kind : null });
+	return buildRoute({ screen: 'evidence', reportId, targetId: entry.id, viewportId: row.id, artifact: kind && HASH_ARTIFACTS.has(kind) ? kind : null }, { adjacent: reportId === ADJACENT });
 }
 
 // R10.66: a strip with a link on each mark of a report that holds the scope, and its sentence. `entryOf(report)` gives
@@ -72,7 +72,7 @@ export function componentView(history, component, { sort = 'type' } = {}) {
 		const value = targetClass(report, entry);
 		return {
 			targetId: entry.id, byPrefix: Boolean(match.byPrefix), view: cellView({ class: value, state: targetState(entry) }),
-			href: evidenceHref(reportId, entry), time, timeText: timeText(time),
+			href: evidenceHref(reportId, entry), time, timeText: timeText(time, { adjacent: reportId === ADJACENT }),
 			strip: strip(history, (other) => {
 				const item = other.entries.find((candidate) => candidate.id === entry.id);
 				return item ? targetClass(other, item) : undefined;
