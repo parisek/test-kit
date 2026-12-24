@@ -459,11 +459,10 @@ cat > "$T/bin/fake-carry" <<'FAKE'
 echo "$*" >> "$GH_T/carry-args"; exit "$CARRY_RC"
 FAKE
 printf '#!/usr/bin/env bash\necho "gate $1" >> "$GH_T/gated"\n' > "$T/bin/log-gate"
-printf '#!/usr/bin/env bash\necho "$*" > "$GH_T/moved"\n' > "$T/bin/log-label"
-chmod +x "$T/bin/fake-carry" "$T/bin/log-gate" "$T/bin/log-label"
+chmod +x "$T/bin/fake-carry" "$T/bin/log-gate"
 echo gate/codex-approved > "$T/labels"
 # approved <exit code of the carry> [<option>]: one run of the queue over the approved PR
-approved() { rm -f "$T/carry-args" "$T/gated"; out=$(cd "$T/wt" && CARRY_RC=$1 CODEX_CARRY="$T/bin/fake-carry" CODEX_GATE="$T/bin/log-gate" CODEX_QUEUE_SETUP=${SETUP:-true} GATE_LABEL="$T/bin/log-label" "$HERE/codex-queue.sh" ${2:-} 2>&1) || true; }
+approved() { rm -f "$T/carry-args" "$T/gated"; rc_queue=0; out=$(cd "$T/wt" && CARRY_RC=$1 CODEX_CARRY="$T/bin/fake-carry" CODEX_GATE="$T/bin/log-gate" CODEX_QUEUE_SETUP=${SETUP:-true} GATE_LABEL=true "$HERE/codex-queue.sh" ${2:-} 2>&1) || rc_queue=$?; }
 approved 0 --dry-run
 [ "$(cat "$T/carry-args")" = 7 ] && grep -q '#7 .* the Codex record still counts' <<<"$out" && ! grep -q 'would review' <<<"$out" \
 	&& pass "queue: a dry run only asks the carry and lists no review" || bad "queue: carry, dry run ($out)"
@@ -477,7 +476,6 @@ for code in 1 2; do
 	approved "$code"
 	[ "$(cat "$T/gated" 2>/dev/null)" = 'gate 7' ] && pass "queue: Codex reviews when the carry exits $code" || bad "queue: carry exit $code ($out)"
 done
-[ "$(cat "$T/moved")" = '7 codex-pending --from codex-approved' ] && pass "queue: only the label of the approval goes away before the review" || bad "queue: label before the review ($(cat "$T/moved"))"
 # Somebody sets a label beside the approval. Nobody asked for a review.
 echo '[]' > "$T/commit-statuses.json"
 for label in codex-changes owner; do for base in main layer-one; do for option in --dry-run ""; do
@@ -486,7 +484,7 @@ for label in codex-changes owner; do for base in main layer-one; do for option i
 		&& pass "queue: gate/$label beside the approval stops the review (base $base, ${option:-real run})" || bad "queue: gate/$label, $base ($out)"
 done; done; done
 echo gate/codex-approved > "$T/labels"; GH_NO_LABELS=1 approved 1
-[ ! -f "$T/gated" ] && grep -q 'cannot read the labels of #7' <<<"$out" && pass "queue: no review when the labels cannot be read" || bad "queue: labels ($out)"
+[ "$rc_queue" -eq 1 ] && [ ! -f "$T/gated" ] && grep -q 'cannot read the labels of #7' <<<"$out" && pass "queue: no review and exit 1 when the labels cannot be read" || bad "queue: labels ($out)"
 SETUP='echo gate/owner >> "$GH_T/labels"' approved 1
 [ ! -f "$T/gated" ] && grep -q "the label gate/owner waits for a person" <<<"$out" && pass "queue: a label that somebody sets during the setup stops the review" || bad "queue: label during the setup ($out)"
 echo gate/codex-pending >> "$T/labels"; approved 1

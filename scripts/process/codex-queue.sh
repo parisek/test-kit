@@ -163,9 +163,9 @@ for pr in $PENDING; do
 		echo "codex-queue: setup failed for #$pr; label kept" >&2; failed=1; continue
 	fi
 	# A gate/codex-approved PR whose head lost its approval moves to pending while it is reviewed.
-	# The setup takes time, so the labels are read again. The result of the gate then replaces every other gate label.
+	# The setup takes time, so the labels are read again. From here on the review and its result replace every other gate label.
 	not_held "$pr" || continue
-	"$GATE_LABEL" "$pr" codex-pending --from codex-approved >/dev/null || true
+	"$GATE_LABEL" "$pr" codex-pending >/dev/null || true
 	rc=0; "$GATE" "$pr" "$WT" || rc=$?
 	case "$rc" in
 		0) echo "codex-queue: #$pr approved" ;;
