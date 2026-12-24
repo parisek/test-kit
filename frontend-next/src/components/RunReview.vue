@@ -2,7 +2,7 @@
 // Run review of a run (R10.24, R10.27): the progress block while the run runs, the states run failed and run seems
 // stalled, and the wait for the report of the run. During a run no report exists, so no result shows (owner decision
 // of 2026-12-15); once it is listed, the slot holds its decision cards (R10.43). Report data and the progress file are untrusted: only text nodes.
-import { computed } from 'vue';
+import { computed, nextTick, ref, watch } from 'vue';
 import { basisText, cellText, cellsText, estimateText, runStateWord, sinceUpdate, usualCellMs, writesReport } from '../state/progress.js';
 import { formatDuration } from '../state/runs-model.js';
 import { clockTime, localTime } from '../state/time.js';
@@ -26,11 +26,22 @@ const stopCell = computed(() => {
 	const last = props.entry?.lastCell;
 	return last && progress.value && last.done === progress.value.cells.done ? cellText(last.cell) : null;
 });
+// The index no longer lists the report shown before: the page says so, and the focus never falls to the page.
+const heading = ref(null);
+const result = ref(null);
+const gone = ref(false);
+watch(() => props.reportId, async (id, before) => {
+	gone.value = id === null && before !== null;
+	const active = document.activeElement;
+	if (!gone.value || !(result.value?.contains(active) || active?.closest('[data-decision-sheet]'))) return;
+	await nextTick();
+	heading.value?.focus();
+});
 </script>
 
 <template>
 	<section class="tk-review" data-screen="run" :data-run-state="view ?? entry?.status ?? 'loading'">
-		<h1>Run <span v-if="progress" :title="progress.startedAt">{{ localTime(progress.startedAt) }}</span></h1>
+		<h1 ref="heading" tabindex="-1">Run <span v-if="progress" :title="progress.startedAt">{{ localTime(progress.startedAt) }}</span></h1>
 		<p class="tk-record tk-muted">{{ runId }}</p>
 		<p v-if="entry?.status === 'loading' && entry.readError" class="tk-notice" role="status" data-read-error>The progress of this run cannot be read yet. The viewer tries again.</p>
 		<div v-if="!entry || entry.status === 'loading'" class="tk-state" aria-busy="true" data-state="loading">
@@ -73,10 +84,10 @@ const stopCell = computed(() => {
 			<div v-if="view !== 'failed'" role="status">
 				<p v-if="!writesReport(progress)" class="tk-muted" data-report-wait="none">This command writes no report.</p>
 				<p v-else-if="reportId" data-report-wait="found">{{ reportInvalid ? 'The report of this run is listed, but it cannot be read:' : 'The report of this run is ready:' }} <a :href="`#r-${reportId}`" class="tk-record">{{ reportId }}</a></p>
-				<p v-else-if="ended" class="tk-muted" data-report-wait="waiting">Waiting for the report of this run. It shows here when the comparison ends. <a href="#runs">Runs</a></p>
+				<p v-else-if="ended" class="tk-muted" data-report-wait="waiting"><template v-if="gone">The report shown before is no longer in the list of reports. </template>Waiting for the report of this run. It shows here when the comparison ends. <a href="#runs">Runs</a></p>
 				<p v-else class="tk-muted" data-report-wait="running">Results arrive when the comparison ends.</p>
 			</div>
-			<slot v-if="reportId && view !== 'failed'"></slot>
+			<div v-if="reportId && view !== 'failed'" ref="result"><slot></slot></div>
 		</template>
 	</section>
 </template>

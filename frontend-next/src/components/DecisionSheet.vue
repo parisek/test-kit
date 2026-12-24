@@ -9,7 +9,7 @@ import DecisionGroup from './DecisionGroup.vue';
 
 const props = defineProps({
 	item: { type: Object, required: true }, place: { type: String, required: true }, group: { type: Object, required: true },
-	part: { type: String, required: true }, returnTo: { type: Object, default: null },
+	part: { type: String, required: true }, returnTo: { type: Object, default: null }, fallback: { type: Function, default: null },
 	open: { type: String, default: null }, status: { type: String, default: null },
 });
 const emit = defineEmits(['act', 'copy', 'close']);
@@ -32,6 +32,8 @@ const focusBack = (event) => {
 	props.returnTo?.focus();
 	// A window that grew hides the button: the card takes the focus then.
 	if (document.activeElement !== props.returnTo) props.returnTo?.closest('[data-card]')?.focus();
+	// Another report can remove the card (R10.24): the screen then says where the focus goes.
+	if (!props.returnTo?.isConnected) props.fallback?.();
 };
 </script>
 

@@ -6,7 +6,7 @@
 // column holds the decision group of the card in focus and Collected (DESIGN.md "Layout", R10.42). At the mobile width
 // the group opens in a sheet instead (R10.45). Report data is untrusted: only text nodes,
 // and links built by buildRoute.
-import { computed, inject, nextTick, onBeforeUnmount, onMounted, ref } from 'vue';
+import { computed, inject, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { changeWord, deltaLine, evidenceRoute, fixedSince, placeText, runItems, runSentenceParts } from '../state/decide-model.js';
 import { singleKey } from '../state/keys.js';
 import { headerLine } from '../../../src/report/scope.js';
@@ -69,10 +69,13 @@ const copyText = async (text) => {
 const act = async (index, action) => {
 	if (!action?.lines.length) return;
 	const item = items.value.toDecide[index];
+	const from = report.value;
 	// An empty status first: the same text again is then a change that a screen reader announces.
 	status.value = { ...status.value, [index]: null };
 	collect({ kind: action.kind, label: action.label, item: `${item.title} · ${placeText(item)}`, lines: action.lines });
 	const copied = await copyText(action.lines.join('\n'));
+	// Another report came during the copy: the index names another item now.
+	if (report.value !== from) return;
 	// Without a box of its own, the action closes the box of an earlier one: the status and the box name one action.
 	const box = document.activeElement?.closest?.('[data-command-box]');
 	const group = box?.closest('[data-decision-group]');
@@ -85,23 +88,27 @@ const act = async (index, action) => {
 		: 'The browser refused the copy. Select the text in the box and copy it. It is in Collected too.' };
 };
 const copyBox = async (index, action) => {
+	const from = report.value;
 	status.value = { ...status.value, [index]: null };
 	const copied = await copyText(action.lines.join('\n'));
+	if (report.value !== from) return;
 	status.value = { ...status.value, [index]: copied ? `Copied ${linesText(action.lines.length)}.` : 'The browser refused the copy. Select the text in the box and copy it.' };
 };
 
 // R10.29: the item in focus of the list to decide. j and k move the focus; the page says "1 of N to decide".
 const current = ref(0);
-const cards = ref([]);
+// The cards in the order of the page. A ref per index loses its card when another report removes the card before it.
+const list = ref(null);
+const cards = () => [...(list.value?.querySelectorAll('[data-card]') ?? [])];
 const decisions = ref(null);
 const focusItem = computed(() => items.value?.toDecide[current.value] ?? null);
 const move = async (step) => {
 	const count = items.value?.toDecide.length ?? 0;
 	if (!count) return;
-	const inList = cards.value.some((card) => card?.contains(document.activeElement));
+	const inList = cards().some((card) => card.contains(document.activeElement));
 	current.value = inList ? Math.min(count - 1, Math.max(0, current.value + step)) : current.value;
 	await nextTick();
-	cards.value[current.value]?.focus();
+	cards()[current.value]?.focus();
 };
 const onKey = (event) => {
 	// A key inside a dialog (the key help) belongs to the dialog.
@@ -115,14 +122,14 @@ const onKey = (event) => {
 	// Keys 1 to 4 act only on the card in focus (R10.29, DESIGN.md "Decision card").
 	if (!['1', '2', '3', '4'].includes(key)) return;
 	// The card in focus, or the decision group of the card in focus in the context column.
-	let index = cards.value.findIndex((card) => card?.contains(document.activeElement));
+	let index = cards().findIndex((card) => card.contains(document.activeElement));
 	if (index < 0 && decisions.value?.contains(document.activeElement)) index = current.value;
 	if (index < 0) return;
 	const id = groups.value[index]?.keys[key];
 	const action = groups.value[index]?.groups.flatMap((g) => g.actions).find((a) => a.id === id);
 	// The mobile width has no group in the context column: the sheet shows the command box, the copy status, and the note
 	// that says why an action is absent.
-	if (isMobile()) openSheet(index, { 1: 'ok', 2: 'not-ok' }[key] ?? 'unsure', cards.value[index]);
+	if (isMobile()) openSheet(index, { 1: 'ok', 2: 'not-ok' }[key] ?? 'unsure', cards()[index]);
 	else if (!action) return;
 	event.preventDefault();
 	if (action) act(index, action);
@@ -146,12 +153,46 @@ const openSheet = (index, part, returnTo) => {
 	status.value = { ...status.value, [index]: null };
 	sheet.value = { index, part, returnTo };
 };
+// Run review can get another report of its run (R10.24). The boxes, the copy lines and the sheet belong to an item of the
+// earlier report, so they close. The item in focus stays when the new report has it, and the page says what changed
+// (docs/viewer-workflow.md, "Rules for every path").
+const root = ref(null);
+const changed = ref(null);
+let shown = report.value ? { report: report.value, items: items.value } : null;
+watch([report, items], async ([now, next]) => {
+	const before = shown;
+	if (now) shown = { report: now, items: next };
+	if (!before || before.report === now) return;
+	const active = document.activeElement;
+	const hadFocus = root.value?.contains(active);
+	const sheetClosed = sheet.value !== null;
+	open.value = {};
+	status.value = {};
+	sheet.value = null;
+	changed.value = null;
+	if (now) {
+		const item = before.items.toDecide[current.value] ?? null;
+		const index = item ? next.toDecide.findIndex((other) => keyOf(other) === keyOf(item)) : -1;
+		current.value = Math.max(0, index);
+		changed.value = ['This run has another report now, and the page shows it.',
+			item && index < 0 ? `${item.title} · ${placeText(item)} is not to decide in it.` : null,
+			sheetClosed ? 'The decision sheet closed, because its commands named the earlier report.' : null].filter(Boolean).join(' ');
+	}
+	await nextTick();
+	// The sheet gives the focus back itself when it has closed.
+	if (sheetClosed || !hadFocus || root.value?.contains(document.activeElement)) return;
+	// The part in focus moved or left: the same element, else the item in focus, else the result, never the page.
+	if (root.value?.contains(active)) active.focus();
+	if (!root.value?.contains(document.activeElement)) focusResult();
+});
+const focusResult = () => (cards()[current.value] ?? root.value)?.focus();
 onMounted(() => document.addEventListener('keydown', onKey));
 onBeforeUnmount(() => document.removeEventListener('keydown', onKey));
 </script>
 
 <template>
-	<section class="tk-finished" :data-screen="embedded ? undefined : 'report'" data-run-result>
+	<section ref="root" class="tk-finished" :tabindex="embedded ? -1 : undefined" :data-screen="embedded ? undefined : 'report'" data-run-result>
+		<div v-if="embedded" role="status"><p v-if="changed" class="tk-notice" data-report-changed>{{ changed }}</p></div>
 		<div v-if="!entry || entry.status === 'loading'" class="tk-state" aria-busy="true" data-state="loading">
 			<span class="sr-only">Loading</span>
 			<div v-for="n in 3" :key="n" class="tk-skeleton" aria-hidden="true"></div>
@@ -171,9 +212,9 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onKey));
 			<h2 id="tk-to-decide">To decide</h2>
 			<template v-if="items.toDecide.length">
 				<div class="tk-position"><p class="tk-muted" role="status" data-position>{{ current + 1 }} of {{ items.toDecide.length }} to decide<template v-if="shortcuts"> · keys j and k, 1 to 4 on the card in focus</template></p><KeyHelp /></div>
-				<ol class="tk-cards" aria-labelledby="tk-to-decide" data-to-decide>
+				<ol ref="list" class="tk-cards" aria-labelledby="tk-to-decide" data-to-decide>
 					<li v-for="(item, i) in items.toDecide" :key="keyOf(item)">
-						<article :ref="(el) => { cards[i] = el; }" class="tk-card" tabindex="0" :aria-current="i === current ? 'true' : undefined" :aria-label="`${item.title}, ${placeText(item)}, unexplained`" data-card @focusin="focused(i)">
+						<article class="tk-card" tabindex="0" :aria-current="i === current ? 'true' : undefined" :aria-label="`${item.title}, ${placeText(item)}, unexplained`" data-card @focusin="focused(i)">
 							<h3>{{ item.title }}</h3>
 							<p class="tk-record">{{ placeText(item) }}</p>
 							<span class="tk-verdict" data-status="unexplained"><span class="tk-dot" aria-hidden="true"></span>unexplained</span>
@@ -259,7 +300,7 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onKey));
 				</section>
 			</aside>
 			</div>
-			<DecisionSheet v-if="sheet && groups[sheet.index]" :key="sheet.index" :item="items.toDecide[sheet.index]" :place="placeText(items.toDecide[sheet.index])" :group="groups[sheet.index]" :part="sheet.part" :return-to="sheet.returnTo" :open="open[sheet.index] ?? null" :status="status[sheet.index] ?? null" @act="(a) => act(sheet.index, a)" @copy="(a) => copyBox(sheet.index, a)" @close="sheet = null" />
+			<DecisionSheet v-if="sheet && groups[sheet.index]" :key="sheet.index" :item="items.toDecide[sheet.index]" :place="placeText(items.toDecide[sheet.index])" :group="groups[sheet.index]" :part="sheet.part" :return-to="sheet.returnTo" :fallback="focusResult" :open="open[sheet.index] ?? null" :status="status[sheet.index] ?? null" @act="(a) => act(sheet.index, a)" @copy="(a) => copyBox(sheet.index, a)" @close="sheet = null" />
 		</template>
 	</section>
 </template>

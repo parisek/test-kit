@@ -773,6 +773,79 @@ describe('running run (R10.24, R10.27)', () => {
 		timers.mockRestore();
 		wrapper.unmount();
 	});
+	// docs/viewer-workflow.md, "Rules for every path": the page never changes the active item without saying why.
+	async function replaceReport(change, act) {
+		const row = (id, seconds) => ({ ...INDEX.reports[0], id, path: `reports/${id}/report.json`, createdAt: new Date(Date.now() + seconds * 1000).toISOString() });
+		const report = JSON.parse(JSON.stringify(V4).replaceAll(`"${V4.pair.bRunId}"`, '"run9"'));
+		const served = { 'index.json': { ...index, reports: [row('rep9', 1)] }, 'runs/run9/progress.json': progress({ state: 'complete', current: null }), 'reports/rep9/report.json': report };
+		serve(served);
+		vi.stubGlobal('navigator', { ...navigator, clipboard: { writeText: async () => {} } });
+		const timers = vi.spyOn(window, 'setInterval');
+		const wrapper = await open('#run/run9');
+		const refresh = timers.mock.calls.find(([, ms]) => ms === 30000)[0];
+		timers.mockRestore();
+		await vi.waitFor(() => expect(wrapper.findAll('[data-card]')).toHaveLength(2));
+		const names = wrapper.findAll('[data-card]').map((card) => card.attributes('aria-label'));
+		await act(wrapper);
+		served['reports/rep10/report.json'] = change(structuredClone(report));
+		served['index.json'] = { ...index, reports: [row('rep10', 2), row('rep9', 1)] };
+		await refresh();
+		await vi.waitFor(() => expect(wrapper.find('[data-report-wait="found"]').text()).toContain('rep10'));
+		await flushPromises();
+		return { wrapper, names, served, refresh };
+	}
+	const withoutFirst = (report) => ({ ...report, findings: report.findings.filter((finding) => finding.artifact !== 'screenshot'), entries: report.entries.map((entry, i) => (i ? entry : { ...entry, viewports: entry.viewports.map((viewport) => ({ ...viewport, artifacts: { ...viewport.artifacts, screenshot: { ...viewport.artifacts.screenshot, class: 'match' } } })) })) });
+	it('closes the sheet and says why when another report of the run no longer holds its item', async () => {
+		const { wrapper, names } = await replaceReport(withoutFirst, async (page) => {
+			await page.findAll('[data-sheet-ok]')[0].trigger('click');
+			await flushPromises();
+			document.querySelector('[data-decision-sheet] [data-action=noise]').click();
+			await flushPromises();
+			expect(document.querySelector('[data-decision-sheet] [data-copy-status]').textContent).toContain('Copied');
+		});
+		expect(wrapper.findAll('[data-card]').map((card) => card.attributes('aria-label'))).toEqual([names[1]]);
+		expect(document.querySelector('[data-decision-sheet]')).toBeNull();
+		expect(wrapper.find('[data-report-changed]').text()).toBe(`This run has another report now, and the page shows it. ${names[0].replace(', unexplained', '').replace(', ', ' · ')} is not to decide in it. The decision sheet closed, because its commands named the earlier report.`);
+		expect(wrapper.find('[data-copy-status]').text()).toBe('');
+		await vi.waitFor(() => expect(document.activeElement).toBe(wrapper.find('[data-card]').element));
+		wrapper.unmount();
+	});
+	it('keeps the item in focus when another report of the run moves it', async () => {
+		const { wrapper, names } = await replaceReport(withoutFirst, async (page) => {
+			page.findAll('[data-card]')[1].element.focus();
+			await flushPromises();
+			expect(page.find('[data-position]').text()).toMatch(/^2 of 2/);
+		});
+		expect(wrapper.find('[data-position]').text()).toMatch(/^1 of 1/);
+		expect(document.activeElement.getAttribute('aria-label')).toBe(names[1]);
+		expect(wrapper.find('[data-report-changed]').text()).toBe('This run has another report now, and the page shows it.');
+		wrapper.unmount();
+	});
+	it('moves the focus from the open sheet to the run when the report is gone', async () => {
+		const { wrapper, served, refresh } = await replaceReport((report) => report, async () => {});
+		await wrapper.findAll('[data-sheet-ok]')[0].trigger('click');
+		await vi.waitFor(() => expect(document.activeElement?.closest('[data-decision-sheet]')).not.toBeNull());
+		served['index.json'] = { ...index, reports: [] };
+		await refresh();
+		await vi.waitFor(() => expect(document.querySelector('[data-decision-sheet]')).toBeNull());
+		await vi.waitFor(() => expect(document.activeElement).toBe(wrapper.find('[data-screen=run] h1').element));
+		await new Promise((resolve) => setTimeout(resolve, 20));
+		expect(document.activeElement).toBe(wrapper.find('[data-screen=run] h1').element);
+		wrapper.unmount();
+	});
+	it('moves the focus to the result when another report has nothing to decide, and to the run when the report is gone', async () => {
+		const { wrapper, served, refresh } = await replaceReport((report) => ({ ...report, findings: [], entries: [] }), async (page) => {
+			await page.findAll('[data-sheet-ok]')[0].trigger('click');
+			await flushPromises();
+		});
+		expect(document.querySelector('[data-decision-sheet]')).toBeNull();
+		await vi.waitFor(() => expect(document.activeElement).toBe(wrapper.find('[data-run-result]').element));
+		served['index.json'] = { ...index, reports: [] };
+		await refresh();
+		await vi.waitFor(() => expect(wrapper.find('[data-report-wait="waiting"]').text()).toMatch(/^The report shown before is no longer in the list of reports\. Waiting/));
+		await vi.waitFor(() => expect(document.activeElement).toBe(wrapper.find('[data-screen=run] h1').element));
+		wrapper.unmount();
+	});
 	it('opens Runs with a notice when the run has no readable progress (R10.26)', async () => {
 		for (const file of ['{"bad": true}', undefined]) {
 			serve(file === undefined ? { 'index.json': index } : { 'index.json': index, 'runs/run9/progress.json': file });
