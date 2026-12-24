@@ -128,7 +128,8 @@ export function createViewer({ storage, hash = '', adjacent = false, narrow = fa
 				}
 			}
 		} else if (action === 'run-report') {
-			state.runReport[value.runId] = value.reportId;
+			if (value.reportId === null) delete state.runReport[value.runId];
+			else state.runReport[value.runId] = value.reportId;
 		} else if (action === 'forget-run') {
 			delete state.progress[value];
 			delete state.runReport[value];

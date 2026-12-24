@@ -119,9 +119,10 @@ watch(() => [state.route.screen, shownReportId.value, state.index], async () => 
 	const id = shownReportId.value;
 	if (state.route.screen === 'run' && id === null) return;
 	if (!state.index.reports.some((row) => row.id === id && row.available)) {
-		// Run review stays open: it says that the report is gone, and reads it with the index that lists it again.
-		if (state.route.screen !== 'run') dispatch('report-gone', id);
-		else if (state.reports[id]?.status !== 'ready') dispatch('report-read', { key: id, error: 'The index does not list the report of this run as available. The viewer reads the index again every 30 seconds.' });
+		// R10.24: a report that the index no longer lists is not the result of the run. The run watch forgets it and tries
+		// the next report of the run.
+		if (state.route.screen === 'run') runWatch.reportGone(state.route.runId);
+		else dispatch('report-gone', id);
 		return;
 	}
 	// A failed read is read again with the next index read (every 30 seconds while visible).

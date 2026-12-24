@@ -81,6 +81,14 @@ export function createRunWatch({ state, dispatch, get, readReport, reloadIndex, 
 				readOnce(id);
 			}
 		},
+		// R10.24: the index no longer lists the report found for the run: forget it and wait for the next one.
+		reportGone(id) {
+			const watch = runs.get(id);
+			if (!watch || !state.runReport[id]) return;
+			dispatch('run-report', { runId: id, reportId: null });
+			watch.waitStart = null;
+			waitForReport(id);
+		},
 		// R10.24: the reads stop while the page is hidden and start again when it is visible.
 		visibility() {
 			for (const [id, watch] of runs) {
