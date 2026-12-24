@@ -42,6 +42,7 @@ export function parseLiveHash(hash) {
 		return validId(value) ? value : undefined;
 	};
 	const result = { targetId: id(0), sideA: id(1), sideB: id(2), viewportId: id(3), layout: null, zoom: null, show: null, sync: null, height: null, extra: parts.length > 4 };
+	const seen = new Set();
 	for (const pair of query ? query.split('&') : []) {
 		const eq = pair.indexOf('=');
 		const key = decode(eq < 0 ? pair : pair.slice(0, eq));
@@ -50,6 +51,9 @@ export function parseLiveHash(hash) {
 		const known = { layout: LAYOUTS, zoom: ZOOMS, show: SHOWS, sync: SYNCS, height: HEIGHTS };
 		const allowed = Object.hasOwn(known, key) ? known[key] : null;
 		if (!allowed) { result.extra = true; continue; }
+		// A repeated key is an unknown part too: the first value stands, so a later one never hides a bad one.
+		if (seen.has(key)) { result.extra = true; continue; }
+		seen.add(key);
 		result[key] = allowed.includes(value) ? value : undefined;
 	}
 	return result;

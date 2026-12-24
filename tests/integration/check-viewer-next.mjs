@@ -475,6 +475,9 @@ try {
 		// R10.72, R10.73: the panel lists the map of side local from the newest report that holds the cell, with
 		// component links; the line links the Evidence of the cell; `[` hides and shows the panel.
 		await page.waitForSelector('[data-live-comparison] a');
+		// The line keeps the height that it reserves while the reports load (R10.27), with a mouse and with touch.
+		const lineHeights = await page.locator('[data-live-comparison]').evaluate((line) => [line.getBoundingClientRect().height, parseFloat(getComputedStyle(line).minHeight)]);
+		assert.equal(lineHeights[0], lineHeights[1], 'the comparison line moves the controls below it');
 		assert.equal(await page.locator('[data-live-comparison] a').getAttribute('href'), `#r-${ATLAS_IDS[1]}/evidence/home/desktop`);
 		assert.deepEqual(await page.locator('[data-panel-side="Side A"] a').allTextContents(), ['button', 'card', 'header']);
 		assert.match(await page.locator('[data-panel-side="Side B"]').textContent(), /not in the last run/);
