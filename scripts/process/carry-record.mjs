@@ -71,7 +71,7 @@ function sectionEntries(lines) {
 		if (!entries.length || /^(?:- |### )/.test(line)) entries.push(line);
 		else entries[entries.length - 1] += `\n${line}`;
 	}
-	return entries.filter((entry) => !/^### .*$/.test(entry));
+	return entries.filter((entry) => !/^### [^\n]*$/.test(entry));
 }
 
 // Why the changelog of the new head is not "the new main plus the reviewed entries". Empty means that it is.

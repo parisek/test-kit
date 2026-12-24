@@ -74,6 +74,17 @@ ci_green() {
 	[ "$total" -gt 0 ] && [ "$bad" -eq 0 ]
 }
 
+# 1 when a label waits for a person and nobody asked for a review, or when the labels cannot be read. It prints the reason.
+not_held() {
+	local labels hold
+	labels=$("$GH" api "repos/{owner}/{repo}/issues/$1/labels?per_page=100" --jq '.[].name') || { echo "codex-queue: cannot read the labels of #$1; not reviewed" >&2; failed=1; return 1; }
+	hold=$(printf '%s\n' "$labels" | grep -xE 'gate/(codex-changes|owner)' | paste -sd ' ' - || true)
+	[ -n "$hold" ] || return 0
+	if grep -qx gate/codex-pending <<<"$labels"; then return 0; fi
+	echo "codex-queue: #$1: the label $hold waits for a person or a fix; not reviewed"
+	return 1
+}
+
 failed=0
 PENDING=$(labelled codex-pending) || { echo "codex-queue: cannot list gate/codex-pending" >&2; exit 1; }
 APPROVED=$(labelled codex-approved) || { echo "codex-queue: cannot list gate/codex-approved" >&2; exit 1; }
@@ -112,12 +123,7 @@ for pr in $PENDING; do
 	if [ "$(same_repo "$pr" || echo error)" != true ]; then
 		echo "codex-queue: #$pr has a head outside this repository (or it cannot be read); not reviewed here" >&2; failed=1; continue
 	fi
-	# A label that waits for a person stops the review, unless somebody asked for one.
-	labels=$("$GH" api "repos/{owner}/{repo}/issues/$pr/labels?per_page=100" --jq '.[].name') || { echo "codex-queue: cannot read the labels of #$pr" >&2; failed=1; continue; }
-	hold=$(printf '%s\n' "$labels" | grep -xE 'gate/(codex-changes|owner)' | paste -sd ' ' - || true)
-	if [ -n "$hold" ] && ! grep -qx gate/codex-pending <<<"$labels"; then
-		echo "codex-queue: #$pr: the label $hold waits for a person or a fix; not reviewed"; continue
-	fi
+	not_held "$pr" || continue
 	rc=0; ci_green "$sha" || rc=$?
 	if [ "$rc" -eq 2 ]; then
 		echo "codex-queue: cannot read the check runs of #$pr" >&2; failed=1; continue
@@ -157,7 +163,8 @@ for pr in $PENDING; do
 		echo "codex-queue: setup failed for #$pr; label kept" >&2; failed=1; continue
 	fi
 	# A gate/codex-approved PR whose head lost its approval moves to pending while it is reviewed.
-	# The label of a person that came meanwhile stays.
+	# The setup takes time, so the labels are read again. The result of the gate then replaces every other gate label.
+	not_held "$pr" || continue
 	"$GATE_LABEL" "$pr" codex-pending --from codex-approved >/dev/null || true
 	rc=0; "$GATE" "$pr" "$WT" || rc=$?
 	case "$rc" in

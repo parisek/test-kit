@@ -55,7 +55,9 @@ test('changelogDifferences keeps the lines of a longer entry of main together', 
 	for (const text of ['- main\n- mine\n\n  second line', '- main\n\n- mine\n  second line', '- main\n- mine\n### Fixed\n  second line']) assert.match(add(text)[0], /does not keep its lines/);
 	for (const text of ['- mine\n- main\n\n  second line', '- main\n\n  second line\n- mine', '- main\n  second line\n\n### Fixed\n\n- mine']) assert.deepEqual(add(text), []);
 	assert.match(add('### Fixed\n- mine\n\nText.', '### Fixed\n\nText.')[0], /does not keep its lines/);
+	assert.match(add('### Added\n### Fixed\nText.\n- a\n- mine', '### Added\nText.\n- a')[0], /does not keep its lines/);
 	assert.deepEqual(add('Text.\n\n- mine\n- main', 'Text.\n\n- main'), []);
+	assert.deepEqual(add('### Fixed\r\n- mine', '\r'), []);
 	// The entry that the pull request removes got a second line on main.
 	const gone = { reviewedPatch: patch('-- gone'), patch: patch('-- gone'), mainText: changelog('- main\n- gone\n  more') };
 	assert.match(changelogDifferences({ ...gone, text: changelog('- main\n  more') })[0], /does not keep its lines/);
