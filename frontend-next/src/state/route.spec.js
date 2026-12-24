@@ -15,7 +15,8 @@ describe('parseRoute: store viewer (R10.26)', () => {
 		expect(pick(parseRoute('#tests'))).toEqual({ screen: 'tests' });
 		expect(pick(parseRoute('#component/card'))).toEqual({ screen: 'component', id: 'card' });
 		expect(pick(parseRoute('#page/%40project'))).toEqual({ screen: 'page', id: '@project' });
-		expect(pick(parseRoute('#layer/fonts'))).toEqual({ screen: 'layer', id: 'fonts' });
+		expect(pick(parseRoute('#layer/contrast'))).toEqual({ screen: 'layer', id: 'contrast' });
+		expect(pick(parseRoute('#layer/speed?page=home%20page'))).toEqual({ screen: 'layer', id: 'speed', page: 'home page' });
 		expect(pick(parseRoute('#live'))).toEqual({ screen: 'live' });
 		expect(pick(parseRoute('#live/home/a/b/desktop?layout=swap'))).toEqual({ screen: 'live' });
 	});
@@ -95,10 +96,34 @@ describe('parseRoute: adjacent report.json (R10.23)', () => {
 	});
 });
 
+describe('#layer (R10.85, R10.67)', () => {
+	it('opens Tests, or the report, with a notice for an unknown layer', () => {
+		for (const hash of ['#layer/fonts', '#layer', '#layer/contrast/home', '#layer/%E0%A4%A', '#layer/__proto__']) {
+			expect(pick(parseRoute(hash)), hash).toEqual({ screen: 'tests', notice: NOTICES.layer });
+			expect(pick(parseRoute(hash, { adjacent: true })), hash).toEqual({ screen: 'report', view: 'overview', notice: NOTICES.layerReport });
+		}
+	});
+	it('opens next to an adjacent report', () => {
+		expect(pick(parseRoute('#layer/speed?page=home', { adjacent: true }))).toEqual({ screen: 'layer', id: 'speed', page: 'home' });
+		expect(buildRoute({ screen: 'layer', id: 'speed', page: 'home' }, { adjacent: true })).toBe('#layer/speed?page=home');
+	});
+	it('drops a query part that fails its rule, with a notice, and keeps the layer', () => {
+		for (const [query, notice] of [['page=https%3A%2F%2Fx', NOTICES.url], ['page=%E0%A4%A', NOTICES.unreadable], ['filter=all', NOTICES.query], [`page=${'x'.repeat(161)}`, NOTICES.unreadable]]) {
+			expect(pick(parseRoute(`#layer/health?${query}`)), query).toEqual({ screen: 'layer', id: 'health', notice });
+		}
+		expect(pick(parseRoute('#layer/health?page='))).toEqual({ screen: 'layer', id: 'health' });
+	});
+	it('builds no link for an unknown layer or a page that is a URL', () => {
+		expect(buildRoute({ screen: 'layer', id: 'fonts' })).toBe(null);
+		expect(buildRoute({ screen: 'layer', id: 'speed', page: 'https://x' })).toBe(null);
+		expect(buildRoute({ screen: 'layer', id: 'speed', page: '' })).toBe(null);
+	});
+});
+
 describe('buildRoute (R10.26)', () => {
 	it('round-trips every form', () => {
 		for (const hash of [
-			'#runs', '#tests', '#live', '#run/run-1', '#component/card', '#page/%40project', '#layer/fonts',
+			'#runs', '#tests', '#live', '#run/run-1', '#component/card', '#page/%40project', '#layer/contrast', '#layer/health?page=home%20page',
 			'#r-rep1', '#r-rep1/info', '#r-rep1/findings', '#r-rep1/evidence/home/desktop/screenshot/f1?mode=blink',
 			'#r-rep1/evidence/home//html', '#r-rep1/evidence/a%20b',
 		]) {

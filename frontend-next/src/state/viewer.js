@@ -26,9 +26,13 @@ export function createViewer({ storage, hash = '', adjacent = false } = {}) {
 		// R10.30: the validated reports read for a screen, by report id ('' for the adjacent report.json):
 		// { status: 'loading' | 'ready' | 'error', report, error }.
 		reports: {},
+		// R10.42: what the person copied in this page view. It lives in the memory of the page; a reload empties it.
+		collected: [],
 		// R10.60: the history walk of the test screens: { status: 'loading' | 'ready', key, history, reportsOmitted }.
 		// `key` names the index rows it read, so a new index.json reads the history again.
 		history: null,
+		// R10.81, R10.82: the sidecars read for the site layers of one report: { reportId, <layer id>: { status, values } }.
+		layers: null,
 	});
 	const setRoute = (value) => {
 		state.hash = value;
@@ -42,6 +46,11 @@ export function createViewer({ storage, hash = '', adjacent = false } = {}) {
 		} else if (action === 'shortcuts') {
 			state.shortcuts = value === true;
 			writeShortcuts(storage, state.shortcuts);
+		} else if (action === 'collect') {
+			// Collected keeps every entry until a reload: no entry leaves without a word. The lines are the copied text,
+			// built by state/commands.js. The same action copied twice stays one entry: the CLI refuses a second record.
+			const same = (entry) => entry.label === value.label && entry.lines.join('\n') === value.lines.join('\n');
+			if (value && Array.isArray(value.lines) && value.lines.length && !state.collected.some(same)) state.collected = [...state.collected, value];
 		} else if (action === 'hash') {
 			setRoute(value);
 		} else if (action === 'refresh') {
@@ -87,6 +96,15 @@ export function createViewer({ storage, hash = '', adjacent = false } = {}) {
 		} else if (action === 'history-read') {
 			// Reads may finish out of order: only the walk of the current key is applied. Reports are untrusted and stay raw.
 			if (state.history?.key === value.key) state.history = { status: 'ready', key: value.key, history: markRaw(value.history), reportsOmitted: value.reportsOmitted };
+		} else if (action === 'layer-loading') {
+			// Only the sidecars of one report stay in the memory of the page.
+			const { reportId, layer } = value;
+			if (state.layers?.reportId !== reportId) state.layers = { reportId };
+			state.layers[layer] = { status: 'loading', values: markRaw(new Map()) };
+		} else if (action === 'layer-read') {
+			// Reads may finish out of order: a read of an older report is dropped. The values are untrusted and stay raw.
+			const { reportId, layer, values } = value;
+			if (state.layers?.reportId === reportId) state.layers[layer] = { status: 'ready', values: markRaw(values) };
 		} else if (action === 'report-loading') {
 			state.reports[value] = { status: 'loading', report: null, error: null };
 		} else if (action === 'report-read') {
