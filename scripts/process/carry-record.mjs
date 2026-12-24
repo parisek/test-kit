@@ -246,7 +246,9 @@ function main(argv) {
 	}
 
 	// Right after a push GitHub can report the previous head for a few seconds. An answer about that head proves nothing.
-	const pushed = git('ls-remote', 'origin', `refs/heads/${pull.head.ref}`).split('\t')[0];
+	// git also prints each ref whose name ends with the given one, so only the line with the exact name counts.
+	const branch = `refs/heads/${pull.head.ref}`;
+	const pushed = git('ls-remote', 'origin', branch).split('\n').map((line) => line.split('\t')).find(([, ref]) => ref === branch)?.[0] ?? '';
 	if (pushed !== sha) throw new Error(`GitHub reports the head ${sha.slice(0, 7)}, but the branch is at ${pushed.slice(0, 7) || 'no commit'}. Run the script again.`);
 
 	const post = options.includes('--post');

@@ -313,6 +313,11 @@ setup "$OLD" "$OLD" "$M0" needs-owner 3; edit pull.json '.labels += [{name: "gat
 [ "$rc" -eq 3 ] && [ ! -f "$T/posted" ] && pass "carry: gate/owner beside the label of an approval stays on a needs-owner record" || bad "carry: two labels (exit $rc): $out"
 # GitHub still reports the reviewed commit, and the branch is one commit ahead.
 setup "$OLD" "$OLD" "$M0"; GH_STALE=$REWRITTEN no_carry "an old head in the answer of GitHub is no proof" "GitHub reports the head ${OLD:0:7}, but the branch is at ${REWRITTEN:0:7}" 2
+# A branch whose name only ends with the one of the pull request, at the old head.
+g push -q origin "$OLD:refs/heads/a/refs/heads/pr"
+setup "$OLD" "$OLD" "$M0"; GH_STALE=$REWRITTEN no_carry "another branch with the same end of its name is not the head" "but the branch is at ${REWRITTEN:0:7}" 2
+setup "$GOOD" "$OLD" "$M0"; carry; [ "$rc" -eq 0 ] && pass "carry: another branch with the same end of its name does not stop the proof" || bad "carry: branch name (exit $rc): $out"
+git --git-dir="$T/origin.git" update-ref -d refs/heads/a/refs/heads/pr
 setup "$OLD" "$OLD" "$M0"; status "$OLD" review/codex error "Codex approved, but the hand-over label failed" "$URL"; no_carry "a failed hand-over on the head is no success" 'no gate status'
 setup "$OLD" "$OLD" "$M0" conflicts; no_carry "conflicts on the head is no success" 'verdict conflicts'
 
@@ -388,6 +393,7 @@ edit pull.json '.labels += [{name: "gate/owner"}]'; no_carry "the label gate/own
 
 # The gate starts on the head while the script runs.
 setup "$GOOD" "$OLD" "$M0"; for n in 1 2; do rm -f "$T/reads"; echo '[]' > "$T/api/statuses-$GOOD.json"; GH_RACE=$n no_carry "a gate run that starts before the first write stops the carry (read $n)" 'the gate (already )?ran on'; done
+setup "$OLD" "$OLD" "$M0"; GH_RACE=2 no_carry "a gate run that starts after the first read stops the proof of a record on the head" 'no gate status'
 newest() { jq -r '.[0] | .state + " " + .description' "$T/api/statuses-$GOOD.json"; }
 setup "$GOOD" "$OLD" "$M0"; GH_RACE=comment carry --post
 [ "$rc" -eq 1 ] && [ "$(newest)" = 'error Codex: the gate ran at the same time as the carry' ] && grep -q 'Its result counts' <<<"$out" && pass "carry: a gate run between the check and the status takes the success back" || bad "carry: gate run during the writes (exit $rc, $(newest)): $out"
@@ -407,6 +413,9 @@ for state in pending failure success; do
 		&& pass "carry: --post takes back a carried status above a gate run ($state)" || bad "carry: take back later, $state (exit $first, $rc, $(newest)): $out"
 	rm "$T/posted"; no_carry "a head whose carried status was taken back needs Codex again ($state)" 'already ran on the later commit'
 done
+# A refusal for another reason is no reason to go on.
+on_head .; status "$GOOD" review/codex pending "Codex review running" ""; status "$GOOD" review/codex success "Codex: fits, carried from ${OLD:0:7} (base $M1, rules $M2)" https://example.invalid/new
+GH_FORBIDDEN=1 no_carry "a carried status that a token may not take back is a failure" 'Resource not accessible' 2
 # The gate approves the head while the comment of a carry lands above its record.
 setup "$GOOD" "$GOOD" "$M1"; jq '[.[1]]' "$T/carried.json" > "$T/late.json"; jq --slurpfile l "$T/late.json" '. + $l[0]' "$T/api/comments.json" > "$T/tmp"; mv "$T/tmp" "$T/api/comments.json"; carry
 [ "$rc" -eq 0 ] && grep -q 'is on the head .*, with its status' <<<"$out" && pass "carry: a carried comment above a record of the gate for the head does not hide it" || bad "carry: comment above the gate record (exit $rc): $out"
@@ -456,6 +465,15 @@ for state in pending failure error; do
 	status "$OLD" review/codex "$state" "Codex: conflicts, no approval (base $M0, rules $M0)" u2 2026-01-05T00:00:00Z
 	[ "$first" -eq 0 ] && no_carry "a later run on the reviewed commit ($state) stops a carried head with its status" 'is the newest one there' || bad "carry: before the later run (exit $first)"
 done
+# Codex approves the reviewed commit again after a carry. The carried comment below that record no longer explains its status.
+setup "$GOOD" "$OLD" "$M0"; carry --post; first=$rc; rm "$T/posted"; edit pull.json ".head.sha = \"$TWICE\""
+newer "$OLD" fits; edit comments.json '.[-1].created_at = "2026-02-05T00:00:00Z" | .[-1].updated_at = "2026-02-05T00:00:00Z"'
+status "$OLD" review/codex success "Codex: fits (base $M0, rules $M0)" u2 2026-02-05T00:00:00Z
+[ "$first" -eq 0 ] && no_carry "a carried comment below the newest record of the gate explains no status" 'already ran on the later commit' || bad "carry: before the second approval (exit $first)"
+# An earlier run on the same commit failed, then somebody rewrote the branch, then the review ran. Its own start counts.
+setup "$GOOD" "$OLD" "$M0"; edit "statuses-$OLD.json" '. + [{id: 90, context: "review/codex", state: "pending", description: "Codex review running", target_url: "", created_at: "2025-12-01T00:00:00Z"}]'
+events head_ref_force_pushed 2025-12-15T00:00:00Z; carry
+[ "$rc" -eq 0 ] && pass "carry: a force push before the last run of the gate does not count" || bad "carry: earlier run (exit $rc): $out"
 # A rejected commit beside the reviewed one: the head holds both.
 SIBLING=$(g commit-tree "$OLD^{tree}" -p "$M0" -m sibling); BOTH=$(g commit-tree "$GOOD^{tree}" -p "$SIBLING" -p "$GOOD" -m both); push "$BOTH:refs/heads/both"
 setup "$BOTH" "$OLD" "$M0"; status "$SIBLING" review/codex failure "Codex: conflicts, no approval (base $M0, rules $M0)" u2
