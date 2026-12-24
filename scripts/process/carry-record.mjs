@@ -188,8 +188,8 @@ function allPages(path) {
 		if (batch.length < 100) return items;
 	}
 }
-// GitHub, or the proxy of a cloud session, refuses the write. gh prints "(HTTP 403)".
-export const isRefused = (error) => /\bHTTP 403\b/.test(String(error.stderr ?? ''));
+// The proxy of a cloud session refuses the write. Any other refusal, such as a missing permission of the token, is a failure.
+export const isRefused = (error) => /\bnot permitted through this proxy\b.*\bHTTP 403\b/.test(String(error.stderr ?? ''));
 const statusesOf = (sha) => allPages(`repos/{owner}/{repo}/commits/${sha}/statuses`).filter((entry) => CONTEXTS.includes(entry.context));
 
 // Why the new head is not the merge of the new main and the reviewed change. Empty means that it is.
@@ -271,37 +271,12 @@ function main(argv) {
 	// Only the labels that this run read go away. A label that somebody sets meanwhile stays, such as a request for a review.
 	const setLabel = () => run(fileURLToPath(new URL('gate-label.sh', import.meta.url)), [pr, approved ? 'codex-approved' : 'owner', '--from', ...gates.map((name) => name.slice('gate/'.length))]);
 	if (gates.includes('gate/codex-pending')) return no('the label gate/codex-pending asks for a review. Remove it first when the carried record replaces that request.');
-	const own = statusesOf(sha);
+	const own = record.sha === sha ? gated : statusesOf(sha);
 	// The comment that an earlier run posted for this head.
 	const present = carried.find((entry) => entry.record.sha === sha);
-	const onHead = present ?? (record.sha === sha && !Object.hasOwn(record, 'layer') ? newest : undefined);
-	const otherText = 'the head has a carried record with another text than this script writes.';
-	// The start of the change on the head and the comment for it, or the reason why there is none.
-	const copy = () => {
-		const bases = git('merge-base', '--all', tip, sha).split('\n').filter(Boolean);
-		if (bases.length !== 1) return { reason: `the head has ${bases.length} merge bases with ${target}, not one.` };
-		const [base] = bases;
-		let lower = [];
-		if (Object.hasOwn(record, 'layer')) {
-			const number = record.layer.slice(1).split(' ')[0];
-			const below = api(`repos/{owner}/{repo}/pulls/${number}`);
-			if (below.merged !== true || !SHA.test(below.merge_commit_sha ?? '') || !isAncestor(below.merge_commit_sha, base)) return { reason: `the head does not hold the merge of #${number}, the layer below that Codex relied on.` };
-			// The files of the layers below as Codex read them, and those of the merge of the layer directly below.
-			const touched = new Set([
-				...changedFiles(git('merge-base', reviewed.base, base), reviewed.base),
-				...changedFiles(`${below.merge_commit_sha}^1`, below.merge_commit_sha),
-			]);
-			lower = changedFiles(reviewed.base, base).filter((path) => path !== CHANGELOG && touched.has(path));
-		}
-		return { base, comment: carriedComment(newest, { sha, base, reviewedBase: reviewed.base, lower }) };
-	};
-	if (onHead && reviewedAgainst(own, { url: onHead.url, record: onHead.record, approved })) {
-		// The status names the comment, not its text. GitHub gives the time of an edit in seconds, so "edited" can miss one.
-		if (present) {
-			fetch(target, sha, record.sha);
-			const { reason, comment } = copy();
-			if (!holdsText(present, comment)) return no(reason ?? otherText);
-		}
+	// The gate itself reviewed the head. A carried record gets the full proof each time, also with its status: that status
+	// tells nothing about a run of the gate at the same time.
+	if (!present && record.sha === sha && !Object.hasOwn(record, 'layer')) {
 		console.log(`#${pr}: the Codex record (${record.verdict}) is on the head ${sha.slice(0, 7)}, with its status.`);
 		// The label of an approval is wrong here. Beside another gate label it stays: that one can be a decision of a person.
 		if (post && !approved && gates.join() === 'gate/codex-approved') setLabel();
@@ -329,27 +304,50 @@ function main(argv) {
 	const cited = (commit) => configuredFiles(conf, 'spec').flatMap((path) => requirementBlocks(show(commit, path), record.requirements)).join('\n');
 	if (cited(rules) !== cited(tip)) return no(`the specification of a cited requirement (${record.requirements.join(', ')}) changed on ${target} since the review.`);
 
-	const { reason, base, comment } = copy();
-	if (reason) return no(reason);
+	const bases = git('merge-base', '--all', tip, sha).split('\n').filter(Boolean);
+	if (bases.length !== 1) return no(`the head has ${bases.length} merge bases with ${target}, not one.`);
+	const [base] = bases;
+	let lower = [];
+	if (Object.hasOwn(record, 'layer')) {
+		const number = record.layer.slice(1).split(' ')[0];
+		const below = api(`repos/{owner}/{repo}/pulls/${number}`);
+		if (below.merged !== true || !SHA.test(below.merge_commit_sha ?? '') || !isAncestor(below.merge_commit_sha, base)) return no(`the head does not hold the merge of #${number}, the layer below that Codex relied on.`);
+		// The files of the layers below as Codex read them, and those of the merge of the layer directly below.
+		const touched = new Set([
+			...changedFiles(git('merge-base', reviewed.base, base), reviewed.base),
+			...changedFiles(`${below.merge_commit_sha}^1`, below.merge_commit_sha),
+		]);
+		lower = changedFiles(reviewed.base, base).filter((path) => path !== CHANGELOG && touched.has(path));
+	}
 	const reasons = treeDifferences({ reviewedBase: reviewed.base, reviewed: record.sha, base, sha });
-	for (const line of reasons) console.log(`- ${line}`);
+	for (const reason of reasons) console.log(`- ${reason}`);
 	if (reasons.length) return no(`the head is not the merge of ${target} and the change that Codex reviewed at ${record.sha.slice(0, 7)}.`);
 
-	if (present && !holdsText(present, comment)) return no(otherText);
+	const comment = carriedComment(newest, { sha, base, reviewedBase: reviewed.base, lower });
+	if (present && !holdsText(present, comment)) return no('the head has a carried record with another text than this script writes.');
 	console.log(`#${pr}: ${sha.slice(0, 7)} holds the same change as ${record.sha.slice(0, 7)} (${record.verdict}).${present ? ' The carried record is on the head.' : ''}`);
 	if (!post) return done;
+	// A run of the gate that started since the check above counts more. So the statuses are read again before the first write
+	// and after the last one. A status that the gate writes later than that stands above the one of this script.
+	const newer = () => statusesOf(sha).filter((status) => !own.some((entry) => entry.id === status.id));
+	const ofGate = (status) => !CARRIED_STATUS.test(status.description ?? '');
+	if (newer().some(ofGate)) return no('the gate ran on the head meanwhile.');
 	const url = present?.url ?? send(`repos/{owner}/{repo}/issues/${pr}/comments`, { body: comment }).html_url;
 	// The same order as the gate: the label before the status, so a failed move never leaves a success status behind.
-	setLabel();
-	try {
-		send(`repos/{owner}/{repo}/statuses/${sha}`, {
-			state: approved ? 'success' : 'failure', context: CONTEXTS[0], target_url: url,
-			// At most 140 characters, the limit of GitHub.
-			description: `Codex: ${record.verdict}, carried from ${record.sha.slice(0, 7)} (base ${base}, rules ${tip})`,
-		});
+	if (gates.join() !== (approved ? 'gate/codex-approved' : 'gate/owner')) setLabel();
+	const setStatus = (state, description) => send(`repos/{owner}/{repo}/statuses/${sha}`, { state, context: CONTEXTS[0], target_url: url, description });
+	if (!present || !reviewedAgainst(own, { url, record: present.record, approved })) try {
+		// At most 140 characters, the limit of GitHub.
+		setStatus(approved ? 'success' : 'failure', `Codex: ${record.verdict}, carried from ${record.sha.slice(0, 7)} (base ${base}, rules ${tip})`);
 	} catch (error) {
 		if (!isRefused(error)) throw error;
 		console.log(`#${pr}: no status ${CONTEXTS[0]}: ${String(error.stderr).trim()}. Run this script without --post before the merge: it proves the record again.`);
+	}
+	const after = newer();
+	if (after.some(ofGate)) {
+		// The status of this script must not hide the run of the gate.
+		if (!ofGate(after[0])) setStatus('error', 'Codex: the gate ran at the same time as the carry');
+		return no('the gate ran on the head meanwhile. Its result counts.');
 	}
 	console.log(url);
 	return done;

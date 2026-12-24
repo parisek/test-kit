@@ -151,10 +151,11 @@ test('isCarried and holdsText accept the footer of the cloud proxy and no other 
 	assert.equal(isCarried(codexRecords([comment(1, {}, { body: text, updated_at: '2026-02-01T00:00:00Z' })])[0]), false);
 });
 
-test('isRefused reads only HTTP 403 as a refused write', () => {
-	assert.equal(isRefused({ stderr: 'gh: Write access is not permitted (HTTP 403)\n' }), true);
-	assert.equal(isRefused({ stderr: Buffer.from('gh: Forbidden (HTTP 403)') }), true);
-	for (const error of [{ stderr: 'gh: Server Error (HTTP 502)' }, { stderr: '' }, new Error('HTTP 403')]) assert.equal(isRefused(error), false);
+test('isRefused reads only the refusal of the cloud proxy', () => {
+	const words = 'gh: Write access to this GitHub API path is not permitted through this proxy (HTTP 403)\n';
+	assert.equal(isRefused({ stderr: words }), true);
+	assert.equal(isRefused({ stderr: Buffer.from(words) }), true);
+	for (const error of [{ stderr: 'gh: Resource not accessible by personal access token (HTTP 403)' }, { stderr: 'gh: not permitted through this proxy (HTTP 502)' }, { stderr: 'gh: Server Error (HTTP 502)' }, { stderr: '' }, new Error('HTTP 403')]) assert.equal(isRefused(error), false);
 });
 
 test('a record with a layer is valid but no approval for a merge', () => {
