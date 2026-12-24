@@ -431,8 +431,11 @@ describe('the Live page (R10.17, R10.70, R10.71, R10.76)', () => {
 		page.say({ type: 'test-kit/live-ready', load: 2 });
 		expect(await blockedAfter(9900)).toBe(false);
 		expect(await blockedAfter(200)).toBe(true);
+		// The focus on Retry moves to the pane when the state goes away.
+		wrapper.find('[data-live-unreachable=a] button').element.focus();
 		page.say({ type: 'test-kit/live-ready', load: 3 });
 		expect(await blockedAfter(0)).toBe(false);
+		expect(document.activeElement).toBe(wrapper.findAll('figure')[0].element);
 		page.say({ type: 'test-kit/live-ready' });
 		await frame.trigger('load');
 		expect(await blockedAfter(10100)).toBe(true);
@@ -461,6 +464,16 @@ describe('the Live page (R10.17, R10.70, R10.71, R10.76)', () => {
 		swap();
 		expect(toB).toHaveBeenLastCalledWith({ type: 'test-kit/live-scroll-to', ratio: 0 }, 'http://127.0.0.1:4102');
 		expect(toA).toHaveBeenCalled();
+		swap();
+		// The first message of a page can come just after its load. It does not stand for the next page.
+		const load = () => toA.mock.calls.map(([data]) => data).findLast((data) => data.type === 'test-kit/live-load').load;
+		await wrapper.findAll('iframe')[0].trigger('load');
+		say({ type: 'test-kit/live-ready' });
+		say({ type: 'test-kit/live-ready', load: load() });
+		say({ type: 'test-kit/live-scroll', ratio: 0.9 });
+		await wrapper.findAll('iframe')[0].trigger('load');
+		swap();
+		expect(toB).toHaveBeenLastCalledWith({ type: 'test-kit/live-scroll-to', ratio: 0 }, 'http://127.0.0.1:4102');
 		wrapper.unmount();
 	});
 

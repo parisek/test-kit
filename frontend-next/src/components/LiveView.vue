@@ -195,10 +195,15 @@ function answered(side, load) {
 	if (load !== undefined && load !== loads[side]) return;
 	if (load === undefined) { ratio[side] = 0; started[side] = true; }
 	clearTimeout(timers[side]);
+	// The state goes away with its button: a focus inside it moves to the pane, not to the page (PRODUCT.md, Accessibility).
+	const state = stage.value?.querySelector(`[data-live-unreachable="${side}"]`);
+	if (state?.contains(document.activeElement)) state.closest('figure').focus();
 	blocked[side] = false;
-	// The page has loaded and has its listener: it takes the ratio that waits (R10.17 item 2).
-	if (load === undefined) loading[side] = true;
-	else deliver(side);
+	if (load === undefined) { loading[side] = true; return; }
+	// The page has loaded and has its listener: it takes the ratio that waits (R10.17 item 2). Its first message can come
+	// just after its load. It then stands for this page, not for the next one.
+	started[side] = false;
+	deliver(side);
 }
 function loaded(side) {
 	clearTimeout(timers[side]);
