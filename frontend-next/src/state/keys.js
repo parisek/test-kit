@@ -37,6 +37,10 @@ export function writeShortcuts(storage, on) {
 export const KEY_HELP = [
 	{ keys: ['j'], text: 'Next item to decide (Finished run)' },
 	{ keys: ['k'], text: 'Previous item to decide (Finished run)' },
+	{ keys: ['1'], text: 'This is OK: the first action of the group (Known difference, Record decision report-only or Allowlist entry), on the card in focus' },
+	{ keys: ['2'], text: 'This is not OK: Fix, on the card in focus' },
+	{ keys: ['3'], text: 'Not sure yet: Pass on, on the card in focus' },
+	{ keys: ['4'], text: 'Not sure yet: Noise or unstable, on the card in focus' },
 	{ keys: ['s'], text: 'Sync scroll on or off (Side by side, while the focus is in the comparison)' },
 	{ keys: ['Space'], text: 'Swap the sides (Live, layout swap, outside a control)' },
 	{ keys: ['['], text: 'Show or hide the components panel (Live)' },

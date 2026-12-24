@@ -8,6 +8,8 @@ import { boundedRead } from '../server/files.js';
 import { buildPublishIndex } from './index-file.js';
 import { prepareReportEvidence } from './report.js';
 import { plainPath, MAX_REPORT_BYTES } from '../delta/store.js';
+import { relativePath } from '../report/safe.js';
+import { MAX_SIDECAR_BYTES } from '../packs/a11y/contrast.js';
 
 // The store viewer (R10.16, #312): the viewer files and `index.json` at the root of the store.
 // It reads the store in place. It copies nothing and replaces no folder. Each write is a temp file plus a rename.
@@ -19,6 +21,8 @@ export const VIEWER_MARKER = '.test-kit-viewer';
 export const MARKER_BODY = `${JSON.stringify({ tool: 'test-kit', kind: 'store-viewer', schemaVersion: 1 })}\n`;
 const ACTIVE = /\.(?:html?|xhtml|svg|js|mjs)$/i;
 const ROUNDS = 4;
+// How many sidecars of one report the index checks at the same time.
+const CHECKS_AT_ONCE = 64;
 
 const inside = (parent, child) => {
   const offset = relative(parent, child);
@@ -87,6 +91,23 @@ async function copyViewer(fs, store, fresh, written = []) {
   return true;
 }
 
+// R10.81: the contrast layer of the 2.0 viewer needs the `a11y` sidecars in place. A browser cannot check the file rules
+// of R6.48, so the index does it: a plain relative path, a regular file, no symbolic link in the path, at most 2 MiB.
+async function contrastProblem(root, report) {
+  const indexes = report.entries.flatMap(entry => [entry.artifacts, ...entry.viewports.map(row => row.artifacts)]).map(artifacts => artifacts?.a11y);
+  const paths = indexes.map(index => index?.evidence?.src).filter(src => src !== undefined && src !== null);
+  const fails = async src => {
+    if (!relativePath(src)) return true;
+    try { return (await plainPath(root, join(root, src))).size > MAX_SIDECAR_BYTES; } catch { return true; }
+  };
+  for (let at = 0; at < paths.length; at += CHECKS_AT_ONCE) {
+    const part = paths.slice(at, at + CHECKS_AT_ONCE);
+    const bad = part[(await Promise.all(part.map(fails))).indexOf(true)];
+    if (bad !== undefined) return `has missing or oversized evidence, or a symbolic link in its path (${bad})`;
+  }
+  return null;
+}
+
 // A report is listed with a path only when the viewer can read its evidence in place without active content.
 // Returns null when the report is usable, else the reason. `tests` uses it too, so a report without a path in the
 // index is a gap in the CLI history as well (R10.60, R11.32).
@@ -114,7 +135,7 @@ export async function reportProblem(store, id) {
       if (!info.isFile() || info.size > descriptor.maxBytes) return `has missing or oversized evidence (${src})`;
     } catch { return `has missing or oversized evidence (${src})`; }
   }
-  return null;
+  return contrastProblem(root, prepared.report);
 }
 
 async function build(store, now) {

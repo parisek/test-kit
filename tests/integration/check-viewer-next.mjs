@@ -9,6 +9,7 @@ import { readFileSync } from 'node:fs';
 import { extname, join, normalize } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium } from '@playwright/test';
+import { METRICS, comparePerformance, performanceSettings, summarizeSamples } from '../../src/perf/model.js';
 
 const CSP = "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'";
 const serveSource = await readFile(new URL('../../src/server/serve.js', import.meta.url), 'utf8');
@@ -54,10 +55,16 @@ const ATLAS_INDEX = JSON.stringify({
 	runs: [],
 });
 // R10.64: the atlas store holds one component target too, a copy of the home entry, so Component has a target and a strip.
+const SETTINGS = `sha256:${'a'.repeat(64)}`;
 const ATLAS_REPORT = (() => {
 	const report = JSON.parse(REPORT);
 	const home = report.entries.find((entry) => entry.id === 'home');
 	report.entries.unshift({ ...structuredClone(home), id: 'card', kind: 'component', title: 'Card' });
+	// R10.80 to R10.85: the page has contrast and a pair of two environments for speed, so both scales draw.
+	const provenance = (src) => ({ src, tool: 'test-kit', version: '1.0.0', settingsHash: SETTINGS });
+	const cell = home.viewports[0];
+	cell.artifacts.a11y = { state: 'complete', evidence: provenance('runs/b/a11y/home.json'), result: { violations: true, checks: 1 } };
+	cell.artifacts.lighthouse = { state: 'incompatible', a: provenance('runs/a/lh.json'), b: provenance('runs/b/lh.json'), diff: { ...provenance('diff/lh.json'), changed: false } };
 	return JSON.stringify(report);
 })();
 // R10.70: /live/ serves the build with a live.json of two side servers, as `serve --live` does. Each side page sends
@@ -76,6 +83,18 @@ const LIVE = JSON.stringify({
 	viewports: [{ id: 'desktop', width: 1440, height: 900 }, { id: 'mobile', width: 390, height: 844 }],
 });
 const LIVE_CSP = `${CSP}; frame-src ${sides.map(({ origin }) => origin).join(' ')}`;
+const ATLAS_SIDECARS = (() => {
+	const node = (result, ratio, selector) => ({ result, selector, ratio, expected: 4.5, foreground: '#777777', background: '#ffffff', fontSizePx: 16, fontWeight: 'normal' });
+	const side = (value) => ({ state: 'captured', settingsHash: SETTINGS, version: '13', browserVersion: '145', metrics: summarizeSamples([value, value * 1.5, value * 2].map((lcp) => Object.fromEntries(Object.keys(METRICS).map((key) => [key, key === 'lcp_ms' ? lcp : 0.1]))), 3) });
+	const a = side(1200), b = side(2400), settings = performanceSettings();
+	const speed = { ...comparePerformance(a, b, { environmentA: 'local', environmentB: 'production', budgets: { lcp_ms: 2500 } }), budgets: { lcp_ms: 2500 },
+		a: { settings, metrics: a.metrics, suspect: false }, b: { settings, metrics: b.metrics, suspect: false },
+		facts: { a: null, b: { weight: { median: 2048000, min: 1948000, max: 2148000, samples: 3 }, lcpElement: { selector: `main > ${'x'.repeat(200)}`, label: 'Hero', samples: 3, agree: true } } } };
+	return {
+		'runs/b/a11y/home.json': JSON.stringify({ status: 'complete', contrast: { version: 1, omitted: 3, nodes: [node('violation', 2.1, `.${'y'.repeat(250)}`), node('incomplete', null, '.z')] } }),
+		'diff/lh.json': JSON.stringify(speed),
+	};
+})();
 const server = createServer(async (req, res) => {
 	let path = decodeURIComponent(new URL(req.url, 'http://127.0.0.1').pathname);
 	if (path === '/atlas/index.json') {
@@ -85,6 +104,11 @@ const server = createServer(async (req, res) => {
 	if (ATLAS_IDS.slice(1).some((id) => path === `/atlas/reports/${id}/report.json`)) {
 		res.writeHead(200, { 'Content-Type': 'application/json', 'Content-Security-Policy': CSP });
 		return res.end(ATLAS_REPORT);
+	}
+	const sidecar = Object.keys(ATLAS_SIDECARS).find((name) => path === `/atlas/reports/${ATLAS_IDS[1]}/${name}`);
+	if (sidecar) {
+		res.writeHead(200, { 'Content-Type': 'application/json', 'Content-Security-Policy': CSP });
+		return res.end(ATLAS_SIDECARS[sidecar]);
 	}
 	if (path.startsWith('/atlas/')) path = path.slice('/atlas'.length);
 	// R10.72, R10.73: the Live store holds the atlas index and reports, so the page has a comparison report.
@@ -268,6 +292,21 @@ try {
 		assert.equal(await page.locator('[data-card]').count(), 2, 'the v4 fixture has two scopes to decide');
 		await page.keyboard.press('j');
 		assert.equal(await page.evaluate(() => document.activeElement?.hasAttribute('data-card')), true, 'j focuses the first card (R10.29)');
+		// R10.40 to R10.42: key 4 on the card in focus copies the re-capture command and adds it to Collected.
+		await page.keyboard.press('4');
+		await page.waitForSelector('[data-collected-count]');
+		assert.equal(await page.locator('[data-collected-count]').textContent(), '1 re-capture', 'key 4 adds the re-capture command to Collected');
+		// DESIGN.md "Layout": the decision group of the card in focus sits in the context column; j moves it to the next card.
+		assert.equal(await page.locator('[data-context] [data-decisions]').count(), 1, 'the context column holds the decision group of the card in focus');
+		// PRODUCT.md: "Decide" on the first card moves the focus to its group, and the next Tab reaches an action of it.
+		await page.locator('[data-to-group]').first().press('Enter');
+		await page.keyboard.press('Tab');
+		assert.equal(await page.evaluate(() => Boolean(document.activeElement?.closest('[data-decisions]'))), true, 'Tab after "Decide" reaches the decision group');
+		await page.locator('[data-card]').first().focus();
+		const firstItem = await page.locator('[data-decide-item]').textContent();
+		await page.keyboard.press('j');
+		assert.notEqual(await page.locator('[data-decide-item]').textContent(), firstItem, 'j moves the decision group to the next card');
+		await page.keyboard.press('k');
 		const [main, context] = await page.evaluate(() => ['.tk-main-column', '[data-context]'].map((sel) => document.querySelector(sel).getBoundingClientRect()).map((r) => ({ left: r.left, right: r.right, top: r.top, bottom: r.bottom })));
 		if (width >= 1024) assert.ok(context.left >= main.right, 'the context column sits at the right at 1024 px and wider (DESIGN.md)');
 		else assert.ok(context.top >= main.bottom, 'the context column sits under the main column below 1024 px (DESIGN.md)');
@@ -514,6 +553,45 @@ try {
 		assert.deepEqual(await page.evaluate(() => window.__violations), [], `no CSP violation on Live at ${width} px`);
 		await page.close();
 	}
+	// R10.80 to R10.86: the contrast and speed layers with their scales, under the CSP, without sideways scroll, with
+	// 44 px hit areas on a coarse pointer at 390 px. A layer column of Tests reads its sidecars on a click (R10.85).
+	for (const width of [390, 1440]) {
+		const page = await browser.newPage({ viewport: { width, height: 800 }, hasTouch: width === 390, isMobile: width === 390 });
+		await page.addInitScript(() => {
+			window.__violations = [];
+			document.addEventListener('securitypolicyviolation', (e) => window.__violations.push(`${e.violatedDirective} ${e.blockedURI}`));
+		});
+		const checkLayer = async (name) => {
+			const scroll = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+			assert.ok(scroll <= 0, `no horizontal page scroll on ${name} at ${width} px, got ${scroll}`);
+			if (width !== 390) return;
+			const missed = await page.evaluate(() => [...document.querySelectorAll('nav a, button, main a, header a')].filter((el) => {
+				el.scrollIntoView({ block: 'center', inline: 'center' });
+				const r = el.getBoundingClientRect();
+				const cx = r.left + r.width / 2, cy = r.top + r.height / 2;
+				return [[cx, cy - 21], [cx, cy + 21], [cx - 21, cy], [cx + 21, cy]].map(([x, y]) => document.elementFromPoint(x, y)).some((hit) => !el.contains(hit));
+			}).map((el) => el.textContent.trim().slice(0, 30) || el.tagName));
+			assert.deepEqual(missed, [], `every control of ${name} has a 44 px hit area on a coarse pointer at 390 px (R10.28)`);
+		};
+		await page.goto(`${url}atlas/#tests`);
+		await page.click('[data-read-layer=contrast]');
+		await page.waitForSelector('[data-read-layer=contrast]', { state: 'detached' });
+		assert.equal((await page.locator('[data-row=home] [data-layer-cell=contrast]').textContent()).trim(), 'at least 1 below the limit');
+		await checkLayer('Tests with layer columns');
+		await page.click('[data-row=home] [data-layer-cell=contrast] a');
+		await page.waitForSelector('[data-page-filter]');
+		assert.equal(await page.evaluate(() => window.location.hash), '#layer/contrast?page=home', 'a cell opens the layer of its page (R10.85)');
+		assert.ok(await page.locator('[data-ratio-scale] svg').isVisible(), 'the ratio scale draws (R10.81)');
+		await checkLayer('Contrast');
+		await page.evaluate(() => { window.location.hash = '#layer/speed'; });
+		await page.waitForSelector('[data-layer=speed] [data-apart]');
+		const bar = await page.locator('[data-metric=lcp_ms] [data-measure-side=B] .tk-scale-range').evaluate((el) => { const r = el.getBoundingClientRect(); return [Math.round(r.width), Math.round(r.height)]; });
+		assert.ok(bar[0] > 20 && bar[1] > 4, `the measure bar draws its range (R10.82), got ${bar}`);
+		await checkLayer('Speed');
+		assert.deepEqual(await page.evaluate(() => window.__violations), [], `no CSP violation on the site layers at ${width} px`);
+		if (process.env.SHOTS) for (const [name, hash] of [['tests', '#tests'], ['contrast', '#layer/contrast'], ['speed', '#layer/speed']]) { await page.goto(`${url}atlas/${hash}`); await page.waitForTimeout(400); await page.screenshot({ path: `${process.env.SHOTS}/${name}-${width}.png`, fullPage: true }); }
+		await page.close();
+	}
 	// R10.26: an unknown hash opens the nearest valid level with a notice and marks its navigation item.
 	const linked = await browser.newPage({ viewport: { width: 1440, height: 800 } });
 	await linked.goto(`${url}store/#bogus`);
@@ -523,7 +601,7 @@ try {
 	await linked.waitForSelector('[data-notice]', { state: 'detached' });
 	assert.equal(await linked.locator('nav a[aria-current=page]').textContent(), 'Tests', 'a page link marks Tests (R10.22)');
 	await linked.close();
-	console.log('viewer-next: CSP clean, tooltip and theme work, bottom bar at 390 px, 44 px touch targets at 768, 390 and 360 px, hash router notice, Runs from index.json, run chip, header path and Run review, thumbnails, Evidence with screenshots, modes, zoom, marks and sync scroll, Tests atlas with its filter, Component with its run strip and tabs, Page with its tabs, Finished run with keys and key help, Live with two side frames, no horizontal scroll');
+	console.log('viewer-next: CSP clean, tooltip and theme work, bottom bar at 390 px, 44 px touch targets at 768, 390 and 360 px, hash router notice, Runs from index.json, run chip, header path and Run review, thumbnails, Evidence with screenshots, modes, zoom, marks and sync scroll, Tests atlas with its filter, Component with its run strip and tabs, Page with its tabs, Finished run with keys, decision group, Collected and key help, site layers with their scales, Live with two side frames, no horizontal scroll');
 } finally {
 	await browser.close();
 	server.close();

@@ -1,0 +1,336 @@
+#!/usr/bin/env bash
+# Tests of carry-record.mjs with real git repositories and a fake gh binary. Run by test.sh.
+# Needs bash, git 2.41 or newer, node and jq. No network.
+set -euo pipefail
+
+if ! git --attr-source=4b825dc642cb6eb9a060e54bf8d69288fbee4904 version >/dev/null 2>&1; then
+	echo "skip carry: $(git --version) is older than 2.41"
+	[ -z "${CI:-}" ] || exit 1
+	exit 0
+fi
+
+HERE=$(cd "$(dirname "$0")" && pwd)
+T=$(cd "$(mktemp -d)" && pwd -P)
+trap 'rm -rf "$T"' EXIT
+fail=0
+pass() { echo "ok   $1"; }
+bad() { echo "FAIL $1"; fail=1; }
+
+git init -q --bare -b main "$T/origin.git"
+git init -q -b main "$T/wt"
+g() { git -C "$T/wt" -c user.name=t -c user.email=t@example.com -c merge.conflictStyle=merge "$@"; }
+g remote add origin "$T/origin.git"
+commit() { g add -A && g commit -q -m "$1" && g rev-parse HEAD; }
+push() { g -c push.negotiate=false push -q origin "$@" 2>/dev/null; }
+# changelog <unreleased lines...>: the file with these lines under [Unreleased] and one released section.
+changelog() { { printf '# Changelog\n\n## [Unreleased]\n\n'; printf -- '- %s\n' "$@"; printf '\n## [1.0.0]\n\n- First.\n'; } > "$T/wt/CHANGELOG.md"; }
+
+# main holds the scripts of this checkout, the rule files and three blocks with the same lines.
+mkdir -p "$T/wt/src" "$T/wt/scripts/process" "$T/wt/docs/skills" "$T/wt/.agent"
+cp "$HERE/carry-record.mjs" "$HERE/records.mjs" "$HERE/gate-label.sh" "$T/wt/scripts/process/"
+printf 'spec = docs/specification.md\ndesign_files = DESIGN.md\n' > "$T/wt/.agent/project.conf"
+for f in AGENTS.md DESIGN.md docs/process.md docs/vision.md docs/skills/vision-check.md; do echo "rule" > "$T/wt/$f"; done
+printf -- '- R1.1 One.\n- R1.2 Two.\n' > "$T/wt/docs/specification.md"
+block() { printf '  %s:\n    a: 1\n    b: 1\n    c: 1\n    d: 1\n%s    e: 1\n    f: 1\n    g: 1\n' "$1" "${2:-}"; }
+{ echo 'jobs:'; block test; block publish; } > "$T/wt/src/ci.yml"
+echo other > "$T/wt/src/other.js"
+changelog zero
+M0=$(commit base); push main
+# A clone that knows only main at M0, as a cloud session does. The script must fetch every other commit.
+git clone -q --single-branch "$T/origin.git" "$T/run"
+git clone -q --single-branch "$T/origin.git" "$T/mine"
+echo '// a change of the pull request' >> "$T/mine/scripts/process/carry-record.mjs"
+git clone -q --single-branch "$T/origin.git" "$T/mine2"
+echo '# a change of the pull request' >> "$T/mine2/scripts/process/gate-label.sh"
+git clone -q --single-branch "$T/origin.git" "$T/mine3"
+echo '// a change of the pull request' >> "$T/mine3/scripts/process/records.mjs"
+ln -s "$T/run" "$T/link"
+
+# PR 7 against main: one changed file, one new file, one changelog line.
+g checkout -q -b feature
+{ echo 'jobs:'; block test "$(printf '    note: 1\nx')"; block publish; } | sed 's/^x    e/    e/' > "$T/wt/src/ci.yml"
+echo new > "$T/wt/src/new.js"
+changelog feature zero
+OLD=$(commit feature)
+
+# main moves: the same place of the changelog, another file, and a line far away in the same file.
+g checkout -q main
+changelog main zero
+echo moved > "$T/wt/src/other.js"
+echo '  last: 1' >> "$T/wt/src/ci.yml"
+M1=$(commit main1); push main
+
+# merged <branch> <from> <changelog command...>: merge main into <from> and resolve the changelog.
+merged() {
+	local name=$1 from=$2; shift 2
+	g checkout -q -B "$name" "$from"
+	g merge -q --no-commit main >/dev/null 2>&1 || true
+	"$@"
+}
+both() { changelog main feature zero; }
+merged good "$OLD" both; GOOD=$(commit merge)
+merged evil "$OLD" both; echo evil >> "$T/wt/src/new.js"; EVIL=$(commit merge)
+merged extra "$OLD" both; echo extra > "$T/wt/src/extra.js"; EXTRA=$(commit merge)
+merged lost "$OLD" both; echo other > "$T/wt/src/other.js"; LOST=$(commit merge)
+# The added line moves from the job "test" to the job "publish": same three lines around it, same heading.
+merged moved "$OLD" both; { echo 'jobs:'; block test; block publish "$(printf '    note: 1\nx')"; echo '  last: 1'; } | sed 's/^x    e/    e/' > "$T/wt/src/ci.yml"; MOVED=$(commit merge)
+merged mode "$OLD" both; chmod +x "$T/wt/src/new.js"; MODE=$(commit merge)
+released() { printf '# Changelog\n\n## [Unreleased]\n\n- main\n- zero\n\n## [1.0.0]\n\n- feature\n- First.\n' > "$T/wt/CHANGELOG.md"; }
+merged released "$OLD" released; RELEASED=$(commit merge)
+heading() { both; echo '### Not reviewed' >> "$T/wt/CHANGELOG.md"; }
+merged heading "$OLD" heading; HEADING=$(commit merge)
+other_entry() { changelog main featured zero; }
+merged entry "$OLD" other_entry; ENTRY=$(commit merge)
+merged clmode "$OLD" both; chmod +x "$T/wt/CHANGELOG.md"; CLMODE=$(commit merge)
+# Two entries that differ only in a byte that is not UTF-8.
+g checkout -q -b raw "$M0"; changelog "$(printf 'raw \377')" zero; RAW=$(commit raw)
+raw() { changelog main "$(printf 'raw \376')" zero; }
+merged raw-new "$RAW" raw; RAW_NEW=$(commit merge)
+# A conflict in a code file, resolved as the merge driver "union" does.
+g checkout -q -b union "$M0"; echo '  mine: 1' >> "$T/wt/src/ci.yml"; UNION=$(commit union)
+union() { { echo 'jobs:'; block test; block publish; echo '  last: 1'; echo '  mine: 1'; } > "$T/wt/src/ci.yml"; }
+merged union-new "$UNION" union; UNION_NEW=$(commit merge)
+# A second merge after GOOD, with one commit between them.
+g checkout -q -b twice "$GOOD"; g commit -q --allow-empty -m again; TWICE=$(g rev-parse HEAD)
+# The same tree without the reviewed commit in its history.
+g checkout -q -b rewritten main; g rm -q -r . && g checkout -q "$GOOD" -- . ; REWRITTEN=$(commit rewritten)
+
+# A stack: layer one is squash-merged to main, then layer two merges main.
+g checkout -q -b layer-one main
+echo one > "$T/wt/src/one.js"; ONE=$(commit one)
+g checkout -q -b layer-two
+echo two >> "$T/wt/src/one.js"; echo two > "$T/wt/src/two.js"; TWO=$(commit two)
+g checkout -q main
+g merge -q --squash layer-one >/dev/null && M2=$(commit "squash one"); push main
+g checkout -q -B layer-two-new "$TWO"
+g merge -q --no-commit main >/dev/null 2>&1 || true
+g checkout -q "$TWO" -- src/one.js
+TWO_NEW=$(commit merge)
+push --all
+# A clone with a cut history. The script must complete it.
+git clone -q --depth 1 "file://$T/origin.git" "$T/shallow" 2>/dev/null
+# A checkout whose attributes pick another merge driver.
+git clone -q "$T/origin.git" "$T/attributes"
+echo 'src/ci.yml merge=union' > "$T/attributes/.gitattributes"
+
+mkdir -p "$T/bin" "$T/api"
+cat > "$T/bin/gh" <<'FAKE'
+#!/usr/bin/env bash
+# Reads: files of $GH_T/api, one JSON array for each page. Writes: logged to $GH_T/posted. GH_BREAK names a write that fails.
+[ "$1" = api ] || exit 1
+page() { case "$1" in *"&page=1") cat "$2" 2>/dev/null || echo '[]' ;; *"&page=2") cat "${2%.json}-2.json" 2>/dev/null || echo '[]' ;; *) echo '[]' ;; esac; }
+case "$*" in
+	*"/comments --method POST"*)
+		cat > "$GH_T/comment.json"; echo comment >> "$GH_T/posted"
+		jq '. + [{id: 99, html_url: "https://example.invalid/new", author_association: "OWNER", created_at: "2026-02-01T00:00:00Z", updated_at: "2026-02-01T00:00:00Z", body: $c[0].body}]' \
+			--slurpfile c "$GH_T/comment.json" "$GH_T/api/comments.json" > "$GH_T/tmp" && mv "$GH_T/tmp" "$GH_T/api/comments.json"
+		echo '{"html_url":"https://example.invalid/new"}' ;;
+	*"/statuses/"*" --method POST"*) [ "${GH_BREAK:-}" = status ] && exit 1; echo "status ${2##*/}" >> "$GH_T/posted"; cat > "$GH_T/status.json"; echo '{}' ;;
+	*"-X DELETE"*) : ;;
+	*"/labels -f "*) [ "${GH_BREAK:-}" = label ] && exit 1; echo label >> "$GH_T/posted"; echo "${4#labels[]=}" > "$GH_T/label" ;;
+	*"/labels?"*) cat "$GH_T/label" ;;
+	*"/comments?"*) page "$2" "$GH_T/api/comments.json" ;;
+	*"/statuses?"*) sha=${2#*/commits/}; sha=${sha%%/*}; page "$2" "$GH_T/api/statuses-$sha.json" ;;
+	*"/pulls/7") cat "$GH_T/api/pull.json" ;;
+	*"/pulls/5") cat "$GH_T/api/lower.json" ;;
+	*) echo "unexpected: $*" >&2; exit 1 ;;
+esac
+FAKE
+chmod +x "$T/bin/gh"
+export PATH="$T/bin:$PATH" GH_T="$T"
+
+URL=https://example.invalid/old
+# record <sha> <verdict> <tier> <layer or empty>: the comment body of a Codex record.
+record() {
+	jq -n --arg sha "$1" --arg v "$2" --argjson t "$3" --arg l "$4" '
+		({mode: "pr", reviewer: "codex", sha: $sha, verdict: $v, principle: 1, tier: $t, requirements: ["R1.1"], default_behavior: "none", evidence: ["git diff"],
+			unverified: ["none"], security: "none", unexpected_files: "none", tests: "present", risk: "none", citations: ["src/a.js:20"]}
+			+ (if $l == "" then {} else {layer: $l} end))
+		| "<!-- agent:review -->\n```json\n" + tojson + "\n```\n\n- No findings."'
+}
+status() { # status <sha> <context> <state> <description> <url>: one status in front of the others
+	local file="$T/api/statuses-$1.json"; [ -f "$file" ] || echo '[]' > "$file"
+	jq --arg c "$2" --arg s "$3" --arg d "$4" --arg u "$5" '[{context: $c, state: $s, description: $d, target_url: $u}] + .' "$file" > "$T/tmp" && mv "$T/tmp" "$file"
+}
+# setup <head> <reviewed SHA> <left side of the reviewed diff> [<verdict>] [<tier>] [<layer>]
+# LOWER: the merge commit of the layer below, #5.
+setup() {
+	rm -f "$T/posted" "$T/comment.json" "$T/status.json" "$T/label" "$T"/api/*
+	local state=success words="Codex: fits" context=review/codex
+	[ "${4:-fits}" = fits ] || { state=failure; words="Codex: $4, no approval"; }
+	[ -z "${6:-}" ] || context=review/codex-stack
+	jq -n --arg sha "$1" '{state: "open", labels: [{name: "lane:viewer"}], head: {sha: $sha, repo: {full_name: "o/r"}}, base: {ref: "main", repo: {full_name: "o/r", default_branch: "main"}}}' > "$T/api/pull.json"
+	status "$2" "$context" pending "Codex review running" ""
+	status "$2" "$context" "$state" "$words (base $3, rules $M0)" "$URL"
+	jq -n --arg sha "${LOWER:-$M2}" '{state: "closed", merged: true, merge_commit_sha: $sha}' > "$T/api/lower.json"
+	jq -n --arg u "$URL" --argjson b "$(record "$2" "${4:-fits}" "${5:-2}" "${6:-}")" \
+		'[{id: 1, html_url: $u, author_association: "OWNER", created_at: "2026-01-01T00:00:00Z", updated_at: "2026-01-01T00:00:00Z", body: $b}]' > "$T/api/comments.json"
+}
+edit() { jq "$2" "$T/api/$1" > "$T/tmp" && mv "$T/tmp" "$T/api/$1"; }
+newer() { # newer <sha> <verdict>: a second, newer Codex record
+	jq --argjson b "$(record "$1" "$2" 2 "")" '. + [.[0] | .id = 2 | .html_url = "u2" | .created_at = "2026-01-03T00:00:00Z" | .updated_at = .created_at | .body = $b]' "$T/api/comments.json" > "$T/tmp" && mv "$T/tmp" "$T/api/comments.json"
+}
+carry() { rc=0; out=$(cd "${FROM:-$T/run}" && node "${FROM:-$T/run}/scripts/process/carry-record.mjs" 7 "$@" 2>&1) || rc=$?; }
+# no_carry <name> <output pattern> [<exit code>]: nothing is posted.
+no_carry() {
+	carry --post
+	if [ "$rc" -eq "${3:-1}" ] && [ ! -f "$T/posted" ] && grep -qE "$2" <<<"$out"; then pass "carry: $1"; else bad "carry: $1 (exit $rc): $out"; fi
+}
+
+setup "$GOOD" "$OLD" "$M0"; carry
+if [ "$rc" -eq 0 ] && [ ! -f "$T/posted" ] && grep -q 'holds the same change' <<<"$out"; then
+	pass "carry: without --post nothing is posted"
+else bad "carry: dry run (exit $rc): $out"; fi
+carry --post
+jq -r .body "$T/comment.json" > "$T/comment.md" 2>/dev/null || true
+if [ "$rc" -eq 0 ] && [ "$(cat "$T/label")" = gate/codex-approved ] && [ "$(paste -sd, "$T/posted")" = "comment,label,status $GOOD" ] \
+	&& [ "$(jq -r '.state + " " + .context + " " + .target_url' "$T/status.json")" = "success review/codex https://example.invalid/new" ] \
+	&& [ "$(jq -r .description "$T/status.json")" = "Codex: fits, carried from ${OLD:0:7} (base $M1, rules $M2)" ]; then
+	pass "carry: a merge of main that keeps the change moves the record, the label and the status, in this order"
+else bad "carry: post (exit $rc): $out"; fi
+if node "$HERE/check-record.mjs" "$T/comment.md" --sha "$GOOD" | grep -q 'Counts as an approval' && grep -q "$URL" "$T/comment.md" && grep -q "the merge of $M1 and the reviewed change $M0..$OLD" "$T/comment.md"; then
+	pass "carry: the new comment is a valid record of the new head that links the old one"
+else bad "carry: comment ($(cat "$T/comment.md"))"; fi
+setup "$GOOD" "$OLD" "$M0"; FROM="$T/link" carry --post
+[ "$rc" -eq 0 ] && [ -f "$T/posted" ] && pass "carry: a call through a symbolic link runs" || bad "carry: symbolic link (exit $rc): $out"
+setup "$GOOD" "$OLD" "$M0"; git -C "$T/run" config diff.relative true; rc=0; out=$(cd "$T/run/docs" && node ../scripts/process/carry-record.mjs 7 2>&1) || rc=$?
+[ "$rc" -eq 0 ] && pass "carry: a call from a subfolder runs" || bad "carry: subfolder (exit $rc): $out"
+
+# The head is not the merge of main and the reviewed change.
+setup "$EVIL" "$OLD" "$M0"; no_carry "a merge commit that changes a file of the change does not count" 'src/new.js: it differs'
+setup "$EXTRA" "$OLD" "$M0"; no_carry "a merge commit that adds a file does not count" 'src/extra.js: it differs'
+setup "$LOST" "$OLD" "$M0"; no_carry "a merge commit that drops a change of main does not count" 'src/other.js: it differs'
+setup "$MOVED" "$OLD" "$M0"; no_carry "a line that moves to an equal block does not count" 'src/ci.yml: it differs'
+setup "$MODE" "$OLD" "$M0"; no_carry "another file mode does not count" 'src/new.js: it differs'
+setup "$CLMODE" "$OLD" "$M0"; no_carry "another file mode of the changelog does not count" 'CHANGELOG.md: it differs'
+setup "$RAW_NEW" "$RAW" "$M0"; no_carry "a changelog byte that is not UTF-8 counts" 'the entries of this pull request changed'
+setup "$UNION_NEW" "$UNION" "$M0"; FROM="$T/attributes" no_carry "a merge driver of the checkout does not count" 'src/ci.yml: the merge has a conflict'
+setup "$RELEASED" "$OLD" "$M0"; no_carry "a changelog line that lands in a released section does not count" 'outside the section \[Unreleased\]'
+setup "$HEADING" "$OLD" "$M0"; no_carry "a new heading in a released section does not count" 'outside the section \[Unreleased\]'
+setup "$ENTRY" "$OLD" "$M0"; no_carry "a changed changelog entry does not count" 'the entries of this pull request changed'
+setup "$REWRITTEN" "$OLD" "$M0"; no_carry "a rewritten branch does not count" 'does not hold the reviewed commit'
+
+# A stack.
+setup "$TWO_NEW" "$TWO" "$ONE" fits 2 "#5 $ONE"; carry --post
+jq -r .body "$T/comment.json" > "$T/comment.md" 2>/dev/null || true
+if [ "$rc" -eq 0 ] && [ "$(jq -r .context "$T/status.json")" = review/codex ] && grep -q "(base $M2, rules" "$T/status.json" \
+	&& ! grep -q 'Not verified' "$T/comment.md" && node "$HERE/check-record.mjs" "$T/comment.md" --sha "$TWO_NEW" | grep -q 'Counts as an approval\.$'; then
+	pass "carry: a layer becomes a full approval after the layer below is merged"
+else bad "carry: stack (exit $rc): $out"; fi
+setup "$TWO" "$TWO" "$ONE" fits 2 "#5 $ONE"; no_carry "a layer that only gets the base main waits for the merge" 'does not hold the merge of #5'
+for state in pending error; do
+	setup "$TWO_NEW" "$TWO" "$ONE" fits 2 "#5 $ONE"; status "$TWO" review/codex "$state" "x" ""
+	no_carry "a later run for main on the reviewed layer ($state) replaces the record" 'is the newest one there'
+done
+setup "$TWO_NEW" "$TWO" "$ONE" fits 2 "#5 $ONE"; edit lower.json '.merged = false'; no_carry "a layer below that is closed without a merge stops the carry" 'does not hold the merge of #5'
+LOWER=$ONE setup "$TWO_NEW" "$TWO" "$ONE" fits 2 "#5 $ONE"; no_carry "a layer below that is merged into another branch stops the carry" 'does not hold the merge of #5'
+
+# Verdicts.
+setup "$GOOD" "$OLD" "$M0" needs-owner 3; edit pull.json '.labels += [{name: "gate/owner"}]'; carry --post
+if [ "$rc" -eq 0 ] && [ "$(cat "$T/label")" = gate/owner ] && [ "$(jq -r .state "$T/status.json")" = failure ] && grep -q 'needs-owner' "$T/comment.json" \
+	&& [ "$(jq -r '.description | length <= 140' "$T/status.json")" = true ]; then
+	pass "carry: needs-owner stays needs-owner"
+else bad "carry: needs-owner (exit $rc): $out"; fi
+setup "$GOOD" "$OLD" "$M0" conflicts; no_carry "conflicts is not carried" 'verdict conflicts'
+setup "$GOOD" "$OLD" "$M0" fits 3; no_carry "fits with a blocker is not carried" 'is no approval'
+
+# Records and statuses that do not count.
+setup "$GOOD" "$OLD" "$M0"; edit comments.json '.[0].updated_at = "2026-01-02T00:00:00Z"'; no_carry "an edited record does not count" 'was edited'
+setup "$GOOD" "$OLD" "$M0"; edit comments.json '.[0].author_association = "NONE"'; no_carry "a record of a stranger does not count" 'no Codex record'
+setup "$GOOD" "$OLD" "$M0"; edit comments.json '.[0].body |= sub("\"principle\":1,"; "")'; no_carry "an invalid record does not count" 'is invalid'
+setup "$GOOD" "$OLD" "$M0"; edit "statuses-$OLD.json" '.[0].target_url = "https://example.invalid/other"'; no_carry "a record without its gate status does not count" 'no gate status'
+setup "$GOOD" "$OLD" "$M0"; edit "statuses-$OLD.json" '.[0].state = "failure"'; no_carry "a status that contradicts the record does not count" 'no gate status'
+setup "$GOOD" "$OLD" "$M0"; newer "$EVIL" conflicts; no_carry "only the newest Codex record counts" 'verdict conflicts'
+setup "$GOOD" "$OLD" "$M0"; newer "$EVIL" conflicts; edit comments.json '.[1].updated_at = "2026-01-04T00:00:00Z"'; no_carry "an edited newest record does not bring back an older one" 'was edited'
+setup "$GOOD" "$OLD" "$M0"; newer "$EVIL" conflicts; edit comments.json '.[1].body = "<!-- agent:review -->\nbroken"'; no_carry "a broken newest record does not bring back an older one" 'does not parse'
+setup "$GOOD" "$OLD" "$M0"; newer "$EVIL" conflicts; mv "$T/api/comments.json" "$T/tmp"; jq '[.[0]] + [range(99) | {body: "text"}]' "$T/tmp" > "$T/api/comments.json"; jq '[.[1]]' "$T/tmp" > "$T/api/comments-2.json"
+no_carry "a record on the second page of comments counts" 'verdict conflicts'
+setup "$GOOD" "$OLD" "$M0"; newer "$GOOD" conflicts; no_carry "a rejection on the head without a status does not bring back an older approval" 'Codex record without a status'
+setup "$GOOD" "$OLD" "$M0"; edit "statuses-$OLD.json" ".[0].description |= sub(\"rules .*\"; \"rules $OLD)\")"; no_carry "rules that are not on main do not count" 'is not on main'
+
+# Results and labels that came after the record.
+for state in error pending failure; do
+	setup "$GOOD" "$OLD" "$M0"; status "$GOOD" review/codex "$state" "x" ""; no_carry "a head with the gate state $state keeps it" 'already ran on the later commit'
+done
+setup "$TWICE" "$OLD" "$M0"; status "$GOOD" review/codex-stack error "Codex record held: it looks like a secret" ""; no_carry "a held record on a commit between the two heads stays held" 'already ran on the later commit'
+setup "$GOOD" "$OLD" "$M0"; edit pull.json '.labels += [{name: "gate/owner"}]'; no_carry "the label gate/owner stops an approval" 'gate/owner waits'
+setup "$GOOD" "$OLD" "$M0"; edit pull.json '.labels += [{name: "gate/codex-changes"}]'; no_carry "the label gate/codex-changes stops an approval" 'gate/codex-changes waits'
+
+# A record that is already on the head.
+setup "$OLD" "$OLD" "$M0"; carry --post
+[ "$rc" -eq 0 ] && [ ! -f "$T/posted" ] && grep -q 'already on the head' <<<"$out" && pass "carry: nothing to do for a record on the head" || bad "carry: on the head (exit $rc): $out"
+setup "$OLD" "$OLD" "$M0"; status "$OLD" review/codex error "Codex approved, but the hand-over label failed" "$URL"; no_carry "a failed hand-over on the head is no success" 'its status does not belong'
+setup "$OLD" "$OLD" "$M0" conflicts; no_carry "conflicts on the head is no success" 'verdict conflicts'
+
+# A write that fails half way. The next run finishes it and posts no second comment.
+for step in label status; do
+	setup "$GOOD" "$OLD" "$M0"; GH_BREAK=$step carry --post; first=$rc
+	carry --post
+	if [ "$first" -eq 2 ] && [ "$rc" -eq 0 ] && [ "$(grep -c comment "$T/posted")" -eq 1 ] && [ "$(jq -r .state "$T/status.json")" = success ]; then
+		pass "carry: a second run finishes a run that stopped at the $step"
+	else bad "carry: resume $step (exit $first, $rc): $out"; fi
+done
+
+setup "$GOOD" "$OLD" "$M0"; edit pull.json '.base.ref = "layer-one"'; no_carry "a layer of an open stack waits for the layer below" 'Merge the lower pull request first'
+setup "$GOOD" "$OLD" "$M0"; edit pull.json '.head.repo.full_name = "x/r"'; no_carry "a fork head is refused" 'outside this repository'
+setup "$GOOD" "$OLD" "$M0"; edit pull.json '.state = "closed"'; no_carry "a closed pull request is refused" 'not open'
+setup "$GOOD" "$OLD" "$M0"; for copy in mine mine2 mine3; do FROM="$T/$copy" no_carry "a changed copy of the script is refused ($copy)" 'Run the script from a checkout of main' 2; done
+setup "$GOOD" "$OLD" "$M0"; FROM="$T/shallow" carry
+[ "$rc" -eq 0 ] && pass "carry: a clone with a cut history gets its history first" || bad "carry: shallow clone (exit $rc): $out"
+rc=0; node "$HERE/carry-record.mjs" 7x >/dev/null 2>&1 || rc=$?
+[ "$rc" -eq 2 ] && pass "carry: usage" || bad "carry: usage (exit $rc)"
+
+# From here main moves on. Each block builds on the one before.
+# A stack whose lower layer gets a fix after the review. The fix commit has its own result, and the upper layer merges it.
+g checkout -q -b low main; echo safe > "$T/wt/src/helper.js"; LOW=$(commit low)
+g checkout -q -b high; echo high > "$T/wt/src/high.js"; HIGH=$(commit high)
+g checkout -q low; echo changed > "$T/wt/src/helper.js"; echo new > "$T/wt/src/first.js"; LOW_FIX=$(commit fix)
+g checkout -q -b high-new "$HIGH"; g merge -q -m merge low
+g checkout -q main; g merge -q --squash low >/dev/null; M3=$(commit "squash low")
+g checkout -q high-new; g merge -q -m merge main >/dev/null; HIGH_NEW=$(g rev-parse HEAD)
+push --all
+LOWER=$M3 setup "$HIGH_NEW" "$HIGH" "$LOW" fits 2 "#5 $LOW"; status "$LOW_FIX" review/codex success "Codex: fits" "u5"; carry --post
+jq -r .body "$T/comment.json" > "$T/comment.md" 2>/dev/null || true
+if [ "$rc" -eq 0 ] && grep -q '^- Not verified: the layer below (#5) has another content .*: src/first.js, src/helper.js\. ' "$T/comment.md" \
+	&& [ "$(sed -n 3p "$T/comment.md" | jq -c .unverified | grep -c 'src/helper.js')" -eq 1 ] && node "$HERE/check-record.mjs" "$T/comment.md" --sha "$HIGH_NEW" | grep -q 'Counts as an approval'; then
+	pass "carry: the record names each file of the layer below that changed after the review, and a result of that layer does not stop it"
+else bad "carry: changed lower layer (exit $rc): $out"; fi
+
+# main gets a release. A clean merge puts the entry of an open pull request under the new version.
+g checkout -q -b tail main; changelog main zero tail; TAIL=$(commit tail)
+g checkout -q -b release main
+printf '# Changelog\n\n## [Unreleased]\n\n## [1.1.0]\n\n- main\n- zero\n\n## [1.0.0]\n\n- First.\n' > "$T/wt/CHANGELOG.md"; RELEASE=$(commit release)
+g checkout -q main; echo again > "$T/wt/src/other.js"; M4=$(commit main4)
+g checkout -q -b release-new release; g merge -q -m merge main >/dev/null; RELEASE_NEW=$(g rev-parse HEAD)
+push --all
+setup "$RELEASE_NEW" "$RELEASE" "$M3"; carry
+[ "$rc" -eq 0 ] && pass "carry: a release keeps its change of the released sections" || bad "carry: release (exit $rc): $out"
+g checkout -q main; g merge -q --squash release >/dev/null 2>&1; commit "squash release" >/dev/null
+g checkout -q -b tail-new tail; g merge -q -m merge main >/dev/null; TAIL_NEW=$(g rev-parse HEAD)
+printf '# Changelog\n\n## [Unreleased]\n\n- tail\n\n## [1.1.0]\n\n- main\n- zero\n\n## [1.0.0]\n\n- First.\n' > "$T/wt/CHANGELOG.md"; g add -A; TAIL_FIXED=$(commit "move the entry")
+push --all
+setup "$TAIL_NEW" "$TAIL" "$M3"; no_carry "a clean merge that puts the entry under a new release does not count" 'outside the section \[Unreleased\]'
+setup "$TAIL_FIXED" "$TAIL" "$M3"; carry
+[ "$rc" -eq 0 ] && pass "carry: the entry back under Unreleased counts" || bad "carry: moved entry (exit $rc): $out"
+
+# main itself holds a merge commit, and the branch merged both of its parents one by one.
+g checkout -q -b side main; echo side > "$T/wt/src/side.js"; SIDE=$(commit side)
+g checkout -q main; echo five > "$T/wt/src/five.js"; M5=$(commit main5)
+g checkout -q -b cross "$TAIL_FIXED"; g merge -q -m merge "$SIDE" >/dev/null; g merge -q -m merge "$M5" >/dev/null; CROSS=$(g rev-parse HEAD)
+g checkout -q main; g merge -q --no-ff -m merge side; push --all
+setup "$CROSS" "$TAIL" "$M3"; no_carry "two merge bases with main are refused" 'has 2 merge bases'
+
+# main changes a rule after the review.
+printf -- '- R1.1 One.\n- R1.2 New.\n- R1.3 Three.\n' > "$T/wt/docs/specification.md"; commit spec >/dev/null; push --all
+setup "$GOOD" "$OLD" "$M0"; carry
+[ "$rc" -eq 0 ] && pass "carry: a change of a requirement that the record does not cite does not stop it" || bad "carry: other requirement (exit $rc): $out"
+printf -- '- R1.1 One.\n  With a new line.\n- R1.2 New.\n' > "$T/wt/docs/specification.md"; BEFORE=$(g rev-parse main); commit spec >/dev/null; push --all
+setup "$GOOD" "$OLD" "$M0"; no_carry "a new text of a cited requirement needs Codex again" 'a cited requirement \(R1.1\) changed on main'
+push "$BEFORE:refs/tags/main"
+rm -rf "$T/run"; git clone -q --no-tags --single-branch "$T/origin.git" "$T/run"; git -C "$T/run" update-ref refs/remotes/origin/main "$BEFORE"
+no_carry "a tag named main does not hide the new main" 'a cited requirement \(R1.1\) changed on main'
+push :refs/tags/main
+echo 'new rule' > "$T/wt/DESIGN.md"; commit rule >/dev/null; push --all
+setup "$GOOD" "$OLD" "$M0"; no_carry "a rule file that changed on main since the review needs Codex again" 'rules changed on main since the review: DESIGN.md'
+
+exit "$fail"

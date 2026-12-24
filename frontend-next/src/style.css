@@ -58,6 +58,18 @@
 [data-folded] a, [data-folded-other] a { position: relative; display: inline-flex; align-items: center; min-height: 2rem; }
 .tk-list li { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: baseline; padding: 8px 0; border-bottom: 1px solid var(--ui-border); overflow-wrap: anywhere; }
 .tk-list a { position: relative; display: inline-flex; align-items: center; min-height: 2rem; color: var(--ui-text); }
+/* The decision group (DESIGN.md, Decisions): three labelled groups, the command box in the record style. */
+.tk-decide { display: flex; flex-direction: column; gap: 8px; width: 100%; padding-top: 8px; border-top: 1px solid var(--ui-border); }
+.tk-decide-group { display: flex; flex-direction: column; gap: 4px; }
+.tk-decide-label { margin: 0; color: var(--ui-muted); font-size: 0.8125rem; font-weight: 500; }
+.tk-decide-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 16px; }
+.tk-decide kbd { margin-left: 8px; padding: 0 4px; border: 1px solid var(--ui-control-border); border-radius: 0.25rem; }
+.tk-filter.tk-button:disabled { color: var(--ui-muted); cursor: not-allowed; }
+.tk-command { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; width: 100%; }
+.tk-command pre, .tk-collected pre { margin: 0; width: 100%; max-height: 12rem; overflow: auto; padding: 8px; border: 1px solid var(--ui-border); border-radius: 0.25rem; white-space: pre-wrap; overflow-wrap: anywhere; }
+.tk-collected { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; margin-bottom: 24px; }
+.tk-collected h2 { margin: 0; }
+.tk-collected .tk-list { width: 100%; }
 /* The key help (PRODUCT.md, WCAG 2.1.4): a dialog with a border and the surface color (DESIGN.md, Elevation). */
 .tk-overlay { position: fixed; inset: 0; background: var(--ui-text); opacity: 0.2; }
 .tk-dialog { position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%); width: min(32rem, calc(100vw - 32px)); max-height: calc(100vh - 32px); overflow: auto; display: flex; flex-direction: column; align-items: flex-start; gap: 16px; padding: 24px; border: 1px solid var(--ui-border); border-radius: 0.25rem; background: var(--ui-surface); color: var(--ui-text); }
@@ -120,7 +132,7 @@
 .tk-filter-static { display: inline-flex; align-items: center; border-style: dashed; color: var(--ui-muted); }
 .tk-filter[aria-current=true] { background: var(--ui-active-surface); color: var(--ui-active-text); }
 .tk-segments .tk-filter, .tk-blink-bar .tk-filter { display: inline-flex; align-items: center; }
-.tk-filter:disabled { color: var(--ui-muted); border-style: dashed; cursor: not-allowed; }
+.tk-filter:disabled, .tk-filter[aria-disabled=true] { color: var(--ui-muted); border-style: dashed; cursor: not-allowed; }
 .tk-compare-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 16px; margin: 16px 0; }
 .tk-segments { display: flex; flex-wrap: wrap; gap: 12px 8px; }
 .tk-toggle, .tk-slider { display: inline-flex; align-items: center; gap: 8px; min-height: 2rem; font-size: 0.8125rem; font-weight: 500; }
@@ -179,8 +191,10 @@ a.tk-cell:hover .tk-verdict { text-decoration: underline; }
 .tk-hatch { padding: 0 8px; border-radius: 0.25rem; background-image: repeating-linear-gradient(135deg, var(--ui-border) 0 1px, transparent 1px 6px); }
 .tk-incomplete { color: var(--verdict-incomplete); font-weight: 500; }
 .tk-slower { font-weight: 500; }
-@media (pointer: coarse) { .tk-cell, .tk-filter, .tk-search input, .tk-atlas tbody th a { min-height: 2.75rem; }
-	.tk-atlas tbody th a { display: inline-flex; align-items: center; min-width: 2.75rem; } }
+@media (pointer: coarse) {
+	.tk-cell, .tk-filter, .tk-search input, .tk-atlas tbody th a { min-height: 2.75rem; }
+	a.tk-cell, .tk-atlas tbody th a { min-width: 2.75rem; }
+}
 .tk-filters a.tk-filter { display: inline-flex; align-items: center; text-decoration: none; }
 /* The check list of an item (R10.30): one row for each finding, text only; a 1px border between rows (DESIGN.md). */
 .tk-checks h2 { margin: 24px 0 8px; font-size: 1.125rem; font-weight: 600; }
@@ -278,3 +292,26 @@ button.tk-tab[aria-selected=true] { color: var(--ui-text); border-bottom-color: 
 .tk-live-state { box-sizing: border-box; width: 0; min-width: min(100%, 75ch, calc(100vw - 4rem)); margin: 0 0 8px; padding: 8px 16px; border: 1px solid var(--ui-border); border-radius: 0.25rem; background: var(--ui-surface); overflow-wrap: anywhere; }
 .tk-live-state h2 { font-size: 1.125rem; font-weight: 600; margin: 0 0 4px; }
 .tk-live-state p { font-size: 0.9375rem; margin: 0 0 8px; }
+
+/* Site layers (R10.80 to R10.86): the rows, the measure bar and the ratio scale of DESIGN.md. */
+.tk-layer h2 { margin: 24px 0 8px; }
+.tk-layer-rows li { font-size: 0.9375rem; padding: 12px 0; }
+.tk-layer-rows .tk-incomplete { font-size: 0.8125rem; }
+.tk-layer h2 + p { margin: 0 0 8px; }
+.tk-text-link { position: relative; color: var(--ui-text); text-decoration: underline; }
+.tk-layer-link { position: relative; display: inline-flex; align-items: center; min-height: 2rem; color: var(--ui-text); text-decoration: underline; }
+.tk-atlas thead th .tk-filter { margin-left: 8px; }
+.tk-measures { display: grid; gap: 12px; flex-basis: 100%; min-width: 0; font-size: 0.8125rem; }
+.tk-measure-side { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; min-height: 1.5rem; min-width: 0; }
+.tk-scale { width: 12rem; max-width: 60vw; height: 1rem; overflow: visible; }
+.tk-scale-base { stroke: var(--ui-border); }
+.tk-scale-range, .tk-scale-below { fill: var(--ui-border); }
+.tk-scale-value { stroke: var(--ui-text); stroke-width: 2; }
+.tk-scale-budget { stroke: var(--ui-muted); stroke-width: 2; stroke-dasharray: 3 2; }
+.tk-ratio { display: inline-flex; align-items: center; gap: 8px; }
+.tk-more { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; margin: 12px 0; }
+@media (pointer: coarse) {
+	.tk-layer-link, .tk-layer-rows a { min-height: 2.75rem; }
+	.tk-layer-rows a { display: inline-flex; align-items: center; }
+	.tk-layer p > .tk-text-link::after { content: ""; position: absolute; left: 50%; top: 50%; width: max(100%, 2.75rem); height: 2.75rem; transform: translate(-50%, -50%); }
+}
