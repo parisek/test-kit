@@ -701,6 +701,40 @@ describe('running run (R10.24, R10.27)', () => {
 		expect(fetch.mock.calls.filter(([path]) => path === 'reports/rep9/report.json'), 'one read, the checked one').toHaveLength(1);
 		wrapper.unmount();
 	});
+	it.each([
+		['names another run', (text) => ({ status: 200, text: async () => text })],
+		['fails', () => ({ status: 500, text: async () => '' })],
+	])('drops an earlier read that ends after the check of the run watch and %s (R10.24)', async (_, late) => {
+		const row = { ...INDEX.reports[0], id: 'rep9', path: 'reports/rep9/report.json', createdAt: new Date(Date.now() + 1000).toISOString() };
+		const named = (runId, title) => ({ ...JSON.parse(JSON.stringify(V4).replaceAll(`"${V4.pair.bRunId}"`, `"${runId}"`)), meta: { ...V4.meta, title } });
+		serve({ 'index.json': { ...index, runs: [], reports: [row] }, 'runs/run9/progress.json': progress({ state: 'complete', current: null }), 'reports/rep9/report.json': named('run9', 'The run') });
+		const read = globalThis.fetch;
+		let endFirst = null;
+		vi.stubGlobal('fetch', vi.fn((path, ...rest) => (path === 'reports/rep9/report.json' && !endFirst ? new Promise((resolve) => { endFirst = resolve; }) : read(path, ...rest))));
+		const wrapper = await open('#r-rep9');
+		await vi.waitFor(() => expect(endFirst).not.toBeNull());
+		window.location.hash = '#run/run9';
+		window.dispatchEvent(new Event('hashchange'));
+		await vi.waitFor(() => expect(wrapper.find('[data-screen=run] .tk-result-title').exists()).toBe(true));
+		endFirst(late(JSON.stringify(named('run8', 'Another run'))));
+		await flushPromises();
+		expect(wrapper.find('[data-screen=run] .tk-result-title').text()).toBe('The run');
+		expect(wrapper.find('[data-run-result] [data-state=error]').exists()).toBe(false);
+		wrapper.unmount();
+	});
+	it('reads an invalid report of the run again with the next index read (R10.24)', async () => {
+		const row = { ...INDEX.reports[0], id: 'rep9', path: 'reports/rep9/report.json', createdAt: new Date(Date.now() + 1000).toISOString() };
+		const served = { 'index.json': { ...index, reports: [row] }, 'runs/run9/progress.json': progress({ state: 'complete', current: null }), 'reports/rep9/report.json': { schemaVersion: 4, pair: { bRunId: 'run9' } } };
+		serve(served);
+		const timers = vi.spyOn(window, 'setInterval');
+		const wrapper = await open('#run/run9');
+		await vi.waitFor(() => expect(wrapper.find('[data-run-result] [data-state=error]').exists()).toBe(true));
+		served['reports/rep9/report.json'] = JSON.parse(JSON.stringify(V4).replaceAll(`"${V4.pair.bRunId}"`, '"run9"'));
+		await timers.mock.calls.find(([, ms]) => ms === 30000)[0]();
+		await vi.waitFor(() => expect(wrapper.find('[data-screen=run] [data-card]').exists()).toBe(true));
+		timers.mockRestore();
+		wrapper.unmount();
+	});
 	it('leaves a report that the index no longer lists and shows the next report of the run (R10.24)', async () => {
 		const row = (id, seconds) => ({ ...INDEX.reports[0], id, path: `reports/${id}/report.json`, createdAt: new Date(Date.now() + seconds * 1000).toISOString() });
 		const report = JSON.parse(JSON.stringify(V4).replaceAll(`"${V4.pair.bRunId}"`, '"run9"'));

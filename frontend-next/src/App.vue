@@ -115,7 +115,7 @@ const nav = computed(() => [
 const shownReportId = computed(() => (state.route.screen === 'run' ? state.runReport[state.route.runId] ?? null : state.route.reportId));
 const reportKey = computed(() => (state.adjacent ? '' : shownReportId.value));
 const reportSource = computed(() => new URL(state.adjacent ? 'report.json' : `reports/${shownReportId.value}/report.json`, window.location.href).href);
-watch(() => [state.route.screen, shownReportId.value, state.index], async () => {
+watch(() => [state.route.screen, shownReportId.value, state.index], async ([, , index], [, , lastIndex] = []) => {
 	if (state.adjacent || !['report', 'evidence', 'run'].includes(state.route.screen) || !state.index) return;
 	const id = shownReportId.value;
 	if (state.route.screen === 'run' && id === null) return;
@@ -127,16 +127,22 @@ watch(() => [state.route.screen, shownReportId.value, state.index], async () => 
 		return;
 	}
 	// The run watch read and checked the report of the run (R10.24): Run review never reads it a second time.
-	if (state.route.screen === 'run') return;
+	// A report that names the run but is not valid is read and checked again with the next index read.
+	if (state.route.screen === 'run') {
+		if (state.reports[id]?.status === 'error' && index !== lastIndex) runWatch.reportGone(state.route.runId);
+		return;
+	}
 	// A failed read is read again with the next index read (every 30 seconds while visible).
 	if (state.reports[id] && state.reports[id].status !== 'error') return;
 	dispatch('report-loading', id);
+	// The run watch can write the entry while this read is open: its checked content stays, and this read is dropped.
+	const readEntry = (value) => { if (state.reports[id]?.status === 'loading') dispatch('report-read', { key: id, ...value }); };
 	try {
 		const response = await get(`reports/${id}/report.json`);
 		const result = classifySource(response.status, response.text);
-		dispatch('report-read', result.kind === 'data' ? { key: id, data: result.data } : { key: id, error: result.kind === 'missing' ? 'The report.json of this run is missing.' : result.message });
+		readEntry(result.kind === 'data' ? { data: result.data } : { error: result.kind === 'missing' ? 'The report.json of this run is missing.' : result.message });
 	} catch (problem) {
-		dispatch('report-read', { key: id, error: problem.message });
+		readEntry({ error: problem.message });
 	}
 }, { immediate: true });
 // R10.60: the history walk of the test screens. It reads at most 10 report files, only while a test screen shows,
