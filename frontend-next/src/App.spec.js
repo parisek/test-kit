@@ -52,6 +52,23 @@ describe('App frame (R10.22, R10.28)', () => {
 		expect(wrapper.find('nav a[aria-current=page]').text()).toBe('Runs');
 		wrapper.unmount();
 	});
+	it('writes a change on Live through the action list: one history entry for a change, none for a swap (R10.7, R10.17 item 5)', async () => {
+		const live = { sides: [{ id: 'local', origin: 'http://127.0.0.1:4101' }, { id: 'production', origin: 'http://127.0.0.1:4102' }], targets: [{ id: 'home', paths: { local: '/', production: '/' } }], viewports: [{ id: 'desktop', width: 1440, height: 900 }] };
+		vi.stubGlobal('fetch', vi.fn(async (path) => (String(path).endsWith('live.json')
+			? { ok: true, status: 200, headers: { get: () => 'application/json' }, json: async () => live } : { status: 404, text: async () => '' })));
+		const wrapper = await open('#live');
+		await flushPromises();
+		const length = window.history.length;
+		await wrapper.find('.tk-live-pickers label:nth-of-type(6) select').setValue('window');
+		expect(window.location.hash).toContain('height=window');
+		expect(window.history.length).toBe(length + 1);
+		document.body.dispatchEvent(new KeyboardEvent('keydown', { key: ' ', bubbles: true }));
+		await flushPromises();
+		expect(window.location.hash).toContain('show=b');
+		expect(window.history.length).toBe(length + 1);
+		expect(wrapper.find('nav a[aria-current=page]').text()).toBe('Live');
+		wrapper.unmount();
+	});
 	it('shows the navigation Tests, Runs, Live and the theme toggle', async () => {
 		serve({});
 		const wrapper = await open();

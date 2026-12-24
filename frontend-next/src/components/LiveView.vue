@@ -9,6 +9,9 @@ import {
 } from '../state/live-link.js';
 import KeyHelp from './KeyHelp.vue';
 
+// R10.7: the address holds the state of this page. Each change goes to the App, which writes the history entry and dispatches
+// the action `hash`, so the state of the viewer and the address never differ. `choice` is the resolved copy of the address.
+const emit = defineEmits(['navigate']);
 // The key help turns the single-key shortcuts off (PRODUCT.md, WCAG 2.1.4). Without a provider they are on.
 const shortcuts = inject('shortcuts', ref(true));
 const index = ref(null);
@@ -66,15 +69,17 @@ function readHash() {
 function write({ replace = false } = {}) {
 	const hash = buildLiveHash(choice);
 	if (location.hash === hash) return;
-	if (replace) history.replaceState(history.state, '', hash);
-	else history.pushState(history.state, '', hash);
+	emit('navigate', hash, { replace });
 }
 function change(key, value) {
 	choice[key] = value;
 	if (key === 'sideA' && choice.sideB === value) choice.sideB = index.value.sides.find((side) => side.id !== value)?.id ?? null;
 	if (key === 'sideB' && choice.sideA === value) choice.sideA = index.value.sides.find((side) => side.id !== value)?.id ?? null;
-	if (!targets.value.some((target) => target.id === choice.targetId)) choice.targetId = targets.value[0]?.id ?? null;
-	notice.value = null;
+	const before = choice.targetId;
+	if (!targets.value.some((target) => target.id === before)) choice.targetId = targets.value[0]?.id ?? null;
+	// The page never changes the item without a word (docs/viewer-workflow.md).
+	const lost = before !== null && choice.targetId !== before && key !== 'targetId';
+	notice.value = !lost ? null : `The target “${before}” has no path on both picked sides.${choice.targetId === null ? '' : ` The first target that has one shows instead: “${choice.targetId}”.`}`;
 	write();
 }
 function post(side, message) {
@@ -202,9 +207,9 @@ onMounted(async () => {
 		if (left || !isLiveHash(location.hash)) return;
 		index.value = read;
 		if (!index.value) throw new Error('no live.json');
+		// Without two usable sides the link stays as it came: a reload after a correct start still opens its view (V2).
 		if (!index.value.usable) unusable.value = true;
-		readHash();
-		write({ replace: true });
+		else { readHash(); write({ replace: true }); }
 	} catch {
 		failed.value = true;
 	}

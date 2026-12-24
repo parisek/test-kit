@@ -161,9 +161,11 @@ async function readLayer(layer) {
 	dispatch('layer-read', { reportId, layer, values: await readLayerSidecars(report, layer, sidecarReader(base)) });
 }
 watch(() => [state.route.screen, state.route.id, layerReport.value?.reportId], ([screen, id]) => { if (screen === 'layer') readLayer(id); }, { immediate: true });
-// R10.63: a change of filter, viewport or search replaces the history entry.
-const replaceHash = (hash) => {
-	window.history.replaceState(null, '', hash);
+// R10.7: a screen that changes its own address asks here. pushState and replaceState fire no hashchange, so the action
+// `hash` follows each of them.
+// R10.63: a change of filter, viewport or search replaces the history entry. R10.17 item 5: a change on Live adds one.
+const writeHash = (hash, { replace = true } = {}) => {
+	window.history[replace ? 'replaceState' : 'pushState'](null, '', hash);
 	dispatch('hash', hash);
 };
 const loadedReport = computed(() => state.reports[reportKey.value]?.report ?? null);
@@ -249,12 +251,12 @@ const view = computed(() => {
 			<p><code>npx test-kit run</code></p>
 		</section>
 		<RunsView v-else-if="view === 'runs'" :index="state.index" :read-report="readReport" :running="running" />
-		<TestsView v-else-if="view === 'tests'" :index="state.index" :history="state.history" :route="state.route" :running="Boolean(chip)" :layers="state.layers" @query="replaceHash" @read-layer="readLayer" />
+		<TestsView v-else-if="view === 'tests'" :index="state.index" :history="state.history" :route="state.route" :running="Boolean(chip)" :layers="state.layers" @query="writeHash" @read-layer="readLayer" />
 		<ComponentView v-else-if="view === 'component'" :key="state.route.id" :index="state.index" :history="state.history" :id="state.route.id" :running="Boolean(chip)" @missing="(id) => dispatch('item-gone', id)" />
 		<PageView v-else-if="view === 'page'" :key="state.route.id" :index="state.index" :history="state.history" :id="state.route.id" :running="Boolean(chip)" @missing="(id) => dispatch('item-gone', id)" />
 		<LayerView v-else-if="view === 'layer'" :key="`${state.route.id}?${state.route.page}`" :index="state.index" :history="state.history" :route="state.route" :source="layerReport" :layers="state.layers" :adjacent="state.adjacent" :error="state.adjacent ? state.reports['']?.error ?? null : null" :running="Boolean(chip)" />
 		<EvidenceView v-else-if="view === 'evidence'" :route="state.route" :entry="state.reports[reportKey] ?? null" :source="reportSource" :adjacent="state.adjacent" @gone="(notice) => dispatch('evidence-gone', notice)" />
-		<LiveView v-else-if="view === 'live'" />
+		<LiveView v-else-if="view === 'live'" @navigate="writeHash" />
 		<FinishedRun v-else-if="view === 'report'" :key="reportKey" :route="state.route" :entry="state.reports[reportKey] ?? null" :adjacent="state.adjacent" :newest="newestReport === state.route.reportId" :tests-known="!needsHistory || state.history?.status === 'ready'" :index="state.index" :history="state.history" :source="reportSource" />
 		<RunReview v-else-if="view === 'run'" :key="state.route.runId" :run-id="state.route.runId" :entry="state.progress[state.route.runId] ?? null" :report-id="state.runReport[state.route.runId] ?? null" />
 		<section v-else class="tk-state" data-state="not-built">

@@ -45,11 +45,20 @@ describe('the Live hash (R10.14, R10.17 item 5)', () => {
 		expect(buildLiveHash({ targetId: 'a/b', sideA: 'x', sideB: 'y', viewportId: 'd', layout: 'swap', zoom: 'fit', show: 'a' })).toBe('#live');
 		expect(buildLiveHash({ targetId: 'home', sideA: 'x', sideB: 'y', viewportId: 'd', layout: 'swap', zoom: 'fit', show: 'a', sync: 'yes' })).toBe('#live');
 		expect(buildLiveHash({ targetId: 'home', sideA: 'x', sideB: 'y', viewportId: 'd', layout: 'swap', zoom: 'fit', show: 'a', height: 'page' })).toBe('#live');
+		expect(buildLiveHash({ targetId: null, sideA: 'x', sideB: 'y', viewportId: 'd', layout: 'swap', zoom: 'fit', show: 'a' })).toBe('#live//x/y/d?layout=swap&zoom=fit&show=a&sync=on&height=viewport');
+		expect(buildLiveHash({ targetId: null, sideA: null, sideB: null, viewportId: 'd', layout: 'swap', zoom: 'fit', show: 'a' })).toBe('#live');
 		expect(buildLiveHash({ targetId: 'https://evil.example', sideA: 'x', sideB: 'y', viewportId: 'd', layout: 'swap', zoom: 'fit', show: 'a' })).toBe('#live');
 	});
 });
 
 describe('/live.json is untrusted (R10.17 items 1 and 4)', () => {
+	it('keeps every target of the largest configuration (R10.17 item 1)', () => {
+		const targets = Array.from({ length: 1000 }, (_, i) => ({ id: `page${i}`, paths: { local: '/', production: '/' } }));
+		const read = readLiveIndex({ ...raw, targets });
+		expect(read.targets).toHaveLength(1000);
+		expect(resolveLive(parseLiveHash('#live/page999/local/production/desktop'), read)).toMatchObject({ targetId: 'page999', notice: null });
+		expect(readLiveIndex({ ...raw, targets: [...targets, { id: 'more', paths: {} }] }).targets).toHaveLength(1000);
+	});
 	it('keeps only loopback proxy origins, valid ids, valid paths and sizes', () => {
 		const read = readLiveIndex({
 			sides: [...raw.sides, { id: 'evil', origin: 'https://evil.example' }, { id: 'bad id', origin: 'http://127.0.0.1:1' }, { id: 'port', origin: 'http://127.0.0.1:99999' }, { id: 'path', origin: 'http://127.0.0.1:5/x' }],
