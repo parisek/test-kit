@@ -125,9 +125,15 @@ cat > "$T/bin/gh" <<'FAKE'
 # GH_CLOUD=1 acts as the proxy of a cloud session: it adds a footer to a comment and refuses a status.
 [ "$1" = api ] || exit 1
 # GH_RACE makes the gate start on the head in the middle of the run: with the comment, or right before the n-th read of its statuses.
+# GH_CONTEXT is the context of that run. GH_OTHER makes another carry post its comment and its status right before the first
+# read of the comments, or right before the n-th read of the statuses of the head.
+other_carry() {
+	local file; file="$GH_T/api/statuses-$(jq -r .head.sha "$GH_T/api/pull.json").json"
+	cp "$GH_T/carried.json" "$GH_T/api/comments.json"; cp "$GH_T/carried-status.json" "$file"
+}
 gate_runs() {
 	local file; file="$GH_T/api/statuses-$(jq -r .head.sha "$GH_T/api/pull.json").json"; [ -f "$file" ] || echo '[]' > "$file"
-	jq '[{id: (length + 1), context: "review/codex", state: "pending", description: "Codex review running", target_url: ""}] + .' "$file" > "$GH_T/tmp" && mv "$GH_T/tmp" "$file"
+	jq --arg c "${GH_CONTEXT:-review/codex}" '[{id: (length + 1), context: $c, state: "pending", description: "Codex review running", target_url: ""}] + .' "$file" > "$GH_T/tmp" && mv "$GH_T/tmp" "$file"
 }
 page() { case "$1" in *"&page=1") cat "$2" 2>/dev/null || echo '[]' ;; *"&page=2") cat "${2%.json}-2.json" 2>/dev/null || echo '[]' ;; *) echo '[]' ;; esac; }
 case "$*" in
@@ -149,12 +155,17 @@ case "$*" in
 	*"-X DELETE"*) echo "${4##*/}" >> "$GH_T/deleted" ;;
 	*"/labels -f "*) [ "${GH_BREAK:-}" = label ] && exit 1; echo label >> "$GH_T/posted"; echo "${4#labels[]=}" > "$GH_T/label" ;;
 	*"/labels?"*) cat "$GH_T/label"; [ -z "${GH_LATE:-}" ] || echo "$GH_LATE" ;;
-	*"/comments?"*) page "$2" "$GH_T/api/comments.json" ;;
+	*"/comments?"*) [ "${GH_OTHER:-}" != comments ] || other_carry; page "$2" "$GH_T/api/comments.json" ;;
 	*"/issues/7/events?"*) page "$2" "$GH_T/api/events.json" ;;
 	*"/statuses?"*) sha=${2#*/commits/}; sha=${sha%%/*}
-		if [ -n "${GH_RACE:-}" ] && [ "$sha" = "$(jq -r .head.sha "$GH_T/api/pull.json")" ]; then echo read >> "$GH_T/reads"; [ "$(grep -c . "$GH_T/reads")" != "$GH_RACE" ] || gate_runs; fi
+		if [ -n "${GH_RACE:-}${GH_OTHER:-}" ] && [ "$sha" = "$(jq -r .head.sha "$GH_T/api/pull.json")" ]; then
+			echo read >> "$GH_T/reads"; n=$(grep -c . "$GH_T/reads")
+			[ "$n" != "${GH_RACE:-}" ] || gate_runs
+			[ "$n" != "${GH_OTHER:-}" ] || other_carry
+		fi
 		page "$2" "$GH_T/api/statuses-$sha.json" ;;
-	*"/pulls/7") cat "$GH_T/api/pull.json" ;;
+	*"/pulls/7") # The branch of the pull request is at the head, unless GH_STALE names the commit that somebody pushed.
+		git --git-dir="$GH_T/origin.git" update-ref refs/heads/pr "${GH_STALE:-$(jq -r .head.sha "$GH_T/api/pull.json")}"; cat "$GH_T/api/pull.json" ;;
 	*"/pulls/5") cat "$GH_T/api/lower.json" ;;
 	*) echo "unexpected: $*" >&2; exit 1 ;;
 esac
@@ -182,7 +193,7 @@ setup() {
 	local state=success words="Codex: fits" context=review/codex
 	[ "${4:-fits}" = fits ] || { state=failure; words="Codex: $4, no approval"; }
 	[ -z "${6:-}" ] || context=review/codex-stack
-	jq -n --arg sha "$1" '{state: "open", labels: [{name: "lane:viewer"}], head: {sha: $sha, repo: {full_name: "o/r"}}, base: {ref: "main", repo: {full_name: "o/r", default_branch: "main"}}}' > "$T/api/pull.json"
+	jq -n --arg sha "$1" '{state: "open", labels: [{name: "lane:viewer"}], head: {sha: $sha, ref: "pr", repo: {full_name: "o/r"}}, base: {ref: "main", repo: {full_name: "o/r", default_branch: "main"}}}' > "$T/api/pull.json"
 	status "$2" "$context" pending "Codex review running" "" 2025-12-31T23:50:00Z
 	status "$2" "$context" "$state" "$words (base $3, rules $M0)" "$URL"
 	jq -n --arg sha "${LOWER:-$M2}" '{state: "closed", merged: true, merge_commit_sha: $sha}' > "$T/api/lower.json"
@@ -241,7 +252,9 @@ if [ "$rc" -eq 0 ] && [ "$(jq -r .context "$T/status.json")" = review/codex ] &&
 	&& ! grep -q 'Not verified' "$T/comment.md" && node "$HERE/check-record.mjs" "$T/comment.md" --sha "$TWO_NEW" | grep -q 'Counts as an approval\.$'; then
 	pass "carry: a layer becomes a full approval after the layer below is merged"
 else bad "carry: stack (exit $rc): $out"; fi
-setup "$TWO" "$TWO" "$ONE" fits 2 "#5 $ONE"; no_carry "a layer that only gets the base main waits for the merge" 'does not hold the merge of #5'
+setup "$TWO" "$TWO" "$ONE" fits 2 "#5 $ONE"; no_carry "a layer that only gets the base main waits for the merge" 'still the reviewed commit. Merge main into the branch first'
+MORE=$(g commit-tree "$TWO^{tree}" -p "$TWO" -m more); push "$MORE:refs/heads/more"
+setup "$MORE" "$TWO" "$ONE" fits 2 "#5 $ONE"; no_carry "a layer without the merge of the layer below waits for it" 'does not hold the merge of #5'
 for state in pending error; do
 	setup "$TWO_NEW" "$TWO" "$ONE" fits 2 "#5 $ONE"; status "$TWO" review/codex "$state" "x" ""
 	no_carry "a later run for main on the reviewed layer ($state) replaces the record" 'is the newest one there'
@@ -291,9 +304,15 @@ setup "$OLD" "$OLD" "$M0" needs-owner 3; edit pull.json '.labels += [{name: "gat
 carry --post
 [ "$rc" -eq 3 ] && [ "$(cat "$T/posted")" = label ] && [ "$(cat "$T/label")" = gate/owner ] && [ "$(cat "$T/deleted")" = gate%2Fcodex-approved ] && pass "carry: --post corrects the label of an approval on a needs-owner record" || bad "carry: wrong label (exit $rc): $out"
 for labels in '[{name: "gate/codex-changes"}]' '[{name: "gate/codex-approved"}, {name: "gate/codex-changes"}]'; do
-	setup "$OLD" "$OLD" "$M0" needs-owner 3; edit pull.json ".labels += $labels"; carry --post
-	[ "$rc" -eq 3 ] && [ ! -f "$T/posted" ] && pass "carry: another gate label on a record on the head stays ($labels)" || bad "carry: other label $labels (exit $rc): $out"
+	setup "$OLD" "$OLD" "$M0" needs-owner 3; edit pull.json ".labels += $labels"; no_carry "a hold on a needs-owner record on the head stays ($labels)" 'gate/codex-changes waits'
 done
+for name in owner codex-changes; do
+	setup "$OLD" "$OLD" "$M0"; edit pull.json ".labels += [{name: \"gate/codex-approved\"}, {name: \"gate/$name\"}]"; no_carry "the label gate/$name stops the proof of a record on the head" "gate/$name waits"
+done
+setup "$OLD" "$OLD" "$M0" needs-owner 3; edit pull.json '.labels += [{name: "gate/codex-approved"}, {name: "gate/owner"}]'; carry --post
+[ "$rc" -eq 3 ] && [ ! -f "$T/posted" ] && pass "carry: gate/owner beside the label of an approval stays on a needs-owner record" || bad "carry: two labels (exit $rc): $out"
+# GitHub still reports the reviewed commit, and the branch is one commit ahead.
+setup "$OLD" "$OLD" "$M0"; GH_STALE=$REWRITTEN no_carry "an old head in the answer of GitHub is no proof" "GitHub reports the head ${OLD:0:7}, but the branch is at ${REWRITTEN:0:7}" 2
 setup "$OLD" "$OLD" "$M0"; status "$OLD" review/codex error "Codex approved, but the hand-over label failed" "$URL"; no_carry "a failed hand-over on the head is no success" 'no gate status'
 setup "$OLD" "$OLD" "$M0" conflicts; no_carry "conflicts on the head is no success" 'verdict conflicts'
 
@@ -317,7 +336,7 @@ else bad "carry: refused status (exit $rc): $out"; fi
 carry
 [ "$rc" -eq 0 ] && grep -q 'The carried record is on the head' <<<"$out" && pass "carry: a call without --post proves a record without a status" || bad "carry: prove again (exit $rc): $out"
 cp "$T/api/comments.json" "$T/carried.json"
-carry --post
+carry --post; cp "$T/api/statuses-$GOOD.json" "$T/carried-status.json"
 if [ "$rc" -eq 0 ] && [ "$(paste -sd, "$T/posted")" = "comment,label,label,status $GOOD" ] && [ "$(jq -r .target_url "$T/status.json")" = https://example.invalid/new ]; then
 	pass "carry: a later run with write access adds the status and no second comment"
 else bad "carry: late status (exit $rc): $out"; fi
@@ -368,15 +387,34 @@ setup "$GOOD" "$OLD" "$M0"; carry --post; rm "$T/posted"; edit pull.json '.label
 edit pull.json '.labels += [{name: "gate/owner"}]'; no_carry "the label gate/owner stops the proof of a carried comment with its status" 'gate/owner waits'
 
 # The gate starts on the head while the script runs.
-setup "$GOOD" "$OLD" "$M0"; for n in 1 2 3; do rm -f "$T/reads"; echo '[]' > "$T/api/statuses-$GOOD.json"; GH_RACE=$n no_carry "a gate run that starts before the first write stops the carry (read $n)" 'the gate (already )?ran on'; done
+setup "$GOOD" "$OLD" "$M0"; for n in 1 2; do rm -f "$T/reads"; echo '[]' > "$T/api/statuses-$GOOD.json"; GH_RACE=$n no_carry "a gate run that starts before the first write stops the carry (read $n)" 'the gate (already )?ran on'; done
 newest() { jq -r '.[0] | .state + " " + .description' "$T/api/statuses-$GOOD.json"; }
 setup "$GOOD" "$OLD" "$M0"; GH_RACE=comment carry --post
 [ "$rc" -eq 1 ] && [ "$(newest)" = 'error Codex: the gate ran at the same time as the carry' ] && grep -q 'Its result counts' <<<"$out" && pass "carry: a gate run between the check and the status takes the success back" || bad "carry: gate run during the writes (exit $rc, $(newest)): $out"
 rm "$T/posted"; no_carry "the next run does not take the carried success for the result" 'already ran on the later commit'
-setup "$GOOD" "$OLD" "$M0"; GH_RACE=4 carry --post
+setup "$GOOD" "$OLD" "$M0"; GH_RACE=3 carry --post
 [ "$rc" -eq 1 ] && [ "$(newest)" = 'pending Codex review running' ] && pass "carry: the status of a later gate run stays the newest one" || bad "carry: gate run after the status (exit $rc, $(newest)): $out"
 setup "$GOOD" "$OLD" "$M0"; GH_CLOUD=1 GH_RACE=comment carry --post
 [ "$rc" -eq 1 ] && [ "$(newest)" = 'pending Codex review running' ] && pass "carry: a cloud session finds a gate run during its writes" || bad "carry: gate run, cloud (exit $rc, $(newest)): $out"
+# The run is one for a layer, whose status has another context. It then does not replace the one of the carry.
+setup "$GOOD" "$OLD" "$M0"; GH_CONTEXT=review/codex-stack GH_RACE=3 carry --post
+[ "$rc" -eq 1 ] && [ "$(newest)" = 'error Codex: the gate ran at the same time as the carry' ] && pass "carry: a gate run with the status of a layer takes the success back" || bad "carry: gate run of a layer (exit $rc, $(newest)): $out"
+# A run stopped before it took its status back. The proof refuses the head, and the next --post repairs it.
+for state in pending failure success; do
+	on_head .; status "$GOOD" review/codex "$state" "Codex: words of the gate" u2; status "$GOOD" review/codex success "Codex: fits, carried from ${OLD:0:7} (base $M1, rules $M2)" https://example.invalid/new
+	carry; first=$rc; GH_CLOUD=1 carry --post; first=$first$rc; words=$(newest); carry --post
+	[ "$first $rc" = '11 1' ] && [ "${words%% *}" = success ] && [ "$(newest)" = 'error Codex: the gate ran at the same time as the carry' ] && [ "$(cat "$T/posted")" = "status $GOOD" ] && grep -q 'is taken back' <<<"$out" \
+		&& pass "carry: --post takes back a carried status above a gate run ($state)" || bad "carry: take back later, $state (exit $first, $rc, $(newest)): $out"
+	rm "$T/posted"; no_carry "a head whose carried status was taken back needs Codex again ($state)" 'already ran on the later commit'
+done
+# The gate approves the head while the comment of a carry lands above its record.
+setup "$GOOD" "$GOOD" "$M1"; jq '[.[1]]' "$T/carried.json" > "$T/late.json"; jq --slurpfile l "$T/late.json" '. + $l[0]' "$T/api/comments.json" > "$T/tmp"; mv "$T/tmp" "$T/api/comments.json"; carry
+[ "$rc" -eq 0 ] && grep -q 'is on the head .*, with its status' <<<"$out" && pass "carry: a carried comment above a record of the gate for the head does not hide it" || bad "carry: comment above the gate record (exit $rc): $out"
+# Another carry of the same head writes its comment and its status during the run. That is no run of the gate.
+for at in 1 comments 2 3; do
+	setup "$GOOD" "$OLD" "$M0"; GH_OTHER=$at carry --post; first=$rc; rm -f "$T/posted"; carry --post
+	[ "$first$rc" = 00 ] && [ "$(newest)" = "success Codex: fits, carried from ${OLD:0:7} (base $M1, rules $M2)" ] && pass "carry: another carry at the same time is no run of the gate ($at)" || bad "carry: two carries, $at (exit $first, $rc, $(newest)): $out"
+done
 # Another refusal than the one of the cloud proxy.
 setup "$GOOD" "$OLD" "$M0"; GH_FORBIDDEN=1 carry --post
 [ "$rc" -eq 2 ] && grep -q 'Resource not accessible' <<<"$out" && pass "carry: a token that may not write a status is a failure" || bad "carry: forbidden status (exit $rc): $out"
@@ -491,10 +529,9 @@ g checkout -q main; echo five > "$T/wt/src/five.js"; M5=$(commit main5)
 g checkout -q -b cross "$TAIL_FIXED"; g merge -q -m merge "$SIDE" >/dev/null; g merge -q -m merge "$M5" >/dev/null; CROSS=$(g rev-parse HEAD)
 g checkout -q main; g merge -q --no-ff -m merge side; push --all
 setup "$CROSS" "$TAIL" "$M3"; no_carry "two merge bases with main are refused" 'has 2 merge bases'
-# main holds the layer below without a squash, so the layer keeps its head and gets the status of the carry on the reviewed commit.
+# main holds the layer below without a squash. The layer keeps its head, and it still needs a merge of main.
 g checkout -q -b on-side side; echo on-side > "$T/wt/src/on-side.js"; ON_SIDE=$(commit on-side); push --all; g checkout -q main
-LOWER=$SIDE setup "$ON_SIDE" "$ON_SIDE" "$SIDE" fits 2 "#5 $SIDE"; carry --post; first=$rc; carry
-[ "$first$rc" = 00 ] && grep -q 'The carried record is on the head' <<<"$out" && pass "carry: a layer that keeps its head is proven again after the carry" || bad "carry: layer with the same head (exit $first, $rc): $out"
+LOWER=$SIDE setup "$ON_SIDE" "$ON_SIDE" "$SIDE" fits 2 "#5 $SIDE"; no_carry "a layer that keeps its head waits for a merge of main" 'still the reviewed commit. Merge main into the branch first'
 
 # main changes a rule after the review.
 printf -- '- R1.1 One.\n- R1.2 New.\n- R1.3 Three.\n' > "$T/wt/docs/specification.md"; commit spec >/dev/null; push --all

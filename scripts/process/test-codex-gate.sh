@@ -74,6 +74,7 @@ case "$1 $2" in
 				jq -nr --arg ref "${GH_BASE:-main}" '{base: {ref: $ref, repo: {default_branch: "main"}}}' | jq -r "$filter" ;;
 			*"/commits/"*"/statuses?"*) while [ $# -gt 0 ]; do [ "$1" = --jq ] && filter=$2; shift; done; jq -r "$filter" "$GH_T/commit-statuses.json" ;;
 			*"-X DELETE "*)
+				[ "${GH_BREAK:-}" != delete ] || { echo 'gh: Server Error (HTTP 502)' >&2; exit 1; }
 				name=$(printf '%s' "$4" | sed 's|.*/labels/||; s|%2F|/|')
 				{ grep -vx "$name" "$GH_T/labels" || true; } > "$GH_T/labels.tmp"; mv "$GH_T/labels.tmp" "$GH_T/labels" ;;
 			*"/labels -f "*) echo "${4#labels[]=}" >> "$GH_T/labels" ;;
@@ -411,6 +412,8 @@ from "gate/codex-changes gate/codex-pending lane:viewer" codex-approved --from c
 [ "$rc $got" = "0 gate/codex-approved gate/codex-pending lane:viewer" ] && pass "label: --from keeps a label that is not in the list" || bad "label: --from (exit $rc, $got)"
 from gate/codex-pending owner --from
 [ "$rc $got" = "0 gate/codex-pending gate/owner" ] && pass "label: --from without a state only adds the label" || bad "label: empty --from (exit $rc, $got)"
+GH_BREAK=delete from gate/codex-approved owner --from codex-approved
+[ "$rc $got" = "1 gate/codex-approved gate/owner" ] && pass "label: --from reports a label of the list that GitHub did not remove" || bad "label: failed delete (exit $rc, $got)"
 from gate/codex-pending owner codex-pending
 [ "$rc $got" = "64 gate/codex-pending" ] && pass "label: an unknown option is a usage error" || bad "label: option (exit $rc, $got)"
 

@@ -245,6 +245,27 @@ function main(argv) {
 		if (own !== git('rev-parse', '--verify', `${tip}:scripts/process/${file}`)) throw new Error(`scripts/process/${file} differs from origin/${target}. Run the script from a checkout of ${target}.`);
 	}
 
+	// Right after a push GitHub can report the previous head for a few seconds. An answer about that head proves nothing.
+	const pushed = git('ls-remote', 'origin', `refs/heads/${pull.head.ref}`).split('\t')[0];
+	if (pushed !== sha) throw new Error(`GitHub reports the head ${sha.slice(0, 7)}, but the branch is at ${pushed.slice(0, 7) || 'no commit'}. Run the script again.`);
+
+	const post = options.includes('--post');
+	const ofGate = (status) => !CARRIED_STATUS.test(status.description ?? '');
+	const setStatus = (state, url, description) => send(`repos/{owner}/{repo}/statuses/${sha}`, { state, context: CONTEXTS[0], ...(url && { target_url: url }), description });
+	// The gate can run on the head at the same time as this script. A status of this script above that run would hide it.
+	const takeBack = (statuses) => {
+		const top = statuses.find((status) => status.context === CONTEXTS[0]);
+		if (!post || !top || ofGate(top) || !statuses.some(ofGate)) return false;
+		try { setStatus('error', '', 'Codex: the gate ran at the same time as the carry'); } catch (error) {
+			if (!isRefused(error)) throw error;
+			return false;
+		}
+		return true;
+	};
+	// Read before the comments: this script posts its comment before its status, so the comment of each carried status is known.
+	const own = statusesOf(sha);
+	if (takeBack(own)) return no('a run of the gate on the head was below the status of an earlier carry. That status is taken back.');
+
 	const records = codexRecords(allPages(`repos/{owner}/{repo}/issues/${pr}/comments`));
 	// Each proof starts at the newest record of the gate, which has a status. A carried comment on top of it proves nothing by
 	// itself: a cloud session can write a comment, but no status.
@@ -257,44 +278,40 @@ function main(argv) {
 	if (!approved && record.verdict !== 'needs-owner') return no(`the newest Codex record is no approval (verdict ${record.verdict}). Fix or rebut it, then Codex reviews the head.`);
 	const gated = statusesOf(record.sha);
 	// A comment of this script that lost its last line looks like a record of the gate. Its status still shows the carry.
-	const reviewed = reviewedAgainst(gated.filter((status) => !CARRIED_STATUS.test(status.description ?? '')), { url: newest.url, record, approved });
+	const reviewed = reviewedAgainst(gated.filter(ofGate), { url: newest.url, record, approved });
 	if (!reviewed) return no(`no gate status of ${record.sha.slice(0, 7)} belongs to that record, names its base and its rules, and is the newest one there.`);
 	// A rewritten branch can drop a commit with a later result of the gate. The commits of the head then do not show it.
 	// The gate sets a pending status when it starts.
 	const started = gated.find((status) => status.state === 'pending')?.created_at ?? newest.at;
 	const rewritten = (event) => event.event === 'head_ref_force_pushed' && event.created_at >= started;
 	if (allPages(`repos/{owner}/{repo}/issues/${pr}/events`).some(rewritten)) return no('the branch was rewritten (force push) after the review started.');
-	const post = options.includes('--post');
 	const done = approved ? 0 : 3;
-	const labels = pull.labels.map((label) => label.name);
-	const gates = labels.filter((name) => name.startsWith('gate/'));
+	const gates = pull.labels.map((label) => label.name).filter((name) => name.startsWith('gate/'));
 	// Only the labels that this run read go away. A label that somebody sets meanwhile stays, such as a request for a review.
 	const setLabel = () => run(fileURLToPath(new URL('gate-label.sh', import.meta.url)), [pr, approved ? 'codex-approved' : 'owner', '--from', ...gates.map((name) => name.slice('gate/'.length))]);
 	if (gates.includes('gate/codex-pending')) return no('the label gate/codex-pending asks for a review. Remove it first when the carried record replaces that request.');
-	const own = record.sha === sha ? gated : statusesOf(sha);
-	// The comment that an earlier run posted for this head.
-	const present = carried.find((entry) => entry.record.sha === sha);
+	const blocking = gates.find((name) => name === 'gate/codex-changes' || (approved && name === 'gate/owner'));
+	if (blocking) return no(`the label ${blocking} waits for a person or a fix.`);
 	// The gate itself reviewed the head. A carried record gets the full proof each time, also with its status: that status
 	// tells nothing about a run of the gate at the same time.
-	if (!present && record.sha === sha && !Object.hasOwn(record, 'layer')) {
+	if (record.sha === sha) {
+		if (Object.hasOwn(record, 'layer')) return no(`the record reviews a layer, and the head is still the reviewed commit. Merge ${target} into the branch first.`);
 		console.log(`#${pr}: the Codex record (${record.verdict}) is on the head ${sha.slice(0, 7)}, with its status.`);
 		// The label of an approval is wrong here. Beside another gate label it stays: that one can be a decision of a person.
 		if (post && !approved && gates.join() === 'gate/codex-approved') setLabel();
 		return done;
 	}
-	const blocking = labels.find((name) => name === 'gate/codex-changes' || (approved && name === 'gate/owner'));
-	if (blocking) return no(`the label ${blocking} waits for a person or a fix.`);
 
 	fetch(target, sha, record.sha);
 	if (!isAncestor(record.sha, sha)) return no(`the head does not hold the reviewed commit ${record.sha.slice(0, 7)}.`);
 	// A later result of the gate counts more than this record, also a held or a failed run. For a layer only commits on top of
 	// the reviewed one count: a merge of the layer below brings commits with the results of that pull request.
 	const path = Object.hasOwn(record, 'layer') ? [`--ancestry-path=${record.sha}`] : [];
-	const later = record.sha === sha ? [] : git('rev-list', ...path, `${record.sha}..${sha}`, `^${tip}`).split('\n').filter(Boolean);
+	const later = git('rev-list', ...path, `${record.sha}..${sha}`, `^${tip}`).split('\n').filter(Boolean);
 	// A status that this script set for one of its own comments is no result of the gate.
-	const ofCarry = (status, commit) => CARRIED_STATUS.test(status.description ?? '')
+	const ofCarry = (status, commit) => !ofGate(status)
 		&& carried.some((entry) => entry.record.sha === commit && entry.url === status.target_url);
-	for (const commit of later) if (!statusesOf(commit).every((status) => ofCarry(status, commit))) return no(`the gate already ran on the later commit ${commit.slice(0, 7)}.`);
+	for (const commit of later) if (!(commit === sha ? own : statusesOf(commit)).every((status) => ofCarry(status, commit))) return no(`the gate already ran on the later commit ${commit.slice(0, 7)}.`);
 	const { rules } = reviewed;
 	if (!isAncestor(rules, tip)) return no(`the rules commit ${rules.slice(0, 12)} is not on ${target}.`);
 	const conf = show(tip, '.agent/project.conf');
@@ -323,30 +340,28 @@ function main(argv) {
 	for (const reason of reasons) console.log(`- ${reason}`);
 	if (reasons.length) return no(`the head is not the merge of ${target} and the change that Codex reviewed at ${record.sha.slice(0, 7)}.`);
 
+	// The comment that an earlier run posted for this head.
+	const present = carried.find((entry) => entry.record.sha === sha);
 	const comment = carriedComment(newest, { sha, base, reviewedBase: reviewed.base, lower });
 	if (present && !holdsText(present, comment)) return no('the head has a carried record with another text than this script writes.');
 	console.log(`#${pr}: ${sha.slice(0, 7)} holds the same change as ${record.sha.slice(0, 7)} (${record.verdict}).${present ? ' The carried record is on the head.' : ''}`);
 	if (!post) return done;
 	// A run of the gate that started since the check above counts more. So the statuses are read again before the first write
 	// and after the last one. A status that the gate writes later than that stands above the one of this script.
-	const newer = () => statusesOf(sha).filter((status) => !own.some((entry) => entry.id === status.id));
-	const ofGate = (status) => !CARRIED_STATUS.test(status.description ?? '');
-	if (newer().some(ofGate)) return no('the gate ran on the head meanwhile.');
+	if (statusesOf(sha).some(ofGate)) return no('the gate ran on the head meanwhile.');
 	const url = present?.url ?? send(`repos/{owner}/{repo}/issues/${pr}/comments`, { body: comment }).html_url;
 	// The same order as the gate: the label before the status, so a failed move never leaves a success status behind.
 	if (gates.join() !== (approved ? 'gate/codex-approved' : 'gate/owner')) setLabel();
-	const setStatus = (state, description) => send(`repos/{owner}/{repo}/statuses/${sha}`, { state, context: CONTEXTS[0], target_url: url, description });
 	if (!present || !reviewedAgainst(own, { url, record: present.record, approved })) try {
 		// At most 140 characters, the limit of GitHub.
-		setStatus(approved ? 'success' : 'failure', `Codex: ${record.verdict}, carried from ${record.sha.slice(0, 7)} (base ${base}, rules ${tip})`);
+		setStatus(approved ? 'success' : 'failure', url, `Codex: ${record.verdict}, carried from ${record.sha.slice(0, 7)} (base ${base}, rules ${tip})`);
 	} catch (error) {
 		if (!isRefused(error)) throw error;
 		console.log(`#${pr}: no status ${CONTEXTS[0]}: ${String(error.stderr).trim()}. Run this script without --post before the merge: it proves the record again.`);
 	}
-	const after = newer();
+	const after = statusesOf(sha);
 	if (after.some(ofGate)) {
-		// The status of this script must not hide the run of the gate.
-		if (!ofGate(after[0])) setStatus('error', 'Codex: the gate ran at the same time as the carry');
+		takeBack(after);
 		return no('the gate ran on the head meanwhile. Its result counts.');
 	}
 	console.log(url);
