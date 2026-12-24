@@ -16,9 +16,10 @@ import { localTime } from '../state/time.js';
 // `loading` is true while the data source or the history walk is still read: the page then states nothing about a
 // comparison (R10.27 loading, R10.21).
 const props = defineProps({ history: { type: Object, default: null }, adjacentReport: { type: Object, default: null }, adjacent: { type: Boolean, default: false }, loading: { type: Boolean, default: false }, sidebar: { type: Boolean, default: true } });
+// R10.7: the address holds the state of this page. Each change goes to the App, which writes the history entry and dispatches
+// the action `hash`, so the state of the viewer and the address never differ. `choice` is the resolved copy of the address.
 // `usable`: /live.json lists sides, so the page shows a comparison and needs its reports (R10.60, R10.73).
-const emit = defineEmits(['usable', 'sidebar']);
-
+const emit = defineEmits(['navigate', 'usable', 'sidebar']);
 // The key help turns the single-key shortcuts off (PRODUCT.md, WCAG 2.1.4). Without a provider they are on.
 const shortcuts = inject('shortcuts', ref(true));
 const index = ref(null);
@@ -50,7 +51,7 @@ function togglePanel() {
 const historyLoading = computed(() => props.loading);
 const comparison = computed(() => comparisonOf({ adjacentReport: props.adjacent ? props.adjacentReport : null, history: props.history?.status === 'ready' ? props.history.history : [] }, choice.targetId, choice.viewportId));
 const line = computed(() => comparisonLine(comparison.value, { adjacent: props.adjacent }));
-const panel = computed(() => componentsPanel(comparison.value, [{ label: 'Side A', id: choice.sideA }, { label: 'Side B', id: choice.sideB }], { adjacent: props.adjacent }));
+const panel = computed(() => componentsPanel(comparison.value, [{ label: 'Side A', id: choice.sideA }, { label: 'Side B', id: choice.sideB }]));
 const timers = {};
 let observer = null;
 // #468: the frame that the viewer scrolled and the ratio it sent, so its echo does not scroll back.
@@ -88,15 +89,17 @@ function readHash() {
 function write({ replace = false } = {}) {
 	const hash = buildLiveHash(choice);
 	if (location.hash === hash) return;
-	if (replace) history.replaceState(history.state, '', hash);
-	else history.pushState(history.state, '', hash);
+	emit('navigate', hash, { replace });
 }
 function change(key, value) {
 	choice[key] = value;
 	if (key === 'sideA' && choice.sideB === value) choice.sideB = index.value.sides.find((side) => side.id !== value)?.id ?? null;
 	if (key === 'sideB' && choice.sideA === value) choice.sideA = index.value.sides.find((side) => side.id !== value)?.id ?? null;
-	if (!targets.value.some((target) => target.id === choice.targetId)) choice.targetId = targets.value[0]?.id ?? null;
-	notice.value = null;
+	const before = choice.targetId;
+	if (!targets.value.some((target) => target.id === before)) choice.targetId = targets.value[0]?.id ?? null;
+	// The page never changes the item without a word (docs/viewer-workflow.md).
+	const lost = before !== null && choice.targetId !== before && key !== 'targetId';
+	notice.value = !lost ? null : `The target “${before}” has no path on both picked sides.${choice.targetId === null ? '' : ` The first target that has one shows instead: “${choice.targetId}”.`}`;
 	write();
 }
 function post(side, message) {
@@ -231,9 +234,9 @@ onMounted(async () => {
 		index.value = read;
 		if (read?.usable) emit('usable');
 		if (!index.value) throw new Error('no live.json');
+		// Without two usable sides the link stays as it came: a reload after a correct start still opens its view (V2).
 		if (!index.value.usable) unusable.value = true;
-		readHash();
-		write({ replace: true });
+		else { readHash(); write({ replace: true }); }
 	} catch {
 		failed.value = true;
 	}
@@ -285,7 +288,7 @@ watch(stage, (element) => {
 			<p class="tk-muted tk-live-sentence" data-live-sentence>live pages, not evidence · no verdict here</p>
 			<p class="tk-live-comparison" data-live-comparison>
 				<template v-if="historyLoading">Reading the reports.</template>
-				<template v-else-if="line">Last comparison: <a v-if="line.href" :href="line.href" :title="line.generated ?? undefined">{{ localTime(line.generated) }}</a><span v-else :title="line.generated ?? undefined">{{ localTime(line.generated) }}</span></template>
+				<template v-else-if="line">Last comparison: <a v-if="line.href" :href="line.href" class="tk-record" :title="line.generated ?? undefined">{{ localTime(line.generated) }}</a><span v-else class="tk-record" :title="line.generated ?? undefined">{{ localTime(line.generated) }}</span></template>
 				<template v-else>no comparison of this page yet</template>
 			</p>
 			<div class="tk-live-bar">
@@ -307,14 +310,14 @@ watch(stage, (element) => {
 				<p v-else-if="!panel" class="tk-note">no comparison of this page yet</p>
 				<p v-else-if="panel.noMap" class="tk-note" data-live-nomap>not in this report: the component map needs <code>components.classPrefix</code> (R6.50)</p>
 				<template v-else>
-					<p class="tk-note">in the server HTML · <span :title="line?.generated ?? undefined">{{ localTime(line?.generated) }}</span></p>
+					<p class="tk-note">in the server HTML · <span class="tk-record" :title="line?.generated ?? undefined">{{ localTime(line?.generated) }}</span></p>
 					<section v-for="side in panel.sides" :key="side.label" class="tk-live-panel-side" :data-panel-side="side.label">
 						<h3>{{ side.label }}: {{ side.id }}</h3>
 						<p v-if="side.state === 'absent'" class="tk-note">not in the last run</p>
 						<p v-else-if="side.state === 'unmeasured'" class="tk-note">not measured</p>
 						<p v-else-if="!side.items.length && !side.omitted" class="tk-note">no component in the server HTML</p>
 						<ul v-else class="tk-plain-list">
-							<li v-for="item in side.items" :key="item.id"><a v-if="item.href" :href="item.href">{{ item.id }}</a><span v-else>{{ item.id }}</span> <span class="tk-muted">× {{ item.count }}</span></li>
+							<li v-for="item in side.items" :key="item.id"><a v-if="item.href" :href="item.href" class="tk-record">{{ item.id }}</a><span v-else class="tk-record">{{ item.id }}</span> <span class="tk-muted">× {{ item.count }}</span></li>
 							<li v-if="side.omitted" class="tk-muted">{{ side.omitted }} more not listed</li>
 						</ul>
 					</section>

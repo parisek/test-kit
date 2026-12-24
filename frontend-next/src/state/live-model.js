@@ -45,7 +45,7 @@ function reportSide(report, sideId) {
  * of the report has `components`. Else one item for each shown side: `state` is `absent` ("not in the last run"),
  * `unmeasured` ("not measured") or `complete` with the items sorted by ID, each with its `#component/<id>` link.
  */
-export function componentsPanel(comparison, sides, { adjacent = false } = {}) {
+export function componentsPanel(comparison, sides) {
 	if (!comparison) return null;
 	const { report, row } = comparison;
 	if (!report.entries.some((entry) => entry.viewports.some((item) => item.components))) return { noMap: true };
@@ -58,7 +58,7 @@ export function componentsPanel(comparison, sides, { adjacent = false } = {}) {
 			if (!value || value.state !== 'complete' || !Array.isArray(value.items)) return { label, id, state: 'unmeasured' };
 			const items = value.items.filter((item) => typeof item?.id === 'string' && MAP_COMPONENT_ID.test(item.id) && Number.isSafeInteger(item.count))
 				.sort((x, y) => (x.id < y.id ? -1 : x.id > y.id ? 1 : 0))
-				.map((item) => ({ id: item.id, count: item.count, href: buildRoute({ screen: 'component', id: item.id }, { adjacent }) }));
+				.map((item) => ({ id: item.id, count: item.count, href: buildRoute({ screen: 'component', id: item.id }) }));
 			const omitted = Number.isSafeInteger(value.omitted) && value.omitted > 0 ? value.omitted : 0;
 			return { label, id, state: 'complete', items, omitted };
 		}),

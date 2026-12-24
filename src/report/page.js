@@ -1,5 +1,6 @@
 // The Page screen (R10.65, R6.51, R11.32, #577). Pure: no DOM, no file system (R4.4). `tests --page` and the 2.0
-// viewer (`frontend-next/`) use these functions, so a person and an agent see the same facts (R11.6).
+// viewer (`frontend-next/`) share `pageMap` (R11.6). The other functions serve only the viewer: `tests --page` returns the
+// list of R11.32.
 // Report data is untrusted: every ID is matched against the report, every list is bounded.
 import { findingsFor, targetClass, targetState, WORST_FIRST } from './classify.js';
 import { ABSOLUTE_ARTIFACTS, IMPLICIT_ARTIFACTS, findingBasis } from './catalog.js';
@@ -50,8 +51,16 @@ export const pageContract = (report, entry, component) => contractClass(report, 
 // R10.65 item 2: the findings of absolute checks of the page (the check list of R10.30), in report order.
 export const absoluteFindings = (report, entry) => findingsFor(report, entry.id).filter((finding) => findingBasis(report, finding) === 'absolute');
 
+// These artifacts hold relative checks only (catalog.js). A report that records no `scope.checks` for one of them leaves
+// no absolute check unrecorded.
+const RELATIVE_ONLY = ['behavior', 'layout'];
+
+// The rule of `artifactClass` (classify.js): a content result, or a result of one run, that counts no executed check proves
+// nothing, whatever its state and its scope say (R8.7).
+const noneRan = (kind, artifact) => (kind === 'content' || Boolean(artifact.result)) && !((artifact.diff?.checks ?? artifact.result?.checks) > 0);
+
 // R8.6, R8.7: what an empty list of absolute findings can say. `ran` counts the results that hold an absolute check and
-// are `complete`; `unmeasured` lists the ones that are not, so a finding of them can be absent (R8.12, R9.10); `unrecorded` lists the results of a report
+// are `complete` with an executed check; `unmeasured` lists the ones that are not, so a finding of them can be absent (R8.12, R9.10); `unrecorded` lists the results of a report
 // that does not record its checks (`scope.checks`, R9.10), so nothing is claimed about them.
 export function absoluteCoverage(report, entry) {
 	const coverage = { ran: 0, unmeasured: [], unrecorded: [] };
@@ -60,10 +69,12 @@ export function absoluteCoverage(report, entry) {
 		for (const [kind, artifact] of Object.entries(artifacts ?? {})) {
 			if (!artifact || IMPLICIT_ARTIFACTS.includes(kind)) continue;
 			const checks = artifact.scope?.checks;
+			if (RELATIVE_ONLY.includes(kind) && !Array.isArray(checks)) continue;
 			const recorded = ABSOLUTE_ARTIFACTS.includes(kind) || Array.isArray(checks);
 			const absolute = ABSOLUTE_ARTIFACTS.includes(kind) || (recorded && checks.some((checkId) => findingBasis(report, { checkId }) === 'absolute'));
 			if (recorded && !absolute) continue;
 			if (artifact.state !== 'complete') coverage.unmeasured.push({ kind, viewportId, state: artifact.state });
+			else if (recorded && noneRan(kind, artifact)) coverage.unmeasured.push({ kind, viewportId, state: 'without an executed check' });
 			else if (recorded) coverage.ran++;
 			else coverage.unrecorded.push({ kind, viewportId });
 		}

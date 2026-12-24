@@ -98,7 +98,9 @@ export function createViewer({ storage, hash = '', adjacent = false, narrow = fa
 			// R10.67: an id that the last finished run does not hold opens Tests with a notice that names the id as text.
 			if (state.route.screen === 'component' || state.route.screen === 'page') {
 				const word = state.route.screen;
-				state.route = { ...state.route, screen: 'tests', id: null, filter: null, viewport: null, q: null, notice: `The last finished run has no ${word} “${value}”. Tests opens instead.` };
+				// An adjacent report.json has no Tests (R10.23): its Finished run opens.
+				if (state.adjacent) state.route = { ...parseRoute('', { adjacent: true }), notice: `The report has no ${word} “${value}”. The report opens instead.` };
+				else state.route = { ...state.route, screen: 'tests', id: null, filter: null, viewport: null, q: null, notice: `The last finished run has no ${word} “${value}”. Tests opens instead.` };
 			}
 		} else if (action === 'history-loading') {
 			if (state.history?.key !== value) state.history = { status: 'loading', key: value, history: [], reportsOmitted: 0 };
