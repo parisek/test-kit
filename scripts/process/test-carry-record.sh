@@ -240,6 +240,11 @@ setup "$MODE" "$OLD" "$M0"; no_carry "another file mode does not count" 'src/new
 setup "$CLMODE" "$OLD" "$M0"; no_carry "another file mode of the changelog does not count" 'CHANGELOG.md: it differs'
 setup "$RAW_NEW" "$RAW" "$M0"; no_carry "a changelog byte that is not UTF-8 counts" 'the entries of this pull request changed'
 setup "$UNION_NEW" "$UNION" "$M0"; FROM="$T/attributes" no_carry "a merge driver of the checkout does not count" 'src/ci.yml: the merge has a conflict'
+# The settings of a clone do not change the answer.
+git clone -q "$T/origin.git" "$T/settings"; git -C "$T/settings" config merge.default union
+echo 'src/ci.yml merge=union' > "$T/union-attributes"; git -C "$T/attributes" config core.attributesFile "$T/union-attributes"
+FROM="$T/settings" no_carry "a merge driver of the settings does not count" 'src/ci.yml: the merge has a conflict'
+FROM="$T/attributes" no_carry "a file with attributes that the settings name does not count" 'src/ci.yml: the merge has a conflict'
 setup "$RELEASED" "$OLD" "$M0"; no_carry "a changelog line that lands in a released section does not count" 'outside the section \[Unreleased\]'
 setup "$HEADING" "$OLD" "$M0"; no_carry "a new heading in a released section does not count" 'outside the section \[Unreleased\]'
 setup "$ENTRY" "$OLD" "$M0"; no_carry "a changed changelog entry does not count" 'the entries of this pull request changed'
@@ -409,9 +414,15 @@ setup "$GOOD" "$OLD" "$M0"; GH_CONTEXT=review/codex-stack GH_RACE=3 carry --post
 for state in pending failure success; do
 	on_head .; status "$GOOD" review/codex "$state" "Codex: words of the gate" u2; status "$GOOD" review/codex success "Codex: fits, carried from ${OLD:0:7} (base $M1, rules $M2)" https://example.invalid/new
 	carry; first=$rc; GH_CLOUD=1 carry --post; first=$first$rc; words=$(newest); carry --post
-	[ "$first $rc" = '11 1' ] && [ "${words%% *}" = success ] && [ "$(newest)" = 'error Codex: the gate ran at the same time as the carry' ] && [ "$(cat "$T/posted")" = "status $GOOD" ] && grep -q 'is taken back' <<<"$out" \
+	[ "$first $rc" = '11 1' ] && [ "${words%% *}" = success ] && [ "$(newest)" = 'error Codex: the gate ran at the same time as the carry' ] && [ "$(cat "$T/posted")" = "status $GOOD" ] && grep -q 'It is now an error' <<<"$out" \
 		&& pass "carry: --post takes back a carried status above a gate run ($state)" || bad "carry: take back later, $state (exit $first, $rc, $(newest)): $out"
 	rm "$T/posted"; no_carry "a head whose carried status was taken back needs Codex again ($state)" 'already ran on the later commit'
+done
+# The stopped carry stands above a result that counts: the gate approved this head, or gave it to the owner. That result stays.
+for verdict in fits needs-owner; do
+	setup "$GOOD" "$GOOD" "$M1" "$verdict"; status "$GOOD" review/codex success "Codex: fits, carried from ${OLD:0:7} (base $M1, rules $M2)" https://example.invalid/new
+	carry; first=$rc; carry --post; want=0; [ "$verdict" = fits ] || want=3
+	[ "$first $rc" = "$want $want" ] && [ ! -f "$T/posted" ] && pass "carry: a carried status above a result of the gate that counts does not void it ($verdict)" || bad "carry: carried status above $verdict (exit $first, $rc): $out"
 done
 # A refusal for another reason is no reason to go on.
 on_head .; status "$GOOD" review/codex pending "Codex review running" ""; status "$GOOD" review/codex success "Codex: fits, carried from ${OLD:0:7} (base $M1, rules $M2)" https://example.invalid/new
@@ -560,6 +571,17 @@ g checkout -q main; mkdir "$T/wt/src/e" "$T/wt/src/h"; g mv src/d/1.js src/d/2.j
 g checkout -q -b split-new "$SPLIT"; g merge -q --no-commit main >/dev/null 2>&1 || true; g checkout -q main -- CHANGELOG.md; entry split; SPLIT_NEW=$(commit merge)
 push --all; g checkout -q main
 setup "$SPLIT_NEW" "$SPLIT" "$M6"; no_carry "a conflict that names no file needs Codex again" 'src/d: the merge has a conflict'
+for setting in directoryRenames renames; do
+	git -C "$T/run" config "merge.$setting" false; no_carry "the setting merge.$setting does not hide that conflict" 'src/d: the merge has a conflict'
+	git -C "$T/run" config --unset "merge.$setting"
+done
+# main moves all files of a folder to the root, where the changelog is, and the pull request adds a file with the name of the changelog there.
+g checkout -q -b flat main; mkdir "$T/wt/r"; for n in 1 2 3; do block "r$n" > "$T/wt/r/$n.js"; done; M7=$(commit "folder r")
+g checkout -q -b flat-mine; echo mine > "$T/wt/r/CHANGELOG.md"; entry flat; FLAT=$(commit mine)
+g checkout -q main; g merge -q flat; g mv r/1.js r/2.js r/3.js .; entry root; commit "no folder r" >/dev/null
+g checkout -q -b flat-new "$FLAT"; g merge -q --no-commit main >/dev/null 2>&1 || true; g checkout -q main -- CHANGELOG.md; entry flat; FLAT_NEW=$(commit merge)
+push --all; g checkout -q main
+setup "$FLAT_NEW" "$FLAT" "$M7"; no_carry "a conflict about the changelog and another file needs Codex again" 'r/CHANGELOG.md: the merge has a conflict'
 
 # main holds another pull request with its commits and with their results.
 g checkout -q -b other main; echo other > "$T/wt/src/other-pr.js"; OTHER=$(commit other)
