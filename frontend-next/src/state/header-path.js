@@ -22,9 +22,11 @@ function reportTime(route, { index, report, adjacent }) {
  * means the screen is a level of the navigation itself.
  */
 // Only ids matched against the loaded data show (R10.26, R10.21): a report that the index lists (or the adjacent
-// report), and an item for which `hasItem(targetId, viewportId)` is true. Component and page show no part.
+// report), and an item for which `hasItem(targetId, viewportId)` is true. Component and page show no part
+// in the store viewer, where Tests is their way in. Next to an adjacent report they stand under its run (R10.22, R10.23);
+// `knows(screen, id)` says that the report holds the item.
 // A layer is a level under Tests, or under the run next to an adjacent report (R10.60, R10.85).
-export function headerPath(route, { index = null, report = null, progress = null, adjacent = false, time = (iso) => iso, hasItem = () => false, hasArtifact = () => false } = {}) {
+export function headerPath(route, { index = null, report = null, progress = null, adjacent = false, time = (iso) => iso, hasItem = () => false, hasArtifact = () => false, knows = () => false } = {}) {
 	if (!route) return [];
 	const options = { adjacent };
 	if (route.screen === 'run') {
@@ -35,6 +37,10 @@ export function headerPath(route, { index = null, report = null, progress = null
 	if (route.screen === 'layer') {
 		const top = adjacent ? headerPath({ screen: 'report', view: 'overview' }, { report, adjacent, time }) : [{ label: 'Tests', href: buildRoute({ screen: 'tests' }), record: false, time: null }];
 		return [...top, { label: LAYER_LABEL[route.id], href: buildRoute({ screen: 'layer', id: route.id }, options), record: false, time: null }];
+	}
+	if (adjacent && ['component', 'page'].includes(route.screen)) {
+		const href = knows(route.screen, route.id) ? buildRoute({ screen: route.screen, id: route.id }, options) : null;
+		return [...headerPath({ screen: 'report', view: 'overview' }, { report, adjacent, time }), ...(href ? [{ label: route.id, href, record: true, time: null }] : [])];
 	}
 	if (route.screen !== 'report' && route.screen !== 'evidence') return [];
 	if (adjacent ? !report : !index?.reports?.some((row) => row.id === route.reportId)) return [];

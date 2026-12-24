@@ -34,6 +34,12 @@ describe('headerPath (R10.22)', () => {
 		const report = { meta: { generated: '2026-12-18T08:00:00.000Z' } };
 		expect(headerPath(parseRoute('#layer/speed', { adjacent: true }), { adjacent: true, report, time }).map((part) => [part.label, part.href])).toEqual([['Run T(2026-12-18T08:00:00.000Z)', '#'], ['Speed', '#layer/speed']]);
 	});
+	it('puts a component and a page under the run next to an adjacent report, which has no other way up (R10.22, R10.23)', () => {
+		const options = { adjacent: true, report: { meta: { generated: '2026-12-18T08:00:00.000Z' } }, time, knows: (screen, id) => screen === 'page' && id === 'home' };
+		const parts = (hash) => headerPath(parseRoute(hash, { adjacent: true }), options).map((part) => [part.label, part.href]);
+		expect(parts('#page/home')).toEqual([['Run T(2026-12-18T08:00:00.000Z)', '#'], ['home', '#page/home']]);
+		expect(parts('#component/ghost')).toEqual([['Run T(2026-12-18T08:00:00.000Z)', '#']]);
+	});
 	it('uses the report id when the index has no time, and meta.generated next to a report', () => {
 		expect(headerPath(parseRoute('#r-rep3'), { index: { reports: [{ id: 'rep3', createdAt: null }] } })).toEqual([{ label: 'rep3', href: '#r-rep3', record: true, time: null }]);
 		const adjacent = headerPath(parseRoute('#evidence/hero', { adjacent: true }), { adjacent: true, report: { meta: { generated: '2026-12-18T08:00:00.000Z' } }, time, hasItem: () => true });

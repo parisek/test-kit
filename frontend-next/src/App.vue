@@ -18,6 +18,7 @@ import { artifactIndex } from '../../src/report/classify.js';
 import { resolveItem, targetOf } from './state/evidence-model.js';
 import { SIDECAR_LAYERS } from './state/layer-model.js';
 import { sidecarReader } from './state/sidecar.js';
+import { holdsComponent } from './state/component-model.js';
 import { headerPath } from './state/header-path.js';
 import { chipText, runningRunId } from './state/progress.js';
 import { createRunWatch } from './state/run-watch.js';
@@ -181,6 +182,7 @@ const pathRoute = computed(() => {
 const path = computed(() => headerPath(pathRoute.value, {
 	index: state.index, report: state.report, adjacent: state.adjacent, time: clockTime,
 	hasItem: (targetId, viewportId) => Boolean(targetOf(loadedReport.value, targetId)?.viewports.some((row) => row.id === viewportId)),
+	knows: (screen, id) => Boolean(loadedReport.value && (screen === 'page' ? targetOf(loadedReport.value, id)?.kind === 'page' : holdsComponent(loadedReport.value, id))),
 	hasArtifact: (targetId, viewportId, artifact) => {
 		const target = targetOf(loadedReport.value, targetId);
 		return Boolean(target && artifact && artifactIndex(target, viewportId, artifact));
