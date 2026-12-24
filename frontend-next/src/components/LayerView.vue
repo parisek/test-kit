@@ -68,6 +68,7 @@ const notSelectedText = computed(() => view.value.notSelected.map((name) => TYPE
 			<p v-if="view.omitted" class="tk-notice" role="status" data-nodes-omitted>{{ view.omitted }}</p>
 			<p v-if="view.notRecorded" class="tk-notice" role="status" data-not-recorded>{{ view.notRecorded }}</p>
 			<p v-if="view.siteFiles" data-site-files><span class="tk-muted">Site files:</span> {{ view.siteFiles.changed }}, {{ view.siteFiles.absent }}. This line is for the whole run.</p>
+			<p v-for="line in view.counts" :key="line.id" :data-count="line.id"><span class="tk-muted">{{ line.label }}:</span> {{ line.text }}. {{ view.pageId ? 'This line is for this page.' : 'This line is for the whole run.' }}</p>
 
 			<template v-if="view.byPage.length">
 				<h2>By page</h2>
@@ -120,6 +121,16 @@ const notSelectedText = computed(() => view.value.notSelected.map((name) => TYPE
 			</template>
 
 			<p v-if="view.folded" data-folded>{{ view.folded }}<template v-if="!adjacent"> <a href="#tests" class="tk-text-link">Tests</a> lists every page.</template></p>
+			<!-- R10.80: the folded line says where its pages are. Next to an adjacent report there is no Tests, so they are here. -->
+			<details v-if="view.foldedPages.length" class="tk-folded" data-folded-pages>
+				<summary>Show {{ view.foldedPages.length === 1 ? 'this page' : 'these pages' }}</summary>
+				<PartList :items="view.foldedPages">
+					<template #default="{ item }">
+						<a v-if="item.href" :href="item.href" class="tk-record tk-text-link">{{ item.targetId }}</a>
+						<span v-else class="tk-record">{{ item.targetId }}</span>
+					</template>
+				</PartList>
+			</details>
 			<p v-if="view.notSelected.length" class="tk-muted" data-not-selected>Not selected in this run: {{ notSelectedText }}.</p>
 			<p v-if="view.indexNote" class="tk-muted" data-index-note>A pass of the check robots-noindex says “no noindex in the HTML”, not “indexable”.</p>
 		</template>
