@@ -1,5 +1,5 @@
 // The site layers (R10.80 to R10.86, R11.33, #579): one fact over all pages of a report, by page and by cause.
-// Pure: no DOM, no file system (R4.4). `query --layer` uses these functions, and the 2.0 viewer is to use the same ones
+// Pure: no DOM, no file system (R4.4). `query --layer` and the 2.0 viewer use these functions
 // (R10.80, R11.6). The report and its sidecars are untrusted: a check ID, a metric, an origin and a sidecar value pass
 // their own reader before they enter a result.
 import { artifactClass, artifactState, findingsFor, WORST_FIRST } from './classify.js';

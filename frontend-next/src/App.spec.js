@@ -35,6 +35,60 @@ afterEach(() => {
 });
 
 describe('App frame (R10.22, R10.28)', () => {
+	it('opens the Live page with "Live" as its path, also with no report data (R10.70)', async () => {
+		serve({});
+		const wrapper = await open('#live');
+		expect(wrapper.find('nav a[aria-current=page]').text()).toBe('Live');
+		expect(wrapper.findAll('[data-path] a').map((a) => a.text())).toEqual(['Live']);
+		// No /live.json: the state "Live without the proxy" and its command (R10.27, R10.17 item 7).
+		expect(wrapper.find('[data-state=live-off]').text()).toContain('test-kit serve REPORT --live');
+		expect(wrapper.find('[data-state=no-data]').exists()).toBe(false);
+		// R10.26: the navigation leaves the Live page; its hash is not written back over #runs.
+		window.location.hash = '#runs';
+		await new Promise((done) => setTimeout(done, 0));
+		await flushPromises();
+		expect(window.location.hash).toBe('#runs');
+		expect(wrapper.find('[data-state=live-off]').exists()).toBe(false);
+		expect(wrapper.find('nav a[aria-current=page]').text()).toBe('Runs');
+		wrapper.unmount();
+	});
+	const LIVE = { sides: [{ id: 'local', origin: 'http://127.0.0.1:4101' }, { id: 'production', origin: 'http://127.0.0.1:4102' }],
+		targets: [{ id: 'home', paths: { local: '/', production: '/' } }], viewports: [{ id: 'desktop', width: 1440, height: 900 }] };
+	// `live.json` is fetched by its URL and read as JSON; the other files are read as text.
+	function serveLive(files, live) {
+		serve(files);
+		const base = fetch;
+		vi.stubGlobal('fetch', vi.fn(async (path, options) => (String(path).endsWith('/live.json')
+			? { ok: live !== undefined, headers: { get: () => 'application/json' }, json: async () => live } : base(path, options))));
+	}
+	const asked = () => fetch.mock.calls.map(([path]) => String(path)).filter((path) => path.startsWith('reports/'));
+	it('reads the history for Live only with a usable /live.json, and says that it reads (R10.60, R10.73, R10.27)', async () => {
+		const id = '2026-12-16T10-00-00-000Z-1-abcdef0';
+		const files = { 'index.json': { ...INDEX, reports: [{ ...INDEX.reports[0], id, path: `reports/${id}/report.json` }] }, [`reports/${id}/report.json`]: V4 };
+		serveLive(files);
+		const off = await open('#live');
+		expect(off.find('[data-state=live-off]').exists()).toBe(true);
+		expect(asked()).toEqual([]);
+		off.unmount();
+		serveLive(files, LIVE);
+		const base = fetch;
+		let answer;
+		vi.stubGlobal('fetch', vi.fn((path, options) => (String(path).startsWith('reports/') ? new Promise((done) => { answer = () => done(base(path, options)); }) : base(path, options))));
+		const wrapper = await open('#live');
+		expect(asked()).toEqual([`reports/${id}/report.json`]);
+		expect(wrapper.find('[data-live-comparison]').text()).toBe('Reading the reports.');
+		answer();
+		await flushPromises();
+		expect(wrapper.find('[data-live-comparison] a').attributes('href')).toContain(`#r-${id}`);
+		wrapper.unmount();
+	});
+	it('takes the adjacent report.json as the comparison of Live (R10.73)', async () => {
+		serveLive({ 'report.json': V4 }, LIVE);
+		const wrapper = await open('#live');
+		expect(wrapper.find('[data-live-comparison]').text()).toContain('Last comparison:');
+		expect(wrapper.find('[data-live-panel]').text()).toContain('card');
+		wrapper.unmount();
+	});
 	it('shows the navigation Tests, Runs, Live and the theme toggle', async () => {
 		serve({});
 		const wrapper = await open();
@@ -69,12 +123,12 @@ describe('App frame (R10.22, R10.28)', () => {
 		const wrapper = await open('#bogus');
 		expect(wrapper.find('[data-notice]').text()).toMatch(/Runs opens instead/);
 		expect(wrapper.find('nav a[aria-current=page]').text()).toBe('Runs');
-		window.location.hash = '#page/home';
+		window.location.hash = '#layer/contrast';
 		window.dispatchEvent(new HashChangeEvent('hashchange'));
 		await wrapper.vm.$nextTick();
 		expect(wrapper.find('[data-notice]').exists()).toBe(false);
 		expect(wrapper.find('nav a[aria-current=page]').text()).toBe('Tests');
-		expect(wrapper.find('[data-state=not-built]').exists()).toBe(true);
+		expect(wrapper.find('[data-screen=layer]').exists()).toBe(true);
 		wrapper.unmount();
 	});
 });
@@ -392,7 +446,7 @@ describe('Finished run and keys (R10.43, R10.29)', () => {
 		await wrapper.find('[data-key-help-open]').trigger('click');
 		await flushPromises();
 		const help = document.querySelector('[data-key-help]');
-		expect([...help.querySelectorAll('dt kbd')].map((kbd) => kbd.textContent)).toEqual(['j', 'k', '1', '2', '3', '4', 's']);
+		expect([...help.querySelectorAll('dt kbd')].map((kbd) => kbd.textContent)).toEqual(['j', 'k', '1', '2', '3', '4', 's', 'Space', '[']);
 		const box = help.querySelector('[data-shortcuts] input');
 		expect(box.checked).toBe(true);
 		box.checked = false;
@@ -845,6 +899,33 @@ describe('Component (R10.64, R10.67)', () => {
 	});
 });
 
+describe('Page (R10.65, R10.67)', () => {
+	const ONE = '2026-12-18T10-00-02-000Z-1-abcdef0';
+	const index = { schemaVersion: 1, reports: [
+		{ id: ONE, path: `reports/${ONE}/report.json`, createdAt: '2026-12-18T10:00:02.000Z', kind: 'update', targets: 1, viewports: 1, summary: null },
+	], runs: [] };
+	it('opens a page with its structure, tests and history', async () => {
+		serve({ 'index.json': index, [`reports/${ONE}/report.json`]: V4 });
+		const wrapper = await open('#page/home');
+		expect(wrapper.find('[data-screen=page]').exists()).toBe(true);
+		expect(wrapper.find('[data-map="desktop-b"] [data-component=card] a').attributes('href')).toBe('#component/card');
+		expect(wrapper.find('[data-map="desktop-a"] [data-not-measured]').text()).toBe('Not measured: missing.');
+		await wrapper.find('[data-tab=tests]').trigger('click');
+		expect(wrapper.find('[data-test=screenshot] a').attributes('href')).toBe(`#r-${ONE}/evidence/home/desktop/screenshot`);
+		await wrapper.find('[data-tab=history]').trigger('click');
+		expect(wrapper.find('[data-strip] a').attributes('href')).toBe(`#r-${ONE}/evidence/home/desktop`);
+		wrapper.unmount();
+	});
+	it('opens Tests with a notice that names an unknown page', async () => {
+		serve({ 'index.json': index, [`reports/${ONE}/report.json`]: V4 });
+		const wrapper = await open('#page/about');
+		await wrapper.vm.$nextTick();
+		expect(wrapper.find('[data-screen=tests]').exists()).toBe(true);
+		expect(wrapper.find('[data-notice]').text()).toBe('The last finished run has no page “about”. Tests opens instead.');
+		wrapper.unmount();
+	});
+});
+
 describe('Tests atlas (R10.60, R10.63)', () => {
 	const NEW = '2026-12-18T10-00-02-000Z-1-abcdef0';
 	const OLD = '2026-12-18T10-00-01-000Z-1-abcdef0';
@@ -902,6 +983,92 @@ describe('Tests atlas (R10.60, R10.63)', () => {
 		serve({ 'index.json': index });
 		const wrapper = await open('#tests');
 		expect(wrapper.find('[data-screen=tests] [data-state=empty]').exists()).toBe(true);
+		wrapper.unmount();
+	});
+});
+
+describe('Site layers (R10.80 to R10.86)', () => {
+	const ONE = '2026-12-18T10-00-02-000Z-1-abcdef0';
+	const index = { schemaVersion: 1, reports: [
+		{ id: ONE, path: `reports/${ONE}/report.json`, createdAt: '2026-12-18T10:00:02.000Z', kind: 'update', targets: 1, viewports: 1, summary: null },
+	], runs: [] };
+	const SRC = 'runs/b/a11y/home/desktop.json';
+	const node = (result, ratio, selector) => ({ result, selector, ratio, expected: 4.5, foreground: '#777777', background: '#ffffff', fontSizePx: 16, fontWeight: 'normal' });
+	const sidecar = { status: 'complete', contrast: { version: 1, omitted: 0, nodes: [node('violation', 2.1, '<b>a</b>'), node('incomplete', null, '<i>b</i>')] } };
+	const withContrast = () => {
+		const report = structuredClone(V4);
+		report.entries.find((entry) => entry.id === 'home').viewports[0].artifacts.a11y = { state: 'complete', evidence: { src: SRC, tool: 'test-kit', version: '1.0.0', settingsHash: `sha256:${'a'.repeat(64)}` }, result: { violations: true, checks: 1 } };
+		return report;
+	};
+	// The sidecars go through a stream, so this mock answers with a real Response (R10.81).
+	const serveAll = (files, sidecars = {}) => {
+		const calls = [];
+		vi.stubGlobal('fetch', vi.fn(async (path) => {
+			calls.push(path);
+			const key = Object.keys(sidecars).find((name) => String(path).endsWith(name));
+			const body = key ? sidecars[key] : files[path];
+			return body === undefined ? new Response('', { status: 404 }) : new Response(JSON.stringify(body));
+		}));
+		return calls;
+	};
+	const settle = async (wrapper) => { for (let i = 0; i < 5; i++) { await new Promise((ok) => setTimeout(ok, 0)); await wrapper.vm.$nextTick(); } };
+	it('shows the contrast layer by page and by cause, as text', async () => {
+		serveAll({ 'index.json': index, [`reports/${ONE}/report.json`]: withContrast() }, { [SRC]: sidecar });
+		const wrapper = await open('#layer/contrast');
+		await settle(wrapper);
+		expect(wrapper.find('[data-screen=layer] h1').text()).toBe('Contrast');
+		expect(wrapper.find('[data-page-row=home]').attributes('href')).toBe(`#r-${ONE}/evidence/home/desktop`);
+		expect(wrapper.find('[data-by-page]').text()).toContain('1 node below the limit, lowest ratio 2.1:1');
+		expect(wrapper.find('[data-by-cause] [data-cause]').text()).toBe('#777777 on #ffffff');
+		expect(wrapper.find('[data-ratio]').text()).toBe('lowest ratio 2.1:1, limit 4.5:1');
+		expect(wrapper.find('[data-uncomputed]').text()).toContain('<i>b</i>');
+		expect(wrapper.find('[data-uncomputed] i').exists()).toBe(false);
+		expect(wrapper.find('[data-folded]').exists()).toBe(false);
+		expect(wrapper.findAll('[data-path] a').map((part) => part.text())).toEqual(['Tests', 'Contrast']);
+		expect(wrapper.find('nav a[aria-current=page]').text()).toBe('Tests');
+		wrapper.unmount();
+	});
+	it('reads the sidecars of a layer column only when the person asks (R10.81, R10.85)', async () => {
+		const calls = serveAll({ 'index.json': index, [`reports/${ONE}/report.json`]: withContrast() }, { [SRC]: sidecar });
+		const wrapper = await open('#tests');
+		await settle(wrapper);
+		const cell = () => wrapper.find('[data-row=home] [data-layer-cell=contrast]');
+		expect(wrapper.find('[data-layer-column=contrast] a').attributes('href')).toBe('#layer/contrast');
+		expect(cell().text()).toBe('not read yet');
+		expect(calls.some((path) => String(path).endsWith(SRC))).toBe(false);
+		const button = wrapper.find('[data-read-layer=contrast]');
+		button.element.focus();
+		await button.trigger('click');
+		await settle(wrapper);
+		expect(cell().text()).toBe('1 below the limit');
+		expect(cell().find('a').attributes('href')).toBe('#layer/contrast?page=home');
+		expect(wrapper.find('[data-read-layer]').exists()).toBe(false);
+		expect(wrapper.find('[data-read-status]').text()).toBe('The Contrast layer is read.');
+		expect(document.activeElement).toBe(wrapper.find('[data-layer-column=contrast] a').element);
+		expect(calls.filter((path) => String(path).endsWith(SRC))).toHaveLength(1);
+		wrapper.unmount();
+	});
+	it('opens next to an adjacent report, and says when the contrast data is not served (R10.60, R10.81)', async () => {
+		// The sidecar is there, but no store viewer index checked it: the page asks for none (R10.81).
+		const calls = serveAll({ 'report.json': withContrast() }, { [SRC]: sidecar });
+		const wrapper = await open('#layer/contrast');
+		await settle(wrapper);
+		expect(calls.filter((path) => String(path).endsWith(SRC))).toEqual([]);
+		expect(wrapper.find('[data-not-served]').text()).toBe('The contrast data is not served in this view. Open the store viewer.');
+		expect(wrapper.find('[data-folded]').exists()).toBe(false);
+		expect(wrapper.findAll('[data-path] a').map((part) => part.text())).toEqual([expect.stringMatching(/^Run /), 'Contrast']);
+		wrapper.unmount();
+	});
+	it('says what turns on a layer that the run did not select, and names an unknown page', async () => {
+		serveAll({ 'index.json': index, [`reports/${ONE}/report.json`]: withContrast() }, { [SRC]: sidecar });
+		const wrapper = await open('#layer/health');
+		await settle(wrapper);
+		expect(wrapper.find('[data-message=not-selected]').text()).toContain('Not selected in this run: --artifacts console');
+		window.location.hash = '#layer/contrast?page=%3Cb%3Enope';
+		await new Promise((ok) => setTimeout(ok, 20));
+		await settle(wrapper);
+		expect(wrapper.find('[data-page-unknown]').text()).toBe('The report has no page of that name. The whole layer shows instead.');
+		expect(wrapper.find('[data-page-row=home]').exists()).toBe(true);
 		wrapper.unmount();
 	});
 });

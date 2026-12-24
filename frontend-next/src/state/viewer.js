@@ -5,6 +5,7 @@ import { parseIndex } from './index-list.js';
 import { readProgress } from './progress.js';
 import { NAV_OF, NOTICES, parseRoute } from './route.js';
 import { readShortcuts, writeShortcuts } from './keys.js';
+import { readSidebar, writeSidebar } from './sidebar.js';
 import { nextTheme, readTheme, writeTheme } from './theme.js';
 
 // The navigation item of a hash (R10.22). Every hash names one: an unknown hash opens the nearest
@@ -13,11 +14,13 @@ export function screenOf(hash, options) {
 	return NAV_OF[parseRoute(hash, options).screen] ?? null;
 }
 
-export function createViewer({ storage, hash = '', adjacent = false } = {}) {
+export function createViewer({ storage, hash = '', adjacent = false, narrow = false } = {}) {
 	const route = parseRoute(hash, { adjacent });
 	const state = reactive({
 		// PRODUCT.md, WCAG 2.1.4: the single-key shortcuts can be turned off; the choice is a view setting.
 		theme: readTheme(storage), shortcuts: readShortcuts(storage), adjacent, hash, route, screen: NAV_OF[route.screen] ?? null,
+		// R10.72: the components panel of Live. R10.60: `liveUsable` is true when Live shows frames, so its comparison needs the history.
+		sidebar: readSidebar(storage, narrow), liveUsable: false,
 		// R10.23: 'loading', then 'report' (adjacent report.json), 'index', 'none' (No data) or 'error'.
 		source: 'loading', sourceError: null, refreshError: null, index: null, report: null,
 		// R10.24: the progress of the runs the viewer follows, by run id: { status: 'loading' | 'ready' | 'none',
@@ -31,11 +34,14 @@ export function createViewer({ storage, hash = '', adjacent = false } = {}) {
 		// R10.60: the history walk of the test screens: { status: 'loading' | 'ready', key, history, reportsOmitted }.
 		// `key` names the index rows it read, so a new index.json reads the history again.
 		history: null,
+		// R10.81, R10.82: the sidecars read for the site layers of one report: { reportId, <layer id>: { status, values } }.
+		layers: null,
 	});
 	const setRoute = (value) => {
 		state.hash = value;
 		state.route = parseRoute(value, { adjacent: state.adjacent });
 		state.screen = NAV_OF[state.route.screen] ?? null;
+		if (state.route.screen !== 'live') state.liveUsable = false;
 	};
 	function dispatch(action, value) {
 		if (action === 'theme') {
@@ -44,6 +50,11 @@ export function createViewer({ storage, hash = '', adjacent = false } = {}) {
 		} else if (action === 'shortcuts') {
 			state.shortcuts = value === true;
 			writeShortcuts(storage, state.shortcuts);
+		} else if (action === 'sidebar') {
+			state.sidebar = !state.sidebar;
+			writeSidebar(storage, state.sidebar);
+		} else if (action === 'live-usable') {
+			state.liveUsable = state.route.screen === 'live';
 		} else if (action === 'collect') {
 			// Collected keeps every entry until a reload: no entry leaves without a word. The lines are the copied text,
 			// built by state/commands.js. The same action copied twice stays one entry: the CLI refuses a second record.
@@ -94,6 +105,15 @@ export function createViewer({ storage, hash = '', adjacent = false } = {}) {
 		} else if (action === 'history-read') {
 			// Reads may finish out of order: only the walk of the current key is applied. Reports are untrusted and stay raw.
 			if (state.history?.key === value.key) state.history = { status: 'ready', key: value.key, history: markRaw(value.history), reportsOmitted: value.reportsOmitted };
+		} else if (action === 'layer-loading') {
+			// Only the sidecars of one report stay in the memory of the page.
+			const { reportId, layer } = value;
+			if (state.layers?.reportId !== reportId) state.layers = { reportId };
+			state.layers[layer] = { status: 'loading', values: markRaw(new Map()) };
+		} else if (action === 'layer-read') {
+			// Reads may finish out of order: a read of an older report is dropped. The values are untrusted and stay raw.
+			const { reportId, layer, values } = value;
+			if (state.layers?.reportId === reportId) state.layers[layer] = { status: 'ready', values: markRaw(values) };
 		} else if (action === 'report-loading') {
 			state.reports[value] = { status: 'loading', report: null, error: null };
 		} else if (action === 'report-read') {

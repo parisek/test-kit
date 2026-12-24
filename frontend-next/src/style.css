@@ -86,7 +86,7 @@
 .tk-filters { display: flex; flex-wrap: wrap; gap: 16px 8px; margin: 0 0 16px; }
 .tk-filter { max-width: 100%; overflow-wrap: anywhere; min-height: 2rem; padding: 0 16px; border: 1px solid var(--ui-control-border); border-radius: 9999px; background: var(--ui-surface); color: var(--ui-text); font-size: 0.8125rem; font-weight: 500; }
 /* DESIGN.md Shapes: a button has the 0.25rem radius; the full radius is for pills only. */
-.tk-filter.tk-button { display: inline-flex; align-items: center; border-radius: 0.25rem; text-decoration: none; }
+.tk-filter.tk-button { display: inline-flex; align-items: center; gap: 8px; border-radius: 0.25rem; text-decoration: none; }
 .tk-filter[aria-pressed=true] { background: var(--ui-active-surface); color: var(--ui-active-text); }
 :root { --verdict-match: #15803d; --verdict-unexplained: #b91c1c; --verdict-explained: #1d4ed8; --verdict-incomplete: #b45309; }
 .dark { --verdict-match: #4ade80; --verdict-unexplained: #f87171; --verdict-explained: #60a5fa; --verdict-incomplete: #fbbf24; }
@@ -134,7 +134,7 @@
 .tk-filter-static { display: inline-flex; align-items: center; border-style: dashed; color: var(--ui-muted); }
 .tk-filter[aria-current=true] { background: var(--ui-active-surface); color: var(--ui-active-text); }
 .tk-segments .tk-filter, .tk-blink-bar .tk-filter { display: inline-flex; align-items: center; }
-.tk-filter:disabled { color: var(--ui-muted); border-style: dashed; cursor: not-allowed; }
+.tk-filter:disabled, .tk-filter[aria-disabled=true] { color: var(--ui-muted); border-style: dashed; cursor: not-allowed; }
 .tk-compare-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 16px; margin: 16px 0; }
 .tk-segments { display: flex; flex-wrap: wrap; gap: 12px 8px; }
 .tk-toggle, .tk-slider { display: inline-flex; align-items: center; gap: 8px; min-height: 2rem; font-size: 0.8125rem; font-weight: 500; }
@@ -204,7 +204,10 @@ a.tk-cell:hover .tk-verdict { text-decoration: underline; }
 .tk-hatch { padding: 0 8px; border-radius: 0.25rem; background-image: repeating-linear-gradient(135deg, var(--ui-border) 0 1px, transparent 1px 6px); }
 .tk-incomplete { color: var(--verdict-incomplete); font-weight: 500; }
 .tk-slower { font-weight: 500; }
-@media (pointer: coarse) { .tk-cell, .tk-filter, .tk-search input, .tk-atlas tbody th a { min-height: 2.75rem; } }
+@media (pointer: coarse) {
+	.tk-cell, .tk-filter, .tk-search input, .tk-atlas tbody th a { min-height: 2.75rem; }
+	a.tk-cell, .tk-atlas tbody th a { min-width: 2.75rem; }
+}
 .tk-filters a.tk-filter { display: inline-flex; align-items: center; text-decoration: none; }
 /* The check list of an item (R10.30): one row for each finding, text only; a 1px border between rows (DESIGN.md). */
 .tk-checks h2 { margin: 24px 0 8px; font-size: 1.125rem; font-weight: 600; }
@@ -243,6 +246,85 @@ button.tk-tab[aria-selected=true] { color: var(--ui-text); border-bottom-color: 
 	.tk-strip li { width: 2.75rem; height: 2.75rem; justify-content: center; }
 	.tk-strip-mark { width: 1rem; height: 2.75rem; }
 	a.tk-strip-mark::after { content: ""; position: absolute; top: 0; bottom: 0; left: -0.875rem; right: -0.875rem; }
-	.tk-target-line > a, .tk-plain-list a { display: inline-flex; align-items: center; min-height: 2.75rem; min-width: 2.75rem; }
+	.tk-target-line > a, .tk-plain-list a, .tk-check-rows a { display: inline-flex; align-items: center; min-height: 2.75rem; min-width: 2.75rem; }
 }
 .tk-target-line .tk-incomplete, .tk-target-line .tk-slower { font-size: 0.8125rem; font-weight: 500; }
+.tk-plain-list { font-size: 0.9375rem; }
+.tk-plain-list .tk-verdict, .tk-page .tk-atlas th .tk-muted { margin-left: 0.5ch; }
+/* R10.70: the Live page of R10.17 in the full window width (DESIGN.md Layout). */
+.tk-live-pickers { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: end; }
+.tk-live-pickers label { min-width: 0; overflow-wrap: anywhere; display: grid; gap: 4px; font-size: 0.8125rem; font-weight: 500; color: var(--ui-muted); }
+.tk-live-pickers select { min-height: 2rem; min-width: 0; max-width: 16rem; padding: 0 8px; border: 1px solid var(--ui-control-border); border-radius: 0.25rem; background: var(--ui-surface); color: var(--ui-text); font: inherit; font-size: 0.9375rem; }
+@media (pointer: coarse) { .tk-live-pickers select { min-height: 2.75rem; } }
+.tk-live-sentence { margin: 8px 0 0; }
+.tk-live-bar { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; margin: 16px 0 8px; font-size: 0.8125rem; font-weight: 500; }
+.tk-live-bar p { margin: 0; min-width: 0; overflow-wrap: anywhere; }
+.tk-live-bar kbd { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.75rem; }
+.tk-note { margin: 8px 0; font-size: 0.8125rem; font-weight: 500; color: var(--ui-muted); max-width: 75ch; }
+/* The frames take their scale from the width, so a scroll bar that comes and goes must not change the width. */
+:root:has(.tk-live) { scrollbar-gutter: stable; }
+/* As in 1.x: a stage wider than the window scrolls inside its own box, never the page (R10.22). */
+.tk-live-stage { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; min-width: 0; max-width: 100%; overflow-x: auto; align-items: start; }
+/* Side by side, each column takes the width of its box, so a box wider than half the stage never lies under the other. */
+.tk-live-stage[data-layout="side-by-side"] { grid-template-columns: max-content max-content; }
+.tk-live-pane { margin: 0; min-width: 0; }
+.tk-live-pane[hidden] { display: none; }
+.tk-live-pane figcaption { width: 0; min-width: 100%; margin-bottom: 4px; font-size: 0.8125rem; font-weight: 500; color: var(--ui-muted); overflow-wrap: anywhere; }
+/* `clip`, not `hidden`: a side page that scrolls to its own element must not scroll the box (R10.17 item 3). */
+.tk-live-box { overflow: clip; border: 1px solid var(--ui-border); background: var(--ui-surface); }
+.tk-live-frame { display: block; border: 0; transform-origin: 0 0; background: #fff; }
+/* As in 1.x: a side page without its own background shows on white, also in the dark theme (R10.70). */
+.tk-live-measure { margin-top: 24px; max-width: 75ch; }
+.tk-live-measure h2 { font-size: 1.125rem; font-weight: 600; margin: 0 0 8px; }
+.tk-live-measure p { font-size: 0.9375rem; }
+.tk-live-measure pre { overflow-x: auto; padding: 8px; border: 1px solid var(--ui-border); border-radius: 0.25rem; background: var(--ui-surface); font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.75rem; line-height: 1.4; white-space: pre-wrap; overflow-wrap: anywhere; }
+.tk-live .tk-state h2 { font-size: 1.125rem; font-weight: 600; margin: 0 0 8px; }
+/* R10.72: the components panel at the left of the frames, collapsible with `[` (DESIGN.md Layout: the only left panel). */
+.tk-live-comparison { margin: 4px 0 0; font-size: 0.8125rem; font-weight: 500; }
+/* The link of 1.x (DESIGN.md, Kept from 1.x) has an underline. */
+.tk-live-comparison a, .tk-live-panel a { color: var(--ui-text); text-decoration: underline; }
+.tk-live-body { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; align-items: start; min-width: 0; }
+.tk-live-body[data-panel=shown] { grid-template-columns: 16rem minmax(0, 1fr); }
+.tk-live-panel { min-width: 0; max-height: 80vh; overflow-y: auto; overflow-wrap: anywhere; border: 1px solid var(--ui-border); border-radius: 0.25rem; padding: 8px 16px; background: var(--ui-surface); }
+.tk-live-panel h2 { font-size: 1.125rem; font-weight: 600; margin: 0; }
+.tk-live-panel h3 { font-size: 0.8125rem; font-weight: 500; color: var(--ui-muted); margin: 16px 0 4px; }
+.tk-live-panel ul { margin: 0; padding: 0; list-style: none; }
+.tk-live-panel-toggle kbd { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.75rem; }
+.tk-live-panel-toggle { margin-bottom: 8px; }
+@media (pointer: coarse) { .tk-live-panel li a, .tk-live-comparison a { display: inline-flex; align-items: center; min-height: 2.75rem; min-width: 2.75rem; } }
+@media (max-width: 47.99rem) {
+	.tk-live-body[data-panel=shown] { grid-template-columns: minmax(0, 1fr); }
+	/* Above the frames, a long list scrolls in its own box, so the frames stay near. */
+	.tk-live-panel { max-height: 40vh; }
+}
+/* R10.75: "Open in Live" of Evidence and Page, with the underline of the 1.x link. */
+.tk-open-live a { color: var(--ui-text); text-decoration: underline; }
+.tk-open-live { margin: 8px 0; font-size: 0.8125rem; font-weight: 500; }
+@media (pointer: coarse) { .tk-open-live a { display: inline-flex; align-items: center; min-height: 2.75rem; min-width: 2.75rem; } }
+/* R10.74, R10.27 "side not reachable": beside the frame, which stays visible. */
+.tk-live-state { box-sizing: border-box; width: 0; min-width: min(100%, 75ch, calc(100vw - 4rem)); margin: 0 0 8px; padding: 8px 16px; border: 1px solid var(--ui-border); border-radius: 0.25rem; background: var(--ui-surface); overflow-wrap: anywhere; }
+.tk-live-state h2 { font-size: 1.125rem; font-weight: 600; margin: 0 0 4px; }
+.tk-live-state p { font-size: 0.9375rem; margin: 0 0 8px; }
+
+/* Site layers (R10.80 to R10.86): the rows, the measure bar and the ratio scale of DESIGN.md. */
+.tk-layer h2 { margin: 24px 0 8px; }
+.tk-layer-rows li { font-size: 0.9375rem; padding: 12px 0; }
+.tk-layer-rows .tk-incomplete { font-size: 0.8125rem; }
+.tk-layer h2 + p { margin: 0 0 8px; }
+.tk-text-link { position: relative; color: var(--ui-text); text-decoration: underline; }
+.tk-layer-link { position: relative; display: inline-flex; align-items: center; min-height: 2rem; color: var(--ui-text); text-decoration: underline; }
+.tk-atlas thead th .tk-filter { margin-left: 8px; }
+.tk-measures { display: grid; gap: 12px; flex-basis: 100%; min-width: 0; font-size: 0.8125rem; }
+.tk-measure-side { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; min-height: 1.5rem; min-width: 0; }
+.tk-scale { width: 12rem; max-width: 60vw; height: 1rem; overflow: visible; }
+.tk-scale-base { stroke: var(--ui-border); }
+.tk-scale-range, .tk-scale-below { fill: var(--ui-border); }
+.tk-scale-value { stroke: var(--ui-text); stroke-width: 2; }
+.tk-scale-budget { stroke: var(--ui-muted); stroke-width: 2; stroke-dasharray: 3 2; }
+.tk-ratio { display: inline-flex; align-items: center; gap: 8px; }
+.tk-more { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; margin: 12px 0; }
+@media (pointer: coarse) {
+	.tk-layer-link, .tk-layer-rows a { min-height: 2.75rem; }
+	.tk-layer-rows a { display: inline-flex; align-items: center; }
+	.tk-layer p > .tk-text-link::after { content: ""; position: absolute; left: 50%; top: 50%; width: max(100%, 2.75rem); height: 2.75rem; transform: translate(-50%, -50%); }
+}
