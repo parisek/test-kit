@@ -461,10 +461,10 @@ chmod +x "$T/bin/fake-carry" "$T/bin/log-gate"
 # approved <exit code of the carry> [<option>]: one run of the queue over the approved PR
 approved() { rm -f "$T/carry-args" "$T/gated"; out=$(cd "$T/wt" && CARRY_RC=$1 CODEX_CARRY="$T/bin/fake-carry" CODEX_GATE="$T/bin/log-gate" CODEX_QUEUE_SETUP=true GATE_LABEL=true "$HERE/codex-queue.sh" ${2:-} 2>&1) || true; }
 approved 0 --dry-run
-[ "$(cat "$T/carry-args")" = '7 --unasked' ] && grep -q '#7 .* the Codex record still counts' <<<"$out" && ! grep -q 'would review' <<<"$out" \
+[ "$(cat "$T/carry-args")" = 7 ] && grep -q '#7 .* the Codex record still counts' <<<"$out" && ! grep -q 'would review' <<<"$out" \
 	&& pass "queue: a dry run only asks the carry and lists no review" || bad "queue: carry, dry run ($out)"
 approved 0
-[ "$(cat "$T/carry-args")" = '7 --post --unasked' ] && [ ! -f "$T/gated" ] && pass "queue: an approved head with a carried record gets its status and no review" || bad "queue: carry ($out)"
+[ "$(cat "$T/carry-args")" = '7 --post' ] && [ ! -f "$T/gated" ] && pass "queue: an approved head with a carried record gets its status and no review" || bad "queue: carry ($out)"
 for option in --dry-run ""; do
 	approved 3 "$option"
 	[ ! -f "$T/gated" ] && grep -q '#7 .* needs the owner, no new review' <<<"$out" && ! grep -q 'would review' <<<"$out" && pass "queue: a needs-owner record gets no new review (${option:-real run})" || bad "queue: carry exit 3 ($out)"

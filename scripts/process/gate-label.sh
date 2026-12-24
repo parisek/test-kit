@@ -19,7 +19,7 @@ FROM=" $STATES "
 if [ $# -gt 2 ]; then
 	[ "$3" = --from ] || { echo "gate-label: unknown option '$3'" >&2; exit 64; }
 	shift 3
-	FROM=" $* "
+	FROM=" ${*:-} "
 fi
 
 # Add the new label first: if the add fails, the PR keeps its earlier state.

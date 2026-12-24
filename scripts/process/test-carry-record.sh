@@ -47,6 +47,8 @@ echo '# a change of the pull request' >> "$T/mine2/scripts/process/gate-label.sh
 git clone -q --single-branch "$T/origin.git" "$T/mine3"
 echo '// a change of the pull request' >> "$T/mine3/scripts/process/records.mjs"
 ln -s "$T/run" "$T/link"
+# file:// copies no object that is not on main.
+git clone -q --single-branch "file://$T/origin.git" "$T/far"
 
 # PR 7 against main: one changed file, one new file, one changelog line.
 g checkout -q -b feature
@@ -274,10 +276,12 @@ setup "$GOOD" "$OLD" "$M0"; edit pull.json '.labels += [{name: "gate/codex-chang
 # A record that is already on the head.
 setup "$OLD" "$OLD" "$M0"; carry --post
 [ "$rc" -eq 0 ] && [ ! -f "$T/posted" ] && grep -q 'is on the head' <<<"$out" && pass "carry: nothing to do for a record on the head" || bad "carry: on the head (exit $rc): $out"
+edit pull.json '.labels += [{name: "gate/codex-approved"}]'; carry --post
+[ "$rc" -eq 0 ] && [ ! -f "$T/posted" ] && pass "carry: the label of an approval on the head stays" || bad "carry: right label (exit $rc): $out"
 setup "$OLD" "$OLD" "$M0" needs-owner 3; edit pull.json '.labels += [{name: "gate/codex-approved"}]'; carry
 [ "$rc" -eq 3 ] && [ ! -f "$T/posted" ] && pass "carry: needs-owner on the head is no approval" || bad "carry: needs-owner on the head (exit $rc): $out"
 carry --post
-[ "$rc" -eq 3 ] && [ "$(cat "$T/posted")" = label ] && [ "$(cat "$T/label")" = gate/owner ] && pass "carry: --post corrects the label of an approval on a needs-owner record" || bad "carry: wrong label (exit $rc): $out"
+[ "$rc" -eq 3 ] && [ "$(cat "$T/posted")" = label ] && [ "$(cat "$T/label")" = gate/owner ] && [ "$(cat "$T/deleted")" = gate%2Fcodex-approved ] && pass "carry: --post corrects the label of an approval on a needs-owner record" || bad "carry: wrong label (exit $rc): $out"
 for labels in '[{name: "gate/codex-changes"}]' '[{name: "gate/codex-approved"}, {name: "gate/codex-changes"}]'; do
 	setup "$OLD" "$OLD" "$M0" needs-owner 3; edit pull.json ".labels += $labels"; carry --post
 	[ "$rc" -eq 3 ] && [ ! -f "$T/posted" ] && pass "carry: another gate label on a record on the head stays ($labels)" || bad "carry: other label $labels (exit $rc): $out"
@@ -337,16 +341,27 @@ done
 setup "$TWICE" "$OLD" "$M0"; status "$GOOD" review/codex success "Codex: fits, carried from ${OLD:0:7} (base $M1, rules $M2)" https://example.invalid/new
 no_carry "a carried status without its comment stops the carry" 'already ran on the later commit'
 
-# The label gate/codex-pending. A person who runs the script replaces the request. The queue does not (--unasked).
-asked() { setup "$1" "$OLD" "$M0"; edit pull.json '.labels += [{name: "gate/codex-approved"}, {name: "gate/codex-pending"}]'; }
-for head in "$GOOD" "$OLD"; do
-	asked "$head"; carry --post --unasked
-	[ "$rc" -eq 1 ] && [ ! -f "$T/posted" ] && grep -q 'asks for a review' <<<"$out" && pass "carry: --unasked leaves a request for a review (${head:0:7})" || bad "carry: --unasked (exit $rc): $out"
+# The same change of the text without the last line: the comment then looks like a record of the gate, and it cites less.
+setup "$GOOD" "$OLD" "$M0"; carry --post; rm "$T/posted"
+edit comments.json '.[1].body |= (sub("\\n---\\n_Carried to .*"; "") | sub("\\[\"R1.1\"\\]"; "[\"none\"]"))'
+[ "$(jq -r '.[1].body' "$T/api/comments.json" | grep -c 'Carried to\|R1\.1')" -eq 0 ] && no_carry "a carried comment that lost its last line is no record of the gate" 'no gate status' || bad "carry: the edit of the last line"
+# A status of the carry counts only with the comment that it names, for the same commit.
+for change in '.[1].html_url = "https://example.invalid/other"' "(.[1].body |= gsub(\"$GOOD\"; \"$OLD\"))"; do
+	setup "$GOOD" "$OLD" "$M0"; carry --post; rm "$T/posted"; edit pull.json ".head.sha = \"$TWICE\""; carry; first=$rc
+	edit comments.json "$change"
+	[ "$first" -eq 0 ] && no_carry "a carried status that belongs to another comment stops the carry ($change)" 'already ran on the later commit' || bad "carry: before the change (exit $first): $out"
 done
-asked "$GOOD"; carry --post
-[ "$rc" -eq 0 ] && [ "$(cat "$T/deleted")" = gate%2Fcodex-pending ] && pass "carry: without --unasked the carried record replaces the request" || bad "carry: replaced request (exit $rc): $out"
+setup "$GOOD" "$OLD" "$M0"; carry --post; FROM="$T/far" carry
+[ "$rc" -eq 0 ] && grep -q 'with its status' <<<"$out" && pass "carry: a clone that holds only main proves a carried head" || bad "carry: proof in a new clone (exit $rc): $out"
+
+# The label gate/codex-pending.
+for head in "$GOOD" "$OLD"; do
+	setup "$head" "$OLD" "$M0"; edit pull.json '.labels += [{name: "gate/codex-approved"}, {name: "gate/codex-pending"}]'
+	no_carry "a request for a review stops the carry (${head:0:7})" 'asks for a review'
+	carry; [ "$rc" -eq 1 ] && grep -q 'asks for a review' <<<"$out" && pass "carry: a request for a review stops the proof (${head:0:7})" || bad "carry: proof with a request (exit $rc): $out"
+done
 for late in codex-pending codex-changes owner; do
-	setup "$GOOD" "$OLD" "$M0"; edit pull.json '.labels += [{name: "gate/codex-approved"}]'; GH_LATE=gate/$late carry --post --unasked
+	setup "$GOOD" "$OLD" "$M0"; edit pull.json '.labels += [{name: "gate/codex-approved"}]'; GH_LATE=gate/$late carry --post
 	[ "$rc" -eq 0 ] && [ -f "$T/label" ] && [ ! -f "$T/deleted" ] && pass "carry: the label gate/$late that somebody sets during the run stays" || bad "carry: late label $late (exit $rc): $out"
 done
 
@@ -441,6 +456,10 @@ g checkout -q main; echo five > "$T/wt/src/five.js"; M5=$(commit main5)
 g checkout -q -b cross "$TAIL_FIXED"; g merge -q -m merge "$SIDE" >/dev/null; g merge -q -m merge "$M5" >/dev/null; CROSS=$(g rev-parse HEAD)
 g checkout -q main; g merge -q --no-ff -m merge side; push --all
 setup "$CROSS" "$TAIL" "$M3"; no_carry "two merge bases with main are refused" 'has 2 merge bases'
+# main holds the layer below without a squash, so the layer keeps its head and gets the status of the carry on the reviewed commit.
+g checkout -q -b on-side side; echo on-side > "$T/wt/src/on-side.js"; ON_SIDE=$(commit on-side); push --all; g checkout -q main
+LOWER=$SIDE setup "$ON_SIDE" "$ON_SIDE" "$SIDE" fits 2 "#5 $SIDE"; carry --post; first=$rc; carry
+[ "$first$rc" = 00 ] && grep -q 'with its status' <<<"$out" && pass "carry: a layer that keeps its head is proven again after the carry" || bad "carry: layer with the same head (exit $first, $rc): $out"
 
 # main changes a rule after the review.
 printf -- '- R1.1 One.\n- R1.2 New.\n- R1.3 Three.\n' > "$T/wt/docs/specification.md"; commit spec >/dev/null; push --all
