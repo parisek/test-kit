@@ -107,6 +107,17 @@ test('the scroll script names the viewer origin as target and sender, and checks
   const script = liveScript('http://127.0.0.1:6000');
   assert.match(script, /const viewer = "http:\/\/127\.0\.0\.1:6000";/);
   assert.match(script, /event\.origin !== viewer \|\| event\.source !== window\.parent/);
+  // R10.18 item 6: the answer of a load carries its number. Only the viewer can ask.
+  const sent = [], heard = {};
+  const parent = { postMessage: (data, target) => sent.push([data, target]) };
+  const window = { parent, addEventListener: (type, run) => { heard[type] = run; } };
+  new Function('window', 'document', script)(window, {});
+  const say = (data, origin = 'http://127.0.0.1:6000', source = parent) => heard.message({ origin, source, data });
+  say({ type: 'test-kit/live-load', load: 3 });
+  say({ type: 'test-kit/live-load', load: '4' });
+  say({ type: 'test-kit/live-load', load: 5 }, 'http://127.0.0.1:7000');
+  say({ type: 'test-kit/live-load', load: 6 }, 'http://127.0.0.1:6000', {});
+  assert.deepEqual(sent, [[{ type: 'test-kit/live-ready' }, 'http://127.0.0.1:6000'], [{ type: 'test-kit/live-ready', load: 3 }, 'http://127.0.0.1:6000']]);
   assert.match(script, /Number\.isFinite\(data\.ratio\) \|\| data\.ratio < 0 \|\| data\.ratio > 1/);
 });
 

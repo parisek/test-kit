@@ -54,6 +54,9 @@ function checksOf(report, entries, kind) {
 	});
 }
 
+// R10.64, R10.67: says that the report holds the component, as a target or in its map.
+export const holdsComponent = (report, component) => (COMPONENT_ID.test(component) && componentEntries(report, component).length > 0) || (MAP_COMPONENT_ID.test(component) && inMap(report, component));
+
 /**
  * The Component screen for `#component/<id>`. Returns null while no report of the history loads, `{ missing: true }`
  * when the last finished run holds no target of the component and its map lists no such component (R10.67).
@@ -65,7 +68,7 @@ export function componentView(history, component, { sort = 'type' } = {}) {
 	// R10.64: the targets need a safe ID, as `tests --component` takes it (R11.30); a component of the map has the ID
 	// form of R6.51, as `query --components --component` takes it.
 	const found = COMPONENT_ID.test(component) ? componentEntries(report, component) : [];
-	if (!found.length && !(MAP_COMPONENT_ID.test(component) && inMap(report, component))) return { missing: true, reportId };
+	if (!holdsComponent(report, component)) return { missing: true, reportId };
 	const entries = found.map(({ entry }) => entry);
 	const targets = found.map(({ entry, match }) => {
 		const time = timeFacts(history, at, entry.id);
