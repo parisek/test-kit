@@ -12,6 +12,7 @@ const props = defineProps({
 	runId: { type: String, required: true },
 	entry: { type: Object, default: null },
 	reportId: { type: String, default: null },
+	reportInvalid: { type: Boolean, default: false },
 	now: { type: Function, default: () => Date.now() },
 });
 const progress = computed(() => (props.entry?.status === 'ready' ? props.entry.progress : null));
@@ -71,7 +72,7 @@ const stopCell = computed(() => {
 			<!-- One live region: a screen reader hears when the results arrive. -->
 			<div v-if="view !== 'failed'" role="status">
 				<p v-if="!writesReport(progress)" class="tk-muted" data-report-wait="none">This command writes no report.</p>
-				<p v-else-if="reportId" data-report-wait="found">The report of this run is ready: <a :href="`#r-${reportId}`" class="tk-record">{{ reportId }}</a></p>
+				<p v-else-if="reportId" data-report-wait="found">{{ reportInvalid ? 'The report of this run is listed, but it cannot be read:' : 'The report of this run is ready:' }} <a :href="`#r-${reportId}`" class="tk-record">{{ reportId }}</a></p>
 				<p v-else-if="ended" class="tk-muted" data-report-wait="waiting">Waiting for the report of this run. It shows here when the comparison ends. <a href="#runs">Runs</a></p>
 				<p v-else class="tk-muted" data-report-wait="running">Results arrive when the comparison ends.</p>
 			</div>

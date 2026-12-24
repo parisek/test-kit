@@ -14,6 +14,9 @@ export function screenOf(hash, options) {
 	return NAV_OF[parseRoute(hash, options).screen] ?? null;
 }
 
+// The key in `state.reports` of the report that the run watch checked for a run. A report id holds no colon (validId).
+export const runReportKey = (runId) => `run:${runId}`;
+
 export function createViewer({ storage, hash = '', adjacent = false, narrow = false } = {}) {
 	const route = parseRoute(hash, { adjacent });
 	const state = reactive({
@@ -130,16 +133,19 @@ export function createViewer({ storage, hash = '', adjacent = false, narrow = fa
 				}
 			}
 		} else if (action === 'run-report') {
-			if (value.reportId === null) delete state.runReport[value.runId];
-			else {
-				// R10.24: the run watch checked that this content names the run, so this content shows, and not a second
-				// read of the file or an earlier one: the file can change between two reads.
-				dispatch('report-read', { key: value.reportId, data: value.report });
+			// R10.24: the run watch checked that this content names the run, so Run review shows this content, and not a second
+			// read of the file: the file can change between two reads.
+			if (value.reportId === null) {
+				delete state.runReport[value.runId];
+				delete state.reports[runReportKey(value.runId)];
+			} else {
+				dispatch('report-read', { key: runReportKey(value.runId), data: value.report });
 				state.runReport[value.runId] = value.reportId;
 			}
 		} else if (action === 'forget-run') {
 			delete state.progress[value];
 			delete state.runReport[value];
+			delete state.reports[runReportKey(value)];
 		} else if (action === 'source') {
 			if (value?.source === 'index') {
 				const parsed = parseIndex(value.data);

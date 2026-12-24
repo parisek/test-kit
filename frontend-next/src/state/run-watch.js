@@ -39,9 +39,10 @@ export function createRunWatch({ state, dispatch, get, readReport, reloadIndex, 
 		if (delay !== null) schedule(watch, () => readOnce(id), delay);
 		else if ((view === 'complete' || view === 'partial') && writesReport(entry.progress)) waitForReport(id);
 	}
-	async function waitForReport(id) {
+	// `again` reads and checks the report again although one was found; until a new one is found, the last one stays.
+	async function waitForReport(id, again = false) {
 		const watch = runs.get(id);
-		if (!watch || !visible() || state.runReport[id]) return;
+		if (!watch || !visible() || (state.runReport[id] && !again)) return;
 		watch.waitStart ??= now();
 		const token = ++watch.token;
 		const { startedAt } = state.progress[id]?.progress ?? {};
@@ -88,6 +89,10 @@ export function createRunWatch({ state, dispatch, get, readReport, reloadIndex, 
 			dispatch('run-report', { runId: id, reportId: null });
 			watch.waitStart = null;
 			waitForReport(id);
+		},
+		// The report names the run but is not valid: read and check it again.
+		reportInvalid(id) {
+			if (runs.has(id) && state.runReport[id]) waitForReport(id, true);
 		},
 		// R10.24: the reads stop while the page is hidden and start again when it is visible.
 		visibility() {

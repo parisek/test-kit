@@ -729,6 +729,13 @@ describe('running run (R10.24, R10.27)', () => {
 		const timers = vi.spyOn(window, 'setInterval');
 		const wrapper = await open('#run/run9');
 		await vi.waitFor(() => expect(wrapper.find('[data-run-result] [data-state=error]').exists()).toBe(true));
+		expect(wrapper.find('[data-report-wait]').text()).toContain('cannot be read');
+		// The new check changes nothing on the page while the report stays invalid: the live region stays quiet.
+		const line = wrapper.find('[data-report-wait]').element;
+		served['index.json'] = { ...served['index.json'] };
+		await timers.mock.calls.find(([, ms]) => ms === 30000)[0]();
+		await flushPromises();
+		expect(wrapper.find('[data-report-wait]').element).toBe(line);
 		served['reports/rep9/report.json'] = JSON.parse(JSON.stringify(V4).replaceAll(`"${V4.pair.bRunId}"`, '"run9"'));
 		await timers.mock.calls.find(([, ms]) => ms === 30000)[0]();
 		await vi.waitFor(() => expect(wrapper.find('[data-screen=run] [data-card]').exists()).toBe(true));
