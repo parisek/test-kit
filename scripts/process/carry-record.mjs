@@ -67,7 +67,10 @@ export function changelogDifferences({ reviewedPatch, patch, text, mainText }) {
 	const before = splitChangelog(mainText);
 	if (!now || !before) return [`${CHANGELOG}: it does not have exactly one section [Unreleased].`];
 	if (now.rest !== before.rest) return [`${CHANGELOG}: a line outside the section [Unreleased] differs from main.`];
-	if (changedEntries(reviewedPatch).join('\n') !== changedEntries(patch).join('\n')) return [`${CHANGELOG}: the entries of this pull request changed.`];
+	const entries = changedEntries(patch);
+	if (changedEntries(reviewedPatch).join('\n') !== entries.join('\n')) return [`${CHANGELOG}: the entries of this pull request changed.`];
+	// The second line of a longer entry could move under an entry of main.
+	if (entries.some((line) => !/^[+-]- /.test(line))) return [`${CHANGELOG}: a changed line is not an entry of one line.`];
 	return [];
 }
 
@@ -262,8 +265,9 @@ function main(argv) {
 	// the reviewed one count: a merge of the layer below brings commits with the results of that pull request.
 	const path = Object.hasOwn(record, 'layer') ? [`--ancestry-path=${record.sha}`] : [];
 	const later = record.sha === sha ? [] : git('rev-list', ...path, `${record.sha}..${sha}`, `^${tip}`).split('\n').filter(Boolean);
-	// A status that this script set for one of its own comments is no result of the gate.
-	const ofCarry = (status, commit) => carried.some((entry) => entry.record.sha === commit && entry.url === status.target_url);
+	// A status that this script set for one of its own comments is no result of the gate. The gate never writes "carried from".
+	const ofCarry = (status, commit) => /, carried from [0-9a-f]{7} \(base /.test(status.description ?? '')
+		&& carried.some((entry) => entry.record.sha === commit && entry.url === status.target_url);
 	for (const commit of later) if (!statusesOf(commit).every((status) => ofCarry(status, commit))) return no(`the gate already ran on the later commit ${commit.slice(0, 7)}.`);
 	const { rules } = reviewed;
 	if (!isAncestor(rules, tip)) return no(`the rules commit ${rules.slice(0, 12)} is not on ${target}.`);

@@ -56,7 +56,7 @@ The script does the merge again. It takes the diff that Codex reviewed (the star
 `CHANGELOG.md` is the one exception, because each pull request adds its line at the same place. There the new head must hold:
 
 - the text of `main`, without a change outside the section `[Unreleased]`,
-- the same added and removed entries as the reviewed diff. Blank lines and the group headings (`### Added`, `### Changed`, `### Deprecated`, `### Removed`, `### Fixed`, `### Security`) do not count.
+- the same added and removed entries as the reviewed diff. Each one is one line that starts with `- `. The second line of a longer entry could move under another entry. Blank lines and the group headings (`### Added`, `### Changed`, `### Deprecated`, `### Removed`, `### Fixed`, `### Security`) do not count.
 
 This also holds after a merge without a conflict: git can put an entry under a version that `main` released meanwhile. Then move the entry back to `[Unreleased]`. A pull request that changes a released section on purpose, such as a release, must equal the merge of git.
 

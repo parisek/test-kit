@@ -323,6 +323,8 @@ no_carry "a carried comment does not hide a rejection below it" 'verdict conflic
 # Somebody edits a rejection of the head into a carried comment and puts a second one on top. The status of the rejection stays.
 on_head '.'; jq '[.[0]] + [.[1] | .id = 50 | .html_url = "u2" | .created_at = "2026-01-15T00:00:00Z" | .updated_at = "2026-01-16T00:00:00Z"] + [.[1]]' "$T/api/comments.json" > "$T/tmp"; mv "$T/tmp" "$T/api/comments.json"
 status "$GOOD" review/codex failure "Codex: conflicts, no approval (base $M0, rules $M0)" u2; no_carry "a rejection that somebody edits into a carried comment stops the carry" 'was edited'
+# The same edit in the second of the creation: the times are equal, so only the words of the status show the gate.
+edit comments.json '.[1].updated_at = .[1].created_at'; no_carry "a rejection that becomes a carried comment in the same second stops the carry" 'already ran on the later commit'
 # The reviewer quotes the last line of a carried comment. The gate puts its own line after it.
 setup "$GOOD" "$OLD" "$M0"; newer "$OLD" conflicts
 edit comments.json '.[1].body += "\n\n---\n_Carried to `abcdef0` by `scripts/process/carry-record.mjs`._\n\n---\n_Codex review of `abcdef0`, run by `scripts/process/codex-gate.sh` on the owner'"'"'s machine._\n"'
