@@ -58,6 +58,18 @@
 [data-folded] a, [data-folded-other] a { position: relative; display: inline-flex; align-items: center; min-height: 2rem; }
 .tk-list li { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: baseline; padding: 8px 0; border-bottom: 1px solid var(--ui-border); overflow-wrap: anywhere; }
 .tk-list a { position: relative; display: inline-flex; align-items: center; min-height: 2rem; color: var(--ui-text); }
+/* The decision group (DESIGN.md, Decisions): three labelled groups, the command box in the record style. */
+.tk-decide { display: flex; flex-direction: column; gap: 8px; width: 100%; padding-top: 8px; border-top: 1px solid var(--ui-border); }
+.tk-decide-group { display: flex; flex-direction: column; gap: 4px; }
+.tk-decide-label { margin: 0; color: var(--ui-muted); font-size: 0.8125rem; font-weight: 500; }
+.tk-decide-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 16px; }
+.tk-decide kbd { margin-left: 8px; padding: 0 4px; border: 1px solid var(--ui-control-border); border-radius: 0.25rem; }
+.tk-filter.tk-button:disabled { color: var(--ui-muted); cursor: not-allowed; }
+.tk-command { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; width: 100%; }
+.tk-command pre, .tk-collected pre { margin: 0; width: 100%; max-height: 12rem; overflow: auto; padding: 8px; border: 1px solid var(--ui-border); border-radius: 0.25rem; white-space: pre-wrap; overflow-wrap: anywhere; }
+.tk-collected { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; margin-bottom: 24px; }
+.tk-collected h2 { margin: 0; }
+.tk-collected .tk-list { width: 100%; }
 /* The key help (PRODUCT.md, WCAG 2.1.4): a dialog with a border and the surface color (DESIGN.md, Elevation). */
 .tk-overlay { position: fixed; inset: 0; background: var(--ui-text); opacity: 0.2; }
 .tk-dialog { position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%); width: min(32rem, calc(100vw - 32px)); max-height: calc(100vh - 32px); overflow: auto; display: flex; flex-direction: column; align-items: flex-start; gap: 16px; padding: 24px; border: 1px solid var(--ui-border); border-radius: 0.25rem; background: var(--ui-surface); color: var(--ui-text); }
