@@ -791,6 +791,11 @@ describe('Component (R10.64, R10.67)', () => {
 		const wrapper = await open('#component/card');
 		expect(wrapper.findAll('[data-unread]').length).toBe(1);
 		wrapper.unmount();
+		// Page shows its result in the first line, so the notice stands above it.
+		const page = await open('#page/home');
+		const order = page.findAll('[data-unread], [data-last-finished]').map((el) => (el.attributes('data-unread') === undefined ? 'result' : 'unread'));
+		expect(order).toEqual(['unread', 'result']);
+		page.unmount();
 	});
 	it('opens Tests with a notice that names an unknown id', async () => {
 		serve({ 'index.json': index, [`reports/${ONE}/report.json`]: V4 });
