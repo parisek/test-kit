@@ -37,7 +37,7 @@
 .tk-finished h1 { font-size: 1.875rem; font-weight: 600; line-height: 1.2; margin: 0 0 8px; overflow-wrap: anywhere; }
 /* DESIGN.md Typography: the run sentence is Body, the headings are Heading. */
 .tk-sentence { margin: 0 0 8px; font-size: 0.9375rem; max-width: 75ch; }
-.tk-finished h2 { margin: 24px 0 8px; font-size: 1.125rem; font-weight: 600; line-height: 1.3; }
+.tk-finished h2 { margin: 24px 0 8px; font-size: 1.125rem; font-weight: 600; line-height: 1.3; overflow-wrap: anywhere; }
 .tk-finished .tk-result-title { font-size: 1.125rem; }
 .tk-finished h1.tk-result-title { font-size: 1.875rem; }
 .tk-cards { display: grid; gap: 16px; margin: 0; padding: 0; list-style: none; grid-template-columns: repeat(auto-fill, minmax(min(100%, 18rem), 1fr)); }
@@ -48,6 +48,8 @@
 /* DESIGN.md Layout: a main column and a context column of 22rem at the right; below 1024px the context moves under it. */
 .tk-columns { display: grid; gap: 24px; }
 .tk-main-column, .tk-context { min-width: 0; }
+/* A target title without a place to break wraps in the context column and in the sheet too (R10.8). */
+.tk-context, .tk-sheet { overflow-wrap: anywhere; }
 @media (min-width: 1024px) { .tk-columns { grid-template-columns: minmax(0, 1fr) 22rem; } }
 .tk-context > h2:first-child { margin-top: 0; }
 .tk-position { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; margin: 0 0 16px; }

@@ -70,10 +70,13 @@ const ATLAS_REPORT = (() => {
 const ENDED = (() => {
 	const pair = JSON.parse(REPORT).pair;
 	const at = '2026-12-19T10:00:00.000Z';
+	const report = JSON.parse(REPORT.replaceAll(`"${pair.bRunId}"`, '"run14"'));
+	// R10.8: a title without a place to break never makes the page scroll at 390 px.
+	const long = 'example-site-'.repeat(12).replaceAll('-', '_');
 	return {
 		'index.json': JSON.stringify({ schemaVersion: 1, reports: [{ id: 'rep14', path: 'reports/rep14/report.json', createdAt: '2026-12-19T10:05:00.000Z', kind: 'update', targets: 1, viewports: 1, summary: null }], runs: [{ id: 'run14', createdAt: at, path: 'runs/run14/run.json', progress: 'runs/run14/progress.json' }] }),
 		'runs/run14/progress.json': JSON.stringify({ ...JSON.parse(progressFile()), runId: 'run14', state: 'complete', startedAt: at, updatedAt: '2026-12-19T10:04:00.000Z', current: null, cells: { total: 8, done: 8, failed: 0 } }),
-		'reports/rep14/report.json': REPORT.replaceAll(`"${pair.bRunId}"`, '"run14"'),
+		'reports/rep14/report.json': JSON.stringify({ ...report, meta: { ...report.meta, title: long }, entries: report.entries.map((entry) => ({ ...entry, title: long })) }),
 	};
 })();
 // R10.70: /live/ serves the build with a live.json of two side servers, as `serve --live` does. Each side page sends
@@ -368,6 +371,8 @@ try {
 			await page.locator('[data-screen=run] [data-sheet-ok]').first().click();
 			await page.waitForSelector('[data-decision-sheet]');
 			assert.equal(await page.evaluate(() => document.activeElement?.dataset.group), 'ok', '"OK…" starts on its group');
+			const over = await page.locator('[data-decision-sheet]').evaluate((el) => el.scrollWidth - el.clientWidth);
+			assert.ok(over <= 0, `a long target title wraps in the sheet, got ${over}`);
 			await page.keyboard.press('Shift+Tab');
 			assert.equal(await page.evaluate(() => document.activeElement?.hasAttribute('data-sheet-close')), true, 'Shift+Tab from the start group wraps to Close');
 			await page.keyboard.press('Tab');
