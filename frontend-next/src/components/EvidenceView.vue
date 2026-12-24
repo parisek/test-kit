@@ -29,6 +29,8 @@ const link = (viewportId, artifact, mode = null) => buildRoute({ screen: 'eviden
 // R10.31: each mode is a link, so the hash holds it (R10.26) and a shared link opens the same mode.
 const modes = computed(() => (item.value?.artifact === 'screenshot' ? MODE_LIST.map((mode) => ({ ...mode, href: link(item.value.viewportId, 'screenshot', mode.id === 'side-by-side' ? null : mode.id) })) : []));
 const title = computed(() => item.value?.target?.title ?? item.value?.target?.id ?? '');
+// R10.60: next to an adjacent report.json, which has no Tests, the Component or the Page of the item opens from here.
+const itemHref = computed(() => (props.adjacent && ['component', 'page'].includes(item.value?.target?.kind) ? buildRoute({ screen: item.value.target.kind, id: item.value.target.id }) : null));
 const selected = computed(() => (item.value?.artifact ? artifactIndex(item.value.target, item.value.viewportId, item.value.artifact) : null));
 const label = (id) => EVIDENCE_TYPES.find((type) => type.id === id)?.label ?? id;
 </script>
@@ -47,6 +49,7 @@ const label = (id) => EVIDENCE_TYPES.find((type) => type.id === id)?.label ?? id
 			<p v-for="notice in item.notices" :key="notice" class="tk-notice" role="status" data-notice>{{ EVIDENCE_NOTICES[notice] }}</p>
 			<h1>{{ title }}</h1>
 			<p v-if="item.target.path" class="tk-record tk-muted">{{ item.target.path }}</p>
+			<p v-if="itemHref"><a :href="itemHref" class="tk-layer-link" data-item-link>Open the {{ item.target.kind }}</a></p>
 			<nav class="tk-viewports" aria-label="Viewports" data-viewports>
 				<template v-for="cell in row" :key="cell.id">
 					<a v-if="cell.present" :href="link(cell.id, item.artifact)" class="tk-filter" :aria-current="cell.id === item.viewportId ? 'true' : undefined" :data-viewport="cell.id">

@@ -146,6 +146,11 @@ const layerReport = computed(() => {
 	const at = state.history?.status === 'ready' ? lastFinished(state.history.history) : -1;
 	return at < 0 ? null : state.history.history[at];
 });
+// R10.60: Component and Page use the adjacent report.json as the last finished run. It has no history.
+const itemHistory = computed(() => {
+	if (!state.adjacent) return state.history;
+	return layerReport.value ? { status: 'ready', history: [layerReport.value], reportsOmitted: 0 } : null;
+});
 // R10.81, R10.82: the sidecars of a layer, read once for a report, when the person opens the layer or its column.
 async function readLayer(layer) {
 	const source = layerReport.value;
@@ -195,8 +200,8 @@ const view = computed(() => {
 	if (state.route.screen === 'evidence' && (state.index || state.adjacent)) return 'evidence';
 	if (state.route.screen === 'report' && (state.index || state.adjacent)) return 'report';
 	if (state.route.screen === 'tests' && state.index) return 'tests';
-	if (state.route.screen === 'component' && state.index && state.route.id) return 'component';
-	if (state.route.screen === 'page' && state.index && state.route.id) return 'page';
+	if (state.route.screen === 'component' && (state.index || state.adjacent) && state.route.id) return 'component';
+	if (state.route.screen === 'page' && (state.index || state.adjacent) && state.route.id) return 'page';
 	if (state.route.screen === 'layer' && (state.index || state.adjacent)) return 'layer';
 	if (state.route.screen === 'runs' && state.index) {
 		return state.index.reports.length || state.index.runs.length || state.index.skipped ? 'runs' : 'empty';
@@ -247,8 +252,8 @@ const view = computed(() => {
 		</section>
 		<RunsView v-else-if="view === 'runs'" :index="state.index" :read-report="readReport" :running="running" />
 		<TestsView v-else-if="view === 'tests'" :index="state.index" :history="state.history" :route="state.route" :running="Boolean(chip)" :layers="state.layers" @query="replaceHash" @read-layer="readLayer" />
-		<ComponentView v-else-if="view === 'component'" :key="state.route.id" :index="state.index" :history="state.history" :id="state.route.id" :running="Boolean(chip)" @missing="(id) => dispatch('item-gone', id)" />
-		<PageView v-else-if="view === 'page'" :key="state.route.id" :index="state.index" :history="state.history" :id="state.route.id" :running="Boolean(chip)" @missing="(id) => dispatch('item-gone', id)" />
+		<ComponentView v-else-if="view === 'component'" :key="state.route.id" :index="state.index" :history="itemHistory" :id="state.route.id" :running="Boolean(chip)" :adjacent="state.adjacent" :error="state.adjacent ? state.reports['']?.error ?? null : null" @missing="(id) => dispatch('item-gone', id)" />
+		<PageView v-else-if="view === 'page'" :key="state.route.id" :index="state.index" :history="itemHistory" :id="state.route.id" :running="Boolean(chip)" :adjacent="state.adjacent" :error="state.adjacent ? state.reports['']?.error ?? null : null" @missing="(id) => dispatch('item-gone', id)" />
 		<LayerView v-else-if="view === 'layer'" :key="`${state.route.id}?${state.route.page}`" :index="state.index" :history="state.history" :route="state.route" :source="layerReport" :layers="state.layers" :adjacent="state.adjacent" :error="state.adjacent ? state.reports['']?.error ?? null : null" :running="Boolean(chip)" />
 		<EvidenceView v-else-if="view === 'evidence'" :route="state.route" :entry="state.reports[reportKey] ?? null" :source="reportSource" :adjacent="state.adjacent" @gone="(notice) => dispatch('evidence-gone', notice)" />
 		<FinishedRun v-else-if="view === 'report'" :key="reportKey" :route="state.route" :entry="state.reports[reportKey] ?? null" :adjacent="state.adjacent" :newest="newestReport === state.route.reportId" :tests-known="!needsHistory || state.history?.status === 'ready'" :index="state.index" :history="state.history" :source="reportSource" />
