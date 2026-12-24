@@ -70,6 +70,15 @@ export function createRunWatch({ state, dispatch, get, readReport, reloadIndex, 
 		}, delay);
 	}
 
+	// Each index read asks again. A check that still reads goes on, so a report that reads slower than the time between two
+	// index reads arrives too.
+	async function checkAgain(id, again) {
+		const watch = runs.get(id);
+		if (!watch || !state.runReport[id] || watch.again) return;
+		watch.again = true;
+		try { await waitForReport(id, again); } finally { watch.again = false; }
+	}
+
 	return {
 		// Follow exactly these run ids. A run that leaves the list stops and its data is forgotten.
 		track(ids) {
@@ -82,7 +91,7 @@ export function createRunWatch({ state, dispatch, get, readReport, reloadIndex, 
 			}
 			for (const id of wanted) {
 				if (runs.has(id)) continue;
-				runs.set(id, { timer: null, token: 0, waitStart: null, rejected: new Set() });
+				runs.set(id, { timer: null, token: 0, waitStart: null, rejected: new Set(), again: false });
 				readOnce(id);
 			}
 		},
@@ -96,11 +105,11 @@ export function createRunWatch({ state, dispatch, get, readReport, reloadIndex, 
 		},
 		// The report names the run but is not valid: read and check it again.
 		reportInvalid(id) {
-			if (runs.has(id) && state.runReport[id]) waitForReport(id, 'all');
+			checkAgain(id, 'all');
 		},
 		// The index was read again: a newer report of the run, or one that could not be read before, is the result (R10.24).
 		indexRead(id) {
-			if (runs.has(id) && state.runReport[id]) waitForReport(id, 'newer');
+			checkAgain(id, 'newer');
 		},
 		// R10.24: the reads stop while the page is hidden and start again when it is visible.
 		visibility() {

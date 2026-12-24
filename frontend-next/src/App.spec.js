@@ -810,6 +810,13 @@ describe('running run (R10.24, R10.27)', () => {
 		await vi.waitFor(() => expect(document.activeElement).toBe(wrapper.find('[data-card]').element));
 		wrapper.unmount();
 	});
+	it('moves the focus from an action to the next card when another report no longer holds the item', async () => {
+		const { wrapper, names } = await replaceReport(withoutFirst, async (page) => {
+			page.find('[data-decisions] [data-action=noise]').element.focus();
+		});
+		expect(document.activeElement.getAttribute('aria-label')).toBe(names[1]);
+		wrapper.unmount();
+	});
 	it('keeps the item in focus when another report of the run moves it', async () => {
 		const { wrapper, names } = await replaceReport(withoutFirst, async (page) => {
 			page.findAll('[data-card]')[1].element.focus();
@@ -873,7 +880,7 @@ describe('running run (R10.24, R10.27)', () => {
 		await vi.waitFor(() => expect(document.activeElement).toBe(wrapper.find('[data-run-result]').element));
 		served['index.json'] = { ...index, reports: [] };
 		await refresh();
-		await vi.waitFor(() => expect(wrapper.find('[data-report-wait="waiting"]').text()).toMatch(/^The report shown before is no longer in the list of reports\. Waiting/));
+		await vi.waitFor(() => expect(wrapper.find('[data-report-wait="waiting"]').text()).toMatch(/^The report shown before is no longer available for this run\. Waiting/));
 		await vi.waitFor(() => expect(document.activeElement).toBe(wrapper.find('[data-screen=run] h1').element));
 		wrapper.unmount();
 	});

@@ -129,6 +129,25 @@ describe('createRunWatch (R10.24)', () => {
 		expect(h.reads.filter((path) => path === 'report:rep2'), 'the found report is not read again').toHaveLength(1);
 		expect(h.pending()).toEqual([]);
 	});
+	it('finishes a slow read of a newer report although the index is read again in between', async () => {
+		let end = null;
+		const reports = { rep2: { pair: { bRunId: 'run1' } } };
+		const h = harness({ files: { 'runs/run1/progress.json': progress({ state: 'complete' }) }, reports });
+		const row = (id, minute) => ({ id, available: true, createdAt: `2026-12-18T09:${minute}:00.000Z` });
+		h.state.index = { reports: [row('rep2', 44)], runs: [] };
+		h.watch.track(['run1']);
+		await settle();
+		reports.rep3 = new Promise((resolve) => { end = resolve; });
+		h.state.index = { reports: [row('rep3', 45), row('rep2', 44)], runs: [] };
+		h.watch.indexRead('run1');
+		await settle();
+		h.watch.indexRead('run1');
+		await settle();
+		end({ pair: { bRunId: 'run1' } });
+		await settle();
+		expect(h.state.runReport.run1).toBe('rep3');
+		expect(h.reads.filter((path) => path === 'report:rep3')).toHaveLength(1);
+	});
 	it('forgets an invalid report that names another run after it is read again', async () => {
 		const reports = { rep2: { pair: { bRunId: 'run1' } } };
 		const h = harness({ files: { 'runs/run1/progress.json': progress({ state: 'complete' }) }, reports });

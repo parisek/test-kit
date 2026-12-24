@@ -180,6 +180,8 @@ watch(report, async (now) => {
 	if (shown?.report === now) return;
 	const active = document.activeElement;
 	const hadFocus = root.value?.contains(active);
+	const inGroup = decisions.value?.contains(active);
+	const item = shown?.item;
 	const sheetClosed = sheet.value !== null;
 	open.value = {};
 	status.value = {};
@@ -193,7 +195,10 @@ watch(report, async (now) => {
 	}
 	await nextTick();
 	// The sheet gives the focus back itself when it has closed.
-	if (sheetClosed || !hadFocus || root.value?.contains(document.activeElement)) return;
+	if (sheetClosed || !hadFocus) return;
+	// An action of the decision group never stays in focus for another item: Enter would copy the command of that item.
+	if (inGroup && item && (!itemNow() || keyOf(itemNow()) !== keyOf(item))) return focusResult();
+	if (root.value?.contains(document.activeElement)) return;
 	// The part in focus moved or left: the same element, else the item in focus, else the result, never the page.
 	if (root.value?.contains(active)) active.focus();
 	if (!root.value?.contains(document.activeElement)) focusResult();

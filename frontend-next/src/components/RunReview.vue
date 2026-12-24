@@ -26,7 +26,7 @@ const stopCell = computed(() => {
 	const last = props.entry?.lastCell;
 	return last && progress.value && last.done === progress.value.cells.done ? cellText(last.cell) : null;
 });
-// The index no longer lists the report shown before: the page says so, and the next result keeps the item in focus.
+// The report shown before is no longer the result of the run (R10.24): the page says so, and the next result keeps the item in focus.
 provide('runResult', {});
 const gone = ref(false);
 watch(() => props.reportId, (id, before) => { gone.value = id === null && before !== null; });
@@ -88,7 +88,7 @@ watch(() => [props.reportId, props.reportInvalid], async () => {
 			<div v-if="view !== 'failed'" role="status">
 				<p v-if="!writesReport(progress)" class="tk-muted" data-report-wait="none">This command writes no report.</p>
 				<p v-else-if="reportId" data-report-wait="found">{{ reportInvalid ? 'The report of this run is listed, but it cannot be read:' : 'The report of this run is ready:' }} <a :href="`#r-${reportId}`" class="tk-record">{{ reportId }}</a></p>
-				<p v-else-if="ended" class="tk-muted" data-report-wait="waiting"><template v-if="gone">The report shown before is no longer in the list of reports. </template>Waiting for the report of this run. It shows here when the comparison ends. <a href="#runs">Runs</a></p>
+				<p v-else-if="ended" class="tk-muted" data-report-wait="waiting"><template v-if="gone">The report shown before is no longer available for this run. </template>Waiting for the report of this run. It shows here when the comparison ends. <a href="#runs">Runs</a></p>
 				<p v-else class="tk-muted" data-report-wait="running">Results arrive when the comparison ends.</p>
 			</div>
 			<slot v-if="reportId && view !== 'failed'"></slot>
