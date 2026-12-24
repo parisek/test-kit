@@ -51,7 +51,12 @@ for f in docs/process.md docs/skills/vision-check.md scripts/process/records.mjs
 	grep -q '<!-- agent:review -->' "$root/$f" && pass "$f names the record marker" || bad "$f does not name <!-- agent:review -->"
 done
 
-# The Codex gate, the gate labels and the queue, with fake gh and codex binaries.
+# The Codex gate, the gate labels and the queue, with fake gh and codex binaries. The carry of a record runs beside them.
+carry_log=$(mktemp)
+bash "$here/test-carry-record.sh" > "$carry_log" 2>&1 &
+carry_pid=$!
 bash "$here/test-codex-gate.sh" || fail=1
+wait "$carry_pid" || fail=1
+cat "$carry_log"; rm -f "$carry_log"
 
 exit "$fail"

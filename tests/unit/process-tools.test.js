@@ -10,6 +10,6 @@ const has = (tool) => spawnSync('sh', ['-c', `command -v ${tool}`]).status === 0
 const missing = ['bash', 'git', 'jq'].filter((tool) => !has(tool));
 
 test('scripts/process/test.sh passes', { skip: missing.length ? `needs ${missing.join(', ')}` : false }, () => {
-	const run = spawnSync('bash', [script], { encoding: 'utf8', timeout: 120000 });
+	const run = spawnSync('bash', [script], { encoding: 'utf8', timeout: 300000 });
 	assert.equal(run.status, 0, `${run.stdout}\n${run.stderr}`);
 });
