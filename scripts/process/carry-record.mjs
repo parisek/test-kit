@@ -10,9 +10,7 @@
 // Exit: 0 the approval can move or is on the head, 3 the same for a record that is no approval (needs-owner), 1 it cannot,
 // 2 the script could not run.
 import { execFileSync, spawnSync } from 'node:child_process';
-import { mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { realpathSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { LEGACY_MARKERS, MARKER, approvalBlockers, parseRecord, validateRecord } from './records.mjs';
 
@@ -194,36 +192,19 @@ function allPages(path) {
 export const isRefused = (error) => /\bnot permitted through this proxy\b.*\bHTTP 403\b/.test(String(error.stderr ?? ''));
 const statusesOf = (sha) => allPages(`repos/{owner}/{repo}/commits/${sha}/statuses`).filter((entry) => CONTEXTS.includes(entry.context));
 
-// Call work with a function that runs git in an empty repository, which borrows the objects of this clone. No setting and no
-// attribute of the machine, the clone or the checkout then changes a merge, so each machine gets the same answer.
-function inEmptyRepository(work) {
-	const objects = git('rev-parse', '--path-format=absolute', '--git-path', 'objects');
-	const folder = mkdtempSync(join(tmpdir(), 'carry-record-'));
-	const env = Object.fromEntries(Object.entries(process.env).filter(([name]) => !name.startsWith('GIT_')));
-	Object.assign(env, { GIT_DIR: folder, GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: '/dev/null', GIT_ATTR_NOSYSTEM: '1' });
-	const plain = (...args) => spawnSync('git', ['-c', 'core.attributesFile=/dev/null', ...args], { env, encoding: 'utf8', maxBuffer: 256 * 1024 * 1024 });
-	try {
-		const made = plain('init', '-q', '--bare', '--template=', '-b', 'main');
-		if (made.status !== 0) throw new Error(`git init failed: ${made.error?.message ?? made.stderr}`);
-		writeFileSync(join(folder, 'objects', 'info', 'alternates'), `${objects}\n`);
-		return work(plain);
-	} finally { rmSync(folder, { recursive: true, force: true }); }
-}
-
 // Why the new head is not the merge of the new main and the reviewed change. Empty means that it is.
 function treeDifferences({ reviewedBase, reviewed, base, sha }) {
-	const { merge, diff } = inEmptyRepository((plain) => {
-		const merged = plain('merge-tree', '--write-tree', '--messages', '--name-only', '-z', `--merge-base=${reviewedBase}`, base, reviewed);
-		// The tree of the merge is only in the empty repository.
-		return { merge: merged, diff: plain('diff-tree', '-r', '--raw', '-z', '--no-renames', '--no-abbrev', '--ignore-submodules=none', merged.stdout.split('\0')[0], sha) };
-	});
+	// No attribute of the checkout counts, so no .gitattributes selects another merge driver. The same holds for the settings and
+	// the attributes of the machine and of the user. Not covered: .git/info/attributes of the clone, which git has no option for.
+	const noAttributes = `--attr-source=${run('git', ['hash-object', '-t', 'tree', '--stdin'], { input: '' }).trim()}`;
+	const settings = ['merge.default=', 'merge.directoryRenames=conflict', 'merge.renames=true', 'merge.renameLimit=7000', 'merge.renormalize=false', 'core.attributesFile=/dev/null'].flatMap((setting) => ['-c', setting]);
+	const merge = spawnSync('git', [...settings, noAttributes, 'merge-tree', '--write-tree', '--messages', '--name-only', '-z', `--merge-base=${reviewedBase}`, base, reviewed], { encoding: 'utf8', env: { ...process.env, GIT_ATTR_NOSYSTEM: '1' }, maxBuffer: 256 * 1024 * 1024 });
 	if (merge.status !== 0 && merge.status !== 1) throw new Error(`git merge-tree failed: ${merge.error?.message ?? merge.stderr}`);
 	// The tree, the paths with a conflict, an empty field, then the messages: a count, so many paths, a type and a text.
 	const fields = merge.stdout.split('\0');
 	const end = fields.indexOf('');
 	const [tree, ...conflicts] = fields.slice(0, end);
 	if (!SHA.test(tree ?? '')) throw new Error('git merge-tree printed no tree.');
-	if (diff.status !== 0) throw new Error(`git diff-tree failed: ${diff.error?.message ?? diff.stderr}`);
 	const reasons = conflicts.filter((path) => path !== CHANGELOG).map((path) => `${path}: the merge has a conflict.`);
 	// A directory that main split into two is a conflict without such a path.
 	for (let at = end + 1; Number(fields[at]) > 0; at += Number(fields[at]) + 3) {
@@ -231,7 +212,7 @@ function treeDifferences({ reviewedBase, reviewed, base, sha }) {
 		const paths = fields.slice(at + 1, at + 1 + Number(fields[at])).filter((path) => path !== CHANGELOG);
 		if (type.startsWith('CONFLICT') && paths.length && !paths.some((path) => conflicts.includes(path))) reasons.push(`${paths[0]}: the merge has a conflict.`);
 	}
-	const parts = diff.stdout.split('\0');
+	const parts = run('git', ['diff-tree', '-r', '--raw', '-z', '--no-renames', '--no-abbrev', '--ignore-submodules=none', tree, sha]).split('\0');
 	let changelog = conflicts.includes(CHANGELOG);
 	for (let at = 0; at + 1 < parts.length; at += 2) {
 		const path = parts[at + 1];
@@ -255,12 +236,7 @@ function main(argv) {
 		return 2;
 	}
 	const post = options.includes('--post');
-	// The statuses of the head, as this run read them last.
-	let own = [];
-	const no = (message) => {
-		console.log(`#${pr}: not carried: ${message}${correctStatus()}`);
-		return 1;
-	};
+	const no = (message) => { console.log(`#${pr}: not carried: ${message}`); return 1; };
 	// A replace ref of this clone must not change what a commit holds.
 	process.env.GIT_NO_REPLACE_OBJECTS = '1';
 	// git prints some paths relative to the current folder.
@@ -268,20 +244,6 @@ function main(argv) {
 	const pull = api(`repos/{owner}/{repo}/pulls/${pr}`);
 	const sha = pull.head.sha;
 	const ofGate = (status) => !CARRIED_STATUS.test(status.description ?? '');
-	const setStatus = (state, url, description) => send(`repos/{owner}/{repo}/statuses/${sha}`, { state, context: CONTEXTS[0], ...(url && { target_url: url }), description });
-	// The gate can run on the head at the same time as this script. A status of this script above that run would hide it. So
-	// --post puts another one on top: the result of the gate when it counts for the head, else an error. The proxy of a cloud
-	// session does not let it.
-	let right = { state: 'error', description: 'Codex: the gate ran at the same time as the carry' };
-	const correctStatus = () => {
-		const top = own.find((status) => status.context === CONTEXTS[0]);
-		if (!post || !top || ofGate(top) || !own.some(ofGate)) return '';
-		try { setStatus(right.state, right.target_url, right.description); } catch (error) {
-			if (!isRefused(error)) throw error;
-			return '';
-		}
-		return ` The status of a carry stood above a run of the gate. The newest status is now: ${right.state}.`;
-	};
 	const target = pull.base.repo.default_branch;
 	if (!SHA.test(sha)) throw new Error('The head SHA is not 40 hex characters.');
 	if (pull.state !== 'open') return no('the pull request is not open.');
@@ -303,7 +265,7 @@ function main(argv) {
 	if (pushed !== sha) throw new Error(`GitHub reports the head ${sha.slice(0, 7)}, but the branch is at ${pushed.slice(0, 7) || 'no commit'}. Run the script again.`);
 
 	// Read before the comments: this script posts its comment before its status, so the comment of each carried status is known.
-	own = statusesOf(sha);
+	const own = statusesOf(sha);
 
 	const records = codexRecords(allPages(`repos/{owner}/{repo}/issues/${pr}/comments`));
 	// Each proof starts at the newest record of the gate, which has a status. A carried comment on top of it proves nothing by
@@ -319,7 +281,6 @@ function main(argv) {
 	// A comment of this script that lost its last line looks like a record of the gate. Its status still shows the carry.
 	const reviewed = reviewedAgainst(gated.filter(ofGate), { url: newest.url, record, approved });
 	if (!reviewed) return no(`no gate status of ${record.sha.slice(0, 7)} belongs to that record, names its base and its rules, and is the newest one there.`);
-	if (record.sha === sha && !Object.hasOwn(record, 'layer')) right = gated.find(ofGate);
 	// A rewritten branch can drop a commit with a later result of the gate. The commits of the head then do not show it.
 	// The gate sets a pending status when it starts.
 	const started = gated.find((status) => status.state === 'pending')?.created_at ?? newest.at;
@@ -336,7 +297,7 @@ function main(argv) {
 	// tells nothing about a run of the gate at the same time.
 	if (record.sha === sha) {
 		if (Object.hasOwn(record, 'layer')) return no(`the record reviews a layer, and the head is still the reviewed commit. Merge ${target} into the branch first.`);
-		console.log(`#${pr}: the Codex record (${record.verdict}) is on the head ${sha.slice(0, 7)}, with its status.${correctStatus()}`);
+		console.log(`#${pr}: the Codex record (${record.verdict}) is on the head ${sha.slice(0, 7)}, with its status.`);
 		// The label of an approval is wrong here. Beside another gate label it stays: that one can be a decision of a person.
 		if (post && !approved && gates.join() === 'gate/codex-approved') setLabel();
 		return done;
@@ -388,20 +349,26 @@ function main(argv) {
 	if (!post) return done;
 	// A run of the gate that started since the check above counts more. So the statuses are read again before the first write
 	// and after the last one. A status that the gate writes later than that stands above the one of this script.
-	own = statusesOf(sha);
-	if (own.some(ofGate)) return no('the gate ran on the head meanwhile.');
+	const before = statusesOf(sha);
+	if (before.some(ofGate)) return no('the gate ran on the head meanwhile.');
 	const url = present?.url ?? send(`repos/{owner}/{repo}/issues/${pr}/comments`, { body: comment }).html_url;
 	// The same order as the gate: the label before the status, so a failed move never leaves a success status behind.
 	if (gates.join() !== (approved ? 'gate/codex-approved' : 'gate/owner')) setLabel();
-	if (!present || !reviewedAgainst(own, { url, record: present.record, approved })) try {
+	const setStatus = (state, description, target) => send(`repos/{owner}/{repo}/statuses/${sha}`, { state, context: CONTEXTS[0], description, ...target });
+	if (!present || !reviewedAgainst(before, { url, record: present.record, approved })) try {
 		// At most 140 characters, the limit of GitHub.
-		setStatus(approved ? 'success' : 'failure', url, `Codex: ${record.verdict}, carried from ${record.sha.slice(0, 7)} (base ${base}, rules ${tip})`);
+		setStatus(approved ? 'success' : 'failure', `Codex: ${record.verdict}, carried from ${record.sha.slice(0, 7)} (base ${base}, rules ${tip})`, { target_url: url });
 	} catch (error) {
 		if (!isRefused(error)) throw error;
 		console.log(`#${pr}: no status ${CONTEXTS[0]}: ${String(error.stderr).trim()}. Run this script without --post before the merge: it proves the record again.`);
 	}
-	own = statusesOf(sha);
-	if (own.some(ofGate)) return no('the gate ran on the head meanwhile. Its result counts.');
+	const after = statusesOf(sha);
+	if (after.some(ofGate)) {
+		// The status of this script must not hide the run of the gate.
+		const top = after.find((status) => status.context === CONTEXTS[0]);
+		if (top && !ofGate(top)) setStatus('error', 'Codex: the gate ran at the same time as the carry');
+		return no('the gate ran on the head meanwhile. Its result counts.');
+	}
 	console.log(url);
 	return done;
 }

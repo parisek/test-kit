@@ -171,8 +171,7 @@ case "$*" in
 esac
 FAKE
 chmod +x "$T/bin/gh"
-mkdir "$T/tmpdir"
-export PATH="$T/bin:$PATH" GH_T="$T" TMPDIR="$T/tmpdir"
+export PATH="$T/bin:$PATH" GH_T="$T"
 
 URL=https://example.invalid/old
 # record <sha> <verdict> <tier> <layer or empty>: the comment body of a Codex record.
@@ -244,13 +243,11 @@ setup "$UNION_NEW" "$UNION" "$M0"; FROM="$T/attributes" no_carry "a merge driver
 # No other place for settings and attributes changes the answer.
 git -C "$T/run" config merge.default union; no_carry "a merge driver of the settings of the clone does not count" 'src/ci.yml: the merge has a conflict'
 git -C "$T/run" config --unset merge.default
-mkdir -p "$T/home/git" "$T/run/.git/info"; printf '[merge]\n\tdefault = union\n' > "$T/home/.gitconfig"
+mkdir -p "$T/home/git"; printf '[merge]\n\tdefault = union\n' > "$T/home/.gitconfig"
 HOME="$T/home" no_carry "a merge driver of the settings of the user does not count" 'src/ci.yml: the merge has a conflict'
 GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=merge.default GIT_CONFIG_VALUE_0=union no_carry "a merge driver of the environment does not count" 'src/ci.yml: the merge has a conflict'
 echo 'src/ci.yml merge=union' > "$T/home/git/attributes"
 XDG_CONFIG_HOME="$T/home" no_carry "an attribute of the user does not count" 'src/ci.yml: the merge has a conflict'
-cp "$T/home/git/attributes" "$T/run/.git/info/attributes"; no_carry "an attribute of the clone does not count" 'src/ci.yml: the merge has a conflict'
-rm "$T/run/.git/info/attributes"
 # Nor does a replace ref.
 git -C "$T/run" fetch -q origin "$REWRITTEN" "$GOOD"; git -C "$T/run" replace "$REWRITTEN" "$GOOD"
 setup "$REWRITTEN" "$OLD" "$M0"; no_carry "a replace ref of the clone does not count" 'does not hold the reviewed commit'
@@ -258,10 +255,9 @@ git -C "$T/run" replace -d "$REWRITTEN" >/dev/null
 # A git that cannot do a step gives no answer.
 mkdir "$T/broken"; printf '#!/bin/sh\nfor word; do [ "$word" != "$NO_STEP" ] || { echo "fatal: no $word" >&2; exit 128; }; done\nexec "%s" "$@"\n' "$(command -v git)" > "$T/broken/git"; chmod +x "$T/broken/git"
 setup "$GOOD" "$OLD" "$M0"
-for step in merge-tree diff-tree init; do
-	PATH="$T/broken:$PATH" NO_STEP=$step no_carry "a git that fails at $step is a failure" "failed: fatal: no $step" 2
+for step in merge-tree diff-tree; do
+	PATH="$T/broken:$PATH" NO_STEP=$step no_carry "a git that fails at $step is a failure" "fatal: no $step" 2
 done
-[ -z "$(ls -d "$T"/tmpdir/carry-record-* 2>/dev/null)" ] && pass "carry: the script removes its empty repository" || bad "carry: a folder stays"
 setup "$RELEASED" "$OLD" "$M0"; no_carry "a changelog line that lands in a released section does not count" 'outside the section \[Unreleased\]'
 setup "$HEADING" "$OLD" "$M0"; no_carry "a new heading in a released section does not count" 'outside the section \[Unreleased\]'
 setup "$ENTRY" "$OLD" "$M0"; no_carry "a changed changelog entry does not count" 'the entries of this pull request changed'
@@ -427,28 +423,17 @@ setup "$GOOD" "$OLD" "$M0"; GH_CLOUD=1 GH_RACE=comment carry --post
 # The run is one for a layer, whose status has another context. It then does not replace the one of the carry.
 setup "$GOOD" "$OLD" "$M0"; GH_CONTEXT=review/codex-stack GH_RACE=3 carry --post
 [ "$rc" -eq 1 ] && [ "$(newest)" = 'error Codex: the gate ran at the same time as the carry' ] && pass "carry: a gate run with the status of a layer takes the success back" || bad "carry: gate run of a layer (exit $rc, $(newest)): $out"
-# A run stopped before it took its status back. The proof refuses the head, and the next --post repairs it.
+# A run that stopped before it took its status back. The proof refuses the head all the same.
 for state in pending failure success; do
 	on_head .; status "$GOOD" review/codex "$state" "Codex: words of the gate" u2; status "$GOOD" review/codex success "Codex: fits, carried from ${OLD:0:7} (base $M1, rules $M2)" https://example.invalid/new
-	carry; first=$rc; GH_CLOUD=1 carry --post; first=$first$rc; words=$(newest); carry --post
-	[ "$first $rc" = '11 1' ] && [ "${words%% *}" = success ] && [ "$(newest)" = 'error Codex: the gate ran at the same time as the carry' ] && [ "$(cat "$T/posted")" = "status $GOOD" ] && grep -q 'The newest status is now: error' <<<"$out" \
-		&& pass "carry: --post takes back a carried status above a gate run ($state)" || bad "carry: take back later, $state (exit $first, $rc, $(newest)): $out"
-	rm "$T/posted"; no_carry "a head whose carried status was taken back needs Codex again ($state)" 'already ran on the later commit'
+	no_carry "a carried status above a gate run hides nothing from the proof ($state)" 'already ran on the later commit'
 done
-# The stopped carry stands above a result that counts: the gate approved this head, or gave it to the owner. That result comes back.
-for verdict in fits needs-owner; do for hold in 1 ""; do
+# The same above a result that counts: the gate approved this head, or gave it to the owner.
+for verdict in fits needs-owner; do
 	setup "$GOOD" "$GOOD" "$M1" "$verdict"; status "$GOOD" review/codex success "Codex: fits, carried from ${OLD:0:7} (base $M1, rules $M2)" https://example.invalid/new
-	gate=$(jq -r '.[1] | .state + " " + .description + " " + .target_url' "$T/api/statuses-$GOOD.json"); want=0; [ "$verdict" = fits ] || want=3
-	[ -z "$hold" ] || edit pull.json '.labels += [{name: "gate/codex-changes"}]'
-	carry --post; first=$rc; edit pull.json '.labels = []'
-	[ "$first" -eq "${hold:-$want}" ] && [ "$(jq -r '.[0] | .state + " " + .description + " " + .target_url' "$T/api/statuses-$GOOD.json")" = "$gate" ] && [ "$(cat "$T/posted")" = "status $GOOD" ] \
-		&& pass "carry: --post puts the result of the gate for the head on top again ($verdict, hold: ${hold:-0})" || bad "carry: result of the gate, $verdict (exit $first, $(newest)): $out"
-	rm -f "$T/posted"; carry; first=$rc; carry --post
-	[ "$first $rc" = "$want $want" ] && [ ! -f "$T/posted" ] && pass "carry: that result counts ($verdict, hold: ${hold:-0})" || bad "carry: result after the correction, $verdict (exit $first, $rc): $out"
-done; done
-# A refusal for another reason is no reason to go on.
-on_head .; status "$GOOD" review/codex pending "Codex review running" ""; status "$GOOD" review/codex success "Codex: fits, carried from ${OLD:0:7} (base $M1, rules $M2)" https://example.invalid/new
-GH_FORBIDDEN=1 no_carry "a carried status that a token may not take back is a failure" 'Resource not accessible' 2
+	carry --post; want=0; [ "$verdict" = fits ] || want=3
+	[ "$rc" -eq "$want" ] && [ ! -f "$T/posted" ] && grep -q 'is on the head .*, with its status' <<<"$out" && pass "carry: a carried status above a result of the gate for the head does not void it ($verdict)" || bad "carry: carried status above $verdict (exit $rc): $out"
+done
 # The gate approves the head while the comment of a carry lands above its record.
 setup "$GOOD" "$GOOD" "$M1"; jq '[.[1]]' "$T/carried.json" > "$T/late.json"; jq --slurpfile l "$T/late.json" '. + $l[0]' "$T/api/comments.json" > "$T/tmp"; mv "$T/tmp" "$T/api/comments.json"; carry
 [ "$rc" -eq 0 ] && grep -q 'is on the head .*, with its status' <<<"$out" && pass "carry: a carried comment above a record of the gate for the head does not hide it" || bad "carry: comment above the gate record (exit $rc): $out"
@@ -589,12 +574,24 @@ LOWER=$SIDE setup "$ON_SIDE" "$ON_SIDE" "$SIDE" fits 2 "#5 $SIDE"; no_carry "a l
 entry() { awk -v e="$1" '{ print } /^## \[Unreleased\]/ { print ""; print "- " e }' "$T/wt/CHANGELOG.md" > "$T/tmp"; cat "$T/tmp" > "$T/wt/CHANGELOG.md"; }
 g checkout -q main; mkdir "$T/wt/src/d"; for n in 1 2 3 4; do block "d$n" > "$T/wt/src/d/$n.js"; done; M6=$(commit folder)
 g checkout -q -b split; echo mine > "$T/wt/src/d/mine.js"; entry split; SPLIT=$(commit mine)
-g checkout -q main; mkdir "$T/wt/src/e" "$T/wt/src/h"; g mv src/d/1.js src/d/2.js src/e/; g mv src/d/3.js src/d/4.js src/h/; entry folder; commit "split folder" >/dev/null
+g checkout -q main; mkdir "$T/wt/src/e" "$T/wt/src/h"; for n in 1 2 3 4; do to=e; [ "$n" -le 2 ] || to=h; g mv "src/d/$n.js" "src/$to/part-$n.js"; echo more >> "$T/wt/src/$to/part-$n.js"; done; entry folder; commit "split folder" >/dev/null
 g checkout -q -b split-new "$SPLIT"; g merge -q --no-commit main >/dev/null 2>&1 || true; g checkout -q main -- CHANGELOG.md; entry split; SPLIT_NEW=$(commit merge)
 push --all; g checkout -q main
 setup "$SPLIT_NEW" "$SPLIT" "$M6"; no_carry "a conflict that names no file needs Codex again" 'src/d: the merge has a conflict'
-git -C "$T/run" config merge.directoryRenames false; no_carry "a setting of the clone does not hide that conflict" 'src/d: the merge has a conflict'
-git -C "$T/run" config --unset merge.directoryRenames
+# git 2.43 ignores merge.renames here, so that case only tells something with a git that reads it.
+for setting in directoryRenames=false renameLimit=1 renames=false; do
+	git -C "$T/run" config "merge.${setting%=*}" "${setting#*=}"; no_carry "the setting merge.$setting of the clone does not hide that conflict" 'src/d: the merge has a conflict'
+	git -C "$T/run" config --unset "merge.${setting%=*}"
+done
+# main changes the line ends of a file, and the pull request changes one of its lines.
+g checkout -q -b ends main; printf 'one\r\ntwo\r\nthree\r\n' > "$T/wt/src/ends.js"; M8=$(commit "windows line ends")
+g checkout -q -b ends-mine; printf 'one\r\nmine\r\nthree\r\n' > "$T/wt/src/ends.js"; ENDS=$(commit mine)
+g checkout -q main; g merge -q ends; printf 'one\ntwo\nthree\n' > "$T/wt/src/ends.js"; commit "unix line ends" >/dev/null
+g checkout -q -b ends-new "$ENDS"; g merge -q --no-commit main >/dev/null 2>&1 || true; printf 'one\nmine\nthree\n' > "$T/wt/src/ends.js"; ENDS_NEW=$(commit merge)
+push --all; g checkout -q main
+git -C "$T/run" config merge.renormalize true; git -C "$T/run" config core.autocrlf input
+setup "$ENDS_NEW" "$ENDS" "$M8"; no_carry "the setting merge.renormalize of the clone does not hide a conflict" 'src/ends.js: the merge has a conflict'
+git -C "$T/run" config --unset merge.renormalize; git -C "$T/run" config --unset core.autocrlf
 # main moves all files of a folder to the root, where the changelog is, and the pull request adds a file with the name of the changelog there.
 g checkout -q -b flat main; mkdir "$T/wt/r"; for n in 1 2 3; do block "r$n" > "$T/wt/r/$n.js"; done; M7=$(commit "folder r")
 g checkout -q -b flat-mine; echo mine > "$T/wt/r/CHANGELOG.md"; entry flat; FLAT=$(commit mine)
