@@ -1,8 +1,9 @@
 // Pure model of the site layers (R10.80 to R10.86, R4.4, #579). The facts come from src/report/site-layers.js, which
 // `query --layer` uses too (R11.33): the viewer and the CLI show the same lists. Report and sidecar data is untrusted:
 // the views put every value in as text.
-import { LAYER_IDS, TURN_ON, WEIGHT_METRIC, layerSelected, siteLayer } from '../../../src/report/site-layers.js';
+import { LAYER_IDS, TURN_ON, WEIGHT_METRIC, layerSelected, siteLayer, unreadIn } from '../../../src/report/site-layers.js';
 import { PROJECT_TARGET } from '../../../src/report/catalog.js';
+import { layerTotals } from '../../../src/report/layers.js';
 import { buildRoute } from './route.js';
 
 export const LAYER_LABEL = { contrast: 'Contrast', speed: 'Speed', readability: 'Machine readability', health: 'Site health' };
@@ -64,13 +65,14 @@ const checkTitle = (report, id) => (Object.hasOwn(report.checks ?? {}, id) && ty
 
 // R10.85: the words of the atlas cell of a layer. `reading` is the state of its sidecars: null (the person did not ask),
 // 'loading' or 'ready'. A cell that was not read is never a match and never "0 below the limit".
-export function layerCellView(id, cell, reading = 'ready') {
+// `missed` says that a sidecar of the cell was not read: a worse measurement state must not hide that.
+export function layerCellView(id, cell, reading = 'ready', missed = cell?.state === 'not-read') {
 	if (!cell) return { kind: 'no-data', word: '—' };
 	const unread = reading === 'ready' ? 'not read' : reading === 'loading' ? 'reading' : 'not read yet';
 	if (id !== 'contrast') {
 		if (cell.class === null && cell.state === 'not-read') return { kind: 'words', word: unread };
 		const word = cell.class ?? 'unclassified';
-		return { kind: 'class', word, status: word, incomplete: ['complete', 'not-read'].includes(cell.state) ? null : cell.state, note: cell.state === 'not-read' ? unread : null };
+		return { kind: 'class', word, status: word, incomplete: ['complete', 'not-read'].includes(cell.state) ? null : cell.state, note: missed ? unread : null };
 	}
 	const least = cell.omitted > 0 || cell.state !== 'complete' ? 'at least ' : '';
 	const below = cell.violations ? `${least}${cell.violations} below the limit` : null;
@@ -87,14 +89,15 @@ export function layerColumns(report, { viewportId = null, sidecars = {} } = {}) 
 	const source = scoped(report, { viewportId });
 	const columns = ids.map((id) => {
 		const reading = SIDECAR_LAYERS.includes(id) ? sidecars[id]?.status ?? null : 'ready';
-		const cells = new Map((layerSelected(source, id) ? siteLayer(source, id, sidecars[id]?.values ?? new Map()).cells : []).map((cell) => [cell.targetId, cell]));
+		const model = layerSelected(source, id) ? siteLayer(source, id, sidecars[id]?.values ?? new Map()) : null;
+		const cells = new Map((model?.cells ?? []).map((cell) => [cell.targetId, layerCellView(id, cell, reading, unreadIn(model, cell.targetId))]));
 		return { id, label: `${LAYER_LABEL[id]} layer`, href: buildRoute({ screen: 'layer', id }), reading, cells };
 	});
 	return {
 		columns,
-		cellsOf: (row) => columns.map(({ id, reading, cells }) => {
-			const cell = row.kind === 'page' ? cells.get(row.targetId) : undefined;
-			return { id, view: layerCellView(id, cell, reading), href: cell ? buildRoute({ screen: 'layer', id, page: row.targetId }) : null };
+		cellsOf: (row) => columns.map(({ id, cells }) => {
+			const view = row.kind === 'page' ? cells.get(row.targetId) : undefined;
+			return { id, view: view ?? layerCellView(id, undefined), href: view ? buildRoute({ screen: 'layer', id, page: row.targetId }) : null };
 		}),
 		notSelected: LAYER_IDS.filter((id) => !ids.includes(id)).map((id) => `${LAYER_LABEL[id]} layer`),
 	};
@@ -106,7 +109,7 @@ function apartOf(cell, facts) {
 	return cell.state === 'incompatible' ? 'The two sides do not compare: other settings, tool versions or load. No speed comparison. Each side has its own scale.' : null;
 }
 
-function pageRow(report, id, item, link) {
+function pageRow(report, id, item, link, model) {
 	const { targetId, viewportId, cell, facts } = item;
 	const base = { targetId, viewportId, href: buildRoute({ screen: 'evidence', reportId: link.reportId, targetId, viewportId, artifact: HASH_ARTIFACT[id] ?? null }, { adjacent: link.adjacent }) };
 	if (id === 'contrast') {
@@ -115,7 +118,7 @@ function pageRow(report, id, item, link) {
 		if (cell.omitted) notes.push(`${count(cell.omitted, 'node', 'nodes')} not read`);
 		return { ...base, view: null, text: `${cell.omitted ? 'at least ' : ''}${count(cell.violations, 'node', 'nodes')} below the limit${cell.lowestRatio === null ? '' : `, lowest ratio ${cell.lowestRatio}:1`}`, notes, checks: [], facts: null };
 	}
-	return { ...base, view: layerCellView(id, cell), text: null, notes: [], checks: cell.checks.map((check) => ({ id: check, title: checkTitle(report, check) })), facts,
+	return { ...base, view: layerCellView(id, cell, 'ready', unreadIn(model, targetId, viewportId)), text: null, notes: [], checks: cell.checks.map((check) => ({ id: check, title: checkTitle(report, check) })), facts,
 		apart: facts ? apartOf(cell, facts) : null };
 }
 
@@ -142,6 +145,22 @@ function lcpElements(report, byPage) {
 	return [...found.values()];
 }
 
+// R10.84: the counts of `summary` (R6.64, R6.67), one line for each artifact, never added. A line shows only when there
+// is something to count, as in the command `summary`.
+function countLines(report, pageId) {
+	const { console: errors, consent } = layerTotals(report, pageId);
+	return [
+		errors && { id: 'console', label: 'Console', text: `${count(errors.errors, 'error', 'errors')} in ${count(errors.cells, 'cell', 'cells')}` },
+		consent && { id: 'consent', label: 'Before consent', text: `${count(consent.thirdPartyOrigins, 'third-party origin', 'third-party origins')} in ${count(consent.cells, 'cell', 'cells')}` },
+	].filter(Boolean);
+}
+
+// The pages of the folded line, each with the Evidence of its first viewport.
+function foldedRows(report, id, pages, link) {
+	const first = new Map(report.entries.map((entry) => [entry.id, entry.viewports[0]?.id ?? null]));
+	return pages.map((targetId) => ({ targetId, href: buildRoute({ screen: 'evidence', reportId: link.reportId, targetId, viewportId: first.get(targetId), artifact: HASH_ARTIFACT[id] ?? null }, { adjacent: link.adjacent }) }));
+}
+
 /**
  * One site layer for the route `#layer/<id>?page=<target id>`. `sidecars` is the map of `readLayerSidecars`; `link` holds
  * `reportId` and `adjacent` for the links. The lists are not cut: the view shows them in parts.
@@ -151,7 +170,7 @@ export function layerView(report, { id, page = null, sidecars = new Map(), link 
 	const whole = siteLayer(report, id, sidecars);
 	const source = scoped(report, { targetId: pageId });
 	// A page without data of a selected layer is not "not selected in this run".
-	const model = pageId === null || whole.state === 'not-selected' ? whole : layerSelected(source, id) ? siteLayer(source, id, sidecars) : { ...whole, state: 'complete', byPage: [], byCause: [], cells: [], uncomputed: [], folded: 0, notRead: 0, notRecorded: 0 };
+	const model = pageId === null || whole.state === 'not-selected' ? whole : layerSelected(source, id) ? siteLayer(source, id, sidecars) : { ...whole, state: 'complete', byPage: [], byCause: [], cells: [], uncomputed: [], folded: 0, foldedPages: [], unread: new Set(), notRead: 0, notRecorded: 0 };
 	const omitted = id === 'contrast' ? sum(model.cells, 'omitted') : 0;
 	const lcp = id === 'speed' ? lcpElements(report, model.byPage) : [];
 	// R10.81: `serve`, `report --export` and `history --publish` serve no a11y sidecar, so none of them can be read there.
@@ -169,11 +188,14 @@ export function layerView(report, { id, page = null, sidecars = new Map(), link 
 		notRecorded: model.state !== 'not-recorded' && model.notRecorded ? `${count(model.notRecorded, 'cell', 'cells')} without recorded data of this layer. ${model.notRecorded === 1 ? 'It counts' : 'They count'} in no list.` : null,
 		omitted: omitted ? `${count(omitted, 'node', 'nodes')} not read: a cell stores at most 500 nodes. Each count is a lower bound.` : null,
 		atLeast: model.notRead > 0 || omitted > 0,
-		byPage: model.byPage.map((item) => pageRow(report, id, item, link)),
+		byPage: model.byPage.map((item) => pageRow(report, id, item, link, model)),
 		byCause: model.byCause.map((item) => causeRow(report, id, item, lcp)),
 		uncomputed: model.uncomputed,
 		folded: model.folded ? `${count(model.folded, 'page', 'pages')} ${FOLDED[id][model.folded === 1 ? 0 : 1]}.` : null,
+		// An adjacent report has no Tests (R10.23), so the folded line lists its pages itself.
+		foldedPages: link.adjacent ? foldedRows(report, id, model.foldedPages, link) : [],
 		notSelected: model.state === 'not-selected' ? [] : whole.notSelected,
+		counts: id === 'health' && model.state !== 'not-selected' ? countLines(report, pageId) : [],
 		siteFiles: model.siteFiles && {
 			changed: model.siteFiles.changed === null ? 'the comparison is not complete' : model.siteFiles.changed ? 'changed' : 'not changed',
 			absent: model.siteFiles.absent === null ? 'the number of absent files is not recorded' : count(model.siteFiles.absent, 'absent file', 'absent files'),
