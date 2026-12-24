@@ -551,6 +551,24 @@ setup "$CROSS" "$TAIL" "$M3"; no_carry "two merge bases with main are refused" '
 g checkout -q -b on-side side; echo on-side > "$T/wt/src/on-side.js"; ON_SIDE=$(commit on-side); push --all; g checkout -q main
 LOWER=$SIDE setup "$ON_SIDE" "$ON_SIDE" "$SIDE" fits 2 "#5 $SIDE"; no_carry "a layer that keeps its head waits for a merge of main" 'still the reviewed commit. Merge main into the branch first'
 
+# main splits a folder into two. The pull request adds a file there, and git names no file for that conflict.
+# Both also add an entry to the changelog, a conflict that alone does not stop the carry.
+entry() { awk -v e="$1" '{ print } /^## \[Unreleased\]/ { print ""; print "- " e }' "$T/wt/CHANGELOG.md" > "$T/tmp"; cat "$T/tmp" > "$T/wt/CHANGELOG.md"; }
+g checkout -q main; mkdir "$T/wt/src/d"; for n in 1 2 3 4; do block "d$n" > "$T/wt/src/d/$n.js"; done; M6=$(commit folder)
+g checkout -q -b split; echo mine > "$T/wt/src/d/mine.js"; entry split; SPLIT=$(commit mine)
+g checkout -q main; mkdir "$T/wt/src/e" "$T/wt/src/h"; g mv src/d/1.js src/d/2.js src/e/; g mv src/d/3.js src/d/4.js src/h/; entry folder; commit "split folder" >/dev/null
+g checkout -q -b split-new "$SPLIT"; g merge -q --no-commit main >/dev/null 2>&1 || true; g checkout -q main -- CHANGELOG.md; entry split; SPLIT_NEW=$(commit merge)
+push --all; g checkout -q main
+setup "$SPLIT_NEW" "$SPLIT" "$M6"; no_carry "a conflict that names no file needs Codex again" 'src/d: the merge has a conflict'
+
+# main holds another pull request with its commits and with their results.
+g checkout -q -b other main; echo other > "$T/wt/src/other-pr.js"; OTHER=$(commit other)
+g checkout -q -b mine main; echo mine > "$T/wt/src/mine.js"; MINE=$(commit mine); BEFORE=$(g rev-parse main)
+g checkout -q main; g merge -q --no-ff -m merge other; g checkout -q -b mine-new "$MINE"; g merge -q -m merge main >/dev/null; MINE_NEW=$(g rev-parse HEAD)
+push --all; g checkout -q main
+setup "$MINE_NEW" "$MINE" "$BEFORE"; status "$OTHER" review/codex success "Codex: fits (base $BEFORE, rules $M0)" u2; carry
+[ "$rc" -eq 0 ] && pass "carry: a result on a commit of main does not count" || bad "carry: commit of main (exit $rc): $out"
+
 # main changes a rule after the review.
 printf -- '- R1.1 One.\n- R1.2 New.\n- R1.3 Three.\n' > "$T/wt/docs/specification.md"; commit spec >/dev/null; push --all
 setup "$GOOD" "$OLD" "$M0"; carry

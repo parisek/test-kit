@@ -196,11 +196,19 @@ const statusesOf = (sha) => allPages(`repos/{owner}/{repo}/commits/${sha}/status
 function treeDifferences({ reviewedBase, reviewed, base, sha }) {
 	// No attribute of the checkout counts, so no .gitattributes selects another merge driver.
 	const noAttributes = `--attr-source=${run('git', ['hash-object', '-t', 'tree', '--stdin'], { input: '' }).trim()}`;
-	const merge = spawnSync('git', [noAttributes, 'merge-tree', '--write-tree', '--no-messages', '--name-only', '-z', `--merge-base=${reviewedBase}`, base, reviewed], { encoding: 'utf8', maxBuffer: 256 * 1024 * 1024 });
+	const merge = spawnSync('git', [noAttributes, 'merge-tree', '--write-tree', '--messages', '--name-only', '-z', `--merge-base=${reviewedBase}`, base, reviewed], { encoding: 'utf8', maxBuffer: 256 * 1024 * 1024 });
 	if (merge.status !== 0 && merge.status !== 1) throw new Error(`git merge-tree failed: ${merge.error?.message ?? merge.stderr}`);
-	const [tree, ...conflicts] = merge.stdout.split('\0').filter(Boolean);
+	// The tree, the paths with a conflict, an empty field, then the messages: a count, so many paths, a type and a text.
+	const fields = merge.stdout.split('\0');
+	const end = fields.indexOf('');
+	const [tree, ...conflicts] = fields.slice(0, end);
 	if (!SHA.test(tree ?? '')) throw new Error('git merge-tree printed no tree.');
 	const reasons = conflicts.filter((path) => path !== CHANGELOG).map((path) => `${path}: the merge has a conflict.`);
+	// A directory that main split into two is a conflict without such a path.
+	for (let at = end + 1; Number(fields[at]) > 0; at += Number(fields[at]) + 3) {
+		const [paths, type] = [fields.slice(at + 1, at + 1 + Number(fields[at])), fields[at + 1 + Number(fields[at])]];
+		if (type.startsWith('CONFLICT') && !paths.some((path) => conflicts.includes(path))) reasons.push(`${paths[0]}: the merge has a conflict.`);
+	}
 	const parts = run('git', ['diff-tree', '-r', '--raw', '-z', '--no-renames', '--no-abbrev', '--ignore-submodules=none', tree, sha]).split('\0');
 	let changelog = conflicts.includes(CHANGELOG);
 	for (let at = 0; at + 1 < parts.length; at += 2) {
