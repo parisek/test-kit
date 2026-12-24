@@ -230,6 +230,9 @@ describe('the Live link of a report cell (R10.75)', () => {
 		expect(liveLinkOf(report, 'a b', 'desktop')).toBe(null);
 		expect(liveLinkOf(report, 'home', '../x')).toBe(null);
 		expect(liveLinkOf({ runs, pair: { aRunId: 'nope', bRunId: 'r2' } }, 'home', 'desktop')).toBe(null);
+		// Side B too: a link without it would open another side with no notice (R10.75).
+		expect(liveLinkOf({ runs, pair: { aRunId: 'r1', bRunId: 'nope' } }, 'home', 'desktop')).toBe(null);
+		expect(liveLinkOf({ runs: [{ id: 'r1', side: 'local' }, { id: 'r2', side: 'bad id' }], pair: { aRunId: 'r1', bRunId: 'r2' } }, 'home', 'desktop')).toBe(null);
 		expect(liveLinkOf({ runs: [{ id: 'r1', side: 'http://x' }, { id: 'r2', side: 'local' }], pair: { aRunId: 'r1', bRunId: 'r2' } }, 'home', 'desktop')).toBe(null);
 	});
 });

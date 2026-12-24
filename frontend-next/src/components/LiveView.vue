@@ -380,6 +380,8 @@ watch(stage, (element) => {
 						<h2>Side did not answer</h2>
 						<p><span class="tk-record">{{ side === 'a' ? choice.sideA : choice.sideB }}</span> · <span class="tk-record">{{ origins[side] }}</span></p>
 						<p>The side did not answer, or its page blocks the scroll script (a policy, a compressed body or a page that is not HTML).</p>
+						<!-- R10.18 item 6: the page says that the scroll position does not carry over. -->
+						<p v-if="choice.layout === 'swap' || syncing" data-live-scroll-lost>{{ choice.layout === 'swap' ? 'A swap does not carry the scroll position.' : 'The scroll does not sync.' }}</p>
 						<button type="button" class="tk-filter tk-button" @click="retry(side, $event)">Retry</button>
 					</div>
 					<div class="tk-live-box" :style="boxStyle">

@@ -228,7 +228,9 @@ export function liveLinkOf(report, targetId, viewportId) {
 	const runOf = (runId) => (typeof runId === 'string' ? report?.runs?.find((run) => run.id === runId) ?? null : null);
 	const isDesign = (run) => run?.settings?.sides?.[run.side]?.kind === 'design';
 	const runs = report?.pair ? [runOf(report.pair.aRunId), runOf(report.pair.bRunId)] : [runOf(report?.subject?.runId)];
-	const [sideA, sideB = null] = runs.filter((run) => !isDesign(run)).map((run) => run?.side ?? null);
-	if (!validId(sideA)) return null;
-	return buildLiveHash({ targetId, sideA, sideB: sideB !== null && validId(sideB) && sideB !== sideA ? sideB : null, viewportId }, { path: true });
+	const sides = runs.filter((run) => !isDesign(run)).map((run) => run?.side ?? null);
+	const [sideA, sideB = null] = sides;
+	// A side that the report does not name in a usable form gives no link: Live must not show another side in its place.
+	if (!sides.length || !sides.every(validId)) return null;
+	return buildLiveHash({ targetId, sideA, sideB: sideB !== sideA ? sideB : null, viewportId }, { path: true });
 }

@@ -316,9 +316,11 @@ describe('the Live page (R10.17, R10.70, R10.71, R10.76)', () => {
 		expect(state.text()).toContain('Side did not answer');
 		expect(state.text()).toContain('production · http://127.0.0.1:4102');
 		expect(state.text()).toContain('The side did not answer, or its page blocks the scroll script (a policy, a compressed body or a page that is not HTML).');
-		// The frame stays visible beside the state; the old scroll notice of R10.17 is not shown.
+		// The state says what is lost (R10.18 item 6). It takes the place of the notice of R10.17.
+		expect(state.find('[data-live-scroll-lost]').text()).toBe('The scroll does not sync.');
+		// The frame stays visible beside the state.
 		expect(wrapper.findAll('iframe')).toHaveLength(2);
-		expect(wrapper.text()).not.toContain('does not sync');
+		expect(wrapper.text().match(/does not sync/g)).toHaveLength(1);
 		// Retry loads that frame again with the same src: a new frame element, no other request.
 		const calls = fetch.mock.calls.length;
 		await state.find('button').trigger('click');
@@ -397,6 +399,7 @@ describe('the Live page (R10.17, R10.70, R10.71, R10.76)', () => {
 		await flushPromises();
 		expect(wrapper.find('[data-live-other-unreachable]').exists()).toBe(false);
 		expect(wrapper.find('[data-live-unreachable=b]').isVisible()).toBe(true);
+		expect(wrapper.find('[data-live-unreachable=b] [data-live-scroll-lost]').text()).toBe('A swap does not carry the scroll position.');
 		// Retry puts the focus on the pane; a swap takes it to the other pane, not to the page.
 		await wrapper.find('[data-live-unreachable=b] button').trigger('click');
 		expect(document.activeElement).toBe(wrapper.findAll('figure')[1].element);
