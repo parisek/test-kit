@@ -571,6 +571,7 @@ g checkout -q main; mkdir "$T/wt/src/e" "$T/wt/src/h"; g mv src/d/1.js src/d/2.j
 g checkout -q -b split-new "$SPLIT"; g merge -q --no-commit main >/dev/null 2>&1 || true; g checkout -q main -- CHANGELOG.md; entry split; SPLIT_NEW=$(commit merge)
 push --all; g checkout -q main
 setup "$SPLIT_NEW" "$SPLIT" "$M6"; no_carry "a conflict that names no file needs Codex again" 'src/d: the merge has a conflict'
+# git 2.43 ignores merge.renames for a merge like this one, so that case only tells something with a git that reads it.
 for setting in directoryRenames renames; do
 	git -C "$T/run" config "merge.$setting" false; no_carry "the setting merge.$setting does not hide that conflict" 'src/d: the merge has a conflict'
 	git -C "$T/run" config --unset "merge.$setting"
