@@ -451,15 +451,19 @@ out=$(cd "$T/wt" && GH_BASE=layer-one "$HERE/codex-queue.sh" --dry-run 2>&1) || 
 grep -q 'nothing to review' <<<"$out" && pass "queue: an approved layer of a stack is not reviewed again" || bad "queue: approved layer ($out)"
 out=$(cd "$T/wt" && "$HERE/codex-queue.sh" --dry-run 2>&1) || true
 grep -q "would review #7" <<<"$out" && pass "queue: a layer approval does not count once the base is the default branch" || bad "queue: retargeted layer ($out)"
+# The script stops here: main of this repository does not hold it.
+grep -q '^carry-record: ' <<<"$out" && pass "queue: it runs carry-record.mjs when nothing else is set" || bad "queue: default carry ($out)"
 # The carry decides about an approved head without a status. It is not asked about a layer.
 cat > "$T/bin/fake-carry" <<'FAKE'
 #!/usr/bin/env bash
 echo "$*" >> "$GH_T/carry-args"; exit "$CARRY_RC"
 FAKE
 printf '#!/usr/bin/env bash\necho "gate $1" >> "$GH_T/gated"\n' > "$T/bin/log-gate"
-chmod +x "$T/bin/fake-carry" "$T/bin/log-gate"
+printf '#!/usr/bin/env bash\necho "$*" > "$GH_T/moved"\n' > "$T/bin/log-label"
+chmod +x "$T/bin/fake-carry" "$T/bin/log-gate" "$T/bin/log-label"
+echo gate/codex-approved > "$T/labels"
 # approved <exit code of the carry> [<option>]: one run of the queue over the approved PR
-approved() { rm -f "$T/carry-args" "$T/gated"; out=$(cd "$T/wt" && CARRY_RC=$1 CODEX_CARRY="$T/bin/fake-carry" CODEX_GATE="$T/bin/log-gate" CODEX_QUEUE_SETUP=true GATE_LABEL=true "$HERE/codex-queue.sh" ${2:-} 2>&1) || true; }
+approved() { rm -f "$T/carry-args" "$T/gated"; out=$(cd "$T/wt" && CARRY_RC=$1 CODEX_CARRY="$T/bin/fake-carry" CODEX_GATE="$T/bin/log-gate" CODEX_QUEUE_SETUP=true GATE_LABEL="$T/bin/log-label" "$HERE/codex-queue.sh" ${2:-} 2>&1) || true; }
 approved 0 --dry-run
 [ "$(cat "$T/carry-args")" = 7 ] && grep -q '#7 .* the Codex record still counts' <<<"$out" && ! grep -q 'would review' <<<"$out" \
 	&& pass "queue: a dry run only asks the carry and lists no review" || bad "queue: carry, dry run ($out)"
@@ -473,6 +477,17 @@ for code in 1 2; do
 	approved "$code"
 	[ "$(cat "$T/gated" 2>/dev/null)" = 'gate 7' ] && pass "queue: Codex reviews when the carry exits $code" || bad "queue: carry exit $code ($out)"
 done
+[ "$(cat "$T/moved")" = '7 codex-pending --from codex-approved' ] && pass "queue: only the label of the approval goes away before the review" || bad "queue: label before the review ($(cat "$T/moved"))"
+# Somebody sets a label beside the approval. Nobody asked for a review.
+echo '[]' > "$T/commit-statuses.json"
+for label in codex-changes owner; do for base in main layer-one; do for option in --dry-run ""; do
+	printf 'gate/codex-approved\ngate/%s\n' "$label" > "$T/labels"; GH_BASE=$base approved 1 "$option"
+	[ ! -f "$T/gated" ] && grep -q "the label gate/$label waits for a person" <<<"$out" && ! grep -q 'would review' <<<"$out" \
+		&& pass "queue: gate/$label beside the approval stops the review (base $base, ${option:-real run})" || bad "queue: gate/$label, $base ($out)"
+done; done; done
+echo gate/codex-pending >> "$T/labels"; approved 1
+[ "$(cat "$T/gated" 2>/dev/null)" = 'gate 7' ] && pass "queue: a request for a review counts more than gate/owner" || bad "queue: three labels ($out)"
+echo gate/codex-approved > "$T/labels"
 echo 7 > "$T/pending"; approved 0
 [ ! -f "$T/carry-args" ] && [ "$(cat "$T/gated" 2>/dev/null)" = 'gate 7' ] && pass "queue: gate/codex-pending beside gate/codex-approved gets its review" || bad "queue: both labels ($out)"
 : > "$T/pending"

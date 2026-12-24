@@ -377,6 +377,12 @@ for at in 2025-12-31T23:50:00Z 2026-01-05T00:00:00Z; do
 	hidden; events head_ref_force_pushed "$at"; no_carry "a branch that was rewritten after the review started does not count ($at)" 'rewritten \(force push\) after the review'
 	setup "$OLD" "$OLD" "$M0"; events head_ref_force_pushed "$at"; no_carry "a force push back to a head with its status does not count ($at)" 'rewritten \(force push\) after the review'
 done
+# Without a pending status the time of the record counts. The events can have more than one page.
+hidden; edit "statuses-$OLD.json" 'map(select(.state != "pending"))'; events head_ref_force_pushed 2026-01-05T00:00:00Z
+no_carry "a force push after a record without a pending status does not count" 'rewritten \(force push\) after the review'
+hidden; events head_ref_force_pushed 2026-01-05T00:00:00Z; mv "$T/api/events.json" "$T/api/events-2.json"
+jq -n '[range(100) | {event: "labeled", created_at: "2026-01-05T00:00:00Z"}]' > "$T/api/events.json"
+no_carry "a force push on the second page of the events counts" 'rewritten \(force push\) after the review'
 # Codex reviews the same commit again after a carry. The carried head has its status, and somebody deletes the new record.
 for state in pending failure error; do
 	setup "$GOOD" "$OLD" "$M0"; carry --post; first=$rc; rm "$T/posted"

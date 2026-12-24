@@ -63,6 +63,17 @@ export function changedEntries(patch) {
 	return start < 0 ? [] : lines.slice(start).filter((line) => /^[+-]/.test(line) && line.slice(1).trim() !== '' && !GROUP_HEADING.test(line.slice(1)));
 }
 
+// The entries of a section, each with all its lines. An entry starts at a line with "- ". Blank lines and headings without
+// text below them do not count.
+function sectionEntries(lines) {
+	const entries = [];
+	for (const line of lines.filter((text) => text.trim() !== '')) {
+		if (!entries.length || /^(?:- |### )/.test(line)) entries.push(line);
+		else entries[entries.length - 1] += `\n${line}`;
+	}
+	return entries.filter((entry) => !/^### .*$/.test(entry));
+}
+
 // Why the changelog of the new head is not "the new main plus the reviewed entries". Empty means that it is.
 export function changelogDifferences({ reviewedPatch, patch, text, mainText }) {
 	const now = splitChangelog(text);
@@ -72,12 +83,15 @@ export function changelogDifferences({ reviewedPatch, patch, text, mainText }) {
 	const entries = changedEntries(patch);
 	if (changedEntries(reviewedPatch).join('\n') !== entries.join('\n')) return [`${CHANGELOG}: the entries of this pull request changed.`];
 	// The second line of a longer entry could move under an entry of main.
-	if (entries.some((line) => !/^[+-]- /.test(line))) return [`${CHANGELOG}: a changed line is not an entry of one line.`];
-	// An entry of this pull request can cut a longer entry of main in two. Then the rest of that entry follows it.
-	const lines = now.unreleased.filter((line) => line.trim() !== '');
-	const added = new Set(entries.filter((line) => line.startsWith('+')).map((line) => line.slice(1)));
-	const cut = lines.some((line, at) => at > 0 && added.has(lines[at - 1]) && !line.startsWith('- ') && !GROUP_HEADING.test(line));
-	if (cut) return [`${CHANGELOG}: an entry of this pull request stands inside a longer entry.`];
+	if (entries.some((line) => !/^[+-](?:- |### )/.test(line))) return [`${CHANGELOG}: a changed line is not an entry of one line.`];
+	// The other way round: a longer entry of main could lose its first line or get cut in two.
+	const expected = sectionEntries(before.unreleased);
+	for (const [sign, line] of entries.map((entry) => [entry[0], entry.slice(1)])) {
+		if (line.startsWith('### ')) continue;
+		if (sign === '+') expected.push(line);
+		else if (expected.includes(line)) expected.splice(expected.indexOf(line), 1);
+	}
+	if (expected.sort().join('\0') !== sectionEntries(now.unreleased).sort().join('\0')) return [`${CHANGELOG}: an entry of main does not keep its lines.`];
 	return [];
 }
 

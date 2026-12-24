@@ -48,9 +48,21 @@ test('changelogDifferences accepts the new main plus the same entries, and nothi
 	assert.match(changelogDifferences({ ...base, text: '# Changelog\n' })[0], /exactly one section/);
 	const long = patch('+- mine', '+  second line');
 	assert.match(changelogDifferences({ ...base, reviewedPatch: long, patch: long, text: changelog('- mine\n- main\n  second line') })[0], /not an entry of one line/);
-	const two = { ...base, patch: patch('+- mine'), mainText: changelog('- main\n\n  second line') };
-	for (const text of ['- main\n- mine\n\n  second line', '- main\n\n- mine\n  second line']) assert.match(changelogDifferences({ ...two, text: changelog(text) })[0], /inside a longer entry/);
-	for (const text of ['- mine\n- main\n\n  second line', '- main\n\n  second line\n- mine', '- main\n\n  second line\n- mine\n\n### Fixed\n\n- b']) assert.deepEqual(changelogDifferences({ ...two, text: changelog(text) }), []);
+});
+
+test('changelogDifferences keeps the lines of a longer entry of main together', () => {
+	const add = (text, mainText = '- main\n\n  second line') => changelogDifferences({ reviewedPatch: patch('+- mine'), patch: patch('+- mine'), text: changelog(text), mainText: changelog(mainText) });
+	for (const text of ['- main\n- mine\n\n  second line', '- main\n\n- mine\n  second line', '- main\n- mine\n### Fixed\n  second line']) assert.match(add(text)[0], /does not keep its lines/);
+	for (const text of ['- mine\n- main\n\n  second line', '- main\n\n  second line\n- mine', '- main\n  second line\n\n### Fixed\n\n- mine']) assert.deepEqual(add(text), []);
+	assert.match(add('### Fixed\n- mine\n\nText.', '### Fixed\n\nText.')[0], /does not keep its lines/);
+	assert.deepEqual(add('Text.\n\n- mine\n- main', 'Text.\n\n- main'), []);
+	// The entry that the pull request removes got a second line on main.
+	const gone = { reviewedPatch: patch('-- gone'), patch: patch('-- gone'), mainText: changelog('- main\n- gone\n  more') };
+	assert.match(changelogDifferences({ ...gone, text: changelog('- main\n  more') })[0], /does not keep its lines/);
+	assert.deepEqual(changelogDifferences({ ...gone, mainText: changelog('- main\n- gone'), text: changelog('- main') }), []);
+	// Another group heading is no entry and no part of one.
+	const heading = { reviewedPatch: patch('+### Migration', '+- mine'), patch: patch('+### Migration', '+- mine') };
+	assert.deepEqual(changelogDifferences({ ...heading, text: changelog('- main\n### Migration\n- mine\n### Documentation\n- b'), mainText: changelog('- main\n### Documentation\n- b') }), []);
 });
 
 const record = (fields = {}) => ({
