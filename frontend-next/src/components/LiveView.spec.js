@@ -180,6 +180,7 @@ describe('the Live page (R10.17, R10.70, R10.71, R10.76)', () => {
 		expect(line.attributes('href')).toBe(`#r-${RID}/evidence/home/desktop`);
 		expect(line.attributes('title')).toBe('2026-12-02T10:05:00.000Z');
 		const panel = wrapper.find('[data-live-panel]');
+		expect(panel.attributes('tabindex'), 'the keyboard reaches the scroll box').toBe('0');
 		expect(panel.text()).toContain('in the server HTML');
 		expect(panel.find('[data-panel-side="Side A"]').findAll('a').map((link) => [link.text(), link.attributes('href')])).toEqual([['button', '#component/button'], ['card', '#component/card'], ['header', '#component/header']]);
 		expect(panel.find('[data-panel-side="Side B"]').text()).toContain('not in the last run');

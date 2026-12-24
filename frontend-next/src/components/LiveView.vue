@@ -318,7 +318,8 @@ watch(stage, (element) => {
 			<!-- One toggle that stays in place, as the 1.x side list toggle: the focus stays on it (DESIGN.md "Kept from 1.x"). -->
 			<button ref="panelToggle" type="button" class="tk-filter tk-button tk-live-panel-toggle" aria-controls="live-panel" :aria-expanded="sidebar ? 'true' : 'false'" :aria-keyshortcuts="shortcuts ? '[' : undefined" data-live-panel-toggle @click="togglePanel">{{ sidebar ? 'Hide components' : 'Show components' }} <kbd v-if="shortcuts">[</kbd></button>
 			<div class="tk-live-body" :data-panel="sidebar ? 'shown' : 'hidden'">
-			<aside v-show="sidebar" ref="panelBox" id="live-panel" class="tk-live-panel" aria-labelledby="live-panel-title" data-live-panel>
+			<!-- The panel scrolls and can hold no link, so it takes the focus itself: the arrow keys scroll it (PRODUCT.md). -->
+			<aside v-show="sidebar" ref="panelBox" id="live-panel" class="tk-live-panel" tabindex="0" aria-labelledby="live-panel-title" data-live-panel>
 				<h2 id="live-panel-title">Components</h2>
 				<p v-if="historyLoading" class="tk-note">Reading the reports.</p>
 				<p v-else-if="!panel" class="tk-note">no comparison of this page yet</p>
