@@ -39,8 +39,9 @@ export function createRunWatch({ state, dispatch, get, readReport, reloadIndex, 
 		if (delay !== null) schedule(watch, () => readOnce(id), delay);
 		else if ((view === 'complete' || view === 'partial') && writesReport(entry.progress)) waitForReport(id);
 	}
-	// `again` reads and checks the report again although one was found; until a new one is found, the last one stays.
-	async function waitForReport(id, again = false) {
+	// `again` checks although a report was found, which stays until another one is found: 'newer' reads only the reports
+	// newer than the found one, 'all' reads the found one too.
+	async function waitForReport(id, again = null) {
 		const watch = runs.get(id);
 		if (!watch || !visible() || (state.runReport[id] && !again)) return;
 		watch.waitStart ??= now();
@@ -48,6 +49,7 @@ export function createRunWatch({ state, dispatch, get, readReport, reloadIndex, 
 		const { startedAt } = state.progress[id]?.progress ?? {};
 		const check = async () => {
 			for (const row of reportCandidates(state.index?.reports, startedAt, watch.rejected)) {
+				if (again === 'newer' && row.id === state.runReport[id]) return true;
 				let report = null;
 				try { report = await readReport(row.id); } catch { report = null; }
 				if (runs.get(id) !== watch || token !== watch.token) return true;
@@ -58,6 +60,8 @@ export function createRunWatch({ state, dispatch, get, readReport, reloadIndex, 
 			return false;
 		};
 		if (await check()) return;
+		// The found report was read again and names another run now: it is not the result of this run.
+		if (watch.rejected.has(state.runReport[id])) dispatch('run-report', { runId: id, reportId: null });
 		const delay = reportWaitDelay(now() - watch.waitStart);
 		schedule(watch, async () => {
 			if (runs.get(id) !== watch) return;
@@ -92,7 +96,11 @@ export function createRunWatch({ state, dispatch, get, readReport, reloadIndex, 
 		},
 		// The report names the run but is not valid: read and check it again.
 		reportInvalid(id) {
-			if (runs.has(id) && state.runReport[id]) waitForReport(id, true);
+			if (runs.has(id) && state.runReport[id]) waitForReport(id, 'all');
+		},
+		// The index was read again: a newer report of the run, or one that could not be read before, is the result (R10.24).
+		indexRead(id) {
+			if (runs.has(id) && state.runReport[id]) waitForReport(id, 'newer');
 		},
 		// R10.24: the reads stop while the page is hidden and start again when it is visible.
 		visibility() {

@@ -373,6 +373,9 @@ describe('Finished run and keys (R10.43, R10.29)', () => {
 		panel.find('[data-command-box] pre').element.dispatchEvent(new KeyboardEvent('keydown', { key: '2', bubbles: true }));
 		await flushPromises();
 		expect(writes[1]).toMatch(/#r-rep2\/evidence\/home\/desktop\/screenshot$/);
+		// The action has no box, so the box of the first action closes and its focus goes to the button of the action.
+		expect(panel.find('[data-command-box]').exists()).toBe(false);
+		expect(document.activeElement).toBe(panel.find('[data-action=fix]').element);
 		expect(wrapper.find('[data-collected-count]').text()).toBe('1 record-known · 1 link');
 		// A key never acts on a card that is not in focus.
 		document.activeElement.blur();
@@ -682,23 +685,27 @@ describe('running run (R10.24, R10.27)', () => {
 		expect(document.querySelectorAll('[data-decision-sheet] [data-group]')).toHaveLength(3);
 		wrapper.unmount();
 	});
-	it('shows the report content that the run watch checked, also when the file changes after the check (R10.24)', async () => {
-		const row = { ...INDEX.reports[0], id: 'rep9', path: 'reports/rep9/report.json', createdAt: new Date(Date.now() + 1000).toISOString() };
+	// The history walk of "Slower than usual" reads only an id with the form of a capture run ID (R10.60).
+	it.each(['rep9', '2026-12-18T10-00-09-000Z-1-abcdef0'])('shows the report content that the run watch checked, also when the file changes after the check, in %s (R10.24)', async (id) => {
+		const row = { ...INDEX.reports[0], id, path: `reports/${id}/report.json`, createdAt: new Date(Date.now() + 1000).toISOString() };
 		const named = (runId, title) => ({ ...JSON.parse(JSON.stringify(V4).replaceAll(`"${V4.pair.bRunId}"`, `"${runId}"`)), meta: { ...V4.meta, title } });
-		const served = { 'index.json': { ...index, reports: [row] }, 'runs/run9/progress.json': progress({ state: 'complete', current: null }), 'reports/rep9/report.json': named('run9', 'The run') };
+		const served = { 'index.json': { ...index, reports: [row] }, 'runs/run9/progress.json': progress({ state: 'complete', current: null }), [`reports/${id}/report.json`]: named('run9', 'The run') };
 		serve(served);
 		const read = globalThis.fetch;
 		vi.stubGlobal('fetch', vi.fn(async (path, ...rest) => {
 			const response = await read(path, ...rest);
 			const text = await response.text();
-			if (path === 'reports/rep9/report.json') served[path] = named('run8', 'Another run');
+			if (path === `reports/${id}/report.json`) served[path] = { ...named('run8', 'Another run'), entries: [], findings: [] };
 			return { status: response.status, text: async () => text };
 		}));
 		const wrapper = await open('#run/run9');
 		await vi.waitFor(() => expect(wrapper.find('[data-screen=run] .tk-result-title').text()).toBe('The run'));
 		await flushPromises();
 		expect(wrapper.find('[data-screen=run] .tk-result-title').text()).toBe('The run');
-		expect(fetch.mock.calls.filter(([path]) => path === 'reports/rep9/report.json'), 'one read, the checked one').toHaveLength(1);
+		await vi.waitFor(() => expect(wrapper.find('[data-slower] [aria-busy]').exists()).toBe(false));
+		expect(wrapper.find('[data-slower]').text(), 'the times come from the shown report').not.toContain('No component or page');
+		if (id === 'rep9') expect(fetch.mock.calls.filter(([path]) => path === 'reports/rep9/report.json'), 'one read, the checked one').toHaveLength(1);
+		else expect(wrapper.find('[data-slower-rest]').text()).toMatch(/not measured|no median yet/);
 		wrapper.unmount();
 	});
 	it.each([

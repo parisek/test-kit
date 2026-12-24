@@ -11,9 +11,10 @@ export const inHistory = (index, reportId) => historyIds(historyItems(index)).so
 /**
  * The facts of the part. `note` says why there is no list; `items` are the slower rows, the largest change first.
  * A row without a time or without a median is counted, so "none is slower" never covers a row that has no answer
- * (principle 1). `history` is `state.history`.
+ * (principle 1). `history` is `state.history`. `report` is the report that the screen shows: its times come from this
+ * content, never from the history's own read of the file, because the file can change between two reads (R10.24).
  */
-export function slowerView({ index, history, reportId, adjacent = false }) {
+export function slowerView({ index, history, reportId, report, adjacent = false }) {
 	const none = (note, loading = false) => ({ note, loading, items: [], compared: 0, noTime: 0, noMedian: 0, medianRuns: 0 });
 	if (adjacent) return none('needs the store of the project');
 	if (!inHistory(index, reportId)) return none('no median: not in the last 10 reports');
@@ -21,12 +22,13 @@ export function slowerView({ index, history, reportId, adjacent = false }) {
 	const at = history.history.findIndex((item) => item.reportId === reportId);
 	// The walk stops at its byte limit (R10.60), so a report among the newest 10 can be missing from it.
 	if (at < 0) return none('no median: the history read stopped at its size limit before this report');
-	if (!history.history[at].report) return none('no median: the history could not read this report');
+	if (!report) return none(null, true);
+	const reports = history.history.map((item, i) => (i === at ? { ...item, report, gap: false } : item));
 	const view = none(null);
-	for (const entry of history.history[at].report.entries) {
+	for (const entry of report.entries) {
 		// A row of R10.62 is a component or a page, as in Tests; `@project` has no time.
 		if (entry.id === '@project' || !['component', 'page'].includes(entry.kind)) continue;
-		const time = timeFacts(history.history, at, entry.id);
+		const time = timeFacts(reports, at, entry.id);
 		if (time.ms === null) view.noTime += 1;
 		else if (time.median === null) { view.noMedian += 1; view.medianRuns = Math.max(view.medianRuns, time.medianOf); }
 		else {

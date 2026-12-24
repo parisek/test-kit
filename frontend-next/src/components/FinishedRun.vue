@@ -33,7 +33,7 @@ const sentence = computed(() => (items.value ? runSentenceParts(items.value) : [
 const delta = computed(() => deltaLine(report.value?.delta, clockTime));
 const fixed = computed(() => fixedSince(report.value?.delta));
 // R10.62: the times against the median, from the history walk that Tests uses.
-const slower = computed(() => slowerView({ index: props.index, history: props.history, reportId: props.route.reportId, adjacent: props.adjacent }));
+const slower = computed(() => slowerView({ index: props.index, history: props.history, reportId: props.route.reportId, report: report.value, adjacent: props.adjacent }));
 const slowerText = computed(() => slowerSentence(slower.value));
 // DESIGN.md "Folded line": every list that hides results says how many. A result of an oracle target, of no class,
 // or a match outside a matching cell is in no list and not in the count of cells, so it has its own count.
@@ -73,7 +73,13 @@ const act = async (index, action) => {
 	status.value = { ...status.value, [index]: null };
 	collect({ kind: action.kind, label: action.label, item: `${item.title} · ${placeText(item)}`, lines: action.lines });
 	const copied = await copyText(action.lines.join('\n'));
-	if (action.opensBox || !copied) open.value = { ...open.value, [index]: action.id };
+	// Without a box of its own, the action closes the box of an earlier one: the status and the box name one action.
+	const box = document.activeElement?.closest?.('[data-command-box]');
+	const group = box?.closest('[data-decision-group]');
+	open.value = { ...open.value, [index]: action.opensBox || !copied ? action.id : null };
+	// A key pressed inside the box that closes: the focus goes to the button of the action, never to the page.
+	await nextTick();
+	if (box && !box.isConnected) group?.querySelector(`[data-action="${action.id}"]`)?.focus();
 	status.value = { ...status.value, [index]: copied
 		? `Copied ${linesText(action.lines.length)}: ${action.label.replace('…', '')}. Collected: ${collectedText(collected.value)}.`
 		: 'The browser refused the copy. Select the text in the box and copy it. It is in Collected too.' };
