@@ -236,6 +236,21 @@ try {
 		assert.equal(await page.locator('[data-card]').count(), 2, 'the v4 fixture has two scopes to decide');
 		await page.keyboard.press('j');
 		assert.equal(await page.evaluate(() => document.activeElement?.hasAttribute('data-card')), true, 'j focuses the first card (R10.29)');
+		// R10.40 to R10.42: key 4 on the card in focus copies the re-capture command and adds it to Collected.
+		await page.keyboard.press('4');
+		await page.waitForSelector('[data-collected-count]');
+		assert.equal(await page.locator('[data-collected-count]').textContent(), '1 re-capture', 'key 4 adds the re-capture command to Collected');
+		// DESIGN.md "Layout": the decision group of the card in focus sits in the context column; j moves it to the next card.
+		assert.equal(await page.locator('[data-context] [data-decisions]').count(), 1, 'the context column holds the decision group of the card in focus');
+		// PRODUCT.md: "Decide" on the first card moves the focus to its group, and the next Tab reaches an action of it.
+		await page.locator('[data-to-group]').first().press('Enter');
+		await page.keyboard.press('Tab');
+		assert.equal(await page.evaluate(() => Boolean(document.activeElement?.closest('[data-decisions]'))), true, 'Tab after "Decide" reaches the decision group');
+		await page.locator('[data-card]').first().focus();
+		const firstItem = await page.locator('[data-decide-item]').textContent();
+		await page.keyboard.press('j');
+		assert.notEqual(await page.locator('[data-decide-item]').textContent(), firstItem, 'j moves the decision group to the next card');
+		await page.keyboard.press('k');
 		const [main, context] = await page.evaluate(() => ['.tk-main-column', '[data-context]'].map((sel) => document.querySelector(sel).getBoundingClientRect()).map((r) => ({ left: r.left, right: r.right, top: r.top, bottom: r.bottom })));
 		if (width >= 1024) assert.ok(context.left >= main.right, 'the context column sits at the right at 1024 px and wider (DESIGN.md)');
 		else assert.ok(context.top >= main.bottom, 'the context column sits under the main column below 1024 px (DESIGN.md)');
@@ -344,7 +359,7 @@ try {
 	await linked.waitForSelector('[data-notice]', { state: 'detached' });
 	assert.equal(await linked.locator('nav a[aria-current=page]').textContent(), 'Tests', 'a page link marks Tests (R10.22)');
 	await linked.close();
-	console.log('viewer-next: CSP clean, tooltip and theme work, bottom bar at 390 px, 44 px touch targets at 768, 390 and 360 px, hash router notice, Runs from index.json, run chip, header path and Run review, thumbnails, Evidence with screenshots, modes, zoom, marks and sync scroll, Tests atlas with its filter, Component with its run strip and tabs, Finished run with keys and key help, no horizontal scroll');
+	console.log('viewer-next: CSP clean, tooltip and theme work, bottom bar at 390 px, 44 px touch targets at 768, 390 and 360 px, hash router notice, Runs from index.json, run chip, header path and Run review, thumbnails, Evidence with screenshots, modes, zoom, marks and sync scroll, Tests atlas with its filter, Component with its run strip and tabs, Finished run with keys, decision group, Collected and key help, no horizontal scroll');
 } finally {
 	await browser.close();
 	server.close();

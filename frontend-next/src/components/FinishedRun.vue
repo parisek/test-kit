@@ -2,19 +2,26 @@
 // Finished run (R10.43, #576, step 1): the run sentence and the delta line, the items to decide (unexplained), the
 // explained items, the scopes that were not measured, the folded lines of the other scopes, "fixed since" and
 // "slower than usual" (R10.62).
-// Keys j and k move between the items to decide (R10.29). Report data is untrusted: only text nodes, and links
-// built by buildRoute.
+// Keys j and k move between the items to decide (R10.29); keys 1 to 4 act on the card in focus (R10.40). The context
+// column holds the decision group of the card in focus and Collected (DESIGN.md "Layout", R10.42). Report data is untrusted: only text nodes,
+// and links built by buildRoute.
 import { computed, inject, nextTick, onBeforeUnmount, onMounted, ref } from 'vue';
 import { changeWord, deltaLine, evidenceRoute, fixedSince, placeText, runItems, runSentenceParts } from '../state/decide-model.js';
 import { singleKey } from '../state/keys.js';
 import { headerLine } from '../../../src/report/scope.js';
 import { buildRoute } from '../state/route.js';
 import KeyHelp from './KeyHelp.vue';
+import DecisionGroup from './DecisionGroup.vue';
+import CollectedTray from './CollectedTray.vue';
+import { collectedText, decisionGroup, linesText } from '../state/commands.js';
 import { slowerSentence, slowerView } from '../state/slower-model.js';
 import { clockTime } from '../state/time.js';
 
-const props = defineProps({ route: { type: Object, required: true }, entry: { type: Object, default: null }, adjacent: { type: Boolean, default: false }, newest: { type: Boolean, default: false }, testsKnown: { type: Boolean, default: true }, index: { type: Object, default: null }, history: { type: Object, default: null } });
+const props = defineProps({ route: { type: Object, required: true }, entry: { type: Object, default: null }, adjacent: { type: Boolean, default: false }, newest: { type: Boolean, default: false }, testsKnown: { type: Boolean, default: true }, index: { type: Object, default: null }, history: { type: Object, default: null }, source: { type: String, default: null } });
 const shortcuts = inject('shortcuts', ref(true));
+// R10.42: Collected lives in the memory of the page (viewer state); a reload empties it.
+const collected = inject('collected', ref([]));
+const collect = inject('collect', () => {});
 const report = computed(() => (props.entry?.status === 'ready' ? props.entry.report : null));
 const items = computed(() => (report.value ? runItems(report.value) : null));
 // DESIGN.md "Color": each count of the run sentence uses its verdict color.
@@ -39,9 +46,42 @@ const titleOf = (targetId) => report.value?.entries?.find((target) => target.id 
 const evidence = (item) => buildRoute(evidenceRoute(item, props.route.reportId), { adjacent: props.adjacent }) ?? null;
 const keyOf = (item) => `${item.targetId}\u0000${item.viewportId ?? ''}\u0000${item.artifact}`;
 
+// R10.40, R10.41: the decision group of each item to decide, built from the report; the page URL gives the links.
+const groups = computed(() => (items.value ? items.value.toDecide.map((item) => decisionGroup(report.value, item, {
+	source: props.source, page: window.location.href, reportId: props.route.reportId, adjacent: props.adjacent,
+})) : []));
+const open = ref({});
+const status = ref({});
+const copyText = async (text) => {
+	try {
+		await navigator.clipboard.writeText(text);
+		return true;
+	} catch {
+		return false;
+	}
+};
+// An action copies its lines and adds them to Collected. An action with "…" opens the command box; a refused copy
+// opens it too, so the person can select the text.
+const act = async (index, action) => {
+	if (!action?.lines.length) return;
+	const item = items.value.toDecide[index];
+	collect({ kind: action.kind, label: action.label, item: `${item.title} · ${placeText(item)}`, lines: action.lines });
+	const copied = await copyText(action.lines.join('\n'));
+	if (action.opensBox || !copied) open.value = { ...open.value, [index]: action.id };
+	status.value = { ...status.value, [index]: copied
+		? `Copied ${linesText(action.lines.length)}: ${action.label.replace('…', '')}. Collected: ${collectedText(collected.value)}.`
+		: 'The browser refused the copy. Select the text in the box and copy it. It is in Collected too.' };
+};
+const copyBox = async (index, action) => {
+	const copied = await copyText(action.lines.join('\n'));
+	status.value = { ...status.value, [index]: copied ? `Copied ${linesText(action.lines.length)}.` : 'The browser refused the copy. Select the text in the box and copy it.' };
+};
+
 // R10.29: the item in focus of the list to decide. j and k move the focus; the page says "1 of N to decide".
 const current = ref(0);
 const cards = ref([]);
+const decisions = ref(null);
+const focusItem = computed(() => items.value?.toDecide[current.value] ?? null);
 const move = async (step) => {
 	const count = items.value?.toDecide.length ?? 0;
 	if (!count) return;
@@ -54,11 +94,31 @@ const onKey = (event) => {
 	// A key inside a dialog (the key help) belongs to the dialog.
 	if (!shortcuts.value || event.defaultPrevented || event.target?.closest?.('[role=dialog]')) return;
 	const key = singleKey(event);
-	if (key !== 'j' && key !== 'k') return;
+	if (key === 'j' || key === 'k') {
+		event.preventDefault();
+		move(key === 'j' ? 1 : -1);
+		return;
+	}
+	// Keys 1 to 4 act only on the card in focus (R10.29, DESIGN.md "Decision card").
+	if (!['1', '2', '3', '4'].includes(key)) return;
+	// The card in focus, or the decision group of the card in focus in the context column.
+	let index = cards.value.findIndex((card) => card?.contains(document.activeElement));
+	if (index < 0 && decisions.value?.contains(document.activeElement)) index = current.value;
+	if (index < 0) return;
+	const id = groups.value[index]?.keys[key];
+	const action = groups.value[index]?.groups.flatMap((g) => g.actions).find((a) => a.id === id);
+	if (!action) return;
 	event.preventDefault();
-	move(key === 'j' ? 1 : -1);
+	act(index, action);
 };
 const focused = (index) => { current.value = index; };
+// The decision group sits after every card, so Tab alone reaches only the group of the last card. "Decide" on a card
+// moves the focus to its group (PRODUCT.md: keyboard operation for every action, also with the shortcuts off).
+const toGroup = async (index) => {
+	current.value = index;
+	await nextTick();
+	decisions.value?.focus();
+};
 onMounted(() => document.addEventListener('keydown', onKey));
 onBeforeUnmount(() => document.removeEventListener('keydown', onKey));
 </script>
@@ -83,7 +143,7 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onKey));
 
 			<h2 id="tk-to-decide">To decide</h2>
 			<template v-if="items.toDecide.length">
-				<div class="tk-position"><p class="tk-muted" role="status" data-position>{{ current + 1 }} of {{ items.toDecide.length }} to decide<template v-if="shortcuts"> · keys j and k</template></p><KeyHelp /></div>
+				<div class="tk-position"><p class="tk-muted" role="status" data-position>{{ current + 1 }} of {{ items.toDecide.length }} to decide<template v-if="shortcuts"> · keys j and k, 1 to 4 on the card in focus</template></p><KeyHelp /></div>
 				<ol class="tk-cards" aria-labelledby="tk-to-decide" data-to-decide>
 					<li v-for="(item, i) in items.toDecide" :key="keyOf(item)">
 						<article :ref="(el) => { cards[i] = el; }" class="tk-card" tabindex="0" :aria-current="i === current ? 'true' : undefined" :aria-label="`${item.title}, ${placeText(item)}, unexplained`" data-card @focusin="focused(i)">
@@ -92,6 +152,7 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onKey));
 							<span class="tk-verdict" data-status="unexplained"><span class="tk-dot" aria-hidden="true"></span>unexplained</span>
 							<p v-if="item.change || changeWord(report.delta, item)" class="tk-muted" data-change>{{ [item.change, changeWord(report.delta, item)].filter(Boolean).join(' · ') }}</p>
 							<a v-if="evidence(item)" class="tk-filter tk-button" :href="evidence(item)" data-open-evidence>Open evidence</a>
+							<button type="button" class="tk-filter tk-button" :aria-label="`Decide, ${item.title}, ${placeText(item)}`" data-to-group @click="toGroup(i)">Decide</button>
 						</article>
 					</li>
 				</ol>
@@ -125,10 +186,16 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onKey));
 			<p v-if="items.matchCells" class="tk-muted" data-folded>{{ items.matchCells }} match {{ items.matchCells === 1 ? 'cell is' : 'cells are' }} not listed.<template v-if="!adjacent && newest">{{ " " }}<a href="#tests" data-folded-tests>Open Tests</a> to see them by component.</template><template v-else-if="!adjacent && !testsKnown"></template><template v-else-if="!adjacent">{{ " " }}Tests shows the last finished run only; the viewport row of an item on its Evidence shows them.</template><template v-else>{{ " " }}This report has no Tests list; the viewport row of an item on its Evidence shows them.</template></p>
 			<p v-if="foldedOther" class="tk-muted" data-folded-other>{{ foldedOther }}<template v-if="!adjacent && newest">{{ " " }}<a href="#tests">Open Tests</a> to see them by component.</template><template v-else>{{ " " }}The viewport row and the types of an item on its Evidence show them.</template></p>
 
-			<p class="tk-muted" data-later>Not built yet on this screen: the decision group of each item and Collected, the thumbnail and the cause of each card, the note line of an "Explained (standing)" class, the capture warning line of a cell, Run details and Exceptions. They arrive in the next steps of the 2.0 viewer.</p>
+			<p class="tk-muted" data-later>Not built yet on this screen: the thumbnail and the cause of each card, the decision sheet at 390 px, the note line of an "Explained (standing)" class, the capture warning line of a cell, Run details and Exceptions. They arrive in the next steps of the 2.0 viewer.</p>
 			</div>
 			<!-- DESIGN.md Layout: the context column (22rem at the right; under the main column below 1024px). -->
 			<aside class="tk-context" aria-label="Run context" data-context>
+				<section v-if="focusItem && groups[current]" ref="decisions" class="tk-decisions" tabindex="-1" aria-labelledby="tk-decide-focus" data-decisions>
+					<h2 id="tk-decide-focus">Decide</h2>
+					<p class="tk-muted" data-decide-item>{{ focusItem.title }} · <span class="tk-record">{{ placeText(focusItem) }}</span></p>
+					<DecisionGroup :key="current" :group="groups[current]" :open="open[current] ?? null" :status="status[current] ?? null" :shortcuts="shortcuts" @act="(a) => act(current, a)" @copy="(a) => copyBox(current, a)" />
+				</section>
+				<CollectedTray :entries="collected" />
 			<template v-if="fixed.items.length || fixed.omitted">
 				<h2>Fixed since</h2>
 				<ul class="tk-list" data-fixed>

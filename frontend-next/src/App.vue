@@ -34,6 +34,8 @@ const onHash = () => dispatch('hash', window.location.hash);
 // PRODUCT.md, WCAG 2.1.4: every single-key shortcut reads this view setting.
 provide('shortcuts', computed(() => state.shortcuts));
 provide('setShortcuts', (on) => dispatch('shortcuts', on));
+provide('collected', computed(() => state.collected));
+provide('collect', (entry) => dispatch('collect', entry));
 
 const get = async (path) => {
 	const response = await fetch(path, { cache: 'no-store' });
@@ -220,7 +222,7 @@ const view = computed(() => {
 		<TestsView v-else-if="view === 'tests'" :index="state.index" :history="state.history" :route="state.route" :running="Boolean(chip)" @query="replaceHash" />
 		<ComponentView v-else-if="view === 'component'" :key="state.route.id" :index="state.index" :history="state.history" :id="state.route.id" :running="Boolean(chip)" @missing="(id) => dispatch('item-gone', id)" />
 		<EvidenceView v-else-if="view === 'evidence'" :route="state.route" :entry="state.reports[reportKey] ?? null" :source="reportSource" :adjacent="state.adjacent" @gone="(notice) => dispatch('evidence-gone', notice)" />
-		<FinishedRun v-else-if="view === 'report'" :key="reportKey" :route="state.route" :entry="state.reports[reportKey] ?? null" :adjacent="state.adjacent" :newest="newestReport === state.route.reportId" :tests-known="!needsHistory || state.history?.status === 'ready'" :index="state.index" :history="state.history" />
+		<FinishedRun v-else-if="view === 'report'" :key="reportKey" :route="state.route" :entry="state.reports[reportKey] ?? null" :adjacent="state.adjacent" :newest="newestReport === state.route.reportId" :tests-known="!needsHistory || state.history?.status === 'ready'" :index="state.index" :history="state.history" :source="reportSource" />
 		<RunReview v-else-if="view === 'run'" :key="state.route.runId" :run-id="state.route.runId" :entry="state.progress[state.route.runId] ?? null" :report-id="state.runReport[state.route.runId] ?? null" />
 		<section v-else class="tk-state" data-state="not-built">
 			<h1>Not built yet</h1>
