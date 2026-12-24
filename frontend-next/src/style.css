@@ -308,7 +308,7 @@ button.tk-tab[aria-selected=true] { color: var(--ui-text); border-bottom-color: 
 .tk-ratio { display: inline-flex; align-items: center; gap: 8px; }
 .tk-more { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; margin: 12px 0; }
 @media (pointer: coarse) {
-	.tk-layer-link, .tk-layer-rows a { min-height: 2.75rem; }
+	.tk-layer-link, .tk-layer-rows a { min-width: 2.75rem; min-height: 2.75rem; }
 	.tk-layer-rows a { display: inline-flex; align-items: center; }
 	.tk-layer p > .tk-text-link::after { content: ""; position: absolute; left: 50%; top: 50%; width: max(100%, 2.75rem); height: 2.75rem; transform: translate(-50%, -50%); }
 }
