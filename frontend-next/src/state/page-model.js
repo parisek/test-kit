@@ -10,7 +10,7 @@ import { allowlistRows, checkRow } from './evidence-model.js';
 import { liveLinkOf } from './live-link.js';
 import { buildRoute } from './route.js';
 import { SIDE_LABEL, strip } from './component-model.js';
-import { TYPE_LABEL, cellHref, cellView, timeText } from './tests-model.js';
+import { ADJACENT, TYPE_LABEL, cellHref, cellView, timeText } from './tests-model.js';
 
 // The evidence types that have a value in the hash of R10.14 (R10.26).
 const HASH_ARTIFACTS = new Set(['screenshot', 'html', 'status', 'content', 'behavior', 'lighthouse']);
@@ -69,7 +69,7 @@ function checkList(reportId, report, entry) {
 		return {
 			...row, word: oracle ? 'oracle' : row.word, status: oracle ? 'oracle' : row.explained ? 'explained' : 'unexplained',
 			href: typeof finding.id === 'string' ? buildRoute({ screen: 'evidence', reportId, targetId: entry.id, viewportId,
-				artifact: HASH_ARTIFACTS.has(finding.artifact) ? finding.artifact : null, findingId: finding.id }) : null,
+				artifact: HASH_ARTIFACTS.has(finding.artifact) ? finding.artifact : null, findingId: finding.id }, { adjacent: reportId === ADJACENT }) : null,
 		};
 	});
 }
@@ -109,7 +109,7 @@ export function pageView(history, id) {
 		hasMap: report.entries.some((item) => item.viewports.some((row) => row.components)),
 		structure,
 		tests: testsOf(reportId, report, entry), checks, checkNotes: checkSentences(report, entry, checks.length > 0), allowed: allowlistRows(report, entry.id),
-		time, timeText: timeText(time),
+		time, timeText: timeText(time, { adjacent: reportId === ADJACENT }),
 		strip: strip(history, (other) => {
 			const item = pageOf(other, id);
 			return item ? targetClass(other, item) : undefined;

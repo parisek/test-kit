@@ -16,9 +16,10 @@ import { localTime } from '../state/time.js';
 // `loading` is true while the data source or the history walk is still read: the page then states nothing about a
 // comparison (R10.27 loading, R10.21).
 const props = defineProps({ history: { type: Object, default: null }, adjacentReport: { type: Object, default: null }, adjacent: { type: Boolean, default: false }, loading: { type: Boolean, default: false }, sidebar: { type: Boolean, default: true } });
+// R10.7: the address holds the state of this page. Each change goes to the App, which writes the history entry and dispatches
+// the action `hash`, so the state of the viewer and the address never differ. `choice` is the resolved copy of the address.
 // `usable`: /live.json lists sides, so the page shows a comparison and needs its reports (R10.60, R10.73).
-const emit = defineEmits(['usable', 'sidebar']);
-
+const emit = defineEmits(['navigate', 'usable', 'sidebar']);
 // The key help turns the single-key shortcuts off (PRODUCT.md, WCAG 2.1.4). Without a provider they are on.
 const shortcuts = inject('shortcuts', ref(true));
 const index = ref(null);
@@ -33,10 +34,9 @@ const windowHeight = ref(typeof window === 'undefined' ? 0 : window.innerHeight)
 const frames = { a: null, b: null };
 const setFrame = (side) => (element) => { frames[side] = element; };
 const ratio = reactive({ a: 0, b: 0 });
-// `ready`: a ready message came, and the load of its page did not come yet.
-const ready = { a: false, b: false };
-// `loadedAt`: the time of a load that waits for its ready message.
-const loadedAt = { a: -Infinity, b: -Infinity };
+// `started`: the page of the next load sent its first message. `loads`: the number of the last load of a side.
+const started = { a: false, b: false };
+const loads = { a: 0, b: 0 };
 const blocked = reactive({ a: false, b: false });
 // R10.74: Retry loads the frame of a side again with the same `src` (a new key makes a new frame).
 const retries = reactive({ a: 0, b: 0 });
@@ -53,7 +53,7 @@ function togglePanel() {
 const historyLoading = computed(() => props.loading);
 const comparison = computed(() => comparisonOf({ adjacentReport: props.adjacent ? props.adjacentReport : null, history: props.history?.status === 'ready' ? props.history.history : [] }, choice.targetId, choice.viewportId));
 const line = computed(() => comparisonLine(comparison.value, { adjacent: props.adjacent }));
-const panel = computed(() => componentsPanel(comparison.value, [{ label: 'Side A', id: choice.sideA }, { label: 'Side B', id: choice.sideB }], { adjacent: props.adjacent }));
+const panel = computed(() => componentsPanel(comparison.value, [{ label: 'Side A', id: choice.sideA }, { label: 'Side B', id: choice.sideB }]));
 const timers = {};
 let observer = null;
 // #468: the frame that the viewer scrolled and the ratio it sent, so its echo does not scroll back.
@@ -90,15 +90,17 @@ function readHash() {
 function write({ replace = false } = {}) {
 	const hash = buildLiveHash(choice);
 	if (location.hash === hash) return;
-	if (replace) history.replaceState(history.state, '', hash);
-	else history.pushState(history.state, '', hash);
+	emit('navigate', hash, { replace });
 }
 function change(key, value) {
 	choice[key] = value;
 	if (key === 'sideA' && choice.sideB === value) choice.sideB = index.value.sides.find((side) => side.id !== value)?.id ?? null;
 	if (key === 'sideB' && choice.sideA === value) choice.sideA = index.value.sides.find((side) => side.id !== value)?.id ?? null;
-	if (!targets.value.some((target) => target.id === choice.targetId)) choice.targetId = targets.value[0]?.id ?? null;
-	notice.value = null;
+	const before = choice.targetId;
+	if (!targets.value.some((target) => target.id === before)) choice.targetId = targets.value[0]?.id ?? null;
+	// The page never changes the item without a word (docs/viewer-workflow.md).
+	const lost = before !== null && choice.targetId !== before && key !== 'targetId';
+	notice.value = !lost ? null : `The target “${before}” has no path on both picked sides.${choice.targetId === null ? '' : ` The first target that has one shows instead: “${choice.targetId}”.`}`;
 	write();
 }
 function post(side, message) {
@@ -124,7 +126,7 @@ function onMessage(event) {
 		if (!origins.value[side] || event.origin !== origins.value[side] || event.source !== frames[side]?.contentWindow) continue;
 		const data = event.data;
 		// A new page stands at its top: a swap must not send the position of the page before it.
-		if (data?.type === 'test-kit/live-ready') { ratio[side] = 0; answered(side); }
+		if (data?.type === 'test-kit/live-ready') answered(side, data.load);
 		if (data?.type === 'test-kit/live-scroll' && validRatio(data.ratio)) {
 			ratio[side] = data.ratio;
 			// R10.17 item 2 (#468): side by side with sync on, the other frame follows by ratio.
@@ -152,35 +154,34 @@ function scheduleSettle() {
 	}, Math.max(0, Math.min(...ends) - performance.now()) + 1);
 }
 // A page whose policy blocks the scroll script never says it is ready.
-// R10.74: a side whose frame fired `load` and sent no ready message within 10 seconds shows "Side did not answer".
-// A ready message that came before the `load` counts; a later one removes the state.
+// R10.74: a side whose frame fired `load` and gave no answer to that load within 10 seconds shows "Side did not answer".
+// A later answer removes the state.
 function retry(side, event) {
 	// The state and its button go away, so the focus moves to the pane that loads again (PRODUCT.md, Accessibility).
 	event.currentTarget.closest('figure')?.focus();
 	clearTimeout(timers[side]);
-	ready[side] = false;
-	loadedAt[side] = -Infinity;
+	started[side] = false;
 	blocked[side] = false;
 	ratio[side] = 0;
 	retries[side] += 1;
 }
-// The script sends one ready message while its page loads, so each load needs its own message: a page that the person
-// opens inside the frame can fail although the page before it answered. The message comes before the load. The browser
-// can deliver it just after the load: it then answers that load, when the load still waits for an answer. Each other
-// message is from the next page, whose load follows (a page can send the person on within a moment of its load).
-const JUST_AFTER_MS = 100;
-function answered(side) {
+// Each load asks its page with a number, and the answer carries that number (R10.18 item 6). So an answer of the page
+// before it never counts, and a page that answered never shows the state. The first message of a page has no number: a
+// page that starts takes the place of the page before it, so the wait and the state of that page end.
+function answered(side, load) {
+	if (load !== undefined && load !== loads[side]) return;
+	if (load === undefined) { ratio[side] = 0; started[side] = true; }
 	clearTimeout(timers[side]);
 	blocked[side] = false;
-	ready[side] = !(performance.now() - loadedAt[side] < JUST_AFTER_MS);
-	loadedAt[side] = -Infinity;
 }
 function loaded(side) {
 	clearTimeout(timers[side]);
-	if (ready[side]) { ready[side] = false; loadedAt[side] = -Infinity; return; }
-	ratio[side] = 0;
-	loadedAt[side] = performance.now();
+	// A page without the script tells only by its load that it stands at its top.
+	if (!started[side]) ratio[side] = 0;
+	started[side] = false;
+	loads[side] += 1;
 	timers[side] = setTimeout(() => { blocked[side] = true; }, ANSWER_MS);
+	post(side, { type: 'test-kit/live-load', load: loads[side] });
 }
 // R10.17 item 2: the space bar swaps only outside a form control, a link and a frame.
 function onKey(event) {
@@ -211,7 +212,7 @@ async function copy() {
 for (const side of ['a', 'b']) {
 	watch(() => `${sources.value[side]} ${choice.viewportId}`, () => {
 		clearTimeout(timers[side]);
-		ready[side] = false; loadedAt[side] = -Infinity; blocked[side] = false; ratio[side] = 0;
+		started[side] = false; blocked[side] = false; ratio[side] = 0;
 	});
 }
 watch(() => [choice.targetId, choice.sideA, choice.sideB, choice.viewportId], () => {
@@ -248,9 +249,9 @@ onMounted(async () => {
 		index.value = read;
 		if (read?.usable) emit('usable');
 		if (!index.value) throw new Error('no live.json');
+		// Without two usable sides the link stays as it came: a reload after a correct start still opens its view (V2).
 		if (!index.value.usable) unusable.value = true;
-		readHash();
-		write({ replace: true });
+		else { readHash(); write({ replace: true }); }
 	} catch {
 		failed.value = true;
 	}
@@ -302,7 +303,7 @@ watch(stage, (element) => {
 			<p class="tk-muted tk-live-sentence" data-live-sentence>live pages, not evidence · no verdict here</p>
 			<p class="tk-live-comparison" data-live-comparison>
 				<template v-if="historyLoading">Reading the reports.</template>
-				<template v-else-if="line">Last comparison: <a v-if="line.href" :href="line.href" :title="line.generated ?? undefined">{{ localTime(line.generated) }}</a><span v-else :title="line.generated ?? undefined">{{ localTime(line.generated) }}</span></template>
+				<template v-else-if="line">Last comparison: <a v-if="line.href" :href="line.href" class="tk-record" :title="line.generated ?? undefined">{{ localTime(line.generated) }}</a><span v-else class="tk-record" :title="line.generated ?? undefined">{{ localTime(line.generated) }}</span></template>
 				<template v-else>no comparison of this page yet</template>
 			</p>
 			<div class="tk-live-bar">
@@ -325,14 +326,14 @@ watch(stage, (element) => {
 				<p v-else-if="!panel" class="tk-note">no comparison of this page yet</p>
 				<p v-else-if="panel.noMap" class="tk-note" data-live-nomap>not in this report: the component map needs <code>components.classPrefix</code> (R6.50)</p>
 				<template v-else>
-					<p class="tk-note">in the server HTML · <span :title="line?.generated ?? undefined">{{ localTime(line?.generated) }}</span></p>
+					<p class="tk-note">in the server HTML · <span class="tk-record" :title="line?.generated ?? undefined">{{ localTime(line?.generated) }}</span></p>
 					<section v-for="side in panel.sides" :key="side.label" class="tk-live-panel-side" :data-panel-side="side.label">
 						<h3>{{ side.label }}: {{ side.id }}</h3>
 						<p v-if="side.state === 'absent'" class="tk-note">not in the last run</p>
 						<p v-else-if="side.state === 'unmeasured'" class="tk-note">not measured</p>
 						<p v-else-if="!side.items.length && !side.omitted" class="tk-note">no component in the server HTML</p>
 						<ul v-else class="tk-plain-list">
-							<li v-for="item in side.items" :key="item.id"><a v-if="item.href" :href="item.href">{{ item.id }}</a><span v-else>{{ item.id }}</span> <span class="tk-muted">× {{ item.count }}</span></li>
+							<li v-for="item in side.items" :key="item.id"><a v-if="item.href" :href="item.href" class="tk-record">{{ item.id }}</a><span v-else class="tk-record">{{ item.id }}</span> <span class="tk-muted">× {{ item.count }}</span></li>
 							<li v-if="side.omitted" class="tk-muted">{{ side.omitted }} more not listed</li>
 						</ul>
 					</section>

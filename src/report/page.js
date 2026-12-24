@@ -55,8 +55,12 @@ export const absoluteFindings = (report, entry) => findingsFor(report, entry.id)
 // no absolute check unrecorded.
 const RELATIVE_ONLY = ['behavior', 'layout'];
 
+// The rule of `artifactClass` (classify.js): a content result, or a result of one run, that counts no executed check proves
+// nothing, whatever its state and its scope say (R8.7).
+const noneRan = (kind, artifact) => (kind === 'content' || Boolean(artifact.result)) && !((artifact.diff?.checks ?? artifact.result?.checks) > 0);
+
 // R8.6, R8.7: what an empty list of absolute findings can say. `ran` counts the results that hold an absolute check and
-// are `complete`; `unmeasured` lists the ones that are not, so a finding of them can be absent (R8.12, R9.10); `unrecorded` lists the results of a report
+// are `complete` with an executed check; `unmeasured` lists the ones that are not, so a finding of them can be absent (R8.12, R9.10); `unrecorded` lists the results of a report
 // that does not record its checks (`scope.checks`, R9.10), so nothing is claimed about them.
 export function absoluteCoverage(report, entry) {
 	const coverage = { ran: 0, unmeasured: [], unrecorded: [] };
@@ -70,6 +74,7 @@ export function absoluteCoverage(report, entry) {
 			const absolute = ABSOLUTE_ARTIFACTS.includes(kind) || (recorded && checks.some((checkId) => findingBasis(report, { checkId }) === 'absolute'));
 			if (recorded && !absolute) continue;
 			if (artifact.state !== 'complete') coverage.unmeasured.push({ kind, viewportId, state: artifact.state });
+			else if (recorded && noneRan(kind, artifact)) coverage.unmeasured.push({ kind, viewportId, state: 'without an executed check' });
 			else if (recorded) coverage.ran++;
 			else coverage.unrecorded.push({ kind, viewportId });
 		}

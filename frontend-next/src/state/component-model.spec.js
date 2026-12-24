@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { componentView } from './component-model.js';
+import { componentView, evidenceHref } from './component-model.js';
+import { ADJACENT, timeText } from './tests-model.js';
 
 const ID = (n) => `2026-12-18T10-00-${String(n).padStart(2, '0')}-000Z-1-abcdef0`;
 const complete = { state: 'complete' };
@@ -18,6 +19,14 @@ function report({ entries = [card(), home()], findings = [], checks = {} } = {})
 }
 const finding = (targetId, viewportId, artifact, checkId = artifact) => ({ id: `${targetId}-${viewportId}-${checkId}`, targetId, viewportId, artifact, checkId });
 const item = (n, value) => ({ reportId: ID(n), report: value });
+
+
+describe('an adjacent report (R10.60)', () => {
+	it('has no median, and links in the adjacent form', () => {
+		expect(timeText({ ms: 1200, median: null, medianOf: 0, change: null }, { adjacent: true })).toMatch(/ · the median needs the store of the project$/);
+		expect(evidenceHref(ADJACENT, { id: 'card', viewports: [{ id: 'desktop' }] })).toBe('#evidence/card/desktop');
+	});
+});
 
 describe('Component model (R10.64, R10.66, R10.67)', () => {
 	it('returns null without a report and missing for an id the last finished run does not hold', () => {

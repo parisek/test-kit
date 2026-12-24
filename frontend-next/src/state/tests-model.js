@@ -70,9 +70,11 @@ export function cellView(cell) {
 }
 
 // R10.62: "3.1 s · median 2.6 s · +19 %", "no median yet (2 runs)" or "not measured" (DESIGN.md: `null` is "not measured").
-export function timeText(facts) {
+export function timeText(facts, { adjacent = false } = {}) {
 	if (!facts || facts.ms === null) return 'not measured';
 	const time = formatDuration(facts.ms);
+	// R10.60: an adjacent report has no history, so it has no median.
+	if (adjacent) return `${time} · the median needs the store of the project`;
 	if (facts.median === null) return `${time} · no median yet (${facts.medianOf} ${facts.medianOf === 1 ? 'run' : 'runs'})`;
 	if (facts.change === null) return `${time} · median ${formatDuration(facts.median)}`;
 	const sign = facts.change > 0 ? '+' : '';
@@ -87,11 +89,14 @@ function cellViewport(report, entry, kind, cell, viewportId) {
 	return (match ?? rows[0] ?? entry.viewports[0])?.id ?? null;
 }
 
+// The id of the adjacent report.json in the memory of the page (R10.60). Its links have the adjacent form (R10.23).
+export const ADJACENT = '';
+
 // R10.63, R10.26: the Evidence link of a cell. Null when no link can be built.
 export function cellHref(reportId, report, entry, kind, cell, viewportId) {
 	if (!['class'].includes(cellView(cell).kind)) return null;
 	const viewport = cellViewport(report, entry, kind, cell, viewportId);
-	return buildRoute({ screen: 'evidence', reportId, targetId: entry.id, viewportId: viewport, artifact: HASH_ARTIFACTS.has(kind) ? kind : null });
+	return buildRoute({ screen: 'evidence', reportId, targetId: entry.id, viewportId: viewport, artifact: HASH_ARTIFACTS.has(kind) ? kind : null }, { adjacent: reportId === ADJACENT });
 }
 
 // R10.63: No design check: a component row whose `layout` artifact no report of the history indexes.

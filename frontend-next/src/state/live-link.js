@@ -10,6 +10,9 @@ export const SYNCS = ['on', 'off'];
 export const HEIGHTS = ['viewport', 'window'];
 const PROXY_ORIGIN = /^http:\/\/127\.0\.0\.1:([1-9]\d{0,4})$/;
 const MAX_SIZE = 20000;
+// The bound of each list of /live.json. A configuration holds at most 1000 targets (src/config/normalize.js), and `serve --live`
+// lists each of them, so no target of a valid file is dropped (R10.17 item 1).
+const MAX_LIST = 1000;
 
 // R10.14: a Live hash is `#live`, or starts with `#live/` or `#live?`.
 export function isLiveHash(hash) {
@@ -64,7 +67,7 @@ const size = (value) => Number.isSafeInteger(value) && value > 0 && value <= MAX
 // Every side with a repeated origin or a repeated id is dropped.
 export function readLiveIndex(input, { viewerOrigin = null } = {}) {
 	if (!input || typeof input !== 'object') return null;
-	const list = (value) => (Array.isArray(value) ? value.slice(0, 500) : []);
+	const list = (value) => (Array.isArray(value) ? value.slice(0, MAX_LIST) : []);
 	const valid = list(input.sides).filter((side) => side && validId(side.id) && typeof side.origin === 'string' && PROXY_ORIGIN.test(side.origin) && Number(PROXY_ORIGIN.exec(side.origin)[1]) <= 65535);
 	const count = new Map();
 	for (const side of valid) for (const key of [`o:${side.origin}`, `i:${side.id}`]) count.set(key, (count.get(key) ?? 0) + 1);
@@ -109,6 +112,8 @@ export function resolveLive(parsed, index) {
 
 // `sync` is the scroll sync of `side-by-side` (#468). An omitted value is `on`. `swap` keeps the value and ignores it.
 // `height` is the frame height (#469). An omitted value is `viewport`.
+// Two sides without a common target leave the target empty (`#live//a/b/desktop?...`): the link keeps the picked sides, the
+// viewport and the view settings, and the parser reads an empty part as an omitted one (R10.17 item 5).
 // `path: true` builds the path part only, for a link into the Live page (R10.75): side B may be null and is then left
 // out (`#live/<target>/<side A>//<viewport>`), and an id that fails gives null.
 export function buildLiveHash({ targetId, sideA, sideB, viewportId, layout, zoom, show, sync = 'on', height = 'viewport' }, { path = false } = {}) {
@@ -117,8 +122,8 @@ export function buildLiveHash({ targetId, sideA, sideB, viewportId, layout, zoom
 		return `#live/${encodeURIComponent(targetId)}/${encodeURIComponent(sideA)}/${sideB === null ? '' : encodeURIComponent(sideB)}/${encodeURIComponent(viewportId)}`;
 	}
 	const ids = [targetId, sideA, sideB, viewportId];
-	if (!ids.every(validId) || !LAYOUTS.includes(layout) || !ZOOMS.includes(zoom) || !SHOWS.includes(show) || !SYNCS.includes(sync) || !HEIGHTS.includes(height)) return '#live';
-	return `#live/${ids.map(encodeURIComponent).join('/')}?layout=${layout}&zoom=${zoom}&show=${show}&sync=${sync}&height=${height}`;
+	if (!(targetId === null || validId(targetId)) || !ids.slice(1).every(validId) || !LAYOUTS.includes(layout) || !ZOOMS.includes(zoom) || !SHOWS.includes(show) || !SYNCS.includes(sync) || !HEIGHTS.includes(height)) return '#live';
+	return `#live/${ids.map((id) => encodeURIComponent(id ?? '')).join('/')}?layout=${layout}&zoom=${zoom}&show=${show}&sync=${sync}&height=${height}`;
 }
 
 // R10.17 item 4: the frame src is the proxy origin of the side plus the target path, or null.

@@ -6,11 +6,11 @@
 //                             the 1.x finding link of R10.14: overview, findings and info open the
 //                             Finished run, evidence opens the Evidence screen
 //   #tests[?filter=<filter>&viewport=<viewport id>&q=<search>]   the Tests atlas (R10.63)
-//   #component/<id>, #page/<id>
+//   #component/<id>, #page/<id>   also next to an adjacent report.json (R10.60)
 //   #layer/<layer id>[?page=<target id>]   a site layer (R10.80, R10.85), also next to an adjacent report.json
 //   #live and its forms       R10.17, parsed by the Live page, in every viewer
 // Next to an adjacent report.json (R10.23) the report part is absent: the empty hash and the
-// 1.x forms without `r-<report id>` open that report, and the store forms other than #live and #layer show a notice.
+// 1.x forms without `r-<report id>` open that report, and the store forms (#runs, #run, #tests, #r-) show a notice.
 // Ids other than a report id or a run id are checked against the loaded data later, not here.
 // A notice never repeats text from the hash.
 
@@ -51,6 +51,7 @@ export const NOTICES = {
 	mode: 'The link names an unknown mode. Side by side opens instead.',
 	overlay: 'The overlay mode is not in this viewer. Side by side opens instead.',
 	item: 'The link names no valid item. Tests opens instead.',
+	itemReport: 'The link names no valid item. The report opens instead.',
 	layer: 'The link names an unknown layer. Tests opens instead.',
 	layerReport: 'The link names an unknown layer. The report opens instead.',
 	adjacent: 'This viewer shows one report. It has no run list and no tests. The report opens instead.',
@@ -193,9 +194,9 @@ export function parseRoute(hash, options) {
 	const head = decode(segments[0]);
 	if (head === undefined) return home(NOTICES.unreadable);
 	if (head === 'layer') return parseLayer(segments, query, adjacent);
-	if (adjacent) {
+	if (adjacent && !ITEM_SCREENS.includes(head)) {
 		if (VIEWS.includes(head)) return parseReport(null, segments, query);
-		return home(['runs', 'run', 'tests', ...ITEM_SCREENS].includes(head) ? NOTICES.adjacent : NOTICES.unknownReport);
+		return home(['runs', 'run', 'tests'].includes(head) ? NOTICES.adjacent : NOTICES.unknownReport);
 	}
 	let result;
 	if (head === 'tests') {
@@ -211,7 +212,7 @@ export function parseRoute(hash, options) {
 		result = route('run', { runId: id });
 	} else if (ITEM_SCREENS.includes(head)) {
 		const id = segments.length === 2 ? decode(segments[1]) : undefined;
-		if (typeof id !== 'string' || id === '' || id.length > 160 || urlLike(id)) return route('tests', { notice: NOTICES.item });
+		if (typeof id !== 'string' || id === '' || id.length > 160 || urlLike(id)) return adjacent ? home(NOTICES.itemReport) : route('tests', { notice: NOTICES.item });
 		result = route(head, { id });
 	} else {
 		return home(NOTICES.unknown);
@@ -255,7 +256,8 @@ export function buildRoute(value, options) {
 		}
 		case 'live': return '#live';
 		case 'run': return adjacent || !validId(r.runId) ? null : `#run/${r.runId}`;
-		case 'component': case 'page': return adjacent ? null : one(r.screen, r.id);
+		// R10.60: Component and Page open next to an adjacent report.json too, with the same form.
+		case 'component': case 'page': return one(r.screen, r.id);
 		case 'layer': {
 			if (!LAYER_IDS.includes(r.id)) return null;
 			if ((r.page ?? null) === null) return `#layer/${r.id}`;

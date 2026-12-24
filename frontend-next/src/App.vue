@@ -19,6 +19,7 @@ import { artifactIndex } from '../../src/report/classify.js';
 import { resolveItem, targetOf } from './state/evidence-model.js';
 import { SIDECAR_LAYERS } from './state/layer-model.js';
 import { sidecarReader } from './state/sidecar.js';
+import { holdsComponent } from './state/component-model.js';
 import { headerPath } from './state/header-path.js';
 import { chipText, runningRunId } from './state/progress.js';
 import { createRunWatch } from './state/run-watch.js';
@@ -160,6 +161,11 @@ const layerReport = computed(() => {
 	const at = state.history?.status === 'ready' ? lastFinished(state.history.history) : -1;
 	return at < 0 ? null : state.history.history[at];
 });
+// R10.60: Component and Page use the adjacent report.json as the last finished run. It has no history.
+const itemHistory = computed(() => {
+	if (!state.adjacent) return state.history;
+	return layerReport.value ? { status: 'ready', history: [layerReport.value], reportsOmitted: 0 } : null;
+});
 // R10.81, R10.82: the sidecars of a layer, read once for a report, when the person opens the layer or its column.
 async function readLayer(layer) {
 	const source = layerReport.value;
@@ -174,9 +180,11 @@ async function readLayer(layer) {
 	dispatch('layer-read', { reportId, layer, values: await readLayerSidecars(report, layer, sidecarReader(base)) });
 }
 watch(() => [state.route.screen, state.route.id, layerReport.value?.reportId], ([screen, id]) => { if (screen === 'layer') readLayer(id); }, { immediate: true });
-// R10.63: a change of filter, viewport or search replaces the history entry.
-const replaceHash = (hash) => {
-	window.history.replaceState(null, '', hash);
+// R10.7: a screen that changes its own address asks here. pushState and replaceState fire no hashchange, so the action
+// `hash` follows each of them.
+// R10.63: a change of filter, viewport or search replaces the history entry. R10.17 item 5: a change on Live adds one.
+const writeHash = (hash, { replace = true } = {}) => {
+	window.history[replace ? 'replaceState' : 'pushState'](null, '', hash);
 	dispatch('hash', hash);
 };
 // R10.73: the adjacent report.json is the comparison report of the Live page. Report data is untrusted: a report that
@@ -198,6 +206,7 @@ const pathRoute = computed(() => {
 const path = computed(() => headerPath(pathRoute.value, {
 	index: state.index, report: state.report, adjacent: state.adjacent, time: clockTime,
 	hasItem: (targetId, viewportId) => Boolean(targetOf(loadedReport.value, targetId)?.viewports.some((row) => row.id === viewportId)),
+	knows: (screen, id) => Boolean(loadedReport.value && (screen === 'page' ? targetOf(loadedReport.value, id)?.kind === 'page' : holdsComponent(loadedReport.value, id))),
 	hasArtifact: (targetId, viewportId, artifact) => {
 		const target = targetOf(loadedReport.value, targetId);
 		return Boolean(target && artifact && artifactIndex(target, viewportId, artifact));
@@ -219,8 +228,8 @@ const view = computed(() => {
 	if (state.route.screen === 'evidence' && (state.index || state.adjacent)) return 'evidence';
 	if (state.route.screen === 'report' && (state.index || state.adjacent)) return 'report';
 	if (state.route.screen === 'tests' && state.index) return 'tests';
-	if (state.route.screen === 'component' && state.index && state.route.id) return 'component';
-	if (state.route.screen === 'page' && state.index && state.route.id) return 'page';
+	if (state.route.screen === 'component' && (state.index || state.adjacent) && state.route.id) return 'component';
+	if (state.route.screen === 'page' && (state.index || state.adjacent) && state.route.id) return 'page';
 	if (state.route.screen === 'layer' && (state.index || state.adjacent)) return 'layer';
 	if (state.route.screen === 'runs' && state.index) {
 		return state.index.reports.length || state.index.runs.length || state.index.skipped ? 'runs' : 'empty';
@@ -270,12 +279,12 @@ const view = computed(() => {
 			<p><code>npx test-kit run</code></p>
 		</section>
 		<RunsView v-else-if="view === 'runs'" :index="state.index" :read-report="readReport" :running="running" />
-		<TestsView v-else-if="view === 'tests'" :index="state.index" :history="state.history" :route="state.route" :running="Boolean(chip)" :layers="state.layers" @query="replaceHash" @read-layer="readLayer" />
-		<ComponentView v-else-if="view === 'component'" :key="state.route.id" :index="state.index" :history="state.history" :id="state.route.id" :running="Boolean(chip)" @missing="(id) => dispatch('item-gone', id)" />
-		<PageView v-else-if="view === 'page'" :key="state.route.id" :index="state.index" :history="state.history" :id="state.route.id" :running="Boolean(chip)" @missing="(id) => dispatch('item-gone', id)" />
+		<TestsView v-else-if="view === 'tests'" :index="state.index" :history="state.history" :route="state.route" :running="Boolean(chip)" :layers="state.layers" @query="writeHash" @read-layer="readLayer" />
+		<ComponentView v-else-if="view === 'component'" :key="state.route.id" :index="state.index" :history="itemHistory" :id="state.route.id" :running="Boolean(chip)" :adjacent="state.adjacent" :error="state.adjacent ? state.reports['']?.error ?? null : null" @missing="(id) => dispatch('item-gone', id)" />
+		<PageView v-else-if="view === 'page'" :key="state.route.id" :index="state.index" :history="itemHistory" :id="state.route.id" :running="Boolean(chip)" :adjacent="state.adjacent" :error="state.adjacent ? state.reports['']?.error ?? null : null" @missing="(id) => dispatch('item-gone', id)" />
 		<LayerView v-else-if="view === 'layer'" :key="`${state.route.id}?${state.route.page}`" :index="state.index" :history="state.history" :route="state.route" :source="layerReport" :layers="state.layers" :adjacent="state.adjacent" :error="state.adjacent ? state.reports['']?.error ?? null : null" :running="Boolean(chip)" />
 		<EvidenceView v-else-if="view === 'evidence'" :route="state.route" :entry="state.reports[reportKey] ?? null" :source="reportSource" :adjacent="state.adjacent" @gone="(notice) => dispatch('evidence-gone', notice)" />
-		<LiveView v-else-if="view === 'live'" :history="state.history" :adjacent="state.adjacent" :adjacent-report="adjacentReport" :loading="liveLoading" :sidebar="state.sidebar" @usable="dispatch('live-usable')" @sidebar="dispatch('sidebar')" />
+		<LiveView v-else-if="view === 'live'" :history="state.history" :adjacent="state.adjacent" :adjacent-report="adjacentReport" :loading="liveLoading" :sidebar="state.sidebar" @navigate="writeHash" @usable="dispatch('live-usable')" @sidebar="dispatch('sidebar')" />
 		<FinishedRun v-else-if="view === 'report'" :key="reportKey" :route="state.route" :entry="state.reports[reportKey] ?? null" :adjacent="state.adjacent" :newest="newestReport === state.route.reportId" :tests-known="!needsHistory || state.history?.status === 'ready'" :index="state.index" :history="state.history" :source="reportSource" />
 		<RunReview v-else-if="view === 'run'" :key="state.route.runId" :run-id="state.route.runId" :entry="state.progress[state.route.runId] ?? null" :report-id="shownReportId">
 			<!-- R10.24, R10.43: the decision cards, the delta and "fixed since" show once the report of the run is listed. -->

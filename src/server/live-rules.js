@@ -161,6 +161,7 @@ export function liveScript(viewerOrigin) {
   window.addEventListener('message', (event) => {
     if (event.origin !== viewer || event.source !== window.parent) return;
     const data = event.data;
+    if (data && data.type === 'test-kit/live-load' && Number.isSafeInteger(data.load)) { window.parent.postMessage({ type: 'test-kit/live-ready', load: data.load }, viewer); return; }
     if (!data || data.type !== 'test-kit/live-scroll-to' || typeof data.ratio !== 'number' || !Number.isFinite(data.ratio) || data.ratio < 0 || data.ratio > 1) return;
     const max = document.documentElement.scrollHeight - window.innerHeight;
     window.scrollTo(0, Math.round(max * data.ratio));

@@ -114,6 +114,22 @@ describe('layerView: readability, health and speed (R10.82 to R10.84)', () => {
 		expect(view.notSelected).toEqual(['console', 'security', 'aria', 'interaction', 'site-files']);
 		expect(view.siteFiles).toBe(null);
 	});
+	it('shows the console and the consent counts of summary apart, also for one page (R10.84)', () => {
+		const diff = (counts) => ({ diff: { ...pairOf('console').diff, counts } });
+		const cellOf = (errors, origins) => row('desktop', { console: pairOf('console', 'complete', diff({ errors })), consent: pairOf('consent', 'complete', diff({ thirdParty: origins.length, thirdPartyOrigins: origins })) });
+		const report = { meta: {}, checks: {}, findings: [], runs: [], entries: [page('home', [cellOf(3, ['https://cdn.example'])]), page('shop', [cellOf(1, [])]), page('ok', [cellOf(0, [])])] };
+		const texts = (value) => layerView(report, { id: 'health', page: value, link }).counts.map((line) => `${line.label}: ${line.text}`);
+		expect(texts(null)).toEqual(['Console: 4 errors in 2 cells', 'Before consent: 1 third-party origin in 1 cell']);
+		expect(texts('shop')).toEqual(['Console: 1 error in 1 cell']);
+		expect(texts('ok')).toEqual([]);
+		expect(layerView(report, { id: 'readability', link }).counts).toEqual([]);
+	});
+	it('lists the pages of the folded line next to an adjacent report, which has no Tests (R10.80, R10.23)', () => {
+		const report = reportOf([page('home', [row('desktop', { html: pairOf('html') }), row('mobile', { console: pairOf('console') })])], [], strip(LAYER_CHECKS));
+		// The link opens the first viewport that has data of the layer.
+		expect(layerView(report, { id: 'health', link: { reportId: '', adjacent: true } }).foldedPages).toEqual([{ targetId: 'home', href: '#evidence/home/mobile' }]);
+		expect(layerView(report, { id: 'health', link }).foldedPages).toEqual([]);
+	});
 	it('shows the metric that fails with its LCP element, and two environments apart', () => {
 		const sample = (value) => Object.fromEntries(Object.keys(METRICS).map((key) => [key, key === 'lcp_ms' ? value : 100]));
 		const side = (value) => ({ state: 'captured', settingsHash: HASH, version: '13', browserVersion: '145', metrics: summarizeSamples([value, value, value].map(sample), 3) });
@@ -163,6 +179,14 @@ describe('layer columns of the atlas (R10.85)', () => {
 		const word = (value) => testsView(history, {}, value).rows.find((item) => item.targetId === 'ok').layers[0].view.word;
 		expect([word(null), word(layers('rep0')), word(layers('rep1'))]).toEqual(['not read yet', 'not read yet', '0 below the limit']);
 		expect(testsView(history).notSelected).toContain('Speed layer');
+	});
+	it('says "not read" also when a worse state of the page hides it (R10.85)', () => {
+		const speed = (state) => pairOf('lighthouse', state, { diff: { ...provenance(`diff/lighthouse/${state}.json`), changed: false } });
+		const failed = { ...pairOf('lighthouse', 'failed'), diff: undefined };
+		const report = { meta: {}, checks: {}, findings: [], runs: [], entries: [page('home', [row('desktop', { lighthouse: speed('complete') }), row('mobile', { lighthouse: failed })])] };
+		const cell = layerColumns(report, { sidecars: { speed: { status: 'ready', values: new Map() } } }).cellsOf({ kind: 'page', targetId: 'home' })[0].view;
+		expect(cell).toMatchObject({ kind: 'class', word: 'unclassified', incomplete: 'failed', note: 'not read' });
+		expect(layerColumns(report).cellsOf({ kind: 'page', targetId: 'home' })[0].view.note).toBe('not read yet');
 	});
 	it('never shows an unread or an unknown result as good', () => {
 		const cell = (extra) => ({ state: 'complete', violations: 0, lowestRatio: null, uncomputed: 0, omitted: 0, ...extra });

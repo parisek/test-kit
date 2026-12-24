@@ -39,14 +39,15 @@ describe('Page screen (R10.65)', () => {
 		expect(view.find('[data-component=card] .tk-incomplete').attributes('title')).toBe('failed');
 	});
 	it('lists a finding with its message and place, and the allowlist entries (R10.30, R9.12)', async () => {
-		const view = await tests({ content: { state: 'complete', scope: { checks: ['lang'] } }, findings: [lang],
+		const view = await tests({ content: { state: 'complete', scope: { checks: ['lang'] }, diff: { checks: 1 } }, findings: [lang],
 			allowlist: [{ checkId: 'lang', targetId: 'home', fingerprint: HASH, reason: 'Old page.', owner: 'team-a', status: 'active' }] });
 		expect(view.find('[data-check-finding]').text()).toMatch(/No lang on html\..*Declared page language \(lang\) · desktop · html.*explained · allowlist entry/s);
 		expect(view.find('[data-allowlist-entry]').text()).toContain('Old page.');
 		expect(notes(view)).toEqual([]);
 	});
 	it('says "no finding" only for a check that was measured (R8.6, R8.7)', async () => {
-		expect(notes(await tests({ content: { state: 'complete', scope: { checks: ['lang'] } } }))).toEqual(['No finding of an absolute check on this page in this run.']);
+		expect(notes(await tests({ content: { state: 'complete', scope: { checks: ['lang'] }, diff: { checks: 1 } } }))).toEqual(['No finding of an absolute check on this page in this run.']);
+		expect(notes(await tests({ content: { state: 'complete', scope: { checks: ['lang'] }, diff: { checks: 0 } } })), 'a check that did not run is not "no finding"').toEqual(['Not complete, so findings can be absent from this list: Content desktop without an executed check.']);
 		expect(notes(await tests())).toEqual(['This run had no absolute check on this page.']);
 		expect(notes(await tests({ content: { state: 'failed', scope: { checks: ['lang'] } } }))).toEqual(['Not complete, so findings can be absent from this list: Content desktop failed.']);
 	});
@@ -56,7 +57,7 @@ describe('Page screen (R10.65)', () => {
 		expect(notes(view)).toEqual(['Not complete, so findings can be absent from this list: Content desktop missing.']);
 	});
 	it('names a finding of an oracle page "oracle"', async () => {
-		const view = await tests({ content: { state: 'complete', scope: { checks: ['lang'] } }, findings: [lang], judge: 'oracle' });
+		const view = await tests({ content: { state: 'complete', scope: { checks: ['lang'] }, diff: { checks: 1 } }, findings: [lang], judge: 'oracle' });
 		expect(view.find('[data-check-finding] .tk-verdict').attributes('data-status')).toBe('oracle');
 	});
 	it('marks a prefix match and shows the behavior contract of the page (R10.65 item 1)', () => {
