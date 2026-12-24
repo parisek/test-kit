@@ -125,7 +125,7 @@ test('componentTests orders states as R10.61, counts coverage over targets, and 
 test('absoluteCoverage tells a measured absolute check from one that is not measured, not recorded or not selected (R8.6, R8.7)', async () => {
 	const { absoluteCoverage } = await import('../../src/report/page.js');
 	const checks = { lang: { basis: 'absolute', layer: 'package', title: 'Declared page language' }, 'text-difference': { basis: 'relative', layer: 'package', title: 'Stored text difference' } };
-	const content = (state, scope) => ({ state, ...(scope ? { scope: { checks: scope } } : {}) });
+	const content = (state, scope, ran = 1) => ({ state, diff: { checks: ran }, ...(scope ? { scope: { checks: scope } } : {}) });
 	const page = (desktop, artifacts) => ({ id: 'home', kind: 'page', title: 'Home', viewports: [{ id: 'desktop', artifacts: { screenshot: { state: 'failed' }, ...desktop } }], ...(artifacts ? { artifacts } : {}) });
 	const of = (entry) => absoluteCoverage(report({ entries: [entry], checks }), entry);
 	assert.deepEqual(of(page({})), { ran: 0, unmeasured: [], unrecorded: [] });
@@ -133,6 +133,10 @@ test('absoluteCoverage tells a measured absolute check from one that is not meas
 	assert.deepEqual(of(page({ content: content('complete', ['lang']) }, { lint: { state: 'failed' } })), { ran: 1, unmeasured: [{ kind: 'lint', viewportId: null, state: 'failed' }], unrecorded: [] });
 	assert.deepEqual(of(page({ content: content('failed') })).unmeasured, [{ kind: 'content', viewportId: 'desktop', state: 'failed' }]);
 	assert.deepEqual(of(page({ content: content('complete') })).unrecorded, [{ kind: 'content', viewportId: 'desktop' }]);
+	const none = { ran: 0, unmeasured: [{ kind: 'content', viewportId: 'desktop', state: 'without an executed check' }], unrecorded: [] };
+	assert.deepEqual(of(page({ content: content('complete', ['lang'], 0) })), none, 'a selected check that did not run is not measured (R8.7)');
+	assert.deepEqual(of(page({ content: { state: 'complete', scope: { checks: ['lang'] } } })), none, 'a result without a count proves nothing, as the classifier says');
+	assert.deepEqual(of(page({ behavior: content('complete'), layout: content('failed') })), { ran: 0, unmeasured: [], unrecorded: [] }, 'behavior and layout hold no absolute check');
 });
 
 test('the Page facts: styleguide result, contract on the page, absolute findings, whole IDs in the viewer map (R10.65)', async () => {

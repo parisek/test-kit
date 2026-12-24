@@ -272,7 +272,7 @@ button.tk-tab[aria-selected=true] { color: var(--ui-text); border-bottom-color: 
 .tk-live-comparison a, .tk-live-panel a { color: var(--ui-text); text-decoration: underline; }
 .tk-live-body { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; align-items: start; min-width: 0; }
 .tk-live-body[data-panel=shown] { grid-template-columns: 16rem minmax(0, 1fr); }
-.tk-live-panel { min-width: 0; max-height: 80vh; overflow-y: auto; overflow-wrap: anywhere; border: 1px solid var(--ui-border); border-radius: 0.25rem; padding: 8px 16px; background: var(--ui-surface); }
+.tk-live-panel { min-width: 0; max-height: 80vh; overflow-y: auto; overflow-wrap: anywhere; border: 1px solid var(--ui-border); border-radius: 0.25rem; padding: 24px; background: var(--ui-surface); }
 .tk-live-panel h2 { font-size: 1.125rem; font-weight: 600; margin: 0; }
 .tk-live-panel h3 { font-size: 0.8125rem; font-weight: 500; color: var(--ui-muted); margin: 16px 0 4px; }
 .tk-live-panel ul { margin: 0; padding: 0; list-style: none; }

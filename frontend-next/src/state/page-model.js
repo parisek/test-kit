@@ -1,5 +1,5 @@
 // Pure model of the Page screen (R10.65, R10.66, R10.67, R4.4). The facts come from the shared functions of
-// src/report/page.js, src/report/component.js and src/report/atlas.js, which `tests --page` uses too (R11.6, R11.32).
+// src/report/page.js, src/report/component.js and src/report/atlas.js. `tests --page` shares the component map, the cells and the time (R11.6, R11.32).
 // Report data is untrusted: the views put every value in as text, and every link comes from buildRoute.
 import { TEST_TYPES, lastFinished, timeFacts, typeCell } from '../../../src/report/atlas.js';
 import { targetClass, targetState } from '../../../src/report/classify.js';
@@ -10,7 +10,7 @@ import { allowlistRows, checkRow } from './evidence-model.js';
 import { liveLinkOf } from './live-link.js';
 import { buildRoute } from './route.js';
 import { SIDE_LABEL, strip } from './component-model.js';
-import { TYPE_LABEL, cellHref, cellView, timeText } from './tests-model.js';
+import { ADJACENT, TYPE_LABEL, cellHref, cellView, timeText } from './tests-model.js';
 
 // The evidence types that have a value in the hash of R10.14 (R10.26).
 const HASH_ARTIFACTS = new Set(['screenshot', 'html', 'status', 'content', 'behavior', 'lighthouse']);
@@ -69,7 +69,7 @@ function checkList(reportId, report, entry) {
 		return {
 			...row, word: oracle ? 'oracle' : row.word, status: oracle ? 'oracle' : row.explained ? 'explained' : 'unexplained',
 			href: typeof finding.id === 'string' ? buildRoute({ screen: 'evidence', reportId, targetId: entry.id, viewportId,
-				artifact: HASH_ARTIFACTS.has(finding.artifact) ? finding.artifact : null, findingId: finding.id }) : null,
+				artifact: HASH_ARTIFACTS.has(finding.artifact) ? finding.artifact : null, findingId: finding.id }, { adjacent: reportId === ADJACENT }) : null,
 		};
 	});
 }
@@ -109,7 +109,7 @@ export function pageView(history, id) {
 		hasMap: report.entries.some((item) => item.viewports.some((row) => row.components)),
 		structure,
 		tests: testsOf(reportId, report, entry), checks, checkNotes: checkSentences(report, entry, checks.length > 0), allowed: allowlistRows(report, entry.id),
-		time, timeText: timeText(time),
+		time, timeText: timeText(time, { adjacent: reportId === ADJACENT }),
 		strip: strip(history, (other) => {
 			const item = pageOf(other, id);
 			return item ? targetClass(other, item) : undefined;

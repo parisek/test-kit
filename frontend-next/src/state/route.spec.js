@@ -83,11 +83,18 @@ describe('parseRoute: adjacent report.json (R10.23)', () => {
 		expect(pick(parseRoute('#info', adjacent))).toEqual({ screen: 'report', view: 'info' });
 	});
 	it('gives a notice for a store form', () => {
-		for (const hash of ['#runs', '#run/x', '#tests', '#component/a', '#r-rep1']) {
+		for (const hash of ['#runs', '#run/x', '#tests', '#r-rep1']) {
 			expect(parseRoute(hash, adjacent)).toMatchObject({ screen: 'report', view: 'overview', notice: NOTICES.adjacent });
 		}
 		expect(parseRoute('#bogus', adjacent)).toMatchObject({ screen: 'report', notice: NOTICES.unknownReport });
 		expect(parseRoute('#?x=1', adjacent)).toMatchObject({ screen: 'report', notice: NOTICES.unknownReport });
+	});
+	it('opens a component and a page of the report (R10.60)', () => {
+		expect(pick(parseRoute('#component/card', adjacent))).toEqual({ screen: 'component', id: 'card' });
+		expect(pick(parseRoute('#page/home', adjacent))).toEqual({ screen: 'page', id: 'home' });
+		expect(buildRoute({ screen: 'component', id: 'card' }, adjacent)).toBe('#component/card');
+		expect(buildRoute({ screen: 'page', id: 'home' }, adjacent)).toBe('#page/home');
+		expect(parseRoute('#component/', adjacent)).toMatchObject({ screen: 'report', view: 'overview', notice: NOTICES.itemReport });
 	});
 	it('opens Live in every viewer (R10.14, R10.17)', () => {
 		expect(pick(parseRoute('#live', adjacent))).toEqual({ screen: 'live' });
