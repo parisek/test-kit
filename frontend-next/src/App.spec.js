@@ -805,7 +805,7 @@ describe('running run (R10.24, R10.27)', () => {
 		});
 		expect(wrapper.findAll('[data-card]').map((card) => card.attributes('aria-label'))).toEqual([names[1]]);
 		expect(document.querySelector('[data-decision-sheet]')).toBeNull();
-		expect(wrapper.find('[data-report-changed]').text()).toBe(`This run has another report now, and the page shows it. ${names[0].replace(', unexplained', '').replace(', ', ' · ')} is not to decide in it. The decision sheet closed, because its commands named the earlier report.`);
+		expect(wrapper.find('[data-report-changed]').text()).toBe(`This run has another report now, and the page shows it. ${names[0].replace(', unexplained', '').replace(', ', ' · ')} is not to decide in it. The decision sheet closed, because its commands named the earlier content.`);
 		expect(wrapper.find('[data-copy-status]').text()).toBe('');
 		await vi.waitFor(() => expect(document.activeElement).toBe(wrapper.find('[data-card]').element));
 		wrapper.unmount();
@@ -831,6 +831,37 @@ describe('running run (R10.24, R10.27)', () => {
 		await vi.waitFor(() => expect(document.activeElement).toBe(wrapper.find('[data-screen=run] h1').element));
 		await new Promise((resolve) => setTimeout(resolve, 20));
 		expect(document.activeElement).toBe(wrapper.find('[data-screen=run] h1').element);
+		wrapper.unmount();
+	});
+	it('keeps the item in focus when the shown report leaves the index and another report of the run follows', async () => {
+		const { wrapper, names, served, refresh } = await replaceReport((report) => report, async () => {});
+		await wrapper.findAll('[data-sheet-ok]')[1].trigger('click');
+		await flushPromises();
+		served['index.json'] = { ...index, reports: [{ ...INDEX.reports[0], id: 'rep9', path: 'reports/rep9/report.json', createdAt: new Date(Date.now() + 1000).toISOString() }] };
+		await refresh();
+		await vi.waitFor(() => expect(wrapper.find('[data-report-wait="found"]').text()).toContain('rep9'));
+		await flushPromises();
+		expect(document.querySelector('[data-decision-sheet]')).toBeNull();
+		expect(wrapper.find('[data-position]').text()).toMatch(/^2 of 2/);
+		expect(wrapper.find('[data-decide-item]').text()).toContain(names[1].split(', ')[1]);
+		expect(wrapper.find('[data-report-changed]').text()).toBe('This run has another report now, and the page shows it. The decision sheet closed, because its commands named the earlier content.');
+		await vi.waitFor(() => expect(document.activeElement).toBe(wrapper.find('[data-screen=run] h1').element));
+		wrapper.unmount();
+	});
+	it('moves the focus from the report link to the run when the report is gone', async () => {
+		const { wrapper, served, refresh } = await replaceReport((report) => report, async () => {});
+		wrapper.find('[data-report-wait="found"] a').element.focus();
+		served['index.json'] = { ...index, reports: [] };
+		await refresh();
+		await vi.waitFor(() => expect(document.activeElement).toBe(wrapper.find('[data-screen=run] h1').element));
+		wrapper.unmount();
+	});
+	it('moves the focus to the run when the open key help goes away with the last item', async () => {
+		const { wrapper } = await replaceReport((report) => ({ ...report, findings: [], entries: [] }), async (page) => {
+			await page.find('[data-key-help-open]').trigger('click');
+			await vi.waitFor(() => expect(document.activeElement?.closest('[data-key-help]')).not.toBeNull());
+		});
+		await vi.waitFor(() => expect(document.activeElement).toBe(wrapper.find('[data-screen=run] h1').element));
 		wrapper.unmount();
 	});
 	it('moves the focus to the result when another report has nothing to decide, and to the run when the report is gone', async () => {

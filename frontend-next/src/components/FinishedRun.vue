@@ -158,11 +158,26 @@ const openSheet = (index, part, returnTo) => {
 // (docs/viewer-workflow.md, "Rules for every path").
 const root = ref(null);
 const changed = ref(null);
-let shown = report.value ? { report: report.value, items: items.value } : null;
-watch([report, items], async ([now, next]) => {
-	const before = shown;
-	if (now) shown = { report: now, items: next };
-	if (!before || before.report === now) return;
+// Run review keeps the item in focus here while the run has no report, because this component is gone then.
+const memory = inject('runResult', {});
+const itemNow = () => items.value?.toDecide[current.value] ?? null;
+const snapshot = (sheetOpen) => ({ report: report.value, reportId: props.route.reportId, item: itemNow(), sheetOpen });
+let shown = report.value ? snapshot(false) : null;
+const replaced = (before) => {
+	const { item } = before;
+	const index = item ? items.value.toDecide.findIndex((other) => keyOf(other) === keyOf(item)) : -1;
+	current.value = Math.max(0, index);
+	changed.value = [before.reportId === props.route.reportId ? 'The page read the report of this run again.' : 'This run has another report now, and the page shows it.',
+		item && index < 0 ? `${item.title} · ${placeText(item)} is not to decide in it.` : null,
+		before.sheetOpen ? 'The decision sheet closed, because its commands named the earlier content.' : null].filter(Boolean).join(' ');
+};
+if (props.embedded && memory.shown && report.value) {
+	replaced(memory.shown);
+	shown = snapshot(false);
+}
+watch(current, () => { if (shown && report.value === shown.report) shown.item = itemNow(); }, { flush: 'sync' });
+watch(report, async (now) => {
+	if (shown?.report === now) return;
 	const active = document.activeElement;
 	const hadFocus = root.value?.contains(active);
 	const sheetClosed = sheet.value !== null;
@@ -170,13 +185,11 @@ watch([report, items], async ([now, next]) => {
 	status.value = {};
 	sheet.value = null;
 	changed.value = null;
+	if (shown) shown.sheetOpen ||= sheetClosed;
 	if (now) {
-		const item = before.items.toDecide[current.value] ?? null;
-		const index = item ? next.toDecide.findIndex((other) => keyOf(other) === keyOf(item)) : -1;
-		current.value = Math.max(0, index);
-		changed.value = ['This run has another report now, and the page shows it.',
-			item && index < 0 ? `${item.title} · ${placeText(item)} is not to decide in it.` : null,
-			sheetClosed ? 'The decision sheet closed, because its commands named the earlier report.' : null].filter(Boolean).join(' ');
+		if (shown) replaced(shown);
+		else if (memory.shown) replaced(memory.shown);
+		shown = snapshot(false);
 	}
 	await nextTick();
 	// The sheet gives the focus back itself when it has closed.
@@ -185,6 +198,7 @@ watch([report, items], async ([now, next]) => {
 	if (root.value?.contains(active)) active.focus();
 	if (!root.value?.contains(document.activeElement)) focusResult();
 });
+onBeforeUnmount(() => { if (shown) memory.shown = { ...shown, sheetOpen: shown.sheetOpen || sheet.value !== null }; });
 const focusResult = () => (cards()[current.value] ?? root.value)?.focus();
 onMounted(() => document.addEventListener('keydown', onKey));
 onBeforeUnmount(() => document.removeEventListener('keydown', onKey));

@@ -365,6 +365,8 @@ try {
 	for (const width of [390, 1440]) {
 		const page = await browser.newPage({ viewport: { width, height: 800 } });
 		await page.addInitScript(() => { window.__violations = []; document.addEventListener('securitypolicyviolation', (event) => window.__violations.push(event.violatedDirective)); });
+		// The index read of every 30 seconds, called at once below.
+		await page.addInitScript(() => { const set = window.setInterval; window.setInterval = (fn, ms, ...rest) => { if (ms === 30000) window.__refresh = fn; return set(fn, ms, ...rest); }; });
 		await page.goto(`${url}ended/#run/run14`);
 		await page.waitForSelector('[data-screen=run] [data-card]');
 		if (width === 390) {
@@ -387,6 +389,15 @@ try {
 		} else assert.equal(await page.locator('[data-screen=run] [data-context] [data-decisions]').isVisible(), true, 'the context column holds the decision group');
 		const scroll = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
 		assert.ok(scroll <= 0, `no horizontal page scroll on an ended Run review at ${width} px, got ${scroll}`);
+		// Another report of the run, with nothing to decide: the notice names the long title and wraps too.
+		const before = JSON.parse(ENDED['index.json']);
+		const empty = { ...JSON.parse(ENDED['reports/rep14/report.json']), entries: [], findings: [] };
+		await page.route('**/ended/index.json', (route) => route.fulfill({ json: { ...before, reports: [{ ...before.reports[0], id: 'rep15', path: 'reports/rep15/report.json', createdAt: '2026-12-19T10:06:00.000Z' }, ...before.reports] } }));
+		await page.route('**/ended/reports/rep15/report.json', (route) => route.fulfill({ json: empty }));
+		await page.evaluate(() => window.__refresh());
+		await page.waitForSelector('[data-report-changed]', { timeout: 5000 });
+		const notice = await page.locator('[data-report-changed]').evaluate((el) => Math.max(el.scrollWidth - el.clientWidth, document.documentElement.scrollWidth - document.documentElement.clientWidth));
+		assert.ok(notice <= 0, `the notice of another report wraps a long title at ${width} px, got ${notice}`);
 		assert.deepEqual(await page.evaluate(() => window.__violations), [], `no CSP violation on an ended Run review at ${width} px`);
 		await page.close();
 	}
