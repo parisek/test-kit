@@ -975,6 +975,7 @@ describe('Site layers (R10.80 to R10.86)', () => {
 		expect(wrapper.find('[data-ratio]').text()).toBe('lowest ratio 2.1:1, limit 4.5:1');
 		expect(wrapper.find('[data-uncomputed]').text()).toContain('<i>b</i>');
 		expect(wrapper.find('[data-uncomputed] i').exists()).toBe(false);
+		expect(wrapper.find('a[data-uncomputed-row]').attributes('href')).toBe(`#r-${ONE}/evidence/home/desktop`);
 		expect(wrapper.find('[data-folded]').exists()).toBe(false);
 		expect(wrapper.findAll('[data-path] a').map((part) => part.text())).toEqual(['Tests', 'Contrast']);
 		expect(wrapper.find('nav a[aria-current=page]').text()).toBe('Tests');
