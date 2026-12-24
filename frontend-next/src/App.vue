@@ -185,7 +185,11 @@ const pathRoute = computed(() => {
 const path = computed(() => headerPath(pathRoute.value, {
 	index: state.index, report: state.report, adjacent: state.adjacent, time: clockTime,
 	hasItem: (targetId, viewportId) => Boolean(targetOf(loadedReport.value, targetId)?.viewports.some((row) => row.id === viewportId)),
-	knows: (screen, id) => Boolean(loadedReport.value && (screen === 'page' ? targetOf(loadedReport.value, id)?.kind === 'page' : holdsComponent(loadedReport.value, id))),
+	// The report of Component and Page: the last finished run, or the adjacent report (R10.60).
+	knows: (screen, id) => {
+		const report = layerReport.value?.report;
+		return Boolean(report && (screen === 'page' ? targetOf(report, id)?.kind === 'page' : holdsComponent(report, id)));
+	},
 	hasArtifact: (targetId, viewportId, artifact) => {
 		const target = targetOf(loadedReport.value, targetId);
 		return Boolean(target && artifact && artifactIndex(target, viewportId, artifact));

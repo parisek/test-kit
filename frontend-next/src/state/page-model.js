@@ -42,6 +42,13 @@ function structureOf(report, entry) {
 	});
 }
 
+// R10.65 item 2: each cell opens the Evidence screen. A cell without a class opens its viewport and names no type, because
+// the report has no evidence of that type there.
+function testHref(reportId, report, entry, kind, cell, viewportId) {
+	return cellHref(reportId, report, entry, kind, cell, viewportId)
+		?? buildRoute({ screen: 'evidence', reportId, targetId: entry.id, viewportId, artifact: null }, { adjacent: reportId === ADJACENT });
+}
+
 // R10.65 item 2: the test types of the page, each with the state of R10.61 for each viewport and a link to its Evidence.
 function testsOf(reportId, report, entry) {
 	const viewports = entry.viewports.map((row) => row.id);
@@ -51,7 +58,7 @@ function testsOf(reportId, report, entry) {
 		const targetScope = TARGET_SCOPE_ARTIFACTS.includes(kind);
 		const cells = (targetScope ? [null] : viewports).map((viewportId) => {
 			const cell = typeCell(report, entry, kind, viewportId);
-			return { viewportId, view: cellView(cell), href: cellHref(reportId, report, entry, kind, cell, viewportId ?? entry.viewports[0]?.id ?? null) };
+			return { viewportId, view: cellView(cell), href: testHref(reportId, report, entry, kind, cell, viewportId ?? entry.viewports[0]?.id ?? null) };
 		});
 		rows.push({ kind, label, targetScope, cells });
 	}

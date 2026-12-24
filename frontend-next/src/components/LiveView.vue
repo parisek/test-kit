@@ -5,7 +5,7 @@
 // accepts only the ready and scroll messages of the scroll script, from the origin and the window of its frame.
 import { computed, inject, nextTick, onMounted, onUnmounted, reactive, ref, watch } from 'vue';
 import {
-	HEIGHTS, LAYOUTS, SYNCS, ZOOMS, buildLiveHash, isLiveHash, frameHeight, frameSource, measureCommand, parseLiveHash, readLiveIndex, resolveLive, scaleFactor, syncSettle, syncStep, targetsFor, validRatio,
+	HEIGHTS, LAYOUTS, SYNCS, ZOOMS, buildLiveHash, isLiveHash, frameHeight, frameSource, measureCommand, parseLiveHash, readLiveIndex, resolveLive, scaleFactor, SYNC_TOLERANCE, syncSettle, syncStep, targetsFor, validRatio,
 } from '../state/live-link.js';
 import KeyHelp from './KeyHelp.vue';
 
@@ -31,6 +31,9 @@ const ready = { a: false, b: false };
 // `loadedAt`: the time of a load that waits for its ready message.
 const loadedAt = { a: -Infinity, b: -Infinity };
 const blocked = reactive({ a: false, b: false });
+// A page that still loads can miss a scroll message, or be too short for it. So its ratio waits here for the load.
+const loading = { a: true, b: true };
+const pending = { a: null, b: null };
 const copied = ref('');
 const timers = {};
 let observer = null;
@@ -86,6 +89,22 @@ function post(side, message) {
 	const win = frames[side]?.contentWindow;
 	if (win && origins.value[side]) win.postMessage(message, origins.value[side]);
 }
+function carry(side, value) {
+	pending[side] = loading[side] ? value : null;
+	post(side, { type: 'test-kit/live-scroll-to', ratio: value });
+}
+// The page of a side is there: it takes the ratio that waits. With sync on, the guard keeps its echo from the other frame.
+function deliver(side) {
+	loading[side] = false;
+	const value = pending[side];
+	pending[side] = null;
+	if (value === null) return;
+	if (syncing.value) {
+		guard = syncStep({ a: null, b: null }, side === 'a' ? 'b' : 'a', value, performance.now(), ratio).guard;
+		scheduleSettle();
+	}
+	post(side, { type: 'test-kit/live-scroll-to', ratio: value });
+}
 // The scroll position carries over as a ratio of the page height (R10.17 item 2).
 function swap() {
 	// Without a usable /live.json there is no view to swap, and the hash stays as it came (V2).
@@ -93,7 +112,8 @@ function swap() {
 	const from = choice.show;
 	const to = from === 'a' ? 'b' : 'a';
 	choice.show = to;
-	post(to, { type: 'test-kit/live-scroll-to', ratio: ratio[from] });
+	// A side that still waits for its ratio hands on that one, not the top of its page.
+	carry(to, pending[from] ?? ratio[from]);
 	write({ replace: true });
 }
 // R10.18 item 6: accept a message only from the origin and the window of that frame.
@@ -105,11 +125,13 @@ function onMessage(event) {
 		if (data?.type === 'test-kit/live-ready') { ratio[side] = 0; answered(side); }
 		if (data?.type === 'test-kit/live-scroll' && validRatio(data.ratio)) {
 			ratio[side] = data.ratio;
+			// The person scrolled this page while it loads: the ratio that waits is out of date.
+			if (pending[side] !== null && Math.abs(data.ratio - pending[side]) > SYNC_TOLERANCE) pending[side] = null;
 			// R10.17 item 2 (#468): side by side with sync on, the other frame follows by ratio.
 			if (syncing.value) {
 				const step = syncStep(guard, side, data.ratio, performance.now(), ratio);
 				guard = step.guard;
-				if (step.post) post(step.post.side, { type: 'test-kit/live-scroll-to', ratio: step.post.ratio });
+				if (step.post) carry(step.post.side, step.post.ratio);
 				scheduleSettle();
 			}
 		}
@@ -125,7 +147,7 @@ function scheduleSettle() {
 		if (!syncing.value) return;
 		const step = syncSettle(guard, ratio, performance.now());
 		guard = step.guard;
-		if (step.post) post(step.post.side, { type: 'test-kit/live-scroll-to', ratio: step.post.ratio });
+		if (step.post) carry(step.post.side, step.post.ratio);
 		scheduleSettle();
 	}, Math.max(0, Math.min(...ends) - performance.now()) + 1);
 }
@@ -139,14 +161,16 @@ function answered(side) {
 	clearTimeout(timers[side]);
 	blocked[side] = false;
 	ready[side] = !(performance.now() - loadedAt[side] < JUST_AFTER_MS);
+	if (ready[side]) loading[side] = true;
 	loadedAt[side] = -Infinity;
 }
 function loaded(side) {
 	clearTimeout(timers[side]);
-	if (ready[side]) { ready[side] = false; loadedAt[side] = -Infinity; return; }
+	if (ready[side]) { ready[side] = false; loadedAt[side] = -Infinity; deliver(side); return; }
 	ratio[side] = 0;
 	loadedAt[side] = performance.now();
 	timers[side] = setTimeout(() => { blocked[side] = true; }, 2000);
+	deliver(side);
 }
 // R10.17 item 2: the space bar swaps only outside a form control, a link and a frame.
 function onKey(event) {
@@ -172,13 +196,18 @@ for (const side of ['a', 'b']) {
 	watch(() => `${sources.value[side]} ${choice.viewportId}`, () => {
 		clearTimeout(timers[side]);
 		ready[side] = false; loadedAt[side] = -Infinity; blocked[side] = false; ratio[side] = 0;
+		loading[side] = true; pending[side] = null;
 	});
 }
 watch(() => [choice.targetId, choice.sideA, choice.sideB, choice.viewportId], () => {
 	guard = { a: null, b: null };
 	clearTimeout(timers.settle);
 });
-watch(() => [choice.layout, choice.sync], () => { guard = { a: null, b: null }; clearTimeout(timers.settle); });
+watch(() => [choice.layout, choice.sync], () => {
+	guard = { a: null, b: null };
+	pending.a = null; pending.b = null;
+	clearTimeout(timers.settle);
+});
 // A Live hash that arrives by a link (the header path "Live", or a link with an unknown part) is written back in its
 // resolved form, so the address names the view shown (V2).
 // A hash navigation fires popstate and then hashchange: the second event finds the hash that the page wrote and keeps

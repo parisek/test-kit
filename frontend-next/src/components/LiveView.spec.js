@@ -299,6 +299,61 @@ describe('the Live page (R10.17, R10.70, R10.71, R10.76)', () => {
 		wrapper.unmount();
 	});
 
+	it('sends the position again when the other page has loaded (R10.17 item 2)', async () => {
+		vi.stubGlobal('fetch', respond(index));
+		const wrapper = mountLive({ attachTo: document.body });
+		await flushPromises();
+		const [a, b] = wrapper.findAll('iframe').map((frame) => frame.element);
+		const to = { a: vi.spyOn(a.contentWindow, 'postMessage').mockImplementation(() => {}), b: vi.spyOn(b.contentWindow, 'postMessage').mockImplementation(() => {}) };
+		const origin = { a: 'http://127.0.0.1:4101', b: 'http://127.0.0.1:4102' };
+		const say = (side, data) => window.dispatchEvent(new MessageEvent('message', { origin: origin[side], source: { a, b }[side].contentWindow, data }));
+		const load = (side) => wrapper.findAll('iframe')[side === 'a' ? 0 : 1].trigger('load');
+		const swap = () => document.body.dispatchEvent(new KeyboardEvent('keydown', { key: ' ', bubbles: true }));
+		const ratios = (side) => to[side].mock.calls.map(([data]) => data).filter((data) => data.type === 'test-kit/live-scroll-to').map((data) => data.ratio);
+		const arrive = async (side) => { say(side, { type: 'test-kit/live-ready' }); await load(side); };
+		await arrive('a');
+		say('a', { type: 'test-kit/live-scroll', ratio: 0.6 });
+		// Side B has no listener yet, so the first message can be lost. Its load sends the ratio again, once.
+		swap();
+		expect(ratios('b')).toEqual([0.6]);
+		// A swap back before that keeps the position of side A.
+		swap();
+		expect(ratios('a')).toEqual([0.6]);
+		swap();
+		await arrive('b');
+		expect(ratios('b')).toEqual([0.6, 0.6, 0.6]);
+		say('b', { type: 'test-kit/live-scroll', ratio: 0.6 });
+		await arrive('b');
+		expect(ratios('b')).toHaveLength(3);
+		// The person scrolls side B while its next page loads: the load does not move it.
+		say('b', { type: 'test-kit/live-ready' });
+		swap(); swap();
+		say('b', { type: 'test-kit/live-scroll', ratio: 0.2 });
+		const before = ratios('b').length;
+		await load('b');
+		expect(ratios('b')).toHaveLength(before);
+		wrapper.unmount();
+	});
+
+	it('syncs a side that still loads when its page is there, without an echo (#468)', async () => {
+		history.replaceState(null, '', '/#live/home/local/production/desktop?layout=side-by-side&zoom=fit&show=a');
+		vi.stubGlobal('fetch', respond(index));
+		const wrapper = mountLive({ attachTo: document.body });
+		await flushPromises();
+		const [a, b] = wrapper.findAll('iframe').map((frame) => frame.element);
+		const toA = vi.spyOn(a.contentWindow, 'postMessage').mockImplementation(() => {});
+		const toB = vi.spyOn(b.contentWindow, 'postMessage').mockImplementation(() => {});
+		const ratios = (spy) => spy.mock.calls.map(([data]) => data).filter((data) => data.type === 'test-kit/live-scroll-to').map((data) => data.ratio);
+		const say = (origin, source, data) => window.dispatchEvent(new MessageEvent('message', { origin, source, data }));
+		say('http://127.0.0.1:4101', a.contentWindow, { type: 'test-kit/live-scroll', ratio: 0.3 });
+		say('http://127.0.0.1:4102', b.contentWindow, { type: 'test-kit/live-ready' });
+		await wrapper.findAll('iframe')[1].trigger('load');
+		expect(ratios(toB)).toEqual([0.3, 0.3]);
+		say('http://127.0.0.1:4102', b.contentWindow, { type: 'test-kit/live-scroll', ratio: 0.3 });
+		expect(ratios(toA)).toEqual([]);
+		wrapper.unmount();
+	});
+
 	it('copies the measure command and names its effect (R10.17 item 8)', async () => {
 		vi.stubGlobal('fetch', respond(index));
 		const writeText = vi.fn(async () => {});
