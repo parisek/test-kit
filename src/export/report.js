@@ -26,7 +26,7 @@ export async function prepareReportEvidence(reportPath) {
 		const extension = descriptor.type === 'image/png' ? '.png' : descriptor.type === 'application/zip' ? '.zip' : descriptor.type === 'application/json' ? '.json' : descriptor.attachment ? '.html.txt' : '.txt';
 		return [src, 'evidence/' + createHash('sha256').update(src).digest('hex') + extension];
 	}));
-	return { root, original, files, paths };
+	return { root, original, report: adapted, files, paths };
 }
 
 // Write report.json and its allowed evidence into `targetDir` with safe generated names.
