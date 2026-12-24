@@ -267,7 +267,9 @@ button.tk-tab[aria-selected=true] { color: var(--ui-text); border-bottom-color: 
 .tk-live-measure pre { overflow-x: auto; padding: 8px; border: 1px solid var(--ui-border); border-radius: 0.25rem; background: var(--ui-surface); font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.75rem; line-height: 1.4; white-space: pre-wrap; overflow-wrap: anywhere; }
 .tk-live .tk-state h2 { font-size: 1.125rem; font-weight: 600; margin: 0 0 8px; }
 /* R10.72: the components panel at the left of the frames, collapsible with `[` (DESIGN.md Layout: the only left panel). */
-.tk-live-comparison { margin: 4px 0 0; font-size: 0.8125rem; font-weight: 500; }
+/* The line has one height while the reports load and after, so the controls below stay still (R10.27). */
+.tk-live-comparison { display: flex; flex-wrap: wrap; align-items: center; gap: 0 4px; min-height: 1.5rem; margin: 4px 0 0; font-size: 0.8125rem; font-weight: 500; }
+.tk-live-comparison .tk-skeleton { width: 16rem; max-width: 100%; height: 1rem; margin: 0; }
 /* The link of 1.x (DESIGN.md, Kept from 1.x) has an underline. */
 .tk-live-comparison a, .tk-live-panel a { color: var(--ui-text); text-decoration: underline; }
 .tk-live-body { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; align-items: start; min-width: 0; }
@@ -278,7 +280,7 @@ button.tk-tab[aria-selected=true] { color: var(--ui-text); border-bottom-color: 
 .tk-live-panel ul { margin: 0; padding: 0; list-style: none; }
 .tk-live-panel-toggle kbd { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.75rem; }
 .tk-live-panel-toggle { margin-bottom: 8px; }
-@media (pointer: coarse) { .tk-live-panel li a, .tk-live-comparison a { display: inline-flex; align-items: center; min-height: 2.75rem; min-width: 2.75rem; } }
+@media (pointer: coarse) { .tk-live-comparison { min-height: 2.75rem; } .tk-live-panel li a, .tk-live-comparison a { display: inline-flex; align-items: center; min-height: 2.75rem; min-width: 2.75rem; } }
 @media (max-width: 47.99rem) {
 	.tk-live-body[data-panel=shown] { grid-template-columns: minmax(0, 1fr); }
 	/* Above the frames, a long list scrolls in its own box, so the frames stay near. */

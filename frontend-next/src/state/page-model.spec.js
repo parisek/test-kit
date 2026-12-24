@@ -46,6 +46,8 @@ describe('Page model (R10.65, R10.66, R10.67)', () => {
 		expect(view.tests.rows.map((row) => [row.kind, row.cells.length])).toEqual([['screenshot', 2], ['behavior', 2], ['lint', 1]]);
 		expect(view.tests.rows[0].cells[0].href).toBe(`#r-${ID(1)}/evidence/home/desktop/screenshot`);
 		expect(view.tests.rows[1].cells[1].view.kind).toBe('not-selected');
+		// Each cell opens Evidence, also the one that has no evidence of its type.
+		expect(view.tests.rows[1].cells[1].href).toBe(`#r-${ID(1)}/evidence/home/mobile`);
 		expect(view.checks).toEqual([expect.objectContaining({ message: 'content reports a finding.', check: 'Declared page language (lang)', where: 'desktop', word: 'unexplained', status: 'unexplained', href: `#r-${ID(1)}/evidence/home/desktop/content/home-desktop-lang` })]);
 	});
 	it('shows the message, the place and the allowlist entries of the check list (R10.30, R9.12)', () => {
@@ -65,6 +67,11 @@ describe('Page model (R10.65, R10.66, R10.67)', () => {
 		expect([a.measured, a.items.length, a.omitted]).toEqual([true, 0, 37]);
 		expect([b.items.length, b.omitted]).toEqual([152, 0]);
 		expect(b.items.at(-1).result.view.incomplete).toBe('failed');
+	});
+	it('links a page with target-scope evidence only to its Evidence (R10.66)', () => {
+		const view = pageView([item(1, report({ entries: [{ ...home(), viewports: [] }] }))], 'home');
+		expect(view.tests.rows.map((row) => row.cells.map((cell) => cell.href))).toEqual([[`#r-${ID(1)}/evidence/home`]]);
+		expect(view.strip.marks[0].href).toBe(`#r-${ID(1)}/evidence/home`);
 	});
 	it('shows the history as a run strip with the time against the median (R10.65 item 3)', () => {
 		const view = pageView([item(3, report()), { reportId: ID(2), gap: true }, item(1, report({ entries: [card] }))], 'home');

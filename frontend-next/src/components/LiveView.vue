@@ -5,7 +5,7 @@
 // accepts only the ready and scroll messages of the scroll script, from the origin and the window of its frame.
 import { computed, inject, nextTick, onMounted, onUnmounted, reactive, ref, watch } from 'vue';
 import {
-	HEIGHTS, LAYOUTS, SYNCS, ZOOMS, buildLiveHash, isLiveHash, frameHeight, frameSource, measureCommand, parseLiveHash, readLiveIndex, resolveLive, scaleFactor, syncSettle, syncStep, targetsFor, validRatio,
+	HEIGHTS, LAYOUTS, SYNCS, ZOOMS, buildLiveHash, isLiveHash, frameHeight, frameSource, measureCommand, parseLiveHash, readLiveIndex, resolveLive, scaleFactor, SYNC_TOLERANCE, syncSettle, syncStep, targetsFor, validRatio,
 } from '../state/live-link.js';
 import { singleKey } from '../state/keys.js';
 import KeyHelp from './KeyHelp.vue';
@@ -41,6 +41,9 @@ const blocked = reactive({ a: false, b: false });
 // R10.74: Retry loads the frame of a side again with the same `src` (a new key makes a new frame).
 const retries = reactive({ a: 0, b: 0 });
 const ANSWER_MS = 10000;
+// A page that still loads can miss a scroll message, or be too short for it. So its ratio waits here for the answer to the load.
+const loading = { a: true, b: true };
+const pending = { a: null, b: null };
 const copied = ref('');
 // R10.72: the `[` key and the toggle show or hide the components panel. The choice is a view setting of the store.
 const panelToggle = ref(null);
@@ -107,6 +110,22 @@ function post(side, message) {
 	const win = frames[side]?.contentWindow;
 	if (win && origins.value[side]) win.postMessage(message, origins.value[side]);
 }
+function carry(side, value) {
+	pending[side] = loading[side] ? value : null;
+	post(side, { type: 'test-kit/live-scroll-to', ratio: value });
+}
+// The page of a side is there: it takes the ratio that waits. With sync on, the guard keeps its echo from the other frame.
+function deliver(side) {
+	loading[side] = false;
+	const value = pending[side];
+	pending[side] = null;
+	if (value === null) return;
+	if (syncing.value) {
+		guard = syncStep({ a: null, b: null }, side === 'a' ? 'b' : 'a', value, performance.now(), ratio).guard;
+		scheduleSettle();
+	}
+	post(side, { type: 'test-kit/live-scroll-to', ratio: value });
+}
 // The scroll position carries over as a ratio of the page height (R10.17 item 2).
 function swap() {
 	// Without a usable /live.json there is no view to swap, and the hash stays as it came (V2).
@@ -117,7 +136,8 @@ function swap() {
 	const held = document.activeElement?.matches?.('.tk-live-pane');
 	choice.show = to;
 	if (held) nextTick(() => stage.value?.querySelector('.tk-live-pane:not([hidden])')?.focus());
-	post(to, { type: 'test-kit/live-scroll-to', ratio: ratio[from] });
+	// A side that still waits for its ratio hands on that one, not the top of its page.
+	carry(to, pending[from] ?? ratio[from]);
 	write({ replace: true });
 }
 // R10.18 item 6: accept a message only from the origin and the window of that frame.
@@ -129,11 +149,13 @@ function onMessage(event) {
 		if (data?.type === 'test-kit/live-ready') answered(side, data.load);
 		if (data?.type === 'test-kit/live-scroll' && validRatio(data.ratio)) {
 			ratio[side] = data.ratio;
+			// The person scrolled this page while it loads: the ratio that waits is out of date.
+			if (pending[side] !== null && Math.abs(data.ratio - pending[side]) > SYNC_TOLERANCE) pending[side] = null;
 			// R10.17 item 2 (#468): side by side with sync on, the other frame follows by ratio.
 			if (syncing.value) {
 				const step = syncStep(guard, side, data.ratio, performance.now(), ratio);
 				guard = step.guard;
-				if (step.post) post(step.post.side, { type: 'test-kit/live-scroll-to', ratio: step.post.ratio });
+				if (step.post) carry(step.post.side, step.post.ratio);
 				scheduleSettle();
 			}
 		}
@@ -149,7 +171,7 @@ function scheduleSettle() {
 		if (!syncing.value) return;
 		const step = syncSettle(guard, ratio, performance.now());
 		guard = step.guard;
-		if (step.post) post(step.post.side, { type: 'test-kit/live-scroll-to', ratio: step.post.ratio });
+		if (step.post) carry(step.post.side, step.post.ratio);
 		scheduleSettle();
 	}, Math.max(0, Math.min(...ends) - performance.now()) + 1);
 }
@@ -162,6 +184,7 @@ function retry(side, event) {
 	clearTimeout(timers[side]);
 	started[side] = false;
 	blocked[side] = false;
+	loading[side] = true;
 	ratio[side] = 0;
 	retries[side] += 1;
 }
@@ -173,6 +196,9 @@ function answered(side, load) {
 	if (load === undefined) { ratio[side] = 0; started[side] = true; }
 	clearTimeout(timers[side]);
 	blocked[side] = false;
+	// The page has loaded and has its listener: it takes the ratio that waits (R10.17 item 2).
+	if (load === undefined) loading[side] = true;
+	else deliver(side);
 }
 function loaded(side) {
 	clearTimeout(timers[side]);
@@ -213,13 +239,18 @@ for (const side of ['a', 'b']) {
 	watch(() => `${sources.value[side]} ${choice.viewportId}`, () => {
 		clearTimeout(timers[side]);
 		started[side] = false; blocked[side] = false; ratio[side] = 0;
+		loading[side] = true; pending[side] = null;
 	});
 }
 watch(() => [choice.targetId, choice.sideA, choice.sideB, choice.viewportId], () => {
 	guard = { a: null, b: null };
 	clearTimeout(timers.settle);
 });
-watch(() => [choice.layout, choice.sync], () => { guard = { a: null, b: null }; clearTimeout(timers.settle); });
+watch(() => [choice.layout, choice.sync], () => {
+	guard = { a: null, b: null };
+	pending.a = null; pending.b = null;
+	clearTimeout(timers.settle);
+});
 // A Live hash that arrives by a link (the header path "Live", or a link with an unknown part) is written back in its
 // resolved form, so the address names the view shown (V2).
 // A hash navigation fires popstate and then hashchange: the second event finds the hash that the page wrote and keeps
@@ -302,8 +333,8 @@ watch(stage, (element) => {
 			</form>
 			<p class="tk-muted tk-live-sentence" data-live-sentence>live pages, not evidence · no verdict here</p>
 			<p class="tk-live-comparison" data-live-comparison>
-				<template v-if="historyLoading">Reading the reports.</template>
-				<template v-else-if="line">Last comparison: <a v-if="line.href" :href="line.href" class="tk-record" :title="line.generated ?? undefined">{{ localTime(line.generated) }}</a><span v-else class="tk-record" :title="line.generated ?? undefined">{{ localTime(line.generated) }}</span></template>
+				<template v-if="historyLoading"><span class="sr-only">Reading the reports.</span><span class="tk-skeleton" aria-hidden="true"></span></template>
+				<template v-else-if="line"><span>Last comparison:</span> <a v-if="line.href" :href="line.href" class="tk-record" :title="line.generated ?? undefined">{{ localTime(line.generated) }}</a><span v-else class="tk-record" :title="line.generated ?? undefined">{{ localTime(line.generated) }}</span></template>
 				<template v-else>no comparison of this page yet</template>
 			</p>
 			<div class="tk-live-bar">
@@ -322,7 +353,10 @@ watch(stage, (element) => {
 			<!-- The panel scrolls and can hold no link, so it takes the focus itself: the arrow keys scroll it (PRODUCT.md). -->
 			<aside v-show="sidebar" ref="panelBox" id="live-panel" class="tk-live-panel" tabindex="0" aria-labelledby="live-panel-title" data-live-panel>
 				<h2 id="live-panel-title">Components</h2>
-				<p v-if="historyLoading" class="tk-note">Reading the reports.</p>
+				<template v-if="historyLoading">
+					<p class="tk-note">Reading the reports.</p>
+					<div v-for="n in 4" :key="n" class="tk-skeleton" aria-hidden="true"></div>
+				</template>
 				<p v-else-if="!panel" class="tk-note">no comparison of this page yet</p>
 				<p v-else-if="panel.noMap" class="tk-note" data-live-nomap>not in this report: the component map needs <code>components.classPrefix</code> (R6.50)</p>
 				<template v-else>
