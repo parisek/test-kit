@@ -10,6 +10,7 @@ export function sidecarReader(base, { fetch = globalThis.fetch } = {}) {
 		if (!url) throw new Error('unsafe path');
 		const abort = new AbortController();
 		const left = budget.max - budget.read;
+		if (left <= 0) { budget.over = true; throw new Error('bound'); }
 		// A redirect can leave the page origin, so it fails the read.
 		const response = await fetch(url, { cache: 'no-store', redirect: 'error', signal: abort.signal });
 		const chunks = [];
@@ -23,12 +24,14 @@ export function sidecarReader(base, { fetch = globalThis.fetch } = {}) {
 				const { done, value } = await reader.read();
 				if (done) break;
 				size += value.byteLength;
-				if (size > maxBytes) throw new Error('size');
 				if (size > left) { budget.over = true; throw new Error('bound'); }
+				if (size > maxBytes) throw new Error('size');
 				chunks.push(value);
 			}
 		} catch (problem) {
-			// As in the reader of `query --layer`, a refused file does not count, so both read the same files (R10.80).
+			// The bytes that came count, also for a refused file: one view reads at most 64 MiB in all (R10.81, R10.82). A file
+			// that names its size is refused before a byte comes, as in the reader of `query --layer`.
+			budget.read += size;
 			abort.abort();
 			throw problem;
 		}

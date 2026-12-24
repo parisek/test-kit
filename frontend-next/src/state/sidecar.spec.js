@@ -24,8 +24,17 @@ describe('sidecar reader (R10.81, R10.86)', () => {
 	it('stops at the size of one file, and at the budget of the view', async () => {
 		const large = budgetOf();
 		await expect(sidecarReader(BASE, { fetch: answer(`"${'x'.repeat(100)}"`) })('a.json', { maxBytes: 100, budget: large })).rejects.toThrow('size');
-		expect(large).toEqual({ read: 0, max: 1000, over: false });
-		await expect(sidecarReader(BASE, { fetch: answer('{}', { headers: { 'content-length': '101' } }) })('a.json', { maxBytes: 100, budget: budgetOf() })).rejects.toThrow('size');
+		// The bytes of a refused file count: they came over the network.
+		expect(large).toEqual({ read: 102, max: 1000, over: false });
+		const named = budgetOf();
+		await expect(sidecarReader(BASE, { fetch: answer('{}', { headers: { 'content-length': '101' } }) })('a.json', { maxBytes: 100, budget: named })).rejects.toThrow('size');
+		expect(named.read).toBe(0);
+		// Many refused files stop at the budget, and then no request goes out.
+		const many = budgetOf(250);
+		const fetch = answer(null);
+		fetch.mockImplementation(async () => new Response(`"${'x'.repeat(100)}"`));
+		for (let n = 0; n < 5; n += 1) await sidecarReader(BASE, { fetch })('a.json', { maxBytes: 100, budget: many }).catch(() => {});
+		expect([many.over, fetch.mock.calls.length]).toEqual([true, 3]);
 		const spent = budgetOf(50);
 		await expect(sidecarReader(BASE, { fetch: answer(`"${'x'.repeat(60)}"`) })('a.json', { maxBytes: 100, budget: spent })).rejects.toThrow('bound');
 		expect(spent.over).toBe(true);

@@ -2,7 +2,7 @@
 // `query --layer` uses too (R11.33): the viewer and the CLI show the same lists. Report and sidecar data is untrusted:
 // the views put every value in as text.
 import { LAYER_IDS, TURN_ON, WEIGHT_METRIC, layerSelected, siteLayer, unreadIn } from '../../../src/report/site-layers.js';
-import { PROJECT_TARGET } from '../../../src/report/catalog.js';
+import { LAYER_ARTIFACTS, PROJECT_TARGET } from '../../../src/report/catalog.js';
 import { layerTotals } from '../../../src/report/layers.js';
 import { buildRoute } from './route.js';
 
@@ -109,9 +109,12 @@ function apartOf(cell, facts) {
 	return cell.state === 'incompatible' ? 'The two sides do not compare: other settings, tool versions or load. No speed comparison. Each side has its own scale.' : null;
 }
 
+// A row opens the Evidence of its cell (R10.80), or stays text when no route holds its ids.
+const evidenceHref = (id, { targetId, viewportId }, link) => buildRoute({ screen: 'evidence', reportId: link.reportId, targetId, viewportId, artifact: HASH_ARTIFACT[id] ?? null }, { adjacent: link.adjacent });
+
 function pageRow(report, id, item, link, model) {
 	const { targetId, viewportId, cell, facts } = item;
-	const base = { targetId, viewportId, href: buildRoute({ screen: 'evidence', reportId: link.reportId, targetId, viewportId, artifact: HASH_ARTIFACT[id] ?? null }, { adjacent: link.adjacent }) };
+	const base = { targetId, viewportId, href: evidenceHref(id, item, link) };
 	if (id === 'contrast') {
 		const notes = [];
 		if (cell.uncomputed) notes.push(`${count(cell.uncomputed, 'node', 'nodes')} not computed`);
@@ -155,10 +158,13 @@ function countLines(report, pageId) {
 	].filter(Boolean);
 }
 
-// The pages of the folded line, each with the Evidence of its first viewport.
+// The artifacts that a cell of each layer reads.
+const LAYER_KINDS = { contrast: ['a11y'], speed: ['lighthouse'], readability: ['content'], health: LAYER_ARTIFACTS };
+
+// The pages of the folded line, each with the Evidence of its first viewport that has data of the layer.
 function foldedRows(report, id, pages, link) {
-	const first = new Map(report.entries.map((entry) => [entry.id, entry.viewports[0]?.id ?? null]));
-	return pages.map((targetId) => ({ targetId, href: buildRoute({ screen: 'evidence', reportId: link.reportId, targetId, viewportId: first.get(targetId), artifact: HASH_ARTIFACT[id] ?? null }, { adjacent: link.adjacent }) }));
+	const first = new Map(report.entries.map((entry) => [entry.id, entry.viewports.find((row) => LAYER_KINDS[id].some((kind) => row.artifacts?.[kind]))?.id ?? null]));
+	return pages.map((targetId) => ({ targetId, href: evidenceHref(id, { targetId, viewportId: first.get(targetId) }, link) }));
 }
 
 /**
@@ -186,11 +192,11 @@ export function layerView(report, { id, page = null, sidecars = new Map(), link 
 		notServed,
 		notRead: model.notRead && !notServed ? `${count(model.notRead, unit[0], unit[1])} not read: missing, not valid, or past the bound of 200 files and 64 MiB. Each count is a lower bound.${noneRead ? ' A published history does not serve the contrast data. The store viewer does.' : ''}` : null,
 		notRecorded: model.state !== 'not-recorded' && model.notRecorded ? `${count(model.notRecorded, 'cell', 'cells')} without recorded data of this layer. ${model.notRecorded === 1 ? 'It counts' : 'They count'} in no list.` : null,
-		omitted: omitted ? `${count(omitted, 'node', 'nodes')} not read: a cell stores at most 500 nodes. Each count is a lower bound.` : null,
+		omitted: omitted ? `${count(omitted, 'node', 'nodes')} not read: past the bound of the capture (500 nodes and 2 MiB for each cell) or not valid. Each count is a lower bound.` : null,
 		atLeast: model.notRead > 0 || omitted > 0,
 		byPage: model.byPage.map((item) => pageRow(report, id, item, link, model)),
 		byCause: model.byCause.map((item) => causeRow(report, id, item, lcp)),
-		uncomputed: model.uncomputed,
+		uncomputed: model.uncomputed.map((item) => ({ ...item, href: evidenceHref(id, item, link) })),
 		folded: model.folded ? `${count(model.folded, 'page', 'pages')} ${FOLDED[id][model.folded === 1 ? 0 : 1]}.` : null,
 		// An adjacent report has no Tests (R10.23), so the folded line lists its pages itself.
 		foldedPages: link.adjacent ? foldedRows(report, id, model.foldedPages, link) : [],
