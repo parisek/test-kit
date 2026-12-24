@@ -22,27 +22,27 @@ function reportTime(route, { index, report, adjacent }) {
  * means the screen is a level of the navigation itself.
  */
 // Only ids matched against the loaded data show (R10.26, R10.21): a report that the index lists (or the adjacent
-// report), and an item for which `hasItem(targetId, viewportId)` is true. Component and page show no part
-// in the store viewer, where Tests is their way in. Next to an adjacent report they stand under its run (R10.22, R10.23);
-// `knows(screen, id)` says that the report holds the item.
-// A layer is a level under Tests, or under the run next to an adjacent report (R10.60, R10.85).
+// report), and an item for which `hasItem(targetId, viewportId)` is true. A component, a page and a layer are a level
+// under Tests, or under the run next to an adjacent report, which has no Tests (R10.22, R10.23, R10.60, R10.85).
+// `knows(screen, id)` says that the report of the screen holds the component or the page.
 export function headerPath(route, { index = null, report = null, progress = null, adjacent = false, time = (iso) => iso, hasItem = () => false, hasArtifact = () => false, knows = () => false } = {}) {
 	if (!route) return [];
 	const options = { adjacent };
-	// R10.70: the Live page shows "Live" as its path.
-	if (route.screen === 'live') return [{ label: 'Live', href: '#live', record: false, time: null }];
+	const top = () => (adjacent ? headerPath({ screen: 'report', view: 'overview' }, { report, adjacent, time }) : [{ label: 'Tests', href: buildRoute({ screen: 'tests' }), record: false, time: null }]);
+	// R10.70: the Live page shows "Live" as its path. Next to an adjacent report the path starts at that run (R10.23), and it
+	// is the way back to the report.
+	if (route.screen === 'live') return [...(adjacent ? top() : []), { label: 'Live', href: '#live', record: false, time: null }];
 	if (route.screen === 'run') {
 		const href = buildRoute({ screen: 'run', runId: route.runId }, options);
 		const started = progress?.startedAt ?? null;
 		return href ? [started ? { label: `Run ${time(started)}`, href, record: false, time: started } : { label: route.runId, href, record: true, time: null }] : [];
 	}
 	if (route.screen === 'layer') {
-		const top = adjacent ? headerPath({ screen: 'report', view: 'overview' }, { report, adjacent, time }) : [{ label: 'Tests', href: buildRoute({ screen: 'tests' }), record: false, time: null }];
-		return [...top, { label: LAYER_LABEL[route.id], href: buildRoute({ screen: 'layer', id: route.id }, options), record: false, time: null }];
+		return [...top(), { label: LAYER_LABEL[route.id], href: buildRoute({ screen: 'layer', id: route.id }, options), record: false, time: null }];
 	}
-	if (adjacent && ['component', 'page'].includes(route.screen)) {
+	if (route.screen === 'component' || route.screen === 'page') {
 		const href = knows(route.screen, route.id) ? buildRoute({ screen: route.screen, id: route.id }, options) : null;
-		return [...headerPath({ screen: 'report', view: 'overview' }, { report, adjacent, time }), ...(href ? [{ label: route.id, href, record: true, time: null }] : [])];
+		return [...top(), ...(href ? [{ label: route.id, href, record: true, time: null }] : [])];
 	}
 	if (route.screen !== 'report' && route.screen !== 'evidence') return [];
 	if (adjacent ? !report : !index?.reports?.some((row) => row.id === route.reportId)) return [];

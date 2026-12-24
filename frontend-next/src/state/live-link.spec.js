@@ -26,6 +26,11 @@ describe('the Live hash (R10.14, R10.17 item 5)', () => {
 		expect(resolveLive(parseLiveHash('#live/home/local/production/desktop?layout=side-by-side&zoom=fit&show=a'), index)).toMatchObject({ sync: 'on', height: 'viewport', notice: null });
 		expect(buildLiveHash({ targetId: 'home', sideA: 'local', sideB: 'production', viewportId: 'desktop', layout: 'swap', zoom: 'fit', show: 'a' })).toBe('#live/home/local/production/desktop?layout=swap&zoom=fit&show=a&sync=on&height=viewport');
 	});
+	it('says so for a repeated part and keeps its first value (R10.17 item 5)', () => {
+		const notice = expect.stringMatching(/unknown part/);
+		expect(resolveLive(parseLiveHash('#live?layout=grid&layout=side-by-side'), index)).toMatchObject({ layout: 'swap', notice });
+		expect(resolveLive(parseLiveHash('#live?layout=side-by-side&layout=grid'), index)).toMatchObject({ layout: 'side-by-side', notice });
+	});
 	it('replaces an unknown part and says so, without repeating the link', () => {
 		expect(resolveLive(parseLiveHash('#live?sync=maybe'), index)).toMatchObject({ sync: 'on', notice: expect.stringMatching(/unknown part/) });
 		expect(resolveLive(parseLiveHash('#live?height=page'), index)).toMatchObject({ height: 'viewport', notice: expect.stringMatching(/unknown part/) });
@@ -225,6 +230,9 @@ describe('the Live link of a report cell (R10.75)', () => {
 		expect(liveLinkOf(report, 'a b', 'desktop')).toBe(null);
 		expect(liveLinkOf(report, 'home', '../x')).toBe(null);
 		expect(liveLinkOf({ runs, pair: { aRunId: 'nope', bRunId: 'r2' } }, 'home', 'desktop')).toBe(null);
+		// Side B too: a link without it would open another side with no notice (R10.75).
+		expect(liveLinkOf({ runs, pair: { aRunId: 'r1', bRunId: 'nope' } }, 'home', 'desktop')).toBe(null);
+		expect(liveLinkOf({ runs: [{ id: 'r1', side: 'local' }, { id: 'r2', side: 'bad id' }], pair: { aRunId: 'r1', bRunId: 'r2' } }, 'home', 'desktop')).toBe(null);
 		expect(liveLinkOf({ runs: [{ id: 'r1', side: 'http://x' }, { id: 'r2', side: 'local' }], pair: { aRunId: 'r1', bRunId: 'r2' } }, 'home', 'desktop')).toBe(null);
 	});
 });

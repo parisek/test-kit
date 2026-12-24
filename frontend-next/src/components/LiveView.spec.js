@@ -231,6 +231,9 @@ describe('the Live page (R10.17, R10.70, R10.71, R10.76)', () => {
 		const wrapper = mount(LiveView, { props: { history: null, loading: true }, attachTo: document.body });
 		await flushPromises();
 		expect(wrapper.find('[data-live-comparison]').text()).toBe('Reading the reports.');
+		// R10.27: grey rows keep the layout still.
+		expect(wrapper.findAll('[data-live-comparison] .tk-skeleton')).toHaveLength(1);
+		expect(wrapper.findAll('[data-live-panel] .tk-skeleton')).toHaveLength(4);
 		expect(wrapper.find('[data-live-panel]').text()).not.toContain('no comparison');
 		wrapper.unmount();
 	});
@@ -313,9 +316,11 @@ describe('the Live page (R10.17, R10.70, R10.71, R10.76)', () => {
 		expect(state.text()).toContain('Side did not answer');
 		expect(state.text()).toContain('production · http://127.0.0.1:4102');
 		expect(state.text()).toContain('The side did not answer, or its page blocks the scroll script (a policy, a compressed body or a page that is not HTML).');
-		// The frame stays visible beside the state; the old scroll notice of R10.17 is not shown.
+		// The state says what is lost (R10.18 item 6). It takes the place of the notice of R10.17.
+		expect(state.find('[data-live-scroll-lost]').text()).toBe('The scroll does not sync.');
+		// The frame stays visible beside the state.
 		expect(wrapper.findAll('iframe')).toHaveLength(2);
-		expect(wrapper.text()).not.toContain('does not sync');
+		expect(wrapper.text().match(/does not sync/g)).toHaveLength(1);
 		// Retry loads that frame again with the same src: a new frame element, no other request.
 		const calls = fetch.mock.calls.length;
 		await state.find('button').trigger('click');
@@ -394,6 +399,7 @@ describe('the Live page (R10.17, R10.70, R10.71, R10.76)', () => {
 		await flushPromises();
 		expect(wrapper.find('[data-live-other-unreachable]').exists()).toBe(false);
 		expect(wrapper.find('[data-live-unreachable=b]').isVisible()).toBe(true);
+		expect(wrapper.find('[data-live-unreachable=b] [data-live-scroll-lost]').text()).toBe('A swap does not carry the scroll position.');
 		// Retry puts the focus on the pane; a swap takes it to the other pane, not to the page.
 		await wrapper.find('[data-live-unreachable=b] button').trigger('click');
 		expect(document.activeElement).toBe(wrapper.findAll('figure')[1].element);
@@ -425,8 +431,11 @@ describe('the Live page (R10.17, R10.70, R10.71, R10.76)', () => {
 		page.say({ type: 'test-kit/live-ready', load: 2 });
 		expect(await blockedAfter(9900)).toBe(false);
 		expect(await blockedAfter(200)).toBe(true);
+		// The focus on Retry moves to the pane when the state goes away.
+		wrapper.find('[data-live-unreachable=a] button').element.focus();
 		page.say({ type: 'test-kit/live-ready', load: 3 });
 		expect(await blockedAfter(0)).toBe(false);
+		expect(document.activeElement).toBe(wrapper.findAll('figure')[0].element);
 		page.say({ type: 'test-kit/live-ready' });
 		await frame.trigger('load');
 		expect(await blockedAfter(10100)).toBe(true);
@@ -455,6 +464,16 @@ describe('the Live page (R10.17, R10.70, R10.71, R10.76)', () => {
 		swap();
 		expect(toB).toHaveBeenLastCalledWith({ type: 'test-kit/live-scroll-to', ratio: 0 }, 'http://127.0.0.1:4102');
 		expect(toA).toHaveBeenCalled();
+		swap();
+		// The first message of a page can come just after its load. It does not stand for the next page.
+		const load = () => toA.mock.calls.map(([data]) => data).findLast((data) => data.type === 'test-kit/live-load').load;
+		await wrapper.findAll('iframe')[0].trigger('load');
+		say({ type: 'test-kit/live-ready' });
+		say({ type: 'test-kit/live-ready', load: load() });
+		say({ type: 'test-kit/live-scroll', ratio: 0.9 });
+		await wrapper.findAll('iframe')[0].trigger('load');
+		swap();
+		expect(toB).toHaveBeenLastCalledWith({ type: 'test-kit/live-scroll-to', ratio: 0 }, 'http://127.0.0.1:4102');
 		wrapper.unmount();
 	});
 
@@ -474,6 +493,64 @@ describe('the Live page (R10.17, R10.70, R10.71, R10.76)', () => {
 		expect(await shown(null, { narrow: true })).toEqual([false, 'false']);
 		expect(await shown('visible', { narrow: true })).toEqual([true, 'true']);
 		window.localStorage.removeItem('test-kit-sidebar');
+	});
+
+	it('sends the position again when the other page has loaded (R10.17 item 2)', async () => {
+		vi.stubGlobal('fetch', respond(index));
+		const wrapper = mountLive({ attachTo: document.body });
+		await flushPromises();
+		const [a, b] = wrapper.findAll('iframe').map((frame) => frame.element);
+		const to = { a: vi.spyOn(a.contentWindow, 'postMessage').mockImplementation(() => {}), b: vi.spyOn(b.contentWindow, 'postMessage').mockImplementation(() => {}) };
+		const origin = { a: 'http://127.0.0.1:4101', b: 'http://127.0.0.1:4102' };
+		const say = (side, data) => window.dispatchEvent(new MessageEvent('message', { origin: origin[side], source: { a, b }[side].contentWindow, data }));
+		const load = (side) => wrapper.findAll('iframe')[side === 'a' ? 0 : 1].trigger('load');
+		const swap = () => document.body.dispatchEvent(new KeyboardEvent('keydown', { key: ' ', bubbles: true }));
+		const ratios = (side) => to[side].mock.calls.map(([data]) => data).filter((data) => data.type === 'test-kit/live-scroll-to').map((data) => data.ratio);
+		const answer = (side) => say(side, { type: 'test-kit/live-ready', load: to[side].mock.calls.map(([data]) => data).findLast((data) => data.type === 'test-kit/live-load').load });
+		const arrive = async (side) => { say(side, { type: 'test-kit/live-ready' }); await load(side); answer(side); };
+		await arrive('a');
+		say('a', { type: 'test-kit/live-scroll', ratio: 0.6 });
+		// Side B has no listener yet, so the first message can be lost. Its answer to the load brings the ratio again, once.
+		swap();
+		expect(ratios('b')).toEqual([0.6]);
+		// A swap back before that keeps the position of side A.
+		swap();
+		expect(ratios('a')).toEqual([0.6]);
+		swap();
+		await arrive('b');
+		expect(ratios('b')).toEqual([0.6, 0.6, 0.6]);
+		say('b', { type: 'test-kit/live-scroll', ratio: 0.6 });
+		await arrive('b');
+		expect(ratios('b')).toHaveLength(3);
+		// The person scrolls side B while its next page loads: the load does not move it.
+		say('b', { type: 'test-kit/live-ready' });
+		swap(); swap();
+		say('b', { type: 'test-kit/live-scroll', ratio: 0.2 });
+		const before = ratios('b').length;
+		await load('b');
+		answer('b');
+		expect(ratios('b')).toHaveLength(before);
+		wrapper.unmount();
+	});
+
+	it('syncs a side that still loads when its page is there, without an echo (#468)', async () => {
+		history.replaceState(null, '', '/#live/home/local/production/desktop?layout=side-by-side&zoom=fit&show=a');
+		vi.stubGlobal('fetch', respond(index));
+		const wrapper = mountLive({ attachTo: document.body });
+		await flushPromises();
+		const [a, b] = wrapper.findAll('iframe').map((frame) => frame.element);
+		const toA = vi.spyOn(a.contentWindow, 'postMessage').mockImplementation(() => {});
+		const toB = vi.spyOn(b.contentWindow, 'postMessage').mockImplementation(() => {});
+		const ratios = (spy) => spy.mock.calls.map(([data]) => data).filter((data) => data.type === 'test-kit/live-scroll-to').map((data) => data.ratio);
+		const say = (origin, source, data) => window.dispatchEvent(new MessageEvent('message', { origin, source, data }));
+		say('http://127.0.0.1:4101', a.contentWindow, { type: 'test-kit/live-scroll', ratio: 0.3 });
+		say('http://127.0.0.1:4102', b.contentWindow, { type: 'test-kit/live-ready' });
+		await wrapper.findAll('iframe')[1].trigger('load');
+		say('http://127.0.0.1:4102', b.contentWindow, { type: 'test-kit/live-ready', load: 1 });
+		expect(ratios(toB)).toEqual([0.3, 0.3]);
+		say('http://127.0.0.1:4102', b.contentWindow, { type: 'test-kit/live-scroll', ratio: 0.3 });
+		expect(ratios(toA)).toEqual([]);
+		wrapper.unmount();
 	});
 
 	it('copies the measure command and names its effect (R10.17 item 8)', async () => {
