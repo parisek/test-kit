@@ -2,7 +2,7 @@
 // `query --layer` uses too (R11.33): the viewer and the CLI show the same lists. Report and sidecar data is untrusted:
 // the views put every value in as text.
 import { LAYER_IDS, TURN_ON, WEIGHT_METRIC, layerSelected, siteLayer, unreadIn } from '../../../src/report/site-layers.js';
-import { PROJECT_TARGET } from '../../../src/report/catalog.js';
+import { LAYER_ARTIFACTS, PROJECT_TARGET } from '../../../src/report/catalog.js';
 import { layerTotals } from '../../../src/report/layers.js';
 import { buildRoute } from './route.js';
 
@@ -158,9 +158,12 @@ function countLines(report, pageId) {
 	].filter(Boolean);
 }
 
-// The pages of the folded line, each with the Evidence of its first viewport.
+// The artifacts that a cell of each layer reads.
+const LAYER_KINDS = { contrast: ['a11y'], speed: ['lighthouse'], readability: ['content'], health: LAYER_ARTIFACTS };
+
+// The pages of the folded line, each with the Evidence of its first viewport that has data of the layer.
 function foldedRows(report, id, pages, link) {
-	const first = new Map(report.entries.map((entry) => [entry.id, entry.viewports[0]?.id ?? null]));
+	const first = new Map(report.entries.map((entry) => [entry.id, entry.viewports.find((row) => LAYER_KINDS[id].some((kind) => row.artifacts?.[kind]))?.id ?? null]));
 	return pages.map((targetId) => ({ targetId, href: evidenceHref(id, { targetId, viewportId: first.get(targetId) }, link) }));
 }
 

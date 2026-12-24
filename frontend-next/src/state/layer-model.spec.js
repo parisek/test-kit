@@ -125,8 +125,9 @@ describe('layerView: readability, health and speed (R10.82 to R10.84)', () => {
 		expect(layerView(report, { id: 'readability', link }).counts).toEqual([]);
 	});
 	it('lists the pages of the folded line next to an adjacent report, which has no Tests (R10.80, R10.23)', () => {
-		const report = reportOf([page('home', [row('desktop', { console: pairOf('console') })])], [], strip(LAYER_CHECKS));
-		expect(layerView(report, { id: 'health', link: { reportId: '', adjacent: true } }).foldedPages).toEqual([{ targetId: 'home', href: '#evidence/home/desktop' }]);
+		const report = reportOf([page('home', [row('desktop', { html: pairOf('html') }), row('mobile', { console: pairOf('console') })])], [], strip(LAYER_CHECKS));
+		// The link opens the first viewport that has data of the layer.
+		expect(layerView(report, { id: 'health', link: { reportId: '', adjacent: true } }).foldedPages).toEqual([{ targetId: 'home', href: '#evidence/home/mobile' }]);
 		expect(layerView(report, { id: 'health', link }).foldedPages).toEqual([]);
 	});
 	it('shows the metric that fails with its LCP element, and two environments apart', () => {
