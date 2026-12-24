@@ -842,6 +842,7 @@ describe('Component and Page next to an adjacent report.json (R10.60)', () => {
 		expect(wrapper.find('[data-last-finished]').text()).toContain('Results of this report');
 		await wrapper.find('[data-tab=where]').trigger('click');
 		expect(wrapper.find('[data-side=b] a').attributes('href')).toBe('#page/home');
+		expect(wrapper.findAll('[data-path] a').map((a) => a.attributes('href'))).toEqual(['#', '#component/card']);
 		wrapper.unmount();
 	});
 	it('opens a page from its item and says what needs the store', async () => {
@@ -856,6 +857,8 @@ describe('Component and Page next to an adjacent report.json (R10.60)', () => {
 		await wrapper.find('[data-tab=history]').trigger('click');
 		expect(wrapper.find('[data-needs-store]').text()).toBe('The run strip needs the store of the project.');
 		expect(wrapper.find('[data-strip]').exists()).toBe(false);
+		expect(wrapper.find('[data-time]').text()).toContain('the median needs the store of the project');
+		expect(wrapper.findAll('[data-path] a').map((a) => a.attributes('href'))).toEqual(['#', '#page/home']);
 		wrapper.unmount();
 	});
 	it('opens the Finished run with a notice that names an unknown id (R10.67)', async () => {
