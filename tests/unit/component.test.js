@@ -133,6 +133,7 @@ test('absoluteCoverage tells a measured absolute check from one that is not meas
 	assert.deepEqual(of(page({ content: content('complete', ['lang']) }, { lint: { state: 'failed' } })), { ran: 1, unmeasured: [{ kind: 'lint', viewportId: null, state: 'failed' }], unrecorded: [] });
 	assert.deepEqual(of(page({ content: content('failed') })).unmeasured, [{ kind: 'content', viewportId: 'desktop', state: 'failed' }]);
 	assert.deepEqual(of(page({ content: content('complete') })).unrecorded, [{ kind: 'content', viewportId: 'desktop' }]);
+	assert.deepEqual(of(page({ behavior: content('complete'), layout: content('failed') })), { ran: 0, unmeasured: [], unrecorded: [] }, 'behavior and layout hold no absolute check');
 });
 
 test('the Page facts: styleguide result, contract on the page, absolute findings, whole IDs in the viewer map (R10.65)', async () => {

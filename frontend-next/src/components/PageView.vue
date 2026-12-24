@@ -1,6 +1,6 @@
 <script setup>
 // Page (R10.65, R10.66, R10.67, #577): one page target of the last finished run, with the tabs Structure, Tests and
-// History. The facts come from src/report/page.js, which `tests --page` uses too (R11.32).
+// History. The facts come from src/report/page.js. `tests --page` shares the component map (R11.32).
 // Report data is untrusted text: only text nodes. Links come from buildRoute.
 import { computed, ref, watch } from 'vue';
 import { clockTime } from '../state/time.js';

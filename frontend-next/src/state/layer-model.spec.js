@@ -41,9 +41,9 @@ describe('layerView: contrast (R10.80, R10.81)', () => {
 			['home', 'mobile', 'at least 1 node below the limit, lowest ratio 2.5:1', ['7 nodes not read'], '#r-rep1/evidence/home/mobile'],
 		]);
 		expect(view.byCause.map((item) => [item.title, item.nodes, item.pages, item.lowestRatio, item.expected])).toEqual([['#777777 on #ffffff', 3, 1, 2, 4.5]]);
-		expect(view.uncomputed.map((item) => item.selector)).toEqual(['.i']);
+		expect(view.uncomputed.map((item) => [item.selector, item.href])).toEqual([['.i', '#r-rep1/evidence/shop/desktop']]);
 		expect([view.folded, view.atLeast, view.notRead, view.notServed]).toEqual(['1 page has no contrast problem in the stored nodes.', true, null, false]);
-		expect(view.omitted).toContain('7 nodes not read');
+		expect(view.omitted).toContain('7 nodes not read: past the bound of the capture (500 nodes and 2 MiB for each cell) or not valid');
 	});
 	it('names a color that axe did not store as unknown', () => {
 		const values = sidecarsOf({ 'home desktop': contrast([node('violation', 2, '.a', { background: null })]) });

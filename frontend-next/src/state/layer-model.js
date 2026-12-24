@@ -106,9 +106,12 @@ function apartOf(cell, facts) {
 	return cell.state === 'incompatible' ? 'The two sides do not compare: other settings, tool versions or load. No speed comparison. Each side has its own scale.' : null;
 }
 
+// A row opens the Evidence of its cell (R10.80), or stays text when no route holds its ids.
+const evidenceHref = (id, { targetId, viewportId }, link) => buildRoute({ screen: 'evidence', reportId: link.reportId, targetId, viewportId, artifact: HASH_ARTIFACT[id] ?? null }, { adjacent: link.adjacent });
+
 function pageRow(report, id, item, link) {
 	const { targetId, viewportId, cell, facts } = item;
-	const base = { targetId, viewportId, href: buildRoute({ screen: 'evidence', reportId: link.reportId, targetId, viewportId, artifact: HASH_ARTIFACT[id] ?? null }, { adjacent: link.adjacent }) };
+	const base = { targetId, viewportId, href: evidenceHref(id, item, link) };
 	if (id === 'contrast') {
 		const notes = [];
 		if (cell.uncomputed) notes.push(`${count(cell.uncomputed, 'node', 'nodes')} not computed`);
@@ -167,11 +170,11 @@ export function layerView(report, { id, page = null, sidecars = new Map(), link 
 		notServed,
 		notRead: model.notRead && !notServed ? `${count(model.notRead, unit[0], unit[1])} not read: missing, not valid, or past the bound of 200 files and 64 MiB. Each count is a lower bound.${noneRead ? ' A published history does not serve the contrast data. The store viewer does.' : ''}` : null,
 		notRecorded: model.state !== 'not-recorded' && model.notRecorded ? `${count(model.notRecorded, 'cell', 'cells')} without recorded data of this layer. ${model.notRecorded === 1 ? 'It counts' : 'They count'} in no list.` : null,
-		omitted: omitted ? `${count(omitted, 'node', 'nodes')} not read: a cell stores at most 500 nodes. Each count is a lower bound.` : null,
+		omitted: omitted ? `${count(omitted, 'node', 'nodes')} not read: past the bound of the capture (500 nodes and 2 MiB for each cell) or not valid. Each count is a lower bound.` : null,
 		atLeast: model.notRead > 0 || omitted > 0,
 		byPage: model.byPage.map((item) => pageRow(report, id, item, link)),
 		byCause: model.byCause.map((item) => causeRow(report, id, item, lcp)),
-		uncomputed: model.uncomputed,
+		uncomputed: model.uncomputed.map((item) => ({ ...item, href: evidenceHref(id, item, link) })),
 		folded: model.folded ? `${count(model.folded, 'page', 'pages')} ${FOLDED[id][model.folded === 1 ? 0 : 1]}.` : null,
 		notSelected: model.state === 'not-selected' ? [] : whole.notSelected,
 		siteFiles: model.siteFiles && {

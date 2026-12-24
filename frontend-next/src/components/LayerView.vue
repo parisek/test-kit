@@ -112,7 +112,8 @@ const notSelectedText = computed(() => view.value.notSelected.map((name) => TYPE
 				<p class="tk-muted">These nodes are never a pass. Look at each one.</p>
 				<PartList :items="view.uncomputed" data-uncomputed>
 					<template #default="{ item }">
-						<span class="tk-record">{{ item.targetId }} · {{ item.viewportId }}</span>
+						<a v-if="item.href" :href="item.href" class="tk-record tk-text-link" data-uncomputed-row>{{ item.targetId }} · {{ item.viewportId }}</a>
+						<span v-else class="tk-record" data-uncomputed-row>{{ item.targetId }} · {{ item.viewportId }}</span>
 						<span class="tk-record">{{ item.selector ?? 'selector not recorded' }}</span>
 						<span v-if="item.foreground || item.background" class="tk-record tk-muted">{{ item.foreground ?? 'unknown' }} on {{ item.background ?? 'unknown' }}</span>
 					</template>

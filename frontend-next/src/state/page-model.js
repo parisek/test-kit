@@ -1,5 +1,5 @@
 // Pure model of the Page screen (R10.65, R10.66, R10.67, R4.4). The facts come from the shared functions of
-// src/report/page.js, src/report/component.js and src/report/atlas.js, which `tests --page` uses too (R11.6, R11.32).
+// src/report/page.js, src/report/component.js and src/report/atlas.js. `tests --page` shares the component map, the cells and the time (R11.6, R11.32).
 // Report data is untrusted: the views put every value in as text, and every link comes from buildRoute.
 import { TEST_TYPES, lastFinished, timeFacts, typeCell } from '../../../src/report/atlas.js';
 import { targetClass, targetState } from '../../../src/report/classify.js';
