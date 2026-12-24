@@ -610,6 +610,26 @@ describe('running run (R10.24, R10.27)', () => {
 		expect(document.querySelectorAll('[data-decision-sheet] [data-group]')).toHaveLength(3);
 		wrapper.unmount();
 	});
+	it('says that the report of the run is not available when the index drops it before the read (R10.24)', async () => {
+		const row = { ...INDEX.reports[0], id: 'rep9', path: 'reports/rep9/report.json', createdAt: new Date(Date.now() + 1000).toISOString() };
+		const report = JSON.parse(JSON.stringify(V4).replaceAll(`"${V4.pair.bRunId}"`, '"run9"'));
+		const served = { 'index.json': { ...index, reports: [row] }, 'runs/run9/progress.json': progress({ state: 'complete', current: null }), 'reports/rep9/report.json': report };
+		serve(served);
+		const read = globalThis.fetch;
+		let reads = 0;
+		// The run watch reads the report first; the second read, for the screen, never ends.
+		vi.stubGlobal('fetch', vi.fn((path, ...rest) => (path === 'reports/rep9/report.json' && ++reads > 1 ? new Promise(() => {}) : read(path, ...rest))));
+		const refresh = vi.spyOn(window, 'setInterval');
+		const wrapper = await open('#run/run9');
+		await vi.waitFor(() => expect(wrapper.find('[data-run-result] [data-state=loading]').exists()).toBe(true));
+		served['index.json'] = { ...index, reports: [{ ...row, path: null }] };
+		await refresh.mock.calls.find(([, ms]) => ms === 30000)[0]();
+		await flushPromises();
+		expect(wrapper.find('[data-run-result] [data-state=error]').text()).toContain('does not list the report of this run as available');
+		expect(wrapper.find('[data-screen=run]').exists()).toBe(true);
+		refresh.mockRestore();
+		wrapper.unmount();
+	});
 	it('opens Runs with a notice when the run has no readable progress (R10.26)', async () => {
 		for (const file of ['{"bad": true}', undefined]) {
 			serve(file === undefined ? { 'index.json': index } : { 'index.json': index, 'runs/run9/progress.json': file });

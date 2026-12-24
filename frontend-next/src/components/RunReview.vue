@@ -68,12 +68,13 @@ const stopCell = computed(() => {
 				<p v-if="basisText(progress.estimate)" class="tk-muted" data-progress-basis>{{ basisText(progress.estimate) }}</p>
 				<p v-if="view === 'running'" class="tk-muted" data-progress-stop>Stop with Ctrl+C in the terminal.</p>
 			</template>
-			<template v-if="view !== 'failed'">
+			<!-- One live region: a screen reader hears when the results arrive. -->
+			<div v-if="view !== 'failed'" role="status">
 				<p v-if="!writesReport(progress)" class="tk-muted" data-report-wait="none">This command writes no report.</p>
 				<p v-else-if="reportId" data-report-wait="found">The report of this run is ready: <a :href="`#r-${reportId}`" class="tk-record">{{ reportId }}</a></p>
-				<p v-else-if="ended" class="tk-muted" role="status" data-report-wait="waiting">Waiting for the report of this run. It shows here when the comparison ends. <a href="#runs">Runs</a></p>
+				<p v-else-if="ended" class="tk-muted" data-report-wait="waiting">Waiting for the report of this run. It shows here when the comparison ends. <a href="#runs">Runs</a></p>
 				<p v-else class="tk-muted" data-report-wait="running">Results arrive when the comparison ends.</p>
-			</template>
+			</div>
 			<slot v-if="reportId && view !== 'failed'"></slot>
 		</template>
 	</section>

@@ -18,6 +18,15 @@ const focusPart = (event) => {
 	event.preventDefault();
 	body.value?.querySelector(`[data-group="${props.part}"]`)?.focus();
 };
+// The start group is no Tab stop. Shift+Tab on it wraps to Close when no control comes before it, as the focus loop
+// does from the first control.
+const wrapBack = (event) => {
+	const first = body.value?.querySelector('button:enabled, pre');
+	if (!event.target.matches('[data-group]') || (first && event.target.compareDocumentPosition(first) & Node.DOCUMENT_POSITION_PRECEDING)) return;
+	event.preventDefault();
+	event.stopPropagation();
+	body.value.parentElement.querySelector('[data-sheet-close]')?.focus();
+};
 const focusBack = (event) => {
 	event.preventDefault();
 	props.returnTo?.focus();
@@ -33,7 +42,7 @@ const focusBack = (event) => {
 			<DialogContent class="tk-dialog tk-sheet" data-decision-sheet @open-auto-focus="focusPart" @close-auto-focus="focusBack">
 				<DialogTitle class="tk-dialog-title">Decide</DialogTitle>
 				<DialogDescription class="tk-muted" data-sheet-item>{{ item.title }} · <span class="tk-record">{{ place }}</span></DialogDescription>
-				<div ref="body" class="tk-sheet-body">
+				<div ref="body" class="tk-sheet-body" @keydown.shift.tab="wrapBack">
 					<DecisionGroup :group="group" :open="open" :status="status" :shortcuts="false" @act="(a) => emit('act', a)" @copy="(a) => emit('copy', a)" />
 				</div>
 				<DialogClose class="tk-filter tk-button" data-sheet-close>Close</DialogClose>

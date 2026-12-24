@@ -312,6 +312,10 @@ try {
 			await page.locator('[data-screen=run] [data-sheet-ok]').first().click();
 			await page.waitForSelector('[data-decision-sheet]');
 			assert.equal(await page.evaluate(() => document.activeElement?.dataset.group), 'ok', '"OK…" starts on its group');
+			await page.keyboard.press('Shift+Tab');
+			assert.equal(await page.evaluate(() => document.activeElement?.hasAttribute('data-sheet-close')), true, 'Shift+Tab from the start group wraps to Close');
+			await page.keyboard.press('Tab');
+			assert.equal(await page.evaluate(() => Boolean(document.activeElement?.closest('[data-decision-sheet]'))), true, 'the focus stays in the sheet');
 			await page.keyboard.press('Escape');
 			await page.waitForSelector('[data-decision-sheet]', { state: 'detached' });
 			// A key without an action opens the sheet too: its group says why the action is absent.

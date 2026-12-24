@@ -79,6 +79,7 @@ const act = async (index, action) => {
 		: 'The browser refused the copy. Select the text in the box and copy it. It is in Collected too.' };
 };
 const copyBox = async (index, action) => {
+	status.value = { ...status.value, [index]: null };
 	const copied = await copyText(action.lines.join('\n'));
 	status.value = { ...status.value, [index]: copied ? `Copied ${linesText(action.lines.length)}.` : 'The browser refused the copy. Select the text in the box and copy it.' };
 };
