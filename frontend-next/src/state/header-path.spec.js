@@ -42,6 +42,11 @@ describe('headerPath (R10.22)', () => {
 		expect(parts('#component/hero')).toEqual([['Tests', '#tests'], ['hero', '#component/hero']]);
 		expect(parts('#page/ghost')).toEqual([['Tests', '#tests']]);
 	});
+	it('starts the path of Live at the run next to an adjacent report, and has only Live without a report (R10.23, R10.70)', () => {
+		const parts = (options) => headerPath(parseRoute('#live/home/a/b/desktop', { adjacent: true }), { adjacent: true, time, ...options }).map((part) => [part.label, part.href]);
+		expect(parts({ report: { meta: { generated: '2026-12-18T08:00:00.000Z' } } })).toEqual([['Run T(2026-12-18T08:00:00.000Z)', '#'], ['Live', '#live']]);
+		expect(parts({})).toEqual([['Live', '#live']]);
+	});
 	it('puts a component and a page under the run next to an adjacent report, which has no other way up (R10.22, R10.23)', () => {
 		const options = { adjacent: true, report: { meta: { generated: '2026-12-18T08:00:00.000Z' } }, time, knows: (screen, id) => screen === 'page' && id === 'home' };
 		const parts = (hash) => headerPath(parseRoute(hash, { adjacent: true }), options).map((part) => [part.label, part.href]);

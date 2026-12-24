@@ -28,9 +28,10 @@ function reportTime(route, { index, report, adjacent }) {
 export function headerPath(route, { index = null, report = null, progress = null, adjacent = false, time = (iso) => iso, hasItem = () => false, hasArtifact = () => false, knows = () => false } = {}) {
 	if (!route) return [];
 	const options = { adjacent };
-	// R10.70: the Live page shows "Live" as its path.
-	if (route.screen === 'live') return [{ label: 'Live', href: '#live', record: false, time: null }];
 	const top = () => (adjacent ? headerPath({ screen: 'report', view: 'overview' }, { report, adjacent, time }) : [{ label: 'Tests', href: buildRoute({ screen: 'tests' }), record: false, time: null }]);
+	// R10.70: the Live page shows "Live" as its path. Next to an adjacent report the path starts at that run (R10.23), and it
+	// is the way back to the report.
+	if (route.screen === 'live') return [...(adjacent ? top() : []), { label: 'Live', href: '#live', record: false, time: null }];
 	if (route.screen === 'run') {
 		const href = buildRoute({ screen: 'run', runId: route.runId }, options);
 		const started = progress?.startedAt ?? null;
