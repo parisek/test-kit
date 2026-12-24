@@ -405,6 +405,14 @@ rc=0; "$HERE/gate-label.sh" 7 merged >/dev/null 2>&1 || rc=$?
 reset; echo gate/codex-changes > "$T/labels"
 "$HERE/gate-label.sh" 7 codex-pending >/dev/null && [ "$(cat "$T/labels")" = gate/codex-pending ] \
 	&& pass "label: one gate label replaces the other" || bad "label: replace"
+# from <labels on the PR> <arguments after the PR number...>: the labels after the call, on one line
+from() { printf '%s\n' $1 > "$T/labels"; shift; rc=0; "$HERE/gate-label.sh" 7 "$@" >/dev/null 2>&1 || rc=$?; got=$(sort "$T/labels" | paste -sd ' ' -); }
+from "gate/codex-changes gate/codex-pending lane:viewer" codex-approved --from codex-changes
+[ "$rc $got" = "0 gate/codex-approved gate/codex-pending lane:viewer" ] && pass "label: --from keeps a label that is not in the list" || bad "label: --from (exit $rc, $got)"
+from gate/codex-pending owner --from
+[ "$rc $got" = "0 gate/codex-pending gate/owner" ] && pass "label: --from without a state only adds the label" || bad "label: empty --from (exit $rc, $got)"
+from gate/codex-pending owner codex-pending
+[ "$rc $got" = "64 gate/codex-pending" ] && pass "label: an unknown option is a usage error" || bad "label: option (exit $rc, $got)"
 
 echo 7 > "$T/pending"
 printf '1\tNode 22\t1\tsuccess\n2\tlint\t1\tskipped\n' > "$T/checks"
@@ -453,10 +461,10 @@ chmod +x "$T/bin/fake-carry" "$T/bin/log-gate"
 # approved <exit code of the carry> [<option>]: one run of the queue over the approved PR
 approved() { rm -f "$T/carry-args" "$T/gated"; out=$(cd "$T/wt" && CARRY_RC=$1 CODEX_CARRY="$T/bin/fake-carry" CODEX_GATE="$T/bin/log-gate" CODEX_QUEUE_SETUP=true GATE_LABEL=true "$HERE/codex-queue.sh" ${2:-} 2>&1) || true; }
 approved 0 --dry-run
-[ "$(cat "$T/carry-args")" = 7 ] && grep -q '#7 .* the Codex record still counts' <<<"$out" && ! grep -q 'would review' <<<"$out" \
+[ "$(cat "$T/carry-args")" = '7 --unasked' ] && grep -q '#7 .* the Codex record still counts' <<<"$out" && ! grep -q 'would review' <<<"$out" \
 	&& pass "queue: a dry run only asks the carry and lists no review" || bad "queue: carry, dry run ($out)"
 approved 0
-[ "$(cat "$T/carry-args")" = '7 --post' ] && [ ! -f "$T/gated" ] && pass "queue: an approved head with a carried record gets its status and no review" || bad "queue: carry ($out)"
+[ "$(cat "$T/carry-args")" = '7 --post --unasked' ] && [ ! -f "$T/gated" ] && pass "queue: an approved head with a carried record gets its status and no review" || bad "queue: carry ($out)"
 for option in --dry-run ""; do
 	approved 3 "$option"
 	[ ! -f "$T/gated" ] && grep -q '#7 .* needs the owner, no new review' <<<"$out" && ! grep -q 'would review' <<<"$out" && pass "queue: a needs-owner record gets no new review (${option:-real run})" || bad "queue: carry exit 3 ($out)"

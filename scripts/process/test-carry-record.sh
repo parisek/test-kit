@@ -119,6 +119,7 @@ mkdir -p "$T/bin" "$T/api"
 cat > "$T/bin/gh" <<'FAKE'
 #!/usr/bin/env bash
 # Reads: files of $GH_T/api, one JSON array for each page. Writes: logged to $GH_T/posted. GH_BREAK names a write that fails.
+# GH_LATE is a label that somebody sets during the run.
 # GH_CLOUD=1 acts as the proxy of a cloud session: it adds a footer to a comment and refuses a status.
 [ "$1" = api ] || exit 1
 page() { case "$1" in *"&page=1") cat "$2" 2>/dev/null || echo '[]' ;; *"&page=2") cat "${2%.json}-2.json" 2>/dev/null || echo '[]' ;; *) echo '[]' ;; esac; }
@@ -137,9 +138,9 @@ case "$*" in
 		sha=${2##*/}; echo "status $sha" >> "$GH_T/posted"; cat > "$GH_T/status.json"
 		file="$GH_T/api/statuses-$sha.json"; [ -f "$file" ] || echo '[]' > "$file"
 		jq --slurpfile s "$GH_T/status.json" '$s + .' "$file" > "$GH_T/tmp" && mv "$GH_T/tmp" "$file"; echo '{}' ;;
-	*"-X DELETE"*) : ;;
+	*"-X DELETE"*) echo "${4##*/}" >> "$GH_T/deleted" ;;
 	*"/labels -f "*) [ "${GH_BREAK:-}" = label ] && exit 1; echo label >> "$GH_T/posted"; echo "${4#labels[]=}" > "$GH_T/label" ;;
-	*"/labels?"*) cat "$GH_T/label" ;;
+	*"/labels?"*) cat "$GH_T/label"; [ -z "${GH_LATE:-}" ] || echo "$GH_LATE" ;;
 	*"/comments?"*) page "$2" "$GH_T/api/comments.json" ;;
 	*"/issues/7/events?"*) page "$2" "$GH_T/api/events.json" ;;
 	*"/statuses?"*) sha=${2#*/commits/}; sha=${sha%%/*}; page "$2" "$GH_T/api/statuses-$sha.json" ;;
@@ -167,7 +168,7 @@ status() { # status <sha> <context> <state> <description> <url> [<time>]: one st
 # setup <head> <reviewed SHA> <left side of the reviewed diff> [<verdict>] [<tier>] [<layer>]
 # LOWER: the merge commit of the layer below, #5.
 setup() {
-	rm -f "$T/posted" "$T/comment.json" "$T/status.json" "$T/label" "$T"/api/*
+	rm -f "$T/posted" "$T/comment.json" "$T/status.json" "$T/label" "$T/deleted" "$T"/api/*
 	local state=success words="Codex: fits" context=review/codex
 	[ "${4:-fits}" = fits ] || { state=failure; words="Codex: $4, no approval"; }
 	[ -z "${6:-}" ] || context=review/codex-stack
@@ -325,6 +326,30 @@ on_head '.'; jq '[.[0]] + [.[1] | .id = 50 | .html_url = "u2" | .created_at = "2
 status "$GOOD" review/codex failure "Codex: conflicts, no approval (base $M0, rules $M0)" u2; no_carry "a rejection that somebody edits into a carried comment stops the carry" 'was edited'
 # The same edit in the second of the creation: the times are equal, so only the words of the status show the gate.
 edit comments.json '.[1].updated_at = .[1].created_at'; no_carry "a rejection that becomes a carried comment in the same second stops the carry" 'already ran on the later commit'
+# The carried comment has its status, and its text changes in the second of its creation. The status does not name the text.
+for change in 'sub("the change of this pull request is the same"; "it is fine")' 'sub("\"risk\":\"none\""; "\"risk\":\"low\"")' 'sub("\"verdict\":\"fits\""; "\"verdict\":\"needs-owner\"")'; do
+	setup "$GOOD" "$OLD" "$M0"; carry --post; first=$rc; rm "$T/posted"; carry; second=$rc; words=$out
+	edit comments.json ".[1].body |= $change"
+	if [ "$first$second" = 00 ] && grep -q 'is on the head .*, with its status' <<<"$words"; then no_carry "another text of a carried comment with its status does not count ($change)" 'another text than this script writes'
+	else bad "carry: a carried comment with its status (exit $first, $second): $words"; fi
+done
+# Somebody deletes the carried comment of a commit between the two heads. Its status then looks like a result of the gate.
+setup "$TWICE" "$OLD" "$M0"; status "$GOOD" review/codex success "Codex: fits, carried from ${OLD:0:7} (base $M1, rules $M2)" https://example.invalid/new
+no_carry "a carried status without its comment stops the carry" 'already ran on the later commit'
+
+# The label gate/codex-pending. A person who runs the script replaces the request. The queue does not (--unasked).
+asked() { setup "$1" "$OLD" "$M0"; edit pull.json '.labels += [{name: "gate/codex-approved"}, {name: "gate/codex-pending"}]'; }
+for head in "$GOOD" "$OLD"; do
+	asked "$head"; carry --post --unasked
+	[ "$rc" -eq 1 ] && [ ! -f "$T/posted" ] && grep -q 'asks for a review' <<<"$out" && pass "carry: --unasked leaves a request for a review (${head:0:7})" || bad "carry: --unasked (exit $rc): $out"
+done
+asked "$GOOD"; carry --post
+[ "$rc" -eq 0 ] && [ "$(cat "$T/deleted")" = gate%2Fcodex-pending ] && pass "carry: without --unasked the carried record replaces the request" || bad "carry: replaced request (exit $rc): $out"
+for late in codex-pending codex-changes owner; do
+	setup "$GOOD" "$OLD" "$M0"; edit pull.json '.labels += [{name: "gate/codex-approved"}]'; GH_LATE=gate/$late carry --post --unasked
+	[ "$rc" -eq 0 ] && [ -f "$T/label" ] && [ ! -f "$T/deleted" ] && pass "carry: the label gate/$late that somebody sets during the run stays" || bad "carry: late label $late (exit $rc): $out"
+done
+
 # The reviewer quotes the last line of a carried comment. The gate puts its own line after it.
 setup "$GOOD" "$OLD" "$M0"; newer "$OLD" conflicts
 edit comments.json '.[1].body += "\n\n---\n_Carried to `abcdef0` by `scripts/process/carry-record.mjs`._\n\n---\n_Codex review of `abcdef0`, run by `scripts/process/codex-gate.sh` on the owner'"'"'s machine._\n"'

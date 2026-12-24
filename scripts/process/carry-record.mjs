@@ -3,8 +3,9 @@
 // A merge of main into the branch changes the head SHA. Codex has nothing new to read when the new head is exactly what
 // git makes from the reviewed change and the new main. This script does that merge again, compares the trees and posts the
 // record for the new head. Codex does not run.
-// Usage: carry-record.mjs <pr-number> [--post]
-// Without --post it only prints the result. It needs git 2.41 or newer. Env: GH (the gh binary).
+// Usage: carry-record.mjs <pr-number> [--post] [--unasked]
+// Without --post it only prints the result. With --unasked it stops when the label gate/codex-pending asks for a review: the
+// queue uses it, because nobody chose the carry there. It needs git 2.41 or newer. Env: GH (the gh binary).
 // The exported functions are pure. Only main() and its helpers call git and gh, with argument lists, never through a shell.
 // A cloud agent cannot write a commit status. Then the comment stands without one, and a call without --post proves it again.
 // Exit: 0 the approval can move or is on the head, 3 the same for a record that is no approval (needs-owner), 1 it cannot,
@@ -71,6 +72,8 @@ export function changelogDifferences({ reviewedPatch, patch, text, mainText }) {
 	if (changedEntries(reviewedPatch).join('\n') !== entries.join('\n')) return [`${CHANGELOG}: the entries of this pull request changed.`];
 	// The second line of a longer entry could move under an entry of main.
 	if (entries.some((line) => !/^[+-]- /.test(line))) return [`${CHANGELOG}: a changed line is not an entry of one line.`];
+	// An entry of this pull request could cut a longer entry of main in two.
+	if (before.unreleased.some((line) => line.trim() !== '' && !line.startsWith('- ') && !GROUP_HEADING.test(line))) return [`${CHANGELOG}: the section [Unreleased] of main has an entry of more than one line.`];
 	return [];
 }
 
@@ -199,8 +202,8 @@ function treeDifferences({ reviewedBase, reviewed, base, sha }) {
 
 function main(argv) {
 	const [pr, ...options] = argv;
-	if (!/^\d+$/.test(pr ?? '') || options.some((option) => option !== '--post')) {
-		console.error('Usage: carry-record.mjs <pr-number> [--post]');
+	if (!/^\d+$/.test(pr ?? '') || options.some((option) => !['--post', '--unasked'].includes(option))) {
+		console.error('Usage: carry-record.mjs <pr-number> [--post] [--unasked]');
 		return 2;
 	}
 	const no = (message) => { console.log(`#${pr}: not carried: ${message}`); return 1; };
@@ -244,16 +247,45 @@ function main(argv) {
 	if (allPages(`repos/{owner}/{repo}/issues/${pr}/events`).some(rewritten)) return no('the branch was rewritten (force push) after the review started.');
 	const post = options.includes('--post');
 	const done = approved ? 0 : 3;
-	const setLabel = () => run(fileURLToPath(new URL('gate-label.sh', import.meta.url)), [pr, approved ? 'codex-approved' : 'owner']);
 	const labels = pull.labels.map((label) => label.name);
+	const gates = labels.filter((name) => name.startsWith('gate/'));
+	// Only the labels that this run read go away. A label that somebody sets meanwhile stays, such as a request for a review.
+	const setLabel = () => run(fileURLToPath(new URL('gate-label.sh', import.meta.url)), [pr, approved ? 'codex-approved' : 'owner', '--from', ...gates.map((name) => name.slice('gate/'.length))]);
+	if (options.includes('--unasked') && gates.includes('gate/codex-pending')) return no('the label gate/codex-pending asks for a review.');
 	const own = statusesOf(sha);
 	// The comment that an earlier run posted for this head.
 	const present = carried.find((entry) => entry.record.sha === sha);
 	const onHead = present ?? (record.sha === sha && !Object.hasOwn(record, 'layer') ? newest : undefined);
+	const otherText = 'the head has a carried record with another text than this script writes.';
+	// The start of the change on the head and the comment for it, or the reason why there is none.
+	const copy = () => {
+		const bases = git('merge-base', '--all', tip, sha).split('\n').filter(Boolean);
+		if (bases.length !== 1) return { reason: `the head has ${bases.length} merge bases with ${target}, not one.` };
+		const [base] = bases;
+		let lower = [];
+		if (Object.hasOwn(record, 'layer')) {
+			const number = record.layer.slice(1).split(' ')[0];
+			const below = api(`repos/{owner}/{repo}/pulls/${number}`);
+			if (below.merged !== true || !SHA.test(below.merge_commit_sha ?? '') || !isAncestor(below.merge_commit_sha, base)) return { reason: `the head does not hold the merge of #${number}, the layer below that Codex relied on.` };
+			// The files of the layers below as Codex read them, and those of the merge of the layer directly below.
+			const touched = new Set([
+				...changedFiles(git('merge-base', reviewed.base, base), reviewed.base),
+				...changedFiles(`${below.merge_commit_sha}^1`, below.merge_commit_sha),
+			]);
+			lower = changedFiles(reviewed.base, base).filter((path) => path !== CHANGELOG && touched.has(path));
+		}
+		return { base, comment: carriedComment(newest, { sha, base, reviewedBase: reviewed.base, lower }) };
+	};
 	if (onHead && reviewedAgainst(own, { url: onHead.url, record: onHead.record, approved })) {
+		// The status names the comment, not its text. GitHub gives the time of an edit in seconds, so "edited" can miss one.
+		if (present) {
+			fetch(target, sha, record.sha);
+			const { reason, comment } = copy();
+			if (reason || !holdsText(present, comment)) return no(reason ?? otherText);
+		}
 		console.log(`#${pr}: the Codex record (${record.verdict}) is on the head ${sha.slice(0, 7)}, with its status.`);
 		// The label of an approval is wrong here. Beside another gate label it stays: that one can be a decision of a person.
-		if (post && !approved && labels.filter((name) => name.startsWith('gate/')).join() === 'gate/codex-approved') setLabel();
+		if (post && !approved && gates.join() === 'gate/codex-approved') setLabel();
 		return done;
 	}
 	const blocking = labels.find((name) => name === 'gate/codex-changes' || (approved && name === 'gate/owner'));
@@ -278,27 +310,13 @@ function main(argv) {
 	const cited = (commit) => configuredFiles(conf, 'spec').flatMap((path) => requirementBlocks(show(commit, path), record.requirements)).join('\n');
 	if (cited(rules) !== cited(tip)) return no(`the specification of a cited requirement (${record.requirements.join(', ')}) changed on ${target} since the review.`);
 
-	const bases = git('merge-base', '--all', tip, sha).split('\n').filter(Boolean);
-	if (bases.length !== 1) return no(`the head has ${bases.length} merge bases with ${target}, not one.`);
-	const [base] = bases;
-	let lower = [];
-	if (Object.hasOwn(record, 'layer')) {
-		const number = record.layer.slice(1).split(' ')[0];
-		const below = api(`repos/{owner}/{repo}/pulls/${number}`);
-		if (below.merged !== true || !SHA.test(below.merge_commit_sha ?? '') || !isAncestor(below.merge_commit_sha, base)) return no(`the head does not hold the merge of #${number}, the layer below that Codex relied on.`);
-		// The files of the layers below as Codex read them, and those of the merge of the layer directly below.
-		const touched = new Set([
-			...changedFiles(git('merge-base', reviewed.base, base), reviewed.base),
-			...changedFiles(`${below.merge_commit_sha}^1`, below.merge_commit_sha),
-		]);
-		lower = changedFiles(reviewed.base, base).filter((path) => path !== CHANGELOG && touched.has(path));
-	}
+	const { reason, base, comment } = copy();
+	if (reason) return no(reason);
 	const reasons = treeDifferences({ reviewedBase: reviewed.base, reviewed: record.sha, base, sha });
-	for (const reason of reasons) console.log(`- ${reason}`);
+	for (const line of reasons) console.log(`- ${line}`);
 	if (reasons.length) return no(`the head is not the merge of ${target} and the change that Codex reviewed at ${record.sha.slice(0, 7)}.`);
 
-	const comment = carriedComment(newest, { sha, base, reviewedBase: reviewed.base, lower });
-	if (present && !holdsText(present, comment)) return no('the head has a carried record with another text than this script writes.');
+	if (present && !holdsText(present, comment)) return no(otherText);
 	console.log(`#${pr}: ${sha.slice(0, 7)} holds the same change as ${record.sha.slice(0, 7)} (${record.verdict}).${present ? ' The carried record is on the head.' : ''}`);
 	if (!post) return done;
 	const url = present?.url ?? send(`repos/{owner}/{repo}/issues/${pr}/comments`, { body: comment }).html_url;

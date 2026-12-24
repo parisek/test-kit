@@ -48,6 +48,7 @@ test('changelogDifferences accepts the new main plus the same entries, and nothi
 	assert.match(changelogDifferences({ ...base, text: '# Changelog\n' })[0], /exactly one section/);
 	const long = patch('+- mine', '+  second line');
 	assert.match(changelogDifferences({ ...base, reviewedPatch: long, patch: long, text: changelog('- mine\n- main\n  second line') })[0], /not an entry of one line/);
+	assert.match(changelogDifferences({ ...base, mainText: changelog('- main\n  second line'), text: changelog('- main\n- mine\n  second line') })[0], /main has an entry of more than one line/);
 });
 
 const record = (fields = {}) => ({
