@@ -34,10 +34,9 @@ const windowHeight = ref(typeof window === 'undefined' ? 0 : window.innerHeight)
 const frames = { a: null, b: null };
 const setFrame = (side) => (element) => { frames[side] = element; };
 const ratio = reactive({ a: 0, b: 0 });
-// `ready`: a ready message came, and the load of its page did not come yet.
-const ready = { a: false, b: false };
-// `waiting`: a load waits for its ready message (at most ANSWER_MS).
-const waiting = { a: false, b: false };
+// `started`: the page of the next load sent its first message. `loads`: the number of the last load of a side.
+const started = { a: false, b: false };
+const loads = { a: 0, b: 0 };
 const blocked = reactive({ a: false, b: false });
 // R10.74: Retry loads the frame of a side again with the same `src` (a new key makes a new frame).
 const retries = reactive({ a: 0, b: 0 });
@@ -127,7 +126,7 @@ function onMessage(event) {
 		if (!origins.value[side] || event.origin !== origins.value[side] || event.source !== frames[side]?.contentWindow) continue;
 		const data = event.data;
 		// A new page stands at its top: a swap must not send the position of the page before it.
-		if (data?.type === 'test-kit/live-ready') { ratio[side] = 0; answered(side); }
+		if (data?.type === 'test-kit/live-ready') answered(side, data.load);
 		if (data?.type === 'test-kit/live-scroll' && validRatio(data.ratio)) {
 			ratio[side] = data.ratio;
 			// R10.17 item 2 (#468): side by side with sync on, the other frame follows by ratio.
@@ -155,38 +154,34 @@ function scheduleSettle() {
 	}, Math.max(0, Math.min(...ends) - performance.now()) + 1);
 }
 // A page whose policy blocks the scroll script never says it is ready.
-// R10.74: a side whose frame fired `load` and sent no ready message within 10 seconds shows "Side did not answer".
-// A ready message that came before the `load` counts; a later one removes the state.
+// R10.74: a side whose frame fired `load` and gave no answer to that load within 10 seconds shows "Side did not answer".
+// A later answer removes the state.
 function retry(side, event) {
 	// The state and its button go away, so the focus moves to the pane that loads again (PRODUCT.md, Accessibility).
 	event.currentTarget.closest('figure')?.focus();
 	clearTimeout(timers[side]);
-	ready[side] = false;
-	waiting[side] = false;
+	started[side] = false;
 	blocked[side] = false;
 	ratio[side] = 0;
 	retries[side] += 1;
 }
-// The script sends one ready message while its page loads, so each load needs its own message: a page that the person
-// opens inside the frame can fail although the page before it answered. A message that comes while a load waits answers
-// that load and no other one (R10.74: "within 10 seconds after the load"). A message with no waiting load is early: it
-// counts for the load that follows. A message names no page, so when a page without the script sends the person on
-// within the 10 seconds, the message of the next page answers the wrong load, and the next page can show the state
-// although it answered. Retry clears that. The other choice, to keep such a message for the next load, hides a side
-// that is really silent.
-function answered(side) {
+// Each load asks its page with a number, and the answer carries that number (R10.18 item 6). So an answer of the page
+// before it never counts, and a page that answered never shows the state. The first message of a page has no number: a
+// page that starts takes the place of the page before it, so the wait and the state of that page end.
+function answered(side, load) {
+	if (load !== undefined && load !== loads[side]) return;
+	if (load === undefined) { ratio[side] = 0; started[side] = true; }
 	clearTimeout(timers[side]);
 	blocked[side] = false;
-	ready[side] = !waiting[side];
-	waiting[side] = false;
 }
 function loaded(side) {
 	clearTimeout(timers[side]);
-	waiting[side] = !ready[side];
-	ready[side] = false;
-	if (!waiting[side]) return;
-	ratio[side] = 0;
-	timers[side] = setTimeout(() => { waiting[side] = false; blocked[side] = true; }, ANSWER_MS);
+	// A page without the script tells only by its load that it stands at its top.
+	if (!started[side]) ratio[side] = 0;
+	started[side] = false;
+	loads[side] += 1;
+	timers[side] = setTimeout(() => { blocked[side] = true; }, ANSWER_MS);
+	post(side, { type: 'test-kit/live-load', load: loads[side] });
 }
 // R10.17 item 2: the space bar swaps only outside a form control, a link and a frame.
 function onKey(event) {
@@ -217,7 +212,7 @@ async function copy() {
 for (const side of ['a', 'b']) {
 	watch(() => `${sources.value[side]} ${choice.viewportId}`, () => {
 		clearTimeout(timers[side]);
-		ready[side] = false; waiting[side] = false; blocked[side] = false; ratio[side] = 0;
+		started[side] = false; blocked[side] = false; ratio[side] = 0;
 	});
 }
 watch(() => [choice.targetId, choice.sideA, choice.sideB, choice.viewportId], () => {

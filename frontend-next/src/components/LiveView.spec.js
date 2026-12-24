@@ -22,6 +22,15 @@ const mountLive = ({ props = {}, ...options }) => mount(LiveView, { ...options, 
 function respond(body, ok = true) {
 	return vi.fn(async () => ({ ok, headers: { get: () => 'application/json' }, json: async () => body }));
 }
+// A page of a side in its frame: `start` sends the first message of the scroll script, and from then on the page answers
+// each load that the viewer asks about, as src/server/live-rules.js does. `silent` is a page without the script.
+function sidePage(frame, port) {
+	const source = frame.element.contentWindow;
+	const say = (data) => window.dispatchEvent(new MessageEvent('message', { origin: `http://127.0.0.1:${port}`, source, data }));
+	let runs = false;
+	vi.spyOn(source, 'postMessage').mockImplementation((data) => { if (runs && data.type === 'test-kit/live-load') say({ type: 'test-kit/live-ready', load: data.load }); });
+	return { say, start() { runs = true; say({ type: 'test-kit/live-ready' }); }, silent() { runs = false; } };
+}
 // The page with the panel setting of the store, as the App gives it.
 function mountStored(props, options) {
 	const { state, dispatch } = createViewer({ storage: window.localStorage, hash: '#live', ...options });
@@ -290,8 +299,8 @@ describe('the Live page (R10.17, R10.70, R10.71, R10.76)', () => {
 		const wrapper = mountLive({ attachTo: document.body });
 		await flushPromises();
 		const [frameA, frameB] = wrapper.findAll('iframe');
-		// Side A says it is ready before its load: that counts.
-		window.dispatchEvent(new MessageEvent('message', { origin: 'http://127.0.0.1:4101', source: frameA.element.contentWindow, data: { type: 'test-kit/live-ready' } }));
+		// Side A runs the script: it answers its load.
+		sidePage(frameA, 4101).start();
 		await frameA.trigger('load');
 		await frameB.trigger('load');
 		vi.advanceTimersByTime(9900);
@@ -322,13 +331,12 @@ describe('the Live page (R10.17, R10.70, R10.71, R10.76)', () => {
 		vi.advanceTimersByTime(10100);
 		await flushPromises();
 		expect(wrapper.find('[data-live-unreachable=b]').exists()).toBe(true);
-		window.dispatchEvent(new MessageEvent('message', { origin: 'http://127.0.0.1:4102', source: again.element.contentWindow, data: { type: 'test-kit/live-ready' } }));
+		sidePage(again, 4102).start();
 		await flushPromises();
 		expect(wrapper.find('[data-live-unreachable=b]').exists()).toBe(false);
 		// A change of side B keeps the ready state of the frame of side A, which stays (a new frame of B starts again).
 		// Side A loads again (a navigation inside its frame) and answers; then side B changes.
 		await frameA.trigger('load');
-		window.dispatchEvent(new MessageEvent('message', { origin: 'http://127.0.0.1:4101', source: frameA.element.contentWindow, data: { type: 'test-kit/live-ready' } }));
 		await wrapper.findAll('.tk-live-pickers select')[2].setValue('staging');
 		await flushPromises();
 		vi.advanceTimersByTime(10100);
@@ -345,26 +353,27 @@ describe('the Live page (R10.17, R10.70, R10.71, R10.76)', () => {
 		const wrapper = mountLive({ attachTo: document.body });
 		await flushPromises();
 		const [frameA, frameB] = wrapper.findAll('iframe');
-		const ready = (frame, port) => window.dispatchEvent(new MessageEvent('message', { origin: `http://127.0.0.1:${port}`, source: frame.element.contentWindow, data: { type: 'test-kit/live-ready' } }));
+		const pageA = sidePage(frameA, 4101), pageB = sidePage(frameB, 4102);
 		const note = async (ms) => { vi.advanceTimersByTime(ms); await flushPromises(); return wrapper.find('[data-live-unreachable]').exists(); };
-		// The message comes before the load (side A) or just after it (side B).
-		ready(frameA, 4101);
+		// The first message comes before the load (side A) or just after it (side B).
+		pageA.start();
 		await frameA.trigger('load');
 		await frameB.trigger('load');
 		vi.advanceTimersByTime(50);
-		ready(frameB, 4102);
+		pageB.start();
 		expect(await note(15000)).toBe(false);
 		// The person opens a page inside frame A, and that page does not answer.
+		pageA.silent();
 		await frameA.trigger('load');
 		expect(await note(15000)).toBe(true);
 		// A new side B says nothing about side A, whose frame stays.
 		await wrapper.findAll('.tk-live-pickers select')[2].setValue('staging');
 		await flushPromises();
-		ready(wrapper.findAll('iframe')[1], 4103);
+		sidePage(wrapper.findAll('iframe')[1], 4103).start();
 		await wrapper.findAll('iframe')[1].trigger('load');
 		expect(await note(15000)).toBe(true);
-		// The next page of frame A answers before its load: the note goes away and stays away.
-		ready(frameA, 4101);
+		// The next page of frame A starts: the note goes away and stays away.
+		pageA.start();
 		expect(await note(100)).toBe(false);
 		await frameA.trigger('load');
 		expect(await note(15000)).toBe(false);
@@ -395,52 +404,32 @@ describe('the Live page (R10.17, R10.70, R10.71, R10.76)', () => {
 		vi.useRealTimers();
 	});
 
-	it('counts the ready message of a page that follows within a moment of the load before it (R10.74)', async () => {
+	it('counts an answer only for the load that asked (R10.74, R10.18 item 6)', async () => {
 		vi.useFakeTimers();
 		vi.stubGlobal('fetch', respond(index));
 		const wrapper = mountLive({ attachTo: document.body });
 		await flushPromises();
 		const frame = wrapper.findAll('iframe')[0];
-		const ready = () => window.dispatchEvent(new MessageEvent('message', { origin: 'http://127.0.0.1:4101', source: frame.element.contentWindow, data: { type: 'test-kit/live-ready' } }));
-		// Each page answers, before its load or just after it, and sends the person on at once.
-		for (const before of [true, false, true, true]) {
-			if (before) ready();
-			await frame.trigger('load');
-			vi.advanceTimersByTime(20);
-			if (!before) ready();
-			vi.advanceTimersByTime(20);
-		}
-		vi.advanceTimersByTime(15000);
-		await flushPromises();
-		expect(wrapper.find('[data-live-unreachable]').exists()).toBe(false);
-		wrapper.unmount();
-		vi.useRealTimers();
-	});
-
-	it('takes a late ready message for the load that waits, never for the next one (R10.74)', async () => {
-		vi.useFakeTimers();
-		vi.stubGlobal('fetch', respond(index));
-		const wrapper = mountLive({ attachTo: document.body });
-		await flushPromises();
-		const frame = wrapper.findAll('iframe')[0];
+		const page = sidePage(frame, 4101);
+		const blockedAfter = async (ms) => { vi.advanceTimersByTime(ms); await flushPromises(); return wrapper.find('[data-live-unreachable=a]').exists(); };
+		// A page without the script sends the person on within 10 s: the next page answers, so no state shows.
 		await frame.trigger('load');
-		vi.advanceTimersByTime(300);
-		window.dispatchEvent(new MessageEvent('message', { origin: 'http://127.0.0.1:4101', source: frame.element.contentWindow, data: { type: 'test-kit/live-ready' } }));
-		// The person opens another page in the frame. It never answers.
-		vi.advanceTimersByTime(2000);
+		expect(await blockedAfter(3000)).toBe(false);
+		page.start();
+		expect(await blockedAfter(50)).toBe(false);
 		await frame.trigger('load');
-		vi.advanceTimersByTime(9900);
-		await flushPromises();
-		expect(wrapper.find('[data-live-unreachable=a]').exists()).toBe(false);
-		vi.advanceTimersByTime(200);
-		await flushPromises();
-		expect(wrapper.find('[data-live-unreachable=a]').exists()).toBe(true);
-		// The next page answers before its load: the state goes away and stays away.
-		window.dispatchEvent(new MessageEvent('message', { origin: 'http://127.0.0.1:4101', source: frame.element.contentWindow, data: { type: 'test-kit/live-ready' } }));
+		expect(await blockedAfter(15000)).toBe(false);
+		// The next page is silent. A late answer or a late first message of the page before it does not count for its load.
+		page.silent();
 		await frame.trigger('load');
-		vi.advanceTimersByTime(10100);
-		await flushPromises();
-		expect(wrapper.find('[data-live-unreachable=a]').exists()).toBe(false);
+		page.say({ type: 'test-kit/live-ready', load: 2 });
+		expect(await blockedAfter(9900)).toBe(false);
+		expect(await blockedAfter(200)).toBe(true);
+		page.say({ type: 'test-kit/live-ready', load: 3 });
+		expect(await blockedAfter(0)).toBe(false);
+		page.say({ type: 'test-kit/live-ready' });
+		await frame.trigger('load');
+		expect(await blockedAfter(10100)).toBe(true);
 		wrapper.unmount();
 		vi.useRealTimers();
 	});

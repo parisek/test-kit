@@ -68,8 +68,8 @@ const ATLAS_REPORT = (() => {
 	return JSON.stringify(report);
 })();
 // R10.70: /live/ serves the build with a live.json of two side servers, as `serve --live` does. Each side page sends
-// the ready message of the scroll script (R10.18 item 6), so no side reads as not answering.
-const sidePage = (name) => `<!doctype html><title>${name}</title><body style="margin:0"><div style="height:3000px">${name}</div><script>parent.postMessage({ type: 'test-kit/live-ready' }, '*');</script>`;
+// the ready messages of the scroll script (R10.18 item 6), so no side reads as not answering.
+const sidePage = (name) => `<!doctype html><title>${name}</title><body style="margin:0"><div style="height:3000px">${name}</div><script>const say = (more) => parent.postMessage({ type: 'test-kit/live-ready', ...more }, '*'); addEventListener('message', (event) => { if (event.data?.type === 'test-kit/live-load') say({ load: event.data.load }); }); say();</script>`;
 // The third side has an id of 150 characters: it must wrap, not scroll the page (R10.22).
 // The side `quiet` sends no ready message: after 10 s the page shows "Side did not answer" (R10.74).
 const sides = await Promise.all(['local', 'production', `s${'x'.repeat(149)}`, 'quiet'].map(async (name) => {
