@@ -9,12 +9,15 @@ import { unreadNewer } from '../state/tests-model.js';
 import AllowlistRows from './AllowlistRows.vue';
 import RunStrip from './RunStrip.vue';
 
-// `history` is the state of the walk (state/viewer.js). `running` says that a run is running now (R10.24).
+// `history` is the state of the walk (state/viewer.js). Next to an adjacent report.json it holds that report only, and a
+// part that needs history says so (R10.60). `error` says why that report cannot be read. `running` says that a run is running now (R10.24).
 const props = defineProps({
-	index: { type: Object, required: true },
+	index: { type: Object, default: null },
 	history: { type: Object, default: null },
 	id: { type: String, required: true },
 	running: { type: Boolean, default: false },
+	adjacent: { type: Boolean, default: false },
+	error: { type: String, default: null },
 });
 // R10.67: an id that the last finished run does not hold opens Tests with a notice.
 const emit = defineEmits(['missing']);
@@ -37,7 +40,7 @@ function tabKey(event) {
 	event.currentTarget.querySelector(`[data-tab=${tab.value}]`)?.focus();
 }
 const timeOf = (reportId) => {
-	const at = props.index.reports.find((row) => row.id === reportId)?.createdAt;
+	const at = props.index?.reports.find((row) => row.id === reportId)?.createdAt;
 	return at ? clockTime(at) : null;
 };
 const STATE_WORD = { 'not-recorded': 'not recorded' };
@@ -46,7 +49,11 @@ const STATE_WORD = { 'not-recorded': 'not recorded' };
 <template>
 	<section class="tk-component tk-page" data-screen="page">
 		<h1><span class="tk-record">{{ id }}</span></h1>
-		<section v-if="!ready" class="tk-state" data-state="loading" aria-busy="true">
+		<section v-if="error" class="tk-state" data-state="error">
+			<h2>The report cannot be read</h2>
+			<p>{{ error }}</p>
+		</section>
+		<section v-else-if="!ready" class="tk-state" data-state="loading" aria-busy="true">
 			<span class="sr-only">Loading</span>
 			<div v-for="n in 4" :key="n" class="tk-skeleton" aria-hidden="true"></div>
 		</section>
@@ -59,8 +66,9 @@ const STATE_WORD = { 'not-recorded': 'not recorded' };
 		<template v-else>
 			<p v-if="view.title" class="tk-muted" data-title>{{ view.title }}</p>
 			<p v-if="view.liveHref" class="tk-open-live"><a :href="view.liveHref" data-open-live>Open in Live</a></p>
-			<p class="tk-muted tk-lead" data-last-finished>Results of the last finished run (<span class="tk-record" :title="view.generated">{{ clockTime(view.generated) }}</span>): <span class="tk-verdict" :data-status="view.view.status"><span class="tk-dot" aria-hidden="true"></span>{{ view.view.word }}</span><span v-if="view.view.incomplete" class="tk-incomplete" :title="view.view.incomplete"> incomplete</span>.<template v-if="running"> A run is running now: this shows the last finished run.</template></p>
+			<!-- Above the result (R10.60): a reader meets the unread newer report before the class of the older one. -->
 			<p v-for="item in unread" :key="item.id" class="tk-notice" role="status" data-unread>The report of <span v-if="item.createdAt" class="tk-record" :title="item.createdAt">{{ clockTime(item.createdAt) }}</span><span v-else class="tk-record">{{ item.id }}</span> could not be read. This shows an older run.</p>
+			<p class="tk-muted tk-lead" data-last-finished>Results of {{ adjacent ? 'this report' : 'the last finished run' }} (<span class="tk-record" :title="view.generated">{{ clockTime(view.generated) }}</span>): <span class="tk-verdict" :data-status="view.view.status"><span class="tk-dot" aria-hidden="true"></span>{{ view.view.word }}</span><span v-if="view.view.incomplete" class="tk-incomplete" :title="view.view.incomplete"> incomplete</span>.<template v-if="running"> A run is running now: this shows the last finished run.</template></p>
 			<p v-if="history.reportsOmitted" class="tk-notice" role="status" data-omitted>{{ history.reportsOmitted }} older {{ history.reportsOmitted === 1 ? 'report was' : 'reports were' }} not read: the history reads at most 64 MiB of reports.</p>
 			<div class="tk-tabs" role="tablist" aria-label="Page view" data-tabs @keydown="tabKey">
 				<button v-for="[key, label] in TABS" :id="`page-tab-${key}`" :key="key" type="button" role="tab" class="tk-tab" :aria-selected="tab === key ? 'true' : 'false'" aria-controls="page-panel" :tabindex="tab === key ? 0 : -1" :data-tab="key" @click="tab = key">{{ label }}</button>
@@ -103,7 +111,7 @@ const STATE_WORD = { 'not-recorded': 'not recorded' };
 									</tbody>
 								</table>
 							</div>
-							<p v-if="side.omitted" class="tk-muted" data-omitted-items>{{ side.omitted }} {{ side.items.length ? 'more ' : '' }}{{ side.omitted === 1 ? 'component is' : 'components are' }} not in this report, so their results are not shown here: a report keeps at most 500 components for each side and 20000 in all. Open Tests to see each component of the styleguide.</p>
+							<p v-if="side.omitted" class="tk-muted" data-omitted-items>{{ side.omitted }} {{ side.items.length ? 'more ' : '' }}{{ side.omitted === 1 ? 'component is' : 'components are' }} not in this report, so their results are not shown here: a report keeps at most 500 components for each side and 20000 in all.<template v-if="!adjacent"> Open Tests to see each component of the styleguide.</template></p>
 						</section>
 					</template>
 				</template>
@@ -149,8 +157,9 @@ const STATE_WORD = { 'not-recorded': 'not recorded' };
 						<span class="tk-record tk-muted">{{ view.timeText }}</span>
 						<span v-if="view.time.slower" class="tk-slower">slower than usual</span>
 					</div>
-					<RunStrip :strip="view.strip" :time-of="timeOf" :label="`Run strip of ${id}`" />
-					<p class="tk-muted" data-gap-note>A report of the history that could not be read is a gap mark ("not read").</p>
+					<p v-if="adjacent" class="tk-muted" data-needs-store>The run strip needs the store of the project.</p>
+					<RunStrip v-else :strip="view.strip" :time-of="timeOf" :label="`Run strip of ${id}`" />
+					<p v-if="!adjacent" class="tk-muted" data-gap-note>A report of the history that could not be read is a gap mark ("not read").</p>
 					<p class="tk-muted" data-time-note>Time is measured on the machine of each run. Slower than usual is a change of time, never a verdict.</p>
 				</template>
 			</div>

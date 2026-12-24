@@ -138,7 +138,8 @@ const cause = (value, origin = null) => ({ cause: value, pages: 0, nodes: null, 
 
 function classLayer(report, id, sidecars) {
 	const byPage = [], cells = [], causes = causeList();
-	let folded = 0, notRead = 0, notRecorded = 0;
+	const foldedPages = [], unread = new Set();
+	let notRead = 0, notRecorded = 0;
 	const scoped = id === 'readability' ? { ...report, findings: report.findings.filter((finding) => finding.artifact === 'content' && READABILITY_CHECKS.includes(finding.checkId)) } : report;
 	const kinds = id === 'speed' ? ['lighthouse'] : LAYER_ARTIFACTS;
 	for (const entry of pagesOf(report)) {
@@ -148,16 +149,16 @@ function classLayer(report, id, sidecars) {
 			const result = id === 'readability' ? readabilityCell(report, scoped, entry, row) : artifactsCell(report, entry, row, kinds);
 			if (!result) continue;
 			if (!result.recorded) { notRecorded++; whole = false; continue; }
-			let facts = null, unread = false;
+			let facts = null, missed = false;
 			if (id === 'speed') {
 				const src = sidecarPath(id, row), key = keyOf(entry.id, row.id);
 				facts = sidecars.has(key) ? speedFactsOf(sidecars.get(key)) : null;
-				if (src !== null && !facts) { notRead++; whole = false; unread = true; }
+				if (src !== null && !facts) { notRead++; whole = false; missed = true; unread.add(key).add(keyOf(entry.id, null)); }
 				else if (src === null && result.cell.state === 'complete') { notRecorded++; whole = false; }
 			}
 			// R10.85: a cell that was not read shows "not read", never a match. It keeps a finding of the report.
 			const value = result.cell.class;
-			if (unread) Object.assign(result.cell, { class: value === 'match' ? null : value, state: worstState([result.cell.state, 'not-read']) });
+			if (missed) Object.assign(result.cell, { class: value === 'match' ? null : value, state: worstState([result.cell.state, 'not-read']) });
 			found.push(result.cell);
 			// R10.80: a result that is not `match` is an exception, also a cell that was not measured.
 			if (value !== 'match') byPage.push({ targetId: entry.id, viewportId: row.id, cell: result.cell, facts });
@@ -173,15 +174,16 @@ function classLayer(report, id, sidecars) {
 		}
 		if (!found.length) continue;
 		cells.push({ targetId: entry.id, class: worstClass(found.map((cell) => cell.class)), state: worstState(found.map((cell) => cell.state)), checks: [...new Set(found.flatMap((cell) => cell.checks))] });
-		if (whole && found.every((cell) => cell.class === 'match')) folded++;
+		if (whole && found.every((cell) => cell.class === 'match')) foldedPages.push(entry.id);
 	}
 	byPage.sort((x, y) => rank(x.cell.class) - rank(y.cell.class) || y.cell.checks.length - x.cell.checks.length);
-	return { byPage, byCause: causes.list(), cells, uncomputed: [], folded, notRead, notRecorded };
+	return { byPage, byCause: causes.list(), cells, uncomputed: [], folded: foldedPages.length, foldedPages, unread, notRead, notRecorded };
 }
 
 function contrastLayer(report, sidecars) {
 	const byPage = [], cells = [], uncomputed = [], causes = causeList();
-	let folded = 0, notRead = 0, notRecorded = 0;
+	const foldedPages = [], unread = new Set();
+	let notRead = 0, notRecorded = 0;
 	for (const entry of pagesOf(report)) {
 		const found = [];
 		for (const row of entry.viewports) {
@@ -191,7 +193,7 @@ function contrastLayer(report, sidecars) {
 			found.push(cell);
 			// R6.47: an artifact that is not complete holds no contrast, so it reads as "not recorded".
 			const complete = artifactState(entry, row.id, 'a11y') === 'complete';
-			if (complete && sidecarPath('contrast', row) !== null && !sidecars.has(key)) { cell.state = 'not-read'; notRead++; continue; }
+			if (complete && sidecarPath('contrast', row) !== null && !sidecars.has(key)) { cell.state = 'not-read'; notRead++; unread.add(key).add(keyOf(entry.id, null)); continue; }
 			const contrast = complete ? readContrast(sidecars.get(key)?.contrast) : null;
 			if (!contrast) { cell.state = 'not-recorded'; notRecorded++; continue; }
 			cell.omitted = contrast.omitted;
@@ -214,10 +216,10 @@ function contrastLayer(report, sidecars) {
 		const page = { state: ['not-read', 'not-recorded'].find((state) => found.some((cell) => cell.state === state)) ?? 'complete',
 			violations: sum('violations'), lowestRatio: found.reduce((best, cell) => low(best, cell.lowestRatio), null), uncomputed: sum('uncomputed'), omitted: sum('omitted') };
 		cells.push({ targetId: entry.id, ...page });
-		if (page.state === 'complete' && !page.violations && !page.uncomputed && !page.omitted) folded++;
+		if (page.state === 'complete' && !page.violations && !page.uncomputed && !page.omitted) foldedPages.push(entry.id);
 	}
 	byPage.sort((x, y) => y.cell.violations - x.cell.violations || (x.cell.lowestRatio ?? Infinity) - (y.cell.lowestRatio ?? Infinity) || 0);
-	return { byPage, byCause: causes.list(), cells, uncomputed, folded, notRead, notRecorded };
+	return { byPage, byCause: causes.list(), cells, uncomputed, folded: foldedPages.length, foldedPages, unread, notRead, notRecorded };
 }
 
 // R10.84: the two facts of the index entry of `site-files`. A value is null when the comparison did not finish, so it
@@ -229,13 +231,18 @@ function siteFilesOf(report) {
 	return { changed: complete ? index.diff?.changed ?? null : null, absent: complete && Number.isSafeInteger(absent) && absent >= 0 ? absent : null };
 }
 
+// Says that a sidecar of the page, or of one cell of it, was not read, also when a worse measurement state hides that
+// (R10.85).
+export const unreadIn = (model, targetId, viewportId = null) => model.unread.has(keyOf(targetId, viewportId));
+
 // R11.33: one layer of a report, with no cut. `sidecars` is the result of `readLayerSidecars`; `readability` and
-// `health` read none. The caller bounds the lists.
+// `health` read none. The caller bounds the lists. `foldedPages` (the pages of the folded line) and `unread` (see
+// `unreadIn`) are for the viewer: the answer of `query --layer` holds the fields of R11.33 only.
 export function siteLayer(report, id, sidecars = new Map()) {
 	if (!LAYER_IDS.includes(id)) throw new Error('Unknown site layer.');
 	const notSelected = notSelectedOf(report, id);
 	const siteFiles = id === 'health' ? siteFilesOf(report) : null;
-	if (!layerSelected(report, id)) return { layer: id, state: 'not-selected', byPage: [], byCause: [], cells: [], uncomputed: [], siteFiles, folded: 0, notRead: 0, notRecorded: 0, notSelected };
+	if (!layerSelected(report, id)) return { layer: id, state: 'not-selected', byPage: [], byCause: [], cells: [], uncomputed: [], siteFiles, folded: 0, foldedPages: [], unread: new Set(), notRead: 0, notRecorded: 0, notSelected };
 	const result = id === 'contrast' ? contrastLayer(report, sidecars) : classLayer(report, id, sidecars);
 	// The layer has no data at all: each cell of it was written before its rule, or without it (principle 1).
 	const cellCount = pagesOf(report).flatMap((entry) => entry.viewports).filter((row) => (id === 'contrast' ? row.artifacts?.a11y : id === 'speed' ? row.artifacts?.lighthouse : id === 'readability' ? row.artifacts?.content : false)).length;

@@ -87,6 +87,24 @@ describe('App frame (R10.22, R10.28)', () => {
 		const wrapper = await open('#live');
 		expect(wrapper.find('[data-live-comparison]').text()).toContain('Last comparison:');
 		expect(wrapper.find('[data-live-panel]').text()).toContain('card');
+		expect(wrapper.find('[data-live-panel] a.tk-record').attributes('href')).toBe('#component/button');
+		wrapper.unmount();
+	});
+	it('writes a change on Live through the action list: one history entry for a change, none for a swap (R10.7, R10.17 item 5)', async () => {
+		const live = { sides: [{ id: 'local', origin: 'http://127.0.0.1:4101' }, { id: 'production', origin: 'http://127.0.0.1:4102' }], targets: [{ id: 'home', paths: { local: '/', production: '/' } }], viewports: [{ id: 'desktop', width: 1440, height: 900 }] };
+		vi.stubGlobal('fetch', vi.fn(async (path) => (String(path).endsWith('live.json')
+			? { ok: true, status: 200, headers: { get: () => 'application/json' }, json: async () => live } : { status: 404, text: async () => '' })));
+		const wrapper = await open('#live');
+		await flushPromises();
+		const length = window.history.length;
+		await wrapper.find('.tk-live-pickers label:nth-of-type(6) select').setValue('window');
+		expect(window.location.hash).toContain('height=window');
+		expect(window.history.length).toBe(length + 1);
+		document.body.dispatchEvent(new KeyboardEvent('keydown', { key: ' ', bubbles: true }));
+		await flushPromises();
+		expect(window.location.hash).toContain('show=b');
+		expect(window.history.length).toBe(length + 1);
+		expect(wrapper.find('nav a[aria-current=page]').text()).toBe('Live');
 		wrapper.unmount();
 	});
 	it('shows the navigation Tests, Runs, Live and the theme toggle', async () => {
@@ -811,6 +829,11 @@ describe('Component (R10.64, R10.67)', () => {
 		const wrapper = await open('#component/card');
 		expect(wrapper.findAll('[data-unread]').length).toBe(1);
 		wrapper.unmount();
+		// Page shows its result in the first line, so the notice stands above it.
+		const page = await open('#page/home');
+		const order = page.findAll('[data-unread], [data-last-finished]').map((el) => (el.attributes('data-unread') === undefined ? 'result' : 'unread'));
+		expect(order).toEqual(['unread', 'result']);
+		page.unmount();
 	});
 	it('opens Tests with a notice that names an unknown id', async () => {
 		serve({ 'index.json': index, [`reports/${ONE}/report.json`]: V4 });
@@ -846,6 +869,45 @@ describe('Page (R10.65, R10.67)', () => {
 		await wrapper.vm.$nextTick();
 		expect(wrapper.find('[data-screen=tests]').exists()).toBe(true);
 		expect(wrapper.find('[data-notice]').text()).toBe('The last finished run has no page “about”. Tests opens instead.');
+		wrapper.unmount();
+	});
+});
+
+describe('Component and Page next to an adjacent report.json (R10.60)', () => {
+	it('opens a component without history and links the evidence of the report', async () => {
+		serve({ 'report.json': V4 });
+		const wrapper = await open('#component/card');
+		expect(wrapper.find('[data-last-finished]').text()).toContain('Results of this report');
+		await wrapper.find('[data-tab=where]').trigger('click');
+		expect(wrapper.find('[data-side=b] a').attributes('href')).toBe('#page/home');
+		wrapper.unmount();
+	});
+	it('opens a page from its item and says what needs the store', async () => {
+		serve({ 'report.json': V4 });
+		const evidence = await open('#evidence/home/desktop');
+		expect(evidence.find('[data-item-link]').attributes('href')).toBe('#page/home');
+		evidence.unmount();
+		const wrapper = await open('#page/home');
+		expect(wrapper.find('[data-map="desktop-b"] [data-component=card] a').attributes('href')).toBe('#component/card');
+		await wrapper.find('[data-tab=tests]').trigger('click');
+		expect(wrapper.find('[data-test=screenshot] a').attributes('href')).toBe('#evidence/home/desktop/screenshot');
+		await wrapper.find('[data-tab=history]').trigger('click');
+		expect(wrapper.find('[data-needs-store]').text()).toBe('The run strip needs the store of the project.');
+		expect(wrapper.find('[data-strip]').exists()).toBe(false);
+		wrapper.unmount();
+	});
+	it('opens the Finished run with a notice that names an unknown id (R10.67)', async () => {
+		serve({ 'report.json': V4 });
+		const wrapper = await open('#page/about');
+		await wrapper.vm.$nextTick();
+		expect(wrapper.find('[data-notice]').text()).toBe('The report has no page “about”. The report opens instead.');
+		expect(wrapper.find('[data-screen=page]').exists()).toBe(false);
+		wrapper.unmount();
+	});
+	it('says why a report that the viewer refuses has no page', async () => {
+		serve({ 'report.json': { schemaVersion: 99 } });
+		const wrapper = await open('#page/home');
+		expect(wrapper.find('[data-state=error]').exists()).toBe(true);
 		wrapper.unmount();
 	});
 });

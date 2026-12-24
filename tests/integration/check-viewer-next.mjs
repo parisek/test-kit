@@ -495,8 +495,15 @@ try {
 		assert.deepEqual(await page.locator('[data-path] a').allTextContents(), ['Live'], 'the path of the Live page is "Live" (R10.70)');
 		assert.deepEqual(await page.locator('iframe').evaluateAll((frames) => frames.map((frame) => frame.getAttribute('src'))), [`${sides[0].origin}/`, `${sides[1].origin}/start`]);
 		await page.frameLocator('iframe >> nth=1').locator('body').waitFor();
-		await page.waitForTimeout(2500);
-		assert.equal(await page.locator('[data-live-unreachable]').count(), 0, `both sides answer the scroll script at ${width} px`);
+		// R10.74: the state comes 10 s after the load, so the clock of a page of its own goes past that limit.
+		const timed = await browser.newPage({ viewport: { width, height: 800 } });
+		await timed.clock.install();
+		await timed.goto(`${url}live/#live/home/local/production/desktop?layout=side-by-side`);
+		for (const n of [0, 1]) await timed.frameLocator(`iframe >> nth=${n}`).locator('body').waitFor();
+		await timed.waitForLoadState('load');
+		await timed.clock.runFor(10500);
+		assert.equal(await timed.locator('[data-live-unreachable]').count(), 0, `both sides answer the scroll script at ${width} px`);
+		await timed.close();
 		// A side page that scrolls to its own element moves inside its frame; the frame stays at the corner of its box (R10.17 item 3).
 		await page.frameLocator('iframe >> nth=0').locator('body').evaluate((body) => {
 			const mark = document.createElement('i');

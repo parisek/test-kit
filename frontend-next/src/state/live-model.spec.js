@@ -65,8 +65,8 @@ describe('the components panel of the Live page (R10.72)', () => {
 		const odd = componentsPanel({ ...at(report()), row: { id: 'desktop', components: { b: { state: 'complete', items: [{ id: 'a b', count: 1 }, { id: '__proto__', count: 2 }, { id: 'x', count: 'many' }] } } } }, sides('local', 'x')).sides[0];
 		expect(odd.items).toEqual([{ id: '__proto__', count: 2, href: '#component/__proto__' }]);
 	});
-	it('gives no component link next to an adjacent report.json (R10.26)', () => {
+	it('links the component next to an adjacent report.json too (R10.72, R10.60)', () => {
 		const found = comparisonOf({ adjacentReport: report() }, 'home', 'desktop');
-		expect(componentsPanel(found, sides('local', 'production'), { adjacent: true }).sides[0].items[0].href).toBe(null);
+		expect(componentsPanel(found, sides('local', 'production')).sides[0].items[0].href).toBe('#component/button');
 	});
 });
