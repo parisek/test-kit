@@ -1,6 +1,6 @@
 <script setup>
 // Page (R10.65, R10.66, R10.67, #577): one page target of the last finished run, with the tabs Structure, Tests and
-// History. The facts come from src/report/page.js, which `tests --page` uses too (R11.32).
+// History. The facts come from src/report/page.js. `tests --page` shares the component map (R11.32).
 // Report data is untrusted text: only text nodes. Links come from buildRoute.
 import { computed, ref, watch } from 'vue';
 import { clockTime } from '../state/time.js';
@@ -58,8 +58,9 @@ const STATE_WORD = { 'not-recorded': 'not recorded' };
 		<section v-else-if="view.missing" class="tk-state" data-state="loading" aria-busy="true"><span class="sr-only">Loading</span></section>
 		<template v-else>
 			<p v-if="view.title" class="tk-muted" data-title>{{ view.title }}</p>
-			<p class="tk-muted tk-lead" data-last-finished>Results of the last finished run (<span class="tk-record" :title="view.generated">{{ clockTime(view.generated) }}</span>): <span class="tk-verdict" :data-status="view.view.status"><span class="tk-dot" aria-hidden="true"></span>{{ view.view.word }}</span><span v-if="view.view.incomplete" class="tk-incomplete" :title="view.view.incomplete"> incomplete</span>.<template v-if="running"> A run is running now: this shows the last finished run.</template></p>
+			<!-- Above the result (R10.60): a reader meets the unread newer report before the class of the older one. -->
 			<p v-for="item in unread" :key="item.id" class="tk-notice" role="status" data-unread>The report of <span v-if="item.createdAt" class="tk-record" :title="item.createdAt">{{ clockTime(item.createdAt) }}</span><span v-else class="tk-record">{{ item.id }}</span> could not be read. This shows an older run.</p>
+			<p class="tk-muted tk-lead" data-last-finished>Results of the last finished run (<span class="tk-record" :title="view.generated">{{ clockTime(view.generated) }}</span>): <span class="tk-verdict" :data-status="view.view.status"><span class="tk-dot" aria-hidden="true"></span>{{ view.view.word }}</span><span v-if="view.view.incomplete" class="tk-incomplete" :title="view.view.incomplete"> incomplete</span>.<template v-if="running"> A run is running now: this shows the last finished run.</template></p>
 			<p v-if="history.reportsOmitted" class="tk-notice" role="status" data-omitted>{{ history.reportsOmitted }} older {{ history.reportsOmitted === 1 ? 'report was' : 'reports were' }} not read: the history reads at most 64 MiB of reports.</p>
 			<div class="tk-tabs" role="tablist" aria-label="Page view" data-tabs @keydown="tabKey">
 				<button v-for="[key, label] in TABS" :id="`page-tab-${key}`" :key="key" type="button" role="tab" class="tk-tab" :aria-selected="tab === key ? 'true' : 'false'" aria-controls="page-panel" :tabindex="tab === key ? 0 : -1" :data-tab="key" @click="tab = key">{{ label }}</button>
