@@ -10,7 +10,7 @@
     "requirements": { "type": "array", "items": { "type": "string" }, "description": "R-numbers from the base specification, or [\"none\"]." },
     "default_behavior": { "type": "string", "description": "none, or the changed default." },
     "evidence": { "type": "array", "items": { "type": "string" }, "description": "What you read and ran." },
-    "unverified": { "type": "array", "items": { "type": "string" }, "description": "What you could not check, or [\"none\"]." },
+    "unverified": { "type": "array", "items": { "type": "string" }, "description": "What you could not check, and each clause of a cited requirement that the diff leaves out, or [\"none\"]." },
     "security": { "type": "string", "description": "none, or the path and the reason." },
     "unexpected_files": { "type": "string", "description": "none, or the paths." },
     "tests": { "type": "string", "pattern": "^(present|docs-only|none: .+)$", "description": "Exactly present, docs-only, or none: <reason>." },

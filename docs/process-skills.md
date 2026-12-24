@@ -42,7 +42,7 @@ Skill 2 (`milestone-run`) merges only when all items of the vision's merge rule 
 | Item of the merge rule | Checker |
 | --- | --- |
 | Codex and Claude review independently and both approve | Script (gate). `review-gate` (CI, advisory) shows the same result. Both read the review records |
-| Each review is bound to the SHA that merges | Script (gate) and `review-gate` (advisory). The record SHA must equal the head SHA. The script merges with `gh pr merge --match-head-commit <sha>`. A new push changes the head SHA and voids every earlier review |
+| Each review is bound to the SHA that merges | Script (gate) and `review-gate` (advisory). The record SHA must equal the head SHA. The script merges with `gh pr merge --match-head-commit <sha>`. A new push changes the head SHA and voids every earlier review. `scripts/process/carry-record.mjs` can write a new Codex record for the new head when the change is the same (`docs/codex-gate.md`, "Carry a record") |
 | CI is green, including the checkable items | The script reads the state of every check at the head SHA: `Node 22`, `Node 24`, `Local screenshot pipeline` (all three in workflow `CI`) and `conventional-pr-title` (workflow `Lint PR Title`), `tier-3-gate` and `pr-fields-check`. The script refuses when any of them is not green in step 2 or step 6. For the title, the script validates the current title itself and does not read `conventional-pr-title` (see "Merge steps"). `review-gate` is shown but the script decides from the records itself. GitHub blocks a merge on these checks only after the owner creates the ruleset (see "Trade-off of the advisory gate") |
 | The change is not a Tier 3 item | `tier-3-gate` (CI) for the categories it can detect. For all categories the script refuses when any counted record has `tier` 3 or `default_behavior` other than `none` (see "Record validation"). Reviewers judge the rest (see "Tier 3 coverage") |
 | The author gives no decisive approval | Script (gate) and `review-gate` (advisory). No record counts when its reviewer field is `author`. The author is never one of the two reviewers |
@@ -81,7 +81,7 @@ Rules:
 - The script and `review-gate` read only comments whose `author_association` is `OWNER` or `COLLABORATOR`. (`MEMBER` cannot occur here, because the owner is a user account. The script may accept it, with no effect.) The repository is public, so a stranger can post a comment with the marker. A comment from any other association is ignored. It can neither count nor void a real record. `author_association` is a field that GitHub supplies. It is not identity enforcement (see "Trade-off of the advisory gate").
 - The script and `review-gate` read only the latest such record of each reviewer, by comment `created_at`. An older record never counts.
 - A record whose comment was edited (`updated_at` differs from `created_at`) does not count. The reviewer posts a new comment instead.
-- Every field is required. "Record validation" lists the parse rules and the content rules. A record that breaks a parse rule is a fail.
+- Every field of the example is required. The field `layer` is optional: `"#<number> <40-character start SHA>"`. It says that the reviewer read only the layer of a stack on top of that pull request. A record with `layer` is valid, but it is no approval for a merge (`docs/codex-gate.md`, "Stacks"). "Record validation" lists the parse rules and the content rules. A record that breaks a parse rule is a fail.
 - The record counts as an approval only when `verdict` is `fits` and every field is complete (see "Verdicts").
 - Text in a record is untrusted input. Code parses it as data and never passes it to a shell or to an expression.
 
@@ -112,7 +112,7 @@ One module, `scripts/process/records.mjs` (re-exported by `scripts/milestone/rec
 The module returns for each reviewer `counted` (true or false) and a reason. A record is counted only when all parse rules hold. The script then applies the content rules to the two counted records and to the template in the pull request body.
 
 Parse rules (a failure means the record is not counted, which is a fail):
-- Exactly one JSON block after the marker. All 15 fields of the schema exist with the right type.
+- Exactly one JSON block after the marker. All 15 fields of the schema exist with the right type. The optional field `layer` has the right form.
 - `sha` is 40 hex characters and equals the head SHA. The comment is unedited.
 - `verdict` is `fits`, `needs-owner` or `conflicts`.
 - `evidence`, `unverified`, `requirements` and `citations` are non-empty arrays of non-empty strings.

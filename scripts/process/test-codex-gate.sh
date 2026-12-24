@@ -46,7 +46,7 @@ case "$1 $2" in
 	"pr view")
 		case "$*" in
 			*headRefOid*) [ "${GH_STALE:-0}" = 1 ] && echo 0000000000000000000000000000000000000000 || echo "$HEAD_SHA" ;;
-			*baseRefName*) echo main ;;
+			*baseRefName*) echo "${GH_BASE:-main}" ;;
 			*) exit 1 ;;
 		esac ;;
 	"pr comment")
@@ -57,14 +57,27 @@ case "$1 $2" in
 		echo "https://example.invalid/comment" ;;
 	"api "*)
 		case "$*" in
-			*"/statuses/"*" -f state="*) for a in "$@"; do case "$a" in state=*) echo "${a#state=}" >> "$GH_T/statuses" ;; esac; done ;;
+			*"/statuses/"*" -f state="*)
+				for a in "$@"; do case "$a" in
+					state=*) echo "${a#state=}" >> "$GH_T/statuses" ;;
+					context=* | description=*) echo "$a" >> "$GH_T/status-fields" ;;
+				esac; done ;;
+			# The open PR of one branch: $GH_T/pulls/<branch>.json, read with the jq filter of the caller.
+			*"/pulls?state=open&"*)
+				file="$GH_T/pulls/${2##*%3A}.json"; [ -f "$file" ] || file=/dev/null
+				while [ $# -gt 0 ]; do [ "$1" = --jq ] && filter=$2; shift; done
+				jq -r "$filter" "$file" ;;
+			*"/pulls/"*"default_branch"*)
+				while [ $# -gt 0 ]; do [ "$1" = --jq ] && filter=$2; shift; done
+				jq -nr --arg ref "${GH_BASE:-main}" '{base: {ref: $ref, repo: {default_branch: "main"}}}' | jq -r "$filter" ;;
+			*"/commits/"*"/statuses?"*) while [ $# -gt 0 ]; do [ "$1" = --jq ] && filter=$2; shift; done; jq -r "$filter" "$GH_T/commit-statuses.json" ;;
 			*"-X DELETE "*)
 				name=$(printf '%s' "$4" | sed 's|.*/labels/||; s|%2F|/|')
 				{ grep -vx "$name" "$GH_T/labels" || true; } > "$GH_T/labels.tmp"; mv "$GH_T/labels.tmp" "$GH_T/labels" ;;
 			*"/labels -f "*) echo "${4#labels[]=}" >> "$GH_T/labels" ;;
 			*"/labels?"*) cat "$GH_T/labels" 2>/dev/null || true ;;
 			*"issues?labels=gate/codex-pending"*) cat "$GH_T/pending" 2>/dev/null || true ;;
-			*"issues?labels=gate/codex-approved"*) : ;;
+			*"issues?labels=gate/codex-approved"*) cat "$GH_T/approved" 2>/dev/null || true ;;
 			*"--jq .default_branch"*) echo "${GH_DEFAULT:-main}" ;;
 			*"/pulls/"*"head.repo"*) echo "${GH_SAME_REPO:-true}" ;;
 			*"/pulls/"*) echo "$HEAD_SHA" ;;
@@ -88,8 +101,10 @@ done
 dirname "$out" > "$GH_T/outdir"
 cat > "$GH_T/prompt.md"
 for f in $(grep -o '[^`]*/base/docs/skills/vision-check.md' "$GH_T/prompt.md"); do cp "$f" "$GH_T/seen-skill.md"; done
+for f in $(grep -o '[^`]*/base/DESIGN.md' "$GH_T/prompt.md"); do cp "$f" "$GH_T/seen-design.md"; done
 [ "${CODEX_TOUCH:-0}" = 1 ] && echo changed >> "$dir/src/a.js"
 spec=$(grep -o '[^`]*/base-spec.md' "$GH_T/prompt.md" | head -1)
+cp "$spec" "$GH_T/seen-spec.md"
 # CODEX_CITE_COPY=1 cites the temporary copy of the base specification, as a real model can.
 if [ "${CODEX_CITE_COPY:-0}" = 1 ]; then
 	printf '%s\n' "$CODEX_RESULT" | jq --arg c "$spec:3" '.citations = [$c]' > "$out"
@@ -107,7 +122,7 @@ result() { # result <verdict> <tier> <requirement>
 		evidence: ["git diff"], unverified: ["none"], security: "none", unexpected_files: "none", tests: "present", risk: "none",
 		citations: ["src/a.js:1"], findings: []}'
 }
-reset() { rm -f "$T/comment.md" "$T/statuses" "$T/labels"; g checkout -q -- . ; }
+reset() { rm -f "$T/comment.md" "$T/statuses" "$T/status-fields" "$T/labels" "$T/seen-design.md"; g checkout -q -- . ; }
 run_gate() { rc=0; out=$(cd "$T/wt" && "$HERE/codex-gate.sh" 7 "$T/wt" 2>&1) || rc=$?; }
 
 reset; CODEX_RESULT=$(result fits 1 R1.1) run_gate
@@ -291,10 +306,92 @@ reset
 GH_STALE=1 CODEX_RESULT=$(result fits 1 R1.1) run_gate
 if [ "$rc" -eq 2 ] && grep -q 'is not the head' <<<"$out"; then pass "gate: a worktree off the PR head does not run"; else bad "gate: stale head (exit $rc): $out"; fi
 
-reset; GH_DEFAULT=release CODEX_RESULT=$(result fits 1 R1.1) run_gate
-if [ "$rc" -eq 2 ] && [ ! -f "$T/comment.md" ] && grep -q 'not the default branch' <<<"$out"; then
-	pass "gate: a PR against another branch than the default is not reviewed"
-else bad "gate: default branch (exit $rc): $out"; fi
+reset; CODEX_RESULT=$(result fits 1 R1.1 | jq -c '.unverified = ["none", "R1.1: the second clause is left out"] | .layer = "#5 x"') run_gate
+if [ "$rc" -eq 0 ] && grep -qx -- '- Not verified or left out: R1.1: the second clause is left out' "$T/comment.md" && [ "$(grep -c 'Not verified' "$T/comment.md")" -eq 1 ] \
+	&& ! grep -q '"layer"' "$T/comment.md" && grep -q '^approval ' <<<"$out"; then
+	pass "gate: the comment shows what the reviewer left open, and the model cannot make a layer record"
+else bad "gate: unverified (exit $rc): $out"; fi
+# rules <commit>: the rules commit as the status names it.
+rules() { g rev-parse "refs/heads/$1"; }
+# A stack: main <- layer-one (#5) <- layer-two (#7). The lower layer rewrites the review and the design file.
+MAIN_SHA=$(g rev-parse main)
+reset; CODEX_RESULT=$(result fits 1 R1.1) run_gate
+if [ "$rc" -eq 0 ] && grep -qx 'context=review/codex' "$T/status-fields" && grep -qx "description=Codex: fits (base $MAIN_SHA, rules $(rules main))" "$T/status-fields" \
+	&& ! grep -q '"layer"' "$T/comment.md"; then
+	pass "gate: the status of a review names the left side of the diff and the rules"
+else bad "gate: status fields (exit $rc): $(cat "$T/status-fields")"; fi
+g checkout -q main
+printf 'design_files = DESIGN.md\ninterface_paths = ui/\n' >> "$T/wt/.agent/project.conf"
+echo 'base DESIGN.md' > "$T/wt/DESIGN.md"
+g add -A && g commit -q -m design && g -c push.negotiate=false push -q origin main 2>/dev/null
+g checkout -q -b layer-one
+mkdir -p "$T/wt/ui"
+for f in docs/skills/vision-check.md DESIGN.md .agent/project.conf ui/one.js; do echo 'layer one' > "$T/wt/$f"; done
+echo '- R9.9 A rule of layer one.' >> "$T/wt/docs/specification.md"
+g add -A && g commit -q -m one
+ONE_SHA=$(g rev-parse HEAD)
+g -c push.negotiate=false push -q origin layer-one 2>/dev/null
+g checkout -q -b layer-two
+echo two > "$T/wt/ui/two.js"
+g add -A && g commit -q -m two
+TWO_SHA=$(g rev-parse HEAD)
+mkdir -p "$T/pulls"
+pull() { # pull <file> <number> <head sha> <base ref> [<head repository>]
+	jq -n --argjson n "$2" --arg sha "$3" --arg ref "$4" --arg repo "${5:-o/r}" \
+		'[{number: $n, head: {sha: $sha, repo: {full_name: $repo}}, base: {ref: $ref, repo: {full_name: "o/r"}}}]' > "$T/pulls/$1.json"
+}
+pull layer-one 5 "$ONE_SHA" main
+reset; HEAD_SHA=$TWO_SHA GH_BASE=layer-one CODEX_RESULT=$(result fits 1 R1.1) run_gate
+if [ "$rc" -eq 0 ] && grep -q "^layer approval " <<<"$out" && grep -q "git diff $ONE_SHA $TWO_SHA" "$T/prompt.md" && grep -q 'builds on pull request 5' "$T/prompt.md" \
+	&& grep -q 'stacked on #5' "$T/comment.md" && ! grep -qx 'context=review/codex' "$T/status-fields" \
+	&& grep -qx 'context=review/codex-stack' "$T/status-fields" && grep -qx "description=Codex: fits (base $ONE_SHA, rules $(rules main))" "$T/status-fields"; then
+	pass "gate: a layer of a stack is reviewed against the layer below, with its own status context"
+else bad "gate: stack (exit $rc): $out"; fi
+if grep -qx 'base docs/skills/vision-check.md' "$T/seen-skill.md" && grep -qx 'base DESIGN.md' "$T/seen-design.md"; then
+	pass "gate: a layer of a stack gets the rules and the design files of the default branch"
+else bad "gate: stack rules ($(cat "$T/seen-skill.md" "$T/seen-design.md" 2>&1))"; fi
+if grep -q "\"layer\":\"#5 $ONE_SHA\"" "$T/comment.md" \
+	&& node "$HERE/check-record.mjs" "$T/comment.md" --sha "$TWO_SHA" | grep -qx 'Valid record. Not an approval: The review covers only the layer on top of #5.' \
+	&& node "$HERE/check-record.mjs" "$T/comment.md" --sha "$TWO_SHA" --layer | grep -q 'Counts as an approval'; then
+	pass "gate: the record of a layer is no approval for a merge"
+else bad "gate: layer record ($(cat "$T/comment.md"))"; fi
+reset; HEAD_SHA=$TWO_SHA GH_BASE=layer-one CODEX_RESULT=$(result needs-owner 3 R1.1 | jq -c '.layer = "none"') run_gate
+if [ "$rc" -eq 1 ] && grep -qx "description=Codex: needs-owner, no approval (base $ONE_SHA, rules $(rules main))" "$T/status-fields" && grep -q "\"layer\":\"#5 $ONE_SHA\"" "$T/comment.md"; then
+	pass "gate: the status without an approval names the base and the rules, and the model cannot set the layer"
+else bad "gate: layer needs-owner (exit $rc): $(cat "$T/status-fields")"; fi
+reset; HEAD_SHA=$TWO_SHA GH_BASE=layer-one CODEX_RESULT=$(result fits 1 R9.9) run_gate
+if [ "$rc" -eq 2 ] && [ ! -f "$T/comment.md" ] && grep -q 'not in the specification: R9.9' <<<"$out" && ! grep -q R9.9 "$T/seen-spec.md"; then
+	pass "gate: an R-number that only the lower layer adds gives no record"
+else bad "gate: layer specification (exit $rc): $out"; fi
+# main is merged into layer one and into layer two one by one, so the two heads have two merge bases.
+g checkout -q main; echo later > "$T/wt/later.js"; g add -A; g commit -q -m later; g -c push.negotiate=false push -q origin main 2>/dev/null
+g checkout -q -b layer-one-b layer-one; g merge -q -m merge main; ONE_B=$(g rev-parse HEAD); g -c push.negotiate=false push -q origin layer-one-b 2>/dev/null
+g checkout -q -b layer-two-b layer-two; g merge -q -m merge main; TWO_B=$(g rev-parse HEAD)
+pull layer-one 5 "$ONE_B" main
+reset; HEAD_SHA=$TWO_B GH_BASE=layer-one CODEX_RESULT=$(result fits 1 R1.1) run_gate
+if [ "$rc" -eq 2 ] && [ ! -f "$T/comment.md" ] && [ ! -f "$T/statuses" ] && grep -q 'more than one merge base with #5' <<<"$out"; then
+	pass "gate: two merge bases with the layer below are not reviewed"
+else bad "gate: merge bases (exit $rc): $out"; fi
+# A tag named origin/main or main does not replace the default branch, also when origin/main is old here.
+g checkout -q layer-two; g tag origin/main layer-two; pull layer-one 5 "$ONE_SHA" main
+g -c push.negotiate=false push -q origin main~1:refs/tags/main 2>/dev/null; g update-ref refs/remotes/origin/main main~1
+reset; HEAD_SHA=$TWO_SHA GH_BASE=layer-one CODEX_RESULT=$(result fits 1 R1.1) run_gate
+if [ "$rc" -eq 0 ] && grep -q "rules $(rules main))" "$T/status-fields" && grep -qx 'base docs/skills/vision-check.md' "$T/seen-skill.md"; then
+	pass "gate: a tag named origin/main or main does not bring other rules"
+else bad "gate: tag (exit $rc): $out"; fi
+g tag -d origin/main >/dev/null; g -c push.negotiate=false push -q origin :refs/tags/main 2>/dev/null
+refused() { # refused <name>: the gate of layer-two posts nothing and sets no status
+	reset; HEAD_SHA=$TWO_SHA GH_BASE=layer-one CODEX_RESULT=$(result fits 1 R1.1) run_gate
+	if [ "$rc" -eq 2 ] && [ ! -f "$T/comment.md" ] && [ ! -f "$T/statuses" ] && grep -q 'not reviewed' <<<"$out"; then pass "gate: $1 is not reviewed"
+	else bad "gate: $1 (exit $rc): $out"; fi
+}
+rm "$T/pulls/layer-one.json"; refused "a base branch without an open pull request"
+pull layer-one 5 "$ONE_SHA" main; jq '. + .' "$T/pulls/layer-one.json" > "$T/two.json"; mv "$T/two.json" "$T/pulls/layer-one.json"; refused "a base branch with two open pull requests"
+pull layer-one 5 "$ONE_SHA" main someone/fork; refused "a layer on the head of a fork"
+pull layer-one 5 "$ONE_SHA" layer-two; pull layer-two 7 "$TWO_SHA" layer-one; refused "a loop of pull requests"
+pull layer-one 5 "$ONE_SHA" loose; refused "a stack that does not end at the default branch"
+rm -f "$T"/pulls/*.json
+g checkout -q feature
 reset; GH_SAME_REPO=false CODEX_RESULT=$(result fits 1 R1.1) run_gate
 if [ "$rc" -eq 2 ] && [ ! -f "$T/comment.md" ] && grep -q 'head outside this repository' <<<"$out"; then
 	pass "gate: a fork head is not reviewed by the gate itself"
@@ -337,6 +434,14 @@ rm -f "$T/wfruns"
 printf '1\tNode 22\t1\tsuccess\n' > "$T/checks"
 out=$(cd "$T/wt" && GH_SAME_REPO=false "$HERE/codex-queue.sh" --dry-run 2>&1) || true
 grep -q 'head outside this repository' <<<"$out" && ! grep -q 'would review' <<<"$out" && pass "queue: a fork head is not reviewed" || bad "queue: fork ($out)"
+# A PR with gate/codex-approved: the status context depends on the base (a layer of a stack has its own).
+: > "$T/pending"; echo 7 > "$T/approved"
+echo '[{"context":"review/codex-stack","state":"success"}]' > "$T/commit-statuses.json"
+out=$(cd "$T/wt" && GH_BASE=layer-one "$HERE/codex-queue.sh" --dry-run 2>&1) || true
+grep -q 'nothing to review' <<<"$out" && pass "queue: an approved layer of a stack is not reviewed again" || bad "queue: approved layer ($out)"
+out=$(cd "$T/wt" && "$HERE/codex-queue.sh" --dry-run 2>&1) || true
+grep -q "would review #7" <<<"$out" && pass "queue: a layer approval does not count once the base is the default branch" || bad "queue: retargeted layer ($out)"
+echo 7 > "$T/pending"; rm "$T/approved"
 rc=0; (cd "$T/wt" && "$HERE/codex-queue.sh" --now >/dev/null 2>&1) || rc=$?
 [ "$rc" -eq 64 ] && pass "queue: unknown option is a usage error" || bad "queue: usage (exit $rc)"
 
