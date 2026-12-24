@@ -41,9 +41,9 @@ describe('layerView: contrast (R10.80, R10.81)', () => {
 			['home', 'mobile', 'at least 1 node below the limit, lowest ratio 2.5:1', ['7 nodes not read'], '#r-rep1/evidence/home/mobile'],
 		]);
 		expect(view.byCause.map((item) => [item.title, item.nodes, item.pages, item.lowestRatio, item.expected])).toEqual([['#777777 on #ffffff', 3, 1, 2, 4.5]]);
-		expect(view.uncomputed.map((item) => item.selector)).toEqual(['.i']);
+		expect(view.uncomputed.map((item) => [item.selector, item.href])).toEqual([['.i', '#r-rep1/evidence/shop/desktop']]);
 		expect([view.folded, view.atLeast, view.notRead, view.notServed]).toEqual(['1 page has no contrast problem in the stored nodes.', true, null, false]);
-		expect(view.omitted).toContain('7 nodes not read');
+		expect(view.omitted).toContain('7 nodes not read: past the bound of the capture (500 nodes and 2 MiB for each cell) or not valid');
 	});
 	it('names a color that axe did not store as unknown', () => {
 		const values = sidecarsOf({ 'home desktop': contrast([node('violation', 2, '.a', { background: null })]) });
@@ -125,8 +125,9 @@ describe('layerView: readability, health and speed (R10.82 to R10.84)', () => {
 		expect(layerView(report, { id: 'readability', link }).counts).toEqual([]);
 	});
 	it('lists the pages of the folded line next to an adjacent report, which has no Tests (R10.80, R10.23)', () => {
-		const report = reportOf([page('home', [row('desktop', { console: pairOf('console') })])], [], strip(LAYER_CHECKS));
-		expect(layerView(report, { id: 'health', link: { reportId: '', adjacent: true } }).foldedPages).toEqual([{ targetId: 'home', href: '#evidence/home/desktop' }]);
+		const report = reportOf([page('home', [row('desktop', { html: pairOf('html') }), row('mobile', { console: pairOf('console') })])], [], strip(LAYER_CHECKS));
+		// The link opens the first viewport that has data of the layer.
+		expect(layerView(report, { id: 'health', link: { reportId: '', adjacent: true } }).foldedPages).toEqual([{ targetId: 'home', href: '#evidence/home/mobile' }]);
 		expect(layerView(report, { id: 'health', link }).foldedPages).toEqual([]);
 	});
 	it('shows the metric that fails with its LCP element, and two environments apart', () => {
