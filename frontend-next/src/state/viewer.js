@@ -129,7 +129,12 @@ export function createViewer({ storage, hash = '', adjacent = false, narrow = fa
 			}
 		} else if (action === 'run-report') {
 			if (value.reportId === null) delete state.runReport[value.runId];
-			else state.runReport[value.runId] = value.reportId;
+			else {
+				// R10.24: the run watch checked that this content names the run, so this content shows, and not a second
+				// read of the file or an earlier one: the file can change between two reads.
+				dispatch('report-read', { key: value.reportId, data: value.report });
+				state.runReport[value.runId] = value.reportId;
+			}
 		} else if (action === 'forget-run') {
 			delete state.progress[value];
 			delete state.runReport[value];

@@ -125,6 +125,8 @@ watch(() => [state.route.screen, shownReportId.value, state.index], async () => 
 		else dispatch('report-gone', id);
 		return;
 	}
+	// The run watch read and checked the report of the run (R10.24): Run review never reads it a second time.
+	if (state.route.screen === 'run') return;
 	// A failed read is read again with the next index read (every 30 seconds while visible).
 	if (state.reports[id] && state.reports[id].status !== 'error') return;
 	dispatch('report-loading', id);

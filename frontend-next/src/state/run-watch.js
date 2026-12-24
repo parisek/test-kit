@@ -50,7 +50,7 @@ export function createRunWatch({ state, dispatch, get, readReport, reloadIndex, 
 				let report = null;
 				try { report = await readReport(row.id); } catch { report = null; }
 				if (runs.get(id) !== watch || token !== watch.token) return true;
-				if (reportNamesRun(report, id)) { dispatch('run-report', { runId: id, reportId: row.id }); return true; }
+				if (reportNamesRun(report, id)) { dispatch('run-report', { runId: id, reportId: row.id, report }); return true; }
 				// A report that was read and names another run is never the result; an unread one is tried again.
 				if (report) watch.rejected.add(row.id);
 			}

@@ -664,6 +664,25 @@ describe('running run (R10.24, R10.27)', () => {
 		expect(document.querySelectorAll('[data-decision-sheet] [data-group]')).toHaveLength(3);
 		wrapper.unmount();
 	});
+	it('shows the report content that the run watch checked, also when the file changes after the check (R10.24)', async () => {
+		const row = { ...INDEX.reports[0], id: 'rep9', path: 'reports/rep9/report.json', createdAt: new Date(Date.now() + 1000).toISOString() };
+		const named = (runId, title) => ({ ...JSON.parse(JSON.stringify(V4).replaceAll(`"${V4.pair.bRunId}"`, `"${runId}"`)), meta: { ...V4.meta, title } });
+		const served = { 'index.json': { ...index, reports: [row] }, 'runs/run9/progress.json': progress({ state: 'complete', current: null }), 'reports/rep9/report.json': named('run9', 'The run') };
+		serve(served);
+		const read = globalThis.fetch;
+		vi.stubGlobal('fetch', vi.fn(async (path, ...rest) => {
+			const response = await read(path, ...rest);
+			const text = await response.text();
+			if (path === 'reports/rep9/report.json') served[path] = named('run8', 'Another run');
+			return { status: response.status, text: async () => text };
+		}));
+		const wrapper = await open('#run/run9');
+		await vi.waitFor(() => expect(wrapper.find('[data-screen=run] .tk-result-title').text()).toBe('The run'));
+		await flushPromises();
+		expect(wrapper.find('[data-screen=run] .tk-result-title').text()).toBe('The run');
+		expect(fetch.mock.calls.filter(([path]) => path === 'reports/rep9/report.json'), 'one read, the checked one').toHaveLength(1);
+		wrapper.unmount();
+	});
 	it('leaves a report that the index no longer lists and shows the next report of the run (R10.24)', async () => {
 		const row = (id, seconds) => ({ ...INDEX.reports[0], id, path: `reports/${id}/report.json`, createdAt: new Date(Date.now() + seconds * 1000).toISOString() });
 		const report = JSON.parse(JSON.stringify(V4).replaceAll(`"${V4.pair.bRunId}"`, '"run9"'));
