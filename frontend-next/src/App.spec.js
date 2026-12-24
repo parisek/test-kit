@@ -782,6 +782,7 @@ describe('Page (R10.65, R10.67)', () => {
 	it('opens a page with its structure, tests and history', async () => {
 		serve({ 'index.json': index, [`reports/${ONE}/report.json`]: V4 });
 		const wrapper = await open('#page/home');
+		expect(wrapper.findAll('[data-path] a').map((a) => [a.text(), a.attributes('href')])).toEqual([['Tests', '#tests'], ['home', '#page/home']]);
 		expect(wrapper.find('[data-screen=page]').exists()).toBe(true);
 		expect(wrapper.find('[data-map="desktop-b"] [data-component=card] a').attributes('href')).toBe('#component/card');
 		expect(wrapper.find('[data-map="desktop-a"] [data-not-measured]').text()).toBe('Not measured: missing.');

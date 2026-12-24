@@ -16,11 +16,10 @@ export const SORTS = [['type', 'Type'], ['unstable', 'Least stable']];
 export const SIDE_LABEL = { a: 'Side A', b: 'Side B' };
 
 // R10.66: the Evidence link of one mark: the first target of the scope in that report, its first viewport row that
-// indexes the type (or its first row), and the type when the hash has a value for it.
+// indexes the type (or its first row, or no viewport for a target without rows), and the type when the hash has a value for it.
 export function evidenceHref(reportId, entry, kind = null) {
 	const row = (kind && entry.viewports.find((item) => item.artifacts?.[kind])) || entry.viewports[0];
-	if (!row) return null;
-	return buildRoute({ screen: 'evidence', reportId, targetId: entry.id, viewportId: row.id, artifact: kind && HASH_ARTIFACTS.has(kind) ? kind : null }, { adjacent: reportId === ADJACENT });
+	return buildRoute({ screen: 'evidence', reportId, targetId: entry.id, viewportId: row?.id ?? null, artifact: kind && HASH_ARTIFACTS.has(kind) ? kind : null }, { adjacent: reportId === ADJACENT });
 }
 
 // R10.66: a strip with a link on each mark of a report that holds the scope, and its sentence. `entryOf(report)` gives

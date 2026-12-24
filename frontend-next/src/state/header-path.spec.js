@@ -26,13 +26,18 @@ describe('headerPath (R10.22)', () => {
 	it('shows only ids matched against the loaded data (R10.26)', () => {
 		expect(headerPath(parseRoute('#r-rep2'), { index })).toEqual([]);
 		expect(headerPath(parseRoute('#r-rep1/evidence/ghost/mobile'), { index, time }).map((part) => part.label)).toEqual(['Run T(2026-12-18T09:40:00.000Z)']);
-		for (const hash of ['#component/hero', '#page/home']) expect(headerPath(parseRoute(hash), { index })).toEqual([]);
 		expect(headerPath(parseRoute('', { adjacent: true }), { adjacent: true })).toEqual([]);
 	});
 	it('puts a layer under Tests, and under the run next to an adjacent report (R10.85, R10.60)', () => {
 		expect(headerPath(parseRoute('#layer/health?page=home'), { index }).map((part) => [part.label, part.href])).toEqual([['Tests', '#tests'], ['Site health', '#layer/health']]);
 		const report = { meta: { generated: '2026-12-18T08:00:00.000Z' } };
 		expect(headerPath(parseRoute('#layer/speed', { adjacent: true }), { adjacent: true, report, time }).map((part) => [part.label, part.href])).toEqual([['Run T(2026-12-18T08:00:00.000Z)', '#'], ['Speed', '#layer/speed']]);
+	});
+	it('puts a component and a page under Tests in the store viewer (R10.22)', () => {
+		const parts = (hash) => headerPath(parseRoute(hash), { index, knows: (screen, id) => id !== 'ghost' }).map((part) => [part.label, part.href]);
+		expect(parts('#page/home')).toEqual([['Tests', '#tests'], ['home', '#page/home']]);
+		expect(parts('#component/hero')).toEqual([['Tests', '#tests'], ['hero', '#component/hero']]);
+		expect(parts('#page/ghost')).toEqual([['Tests', '#tests']]);
 	});
 	it('puts a component and a page under the run next to an adjacent report, which has no other way up (R10.22, R10.23)', () => {
 		const options = { adjacent: true, report: { meta: { generated: '2026-12-18T08:00:00.000Z' } }, time, knows: (screen, id) => screen === 'page' && id === 'home' };
