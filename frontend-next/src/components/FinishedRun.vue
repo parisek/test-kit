@@ -17,6 +17,7 @@ import DecisionSheet from './DecisionSheet.vue';
 import CollectedTray from './CollectedTray.vue';
 import CardThumb from './CardThumb.vue';
 import ItemNotes from './ItemNotes.vue';
+import RunDetails from './RunDetails.vue';
 import { cardThumb, standingNotes } from '../state/card-model.js';
 import { collectedText, decisionGroup, linesText } from '../state/commands.js';
 import { slowerSentence, slowerView } from '../state/slower-model.js';
@@ -291,7 +292,7 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onKey));
 			<p v-if="items.matchCells" class="tk-muted" data-folded>{{ items.matchCells }} match {{ items.matchCells === 1 ? 'cell is' : 'cells are' }} not listed.<template v-if="!adjacent && newest">{{ " " }}<a href="#tests" data-folded-tests>Open Tests</a> to see them by component.</template><template v-else-if="!adjacent && !testsKnown"></template><template v-else-if="!adjacent">{{ " " }}Tests shows the last finished run only; the viewport row of an item on its Evidence shows them.</template><template v-else>{{ " " }}This report has no Tests list; the viewport row of an item on its Evidence shows them.</template></p>
 			<p v-if="foldedOther" class="tk-muted" data-folded-other>{{ foldedOther }}<template v-if="!adjacent && newest">{{ " " }}<a href="#tests">Open Tests</a> to see them by component.</template><template v-else>{{ " " }}The viewport row and the types of an item on its Evidence show them.</template></p>
 
-			<p class="tk-muted" data-later>Not built yet on this screen: the capture warnings of a cell that is not listed, Run details and Exceptions. They arrive in the next steps of the 2.0 viewer.</p>
+			<p class="tk-muted" data-later>Not built yet on this screen: Exceptions. It arrives in the next step of the 2.0 viewer.</p>
 			</div>
 			<!-- DESIGN.md Layout: the context column (22rem at the right; under the main column below 1024px). -->
 			<aside class="tk-context" aria-label="Run context" data-context>
@@ -338,6 +339,7 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onKey));
 						<p class="tk-muted">Against the median of the last 8 comparable reports, measured on the machine of each run. A change of time is not a finding.</p>
 					</template>
 				</section>
+				<RunDetails :report="report" />
 			</aside>
 			</div>
 			<DecisionSheet v-if="sheet && groups[sheet.index]" :key="sheet.index" :item="items.toDecide[sheet.index]" :place="placeText(items.toDecide[sheet.index])" :group="groups[sheet.index]" :part="sheet.part" :return-to="sheet.returnTo" :fallback="focusResult" :open="open[sheet.index] ?? null" :status="status[sheet.index] ?? null" @act="(a) => act(sheet.index, a)" @copy="(a) => copyBox(sheet.index, a)" @close="sheet = null" />

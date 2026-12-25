@@ -391,6 +391,9 @@ try {
 			assert.ok(await page.locator('[data-decision-sheet] [data-note=ok]').isVisible(), 'key 1 without an action shows the reason');
 			await page.keyboard.press('Escape');
 		} else assert.equal(await page.locator('[data-screen=run] [data-context] [data-decisions]').isVisible(), true, 'the context column holds the decision group');
+		// Run details close the context column: each folded list opens and wraps its long names.
+		for (const summary of await page.locator('[data-run-details] summary').all()) await summary.click();
+		assert.ok(await page.locator('[data-capture-note=warnings] li').first().isVisible(), 'Run details name the cells with a capture warning');
 		const scroll = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
 		assert.ok(scroll <= 0, `no horizontal page scroll on an ended Run review at ${width} px, got ${scroll}`);
 		// Another report of the run, with nothing to decide: the notice names the long title and wraps too.
@@ -689,7 +692,6 @@ try {
 		assert.ok(bar[0] > 20 && bar[1] > 4, `the measure bar draws its range (R10.82), got ${bar}`);
 		await checkLayer('Speed');
 		assert.deepEqual(await page.evaluate(() => window.__violations), [], `no CSP violation on the site layers at ${width} px`);
-		if (process.env.SHOTS) for (const [name, hash] of [['tests', '#tests'], ['contrast', '#layer/contrast'], ['speed', '#layer/speed']]) { await page.goto(`${url}atlas/${hash}`); await page.waitForTimeout(400); await page.screenshot({ path: `${process.env.SHOTS}/${name}-${width}.png`, fullPage: true }); }
 		await page.close();
 	}
 	// R10.26: an unknown hash opens the nearest valid level with a notice and marks its navigation item.

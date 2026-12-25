@@ -232,6 +232,7 @@ button.tk-tab[aria-selected=true] { color: var(--ui-text); border-bottom-color: 
 .tk-target-line { font-size: 0.9375rem; display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; min-width: 0; overflow-wrap: anywhere; }
 .tk-plain-list li { padding: 4px 0; overflow-wrap: anywhere; }
 .tk-facts { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 4px 16px; margin: 0 0 8px; font-size: 0.9375rem; }
+.tk-facts-stacked { grid-template-columns: minmax(0, 1fr); }
 .tk-facts dt { color: var(--ui-muted); font-weight: 500; }
 .tk-facts dd { margin: 0; overflow-wrap: anywhere; }
 .tk-atlas td.tk-wrap { white-space: normal; min-width: 8rem; }

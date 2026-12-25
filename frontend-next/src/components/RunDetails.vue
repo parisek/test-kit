@@ -1,0 +1,42 @@
+<script setup>
+// "Run details" in the context column (DESIGN.md "Layout", R10.21): the runs, the scope lists and the capture problems of
+// a report. Each list is folded behind its count. Report data is untrusted: only text nodes, no link from the report.
+import { computed } from 'vue';
+import PartList from './layers/PartList.vue';
+import { captureNotes, runFacts, scopeRows } from '../state/run-details.js';
+import { formatDuration } from '../state/runs-model.js';
+import { localTime } from '../state/time.js';
+const props = defineProps({ report: { type: Object, required: true } });
+const runs = computed(() => runFacts(props.report));
+const scope = computed(() => scopeRows(props.report));
+const notes = computed(() => captureNotes(props.report));
+</script>
+
+<template>
+	<section aria-labelledby="tk-run-details" data-run-details>
+		<h2 id="tk-run-details">Run details</h2>
+		<template v-for="run in runs" :key="run.part">
+			<h3>{{ run.part }}</h3>
+			<dl class="tk-facts" data-run-facts>
+				<dt>Side</dt><dd>{{ run.side ?? 'not recorded' }}</dd>
+				<template v-if="run.label"><dt>Label</dt><dd>{{ run.label }}</dd></template>
+				<dt>Captured</dt><dd :title="run.at ?? undefined">{{ localTime(run.at) }}</dd>
+				<dt>Run time</dt><dd>{{ run.durationMs === null ? 'not recorded' : formatDuration(run.durationMs) }}</dd>
+				<dt>Run</dt><dd class="tk-record">{{ run.id }}</dd>
+			</dl>
+		</template>
+		<details v-if="scope.length" class="tk-folded" data-scope-details>
+			<summary>Scope details</summary>
+			<dl class="tk-facts tk-facts-stacked">
+				<template v-for="row in scope" :key="row.name"><dt>{{ row.name }}</dt><dd class="tk-record">{{ row.value }}</dd></template>
+			</dl>
+		</details>
+		<details v-for="note in notes" :key="note.id" class="tk-folded" :data-capture-note="note.id">
+			<summary>{{ note.title }}</summary>
+			<p v-if="note.note" class="tk-muted">{{ note.note }}</p>
+			<PartList v-if="note.items.length" :items="note.items">
+				<template #default="{ item }"><span>{{ item.place }}</span> <span class="tk-record">{{ item.text }}</span></template>
+			</PartList>
+		</details>
+	</section>
+</template>
