@@ -5,7 +5,7 @@
 import { dirname, basename, resolve } from 'node:path';
 import { adaptReport } from '../report/model.js';
 import { readSidecar } from '../artifacts/compare.js';
-import { NEAR_KINDS, NEAR_NOTE, nearMisses } from '../report/near.js';
+import { MAX_NEAR_ITEMS, NEAR_KINDS, NEAR_NOTE, nearMisses } from '../report/near.js';
 import { readPlainJson } from './plain-file.js';
 import { nextCommand } from './exceptions.js';
 import { markCut, wasCut, fitLists } from './bound.js';
@@ -18,7 +18,7 @@ const CONTRAST_NEXT = 'Run capture --packs with the a11y pack (R13.51) to record
 
 const round3 = (value) => Math.round(value * 1000) / 1000;
 
-export async function queryNear(reportPath, { target, kind, within = 10, maxTargets = 50, maxLines = 50 } = {}) {
+export async function queryNear(reportPath, { target, kind, within = 10, maxTargets = 50, maxLines = MAX_NEAR_ITEMS } = {}) {
 	if (!Number.isInteger(within) || within < 1 || within > 50) throw new Error('--within must be an integer percent from 1 to 50.');
 	if (!Number.isInteger(maxTargets) || maxTargets < 1 || maxTargets > 1000) throw new Error('maxTargets must be an integer from 1 to 1000.');
 	if (!Number.isInteger(maxLines) || maxLines < 1 || maxLines > 1000) throw new Error('maxLines must be an integer from 1 to 1000.');

@@ -14,6 +14,8 @@ export const NEAR_KINDS = Object.freeze(['speed', 'layout', 'contrast', 'pixel',
 export const NEAR_ARTIFACT = { speed: 'lighthouse', layout: 'layout', contrast: 'a11y', pixel: 'screenshot', standing: 'screenshot' };
 // R9.27: at most 64 MiB of sidecars in all.
 export const MAX_NEAR_BYTES = 64 * 1024 * 1024;
+// R9.27: the default count of listed items, for `query --near` and for the Exceptions screen (R10.44 rule 7).
+export const MAX_NEAR_ITEMS = 50;
 const MAX_SPEED_BYTES = 2 * 1024 * 1024;
 const EPSILON = 1e-9;
 export const NEAR_NOTE = 'A near miss passes. It is never a finding and changes no class. A speed margin is measured on one machine.';

@@ -8,11 +8,12 @@ import { computed, inject, nextTick, onBeforeUnmount, onMounted, reactive, ref, 
 import { EXCEPTIONS_NOTE, exceptionFacts, hasSteps, readSteps } from '../../../src/report/exceptions.js';
 import { NEAR_NOTE, nearMisses } from '../../../src/report/near.js';
 import CollectedTray from './CollectedTray.vue';
+import CountParts from './CountParts.vue';
 import DecidePanel from './DecidePanel.vue';
 import KeyHelp from './KeyHelp.vue';
 import PartList from './layers/PartList.vue';
 import { evidenceRoute, placeText } from '../state/decide-model.js';
-import { MAX_STEP_FILES, changeText, countsText, exceptionRows, factsView, itemKey, limitFiles, nearView, newnessNote, placeView } from '../state/exceptions-model.js';
+import { MAX_STEP_FILES, changeText, countParts, exceptionRows, factsView, itemKey, limitFiles, nearView, newnessNote, placeView } from '../state/exceptions-model.js';
 import { singleKey } from '../state/keys.js';
 import { buildRoute } from '../state/route.js';
 import { sidecarReader } from '../state/sidecar.js';
@@ -118,9 +119,9 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onKey));
 			<div class="tk-main-column">
 				<h1>Exceptions</h1>
 				<p class="tk-sentence" data-exceptions-sentence>
-					<template v-if="model.rows.length">{{ model.rows.length }} {{ model.rows.length === 1 ? 'check has' : 'checks have' }} an unexplained result.</template>
+					<template v-if="model.rows.length"><span class="tk-count" data-status="unexplained">{{ model.rows.length }}</span> {{ model.rows.length === 1 ? 'check has' : 'checks have' }} an unexplained result.</template>
 					<template v-else>This report has no unexplained exception.</template>
-					{{ model.notMeasured }} {{ model.notMeasured === 1 ? 'result was' : 'results were' }} not measured. <a :href="runHref" class="tk-text-link" data-finished-run>{{ model.notMeasured ? 'Finished run lists them' : 'Open Finished run' }}</a>.
+					{{ ' ' }}<span class="tk-count" data-status="incomplete" :data-zero="model.notMeasured === 0 ? 'true' : undefined">{{ model.notMeasured }}</span> {{ model.notMeasured === 1 ? 'result was' : 'results were' }} not measured. <a :href="runHref" class="tk-text-link" data-finished-run>{{ model.notMeasured ? 'Finished run lists them' : 'Open Finished run' }}</a>.
 				</p>
 				<template v-if="model.rows.length">
 					<p class="tk-muted" data-order>Order: the narrowest first (the smallest part of the cells that fail or match), <template v-if="newness.state === 'complete'">then a check with a new result, then one with a changed result, </template>then the most failing cells, then screenshot, html, status and the order of the checks in the report. A check with nothing to compare comes after the others.</p>
@@ -137,7 +138,7 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onKey));
 									<span v-if="item.name !== item.check" class="tk-record tk-muted">{{ item.check }}</span>
 									<span class="tk-verdict" data-status="unexplained"><span class="tk-dot" aria-hidden="true"></span>unexplained</span>
 									<p data-share>{{ item.sentence }}.</p>
-									<p class="tk-muted" data-counts>{{ countsText(item) }}</p>
+									<p class="tk-muted" data-counts><CountParts :parts="countParts(item)" /></p>
 									<p v-if="changeText(report.delta, item)" class="tk-muted" data-change>Against the previous run: {{ changeText(report.delta, item) }}</p>
 									<div v-if="item === row" class="tk-exception-detail" data-detail>
 										<h3>Where it fails</h3>
@@ -153,7 +154,7 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onKey));
 												</div>
 											</template>
 										</PartList>
-										<p v-if="item.counts.explained" class="tk-muted" data-explained-cells>{{ item.counts.explained }} {{ item.counts.explained === 1 ? 'cell is' : 'cells are' }} explained. <a :href="runHref" class="tk-text-link">Finished run</a> lists the explained results.</p>
+										<p v-if="item.counts.explained" class="tk-muted" data-explained-cells><span class="tk-count" data-status="explained">{{ item.counts.explained }}</span> {{ item.counts.explained === 1 ? 'cell is' : 'cells are' }} explained. <a :href="runHref" class="tk-text-link">Finished run</a> lists the explained results.</p>
 
 										<h3>What is different where it fails</h3>
 										<template v-if="facts">
@@ -164,7 +165,7 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onKey));
 												<template v-for="fact in facts.facts" :key="fact.name">
 													<dt :data-fact="fact.name">{{ fact.label }}</dt>
 													<dd>
-														<p v-for="(value, i) in fact.values" :key="i"><span :class="value.recorded ? 'tk-record' : 'tk-muted'">{{ value.text }}</span> <span class="tk-muted">{{ value.counts }}</span></p>
+														<p v-for="(value, i) in fact.values" :key="i"><span :class="value.recorded ? 'tk-record' : 'tk-muted'">{{ value.text }}</span> <span class="tk-muted"><CountParts :parts="value.counts" /></span></p>
 														<p v-if="fact.omitted" class="tk-muted">{{ fact.omitted }}</p>
 													</dd>
 												</template>
@@ -180,7 +181,7 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onKey));
 						</PartList>
 					</div>
 				</template>
-				<p v-if="model.folded" class="tk-muted" data-folded>{{ model.folded }} {{ model.folded === 1 ? 'check has explained results and needs' : 'checks have explained results and need' }} no decision. <a :href="runHref">Finished run</a> lists them.</p>
+				<p v-if="model.folded" class="tk-muted" data-folded><span class="tk-count" data-status="explained">{{ model.folded }}</span> {{ model.folded === 1 ? 'check has explained results and needs' : 'checks have explained results and need' }} no decision. <a :href="runHref">Finished run</a> lists them.</p>
 
 				<details class="tk-near" data-near @toggle="nearOpen = $event.target.open">
 					<summary>Near misses</summary>
@@ -196,6 +197,7 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onKey));
 								<a v-if="evidence(item)" :href="evidence(item)" class="tk-text-link">Open evidence</a>
 							</template>
 						</PartList>
+						<p v-if="near.view.itemsOmitted" class="tk-muted" data-near-items-omitted>{{ near.view.itemsOmitted }}</p>
 						<dl class="tk-facts" data-near-kinds>
 							<template v-for="kind in near.view.kinds" :key="kind.kind">
 								<dt>{{ kind.label }}</dt>

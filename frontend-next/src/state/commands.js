@@ -90,6 +90,10 @@ export function decisionGroup(report, item, { source = null, page = '', reportId
 	const unsafe = 'A value of this item is not a plain id, so the viewer copies no command for it.';
 	const incomplete = 'The evidence of this item is not complete, so nothing can be recorded. Run the check again.';
 
+	// A record action can cover a part of the open findings only: a relative one, an absolute one with a fingerprint, or a
+	// difference with a design value (R7.3, R9.12, R9.14). The group then says how many, so no copied line promises more.
+	const coverage = (label, covered, which) => (covered > 0 && covered < findings.length ? `${label} covers ${covered} of the ${findings.length} unexplained findings of this item: ${which}.` : null);
+
 	const ok = [], notOk = [action('fix', 'Fix', 'link', link ? [link] : [], 'This item has no valid link.')], unsure = [];
 	const okNotes = [], notOkNotes = [], unsureNotes = [];
 	if (layout) {
@@ -102,6 +106,8 @@ export function decisionGroup(report, item, { source = null, page = '', reportId
 				return part && property ? `test-kit record-decision ${reportArg} --config FILE --target ${target} --viewport ${viewport} --part ${part} --property ${property} --decision ${decision} --reason TEXT --owner TEXT` : null;
 			}).filter(Boolean) : []);
 			const reason = target && viewport ? 'No layout difference of this item has a part and a property that a command can name.' : unsafe;
+			const scope = coverage('Record decision', lines('report-only').length, 'a difference with a design value and no decision (R9.14)');
+			if (scope) { okNotes.push(scope); notOkNotes.push(scope); }
 			ok.push(action('decision-ok', 'Record decision… report-only', 'record-decision', lines('report-only'), reason, true));
 			notOk.push(action('decision-fix', 'Record decision… implement', 'record-decision', lines('implement'), reason, true));
 		} else {
@@ -117,8 +123,14 @@ export function decisionGroup(report, item, { source = null, page = '', reportId
 		else if (!atViewport.length) okNotes.push('A known difference belongs to one viewport, and this one names none.');
 		else if (!atViewport.some(measured)) okNotes.push(incomplete);
 		else if (!recordable.length) okNotes.push('This difference has no evidence fingerprint, so a known difference cannot match it.');
-		else ok.push(action('known', 'Known difference…', 'record-known', target && viewport
-			? [`test-kit record-known ${reportArg} --config FILE --target ${target} --viewport ${viewport} --artifact ${item.artifact} --cause ID --reason TEXT`] : [], unsafe, true));
+		else {
+			const lines = target && viewport ? [`test-kit record-known ${reportArg} --config FILE --target ${target} --viewport ${viewport} --artifact ${item.artifact} --cause ID --reason TEXT`] : [];
+			ok.push(action('known', 'Known difference…', 'record-known', lines, unsafe, true));
+			// The record holds the fingerprint of the first relative finding of the viewport, and explains each one that has it.
+			const covered = atViewport.filter((finding) => finding.evidenceFingerprint === recordable[0].evidenceFingerprint).length;
+			const scope = lines.length ? coverage('Known difference', covered, 'a difference between the two sides, not an absolute finding (R7.3)') : null;
+			if (scope) okNotes.push(scope);
+		}
 	}
 	// R9.12: an allowlist entry matches only a finding with an evidence fingerprint, and never a budget finding.
 	const matchable = absolute.filter((finding) => finding.checkId !== 'lighthouse-budget' && isHash(finding.evidenceFingerprint));
@@ -134,6 +146,8 @@ export function decisionGroup(report, item, { source = null, page = '', reportId
 			return `test-kit record-allowed ${reportArg} --config FILE --target ${target} --check ${check}${own ? ` --viewport ${own}` : ''} --fingerprint ${finding.evidenceFingerprint} --reason TEXT --owner TEXT`;
 		}).filter(Boolean);
 		ok.push(action('allowed', 'Allowlist entry…', 'record-allowed', lines, unsafe, true));
+		const scope = coverage('Allowlist entry', lines.length, 'an absolute finding with a fingerprint and no entry (R9.12)');
+		if (scope) okNotes.push(scope);
 		if (!relative.length) okNotes.push('A known difference applies to a relative check only; an absolute finding uses the allowlist (R9.12).');
 	} else if (matchable.length > listed.length) {
 		if (!okNotes.includes(incomplete)) okNotes.push(incomplete);

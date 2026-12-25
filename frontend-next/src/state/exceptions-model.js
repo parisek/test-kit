@@ -4,7 +4,7 @@
 // Report and sidecar data is untrusted: the view shows every value as text.
 import { findingIsExplained } from '../../../src/report/classify.js';
 import { CHECKLESS, countCells, exceptionCells } from '../../../src/report/exceptions.js';
-import { NEAR_ARTIFACT, NEAR_KINDS } from '../../../src/report/near.js';
+import { MAX_NEAR_ITEMS, NEAR_ARTIFACT, NEAR_KINDS } from '../../../src/report/near.js';
 import { LENGTH } from '../../../src/layout/compare.js';
 import { runItems, typeLabel } from './decide-model.js';
 import { formatMeasure, metricLabel } from './layer-model.js';
@@ -97,9 +97,12 @@ export function exceptionRows(report) {
 	return { rows, toDecide: items.toDecide.length, notMeasured: items.notMeasured.length, folded: [...explained].filter((check) => !shown.has(check)).length };
 }
 
-// The counts of a row in words, `matching` and `unmeasured` included, so a small share never reads as "all measured".
-export const countsText = ({ counts, outside }) => [`${counts.failing} failing`, `${counts.explained} explained`, `${counts.matching} matching`, `${counts.unmeasured} unmeasured`,
-	outside ? `${outside} unexplained outside the measured cells` : null].filter(Boolean).join(' · ');
+// The counts of a row, each with the verdict of its color (DESIGN.md "Color"). `matching` and `unmeasured` are included, so
+// a small share never reads as "all measured".
+const part = (status, value, words) => ({ status, value, text: `${value} ${words}` });
+export const countParts = ({ counts, outside }) => [part('unexplained', counts.failing, 'failing'), part('explained', counts.explained, 'explained'),
+	part('match', counts.matching, 'matching'), part('incomplete', counts.unmeasured, 'unmeasured'),
+	...(outside ? [part('unexplained', outside, 'unexplained outside the measured cells')] : [])];
 
 // Rule 5: null when the report holds no complete delta, or when no cell of the row fails.
 export function changeText(delta, row) {
@@ -129,7 +132,7 @@ export function placeView(report, row, place) {
 		more: more > 0 ? `${count(more, 'more message', 'more messages')} of this check that the row does not show.` : null,
 		findings: count(findings.length, 'finding', 'findings'),
 		note: place.outside ? `outside the measured cells: ${STATE_TEXT[item.state] ?? 'not measured'}` : place.status ? STATUS_TEXT[place.status] : report.delta?.state === 'complete' ? 'no known change' : null,
-		others: others.length ? `This item also holds findings of other checks: ${[open ? `${open} unexplained` : null, others.length - open ? `${others.length - open} explained` : null].filter(Boolean).join(', ')}. A decision covers every unexplained finding of the item.` : null,
+		others: others.length ? `This item also holds findings of other checks: ${[open ? `${open} unexplained` : null, others.length - open ? `${others.length - open} explained` : null].filter(Boolean).join(', ')}. The decision is for the whole item. A record action that covers only a part of its unexplained findings says so.` : null,
 	};
 }
 
@@ -141,7 +144,8 @@ export function factsView({ facts, hidden, empty }, counts) {
 	return {
 		facts: facts.map((fact) => ({
 			name: fact.name, label: FACT_LABEL[fact.name],
-			values: fact.values.map((item) => ({ text: valueText(fact.name, item.value), recorded: item.value !== null, counts: `${item.failing} of ${counts.failing} failing · ${item.matching} of ${counts.matching} matching` })),
+			values: fact.values.map((item) => ({ text: valueText(fact.name, item.value), recorded: item.value !== null, 
+				counts: [part('unexplained', item.failing, `of ${counts.failing} failing`), part('match', item.matching, `of ${counts.matching} matching`)] })),
 			omitted: fact.valuesOmitted ? `${count(fact.valuesOmitted, 'more value is', 'more values are')} not listed.` : null,
 		})),
 		same: labels(hidden.filter((name) => !empty.includes(name))),
@@ -183,15 +187,17 @@ function nearText(item) {
 }
 /**
  * The result of `nearMisses` in words (R10.44, rule 7). `served` false: nothing serves the a11y sidecars here (R10.81), so
- * the page asked for none.
+ * the page asked for none. The list has the default limit of `query --near` (R9.27) and says how many items it leaves out.
  */
 export function nearView(report, result, { served = true } = {}) {
 	const targetTitle = (id) => titleOf(report.entries.find((entry) => entry.id === id)) || id;
+	const omitted = result.items.length - MAX_NEAR_ITEMS;
 	return {
-		items: result.items.map((item) => ({
+		items: result.items.slice(0, MAX_NEAR_ITEMS).map((item) => ({
 			kind: NEAR_LABEL[item.kind], title: targetTitle(item.targetId), targetId: item.targetId, viewportId: item.viewportId, artifact: NEAR_ARTIFACT[item.kind],
 			subject: item.subject === null ? null : item.kind === 'speed' ? metricLabel(item.subject) : item.subject, text: nearText(item),
 		})),
+		itemsOmitted: omitted > 0 ? `${count(omitted, 'more near miss is', 'more near misses are')} not listed: the list holds the ${MAX_NEAR_ITEMS} with the smallest margin, as query --near does. Its option --max-lines lists up to 100.` : null,
 		kinds: NEAR_KINDS.map((kind) => {
 			const state = result.states[kind], unmeasured = result.unmeasured[kind];
 			const noneRead = kind === 'contrast' && state.unread > 0 && state.state === 'none';

@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { exceptionFacts, readSteps } from '../../../src/report/exceptions.js';
 import { adaptReport } from '../../../src/report/model.js';
 import { nearMisses } from '../../../src/report/near.js';
-import { changeText, countsText, exceptionRows, factsView, limitFiles, nearView, newnessNote, placeView } from './exceptions-model.js';
+import { changeText, countParts, exceptionRows, factsView, limitFiles, nearView, newnessNote, placeView } from './exceptions-model.js';
 
 const V4 = JSON.parse(readFileSync(resolve(process.cwd(), '../tests/fixtures/reports/v4.json'), 'utf8'));
 // A page cloned from the fixture: one desktop row with a screenshot and a content artifact.
@@ -64,7 +64,8 @@ describe('Exceptions model (R10.44)', () => {
 		const [row] = model.rows;
 		expect([row.counts.failing, row.counts.unmeasured, row.outside]).toEqual([0, 1, 1]);
 		expect(row.sentence).toBe('Nothing to compare: no measured cell fails');
-		expect(countsText(row)).toBe('0 failing · 0 explained · 1 matching · 1 unmeasured · 1 unexplained outside the measured cells');
+		expect(countParts(row).map((part) => [part.status, part.value, part.text])).toEqual([['unexplained', 0, '0 failing'], ['explained', 0, '0 explained'], ['match', 1, '1 matching'],
+			['incomplete', 1, '1 unmeasured'], ['unexplained', 1, '1 unexplained outside the measured cells']]);
 		expect(placeView(value, row, row.places[0]).note).toBe('outside the measured cells: capture failed');
 		expect(model.notMeasured).toBeGreaterThan(0);
 	});
@@ -110,7 +111,7 @@ describe('Exceptions model (R10.44)', () => {
 		const base = report(pages(['a', 'b']), [outline('a')]);
 		const value = { ...base, findings: [outline('a'), other] };
 		const [row] = exceptionRows(value).rows;
-		expect(placeView(value, row, row.places[0])).toMatchObject({ messages: ['No h1 on a.'], more: null, findings: '1 finding', others: 'This item also holds findings of other checks: 1 unexplained. A decision covers every unexplained finding of the item.' });
+		expect(placeView(value, row, row.places[0])).toMatchObject({ messages: ['No h1 on a.'], more: null, findings: '1 finding', others: 'This item also holds findings of other checks: 1 unexplained. The decision is for the whole item. A record action that covers only a part of its unexplained findings says so.' });
 		const cause = { id: 'known', title: 'Known', known: true };
 		const explained = { ...base, causes: [...base.causes, cause], findings: [outline('a'), { ...other, causeId: 'known' }] };
 		const [only] = exceptionRows(explained).rows;
@@ -120,11 +121,12 @@ describe('Exceptions model (R10.44)', () => {
 		const value = report([page('a', { path: '/blog/a' }), page('b', { path: '/shop/b' })], [outline('a')]);
 		const [row] = exceptionRows(value).rows;
 		const view = factsView(exceptionFacts(value, row.cells), row.counts);
+		const both = (failing, matching) => [{ status: 'unexplained', value: failing, text: `${failing} of 1 failing` }, { status: 'match', value: matching, text: `${matching} of 1 matching` }];
 		expect(view.facts.map((fact) => fact.label)).toEqual(['Path']);
-		expect(view.facts[0].values).toEqual([{ text: '/blog', recorded: true, counts: '1 of 1 failing · 0 of 1 matching' }, { text: '/shop', recorded: true, counts: '0 of 1 failing · 1 of 1 matching' }]);
+		expect(view.facts[0].values).toEqual([{ text: '/blog', recorded: true, counts: both(1, 0) }, { text: '/shop', recorded: true, counts: both(0, 1) }]);
 		expect(view.same).toContain('Viewport');
 		expect(factsView({ facts: [{ name: 'components', values: [{ value: null, failing: 1, matching: 0 }], valuesOmitted: 2 }], hidden: [], empty: [] }, row.counts)).toEqual({
-			facts: [{ name: 'components', label: 'Component on the page', values: [{ text: 'not recorded', recorded: false, counts: '1 of 1 failing · 0 of 1 matching' }], omitted: '2 more values are not listed.' }], same: null, empty: null });
+			facts: [{ name: 'components', label: 'Component on the page', values: [{ text: 'not recorded', recorded: false, counts: both(1, 0) }], omitted: '2 more values are not listed.' }], same: null, empty: null });
 		expect(factsView({ facts: [], hidden: ['kind', 'steps'], empty: ['steps'] }, row.counts), 'a fact without a value is not "the same"').toEqual({ facts: [], same: 'Kind', empty: 'Behavior step' });
 	});
 	it('stops at the file limit and counts the rest as not read (rule 8)', async () => {
@@ -148,6 +150,14 @@ describe('Exceptions model (R10.44)', () => {
 		expect(nearView(value, result).kinds.find((kind) => kind.kind === 'contrast').text).toBe('none: no complete artifact was read · 1 cell not read · a published history does not serve the contrast data; open the store viewer');
 		const part = { ...result, states: { ...result.states, contrast: { state: 'measured', items: 0, unread: 1 } } };
 		expect(nearView(value, part).kinds.find((kind) => kind.kind === 'contrast').text, 'some of the data was served').toBe('none near · 1 cell not read');
+	});
+	it('lists at most the 50 near misses of `query --near` and counts the rest (rule 7, R9.27)', () => {
+		const states = Object.fromEntries(['speed', 'layout', 'contrast', 'pixel', 'standing'].map((kind) => [kind, { state: 'measured', items: 0, unread: 0 }]));
+		const items = Array.from({ length: 52 }, (_, i) => ({ kind: 'contrast', targetId: 'a', viewportId: 'desktop', subject: `p.n${i}`, value: 4.6, limit: 4.5, margin: 0.1, share: 0.022 }));
+		const view = (length) => nearView(report(pages(['a']), []), { items: items.slice(0, length), states, unmeasured: {}, cellsOmitted: 0 });
+		expect([view(50).items.length, view(50).itemsOmitted]).toEqual([50, null]);
+		expect(view(52).items.map((item) => item.subject)).toEqual(items.slice(0, 50).map((item) => item.subject));
+		expect(view(52).itemsOmitted).toMatch(/^2 more near misses are not listed: the list holds the 50 with the smallest margin/);
 	});
 	it('writes each near miss with the unit of its kind', () => {
 		const item = (kind, extra) => ({ kind, targetId: 'a', viewportId: 'desktop', subject: null, value: 0.6, limit: 1, margin: 0.4, share: 0.04, ...extra });
