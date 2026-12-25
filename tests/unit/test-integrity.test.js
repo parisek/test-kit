@@ -1,7 +1,8 @@
 // The test-integrity check fails a pull request that weakens the tests (issue #486, roadmap #5 milestone 1.7).
-// Pure functions only: no git, no file system.
+// Pure functions, and the text of the workflow. No git.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { isTestFile, findWeakening, countTests, addedTestLines, removedTestFiles, removedTestFilesZ, evaluate, APPROVAL_LABEL } from '../../scripts/process/check-test-integrity.mjs';
 
 test('isTestFile knows unit tests and integration checks', () => {
@@ -152,4 +153,14 @@ test('the owner label allows a weaker test set and still lists the findings', ()
 	assert.equal(result.approved, true);
 	assert.equal(result.findings.length, 2);
 	assert.equal(evaluate({ baseCount: 1, headCount: 0, labels: ['test-change-approved-not'] }).ok, false);
+});
+
+test('the workflow checks the head commit itself and runs again for a new base', () => {
+	const workflow = readFileSync(new URL('../../.github/workflows/test-integrity.yml', import.meta.url), 'utf8');
+	// A label that changes after the merge starts a run whose default checkout is the squash commit of main. It does not hold
+	// the head, and `git` failed with "Not a valid commit name".
+	assert.match(workflow, /^ {10}ref: \$\{\{ github\.event\.pull_request\.head\.sha \}\}\n {10}fetch-depth: 0$/m);
+	assert.match(workflow, /^ {10}git cat-file -e "\$BASE_SHA\^\{commit\}" 2>\/dev\/null \|\| git fetch --quiet origin "\$BASE_SHA"\n[^]*git show "\$BASE_SHA:/m);
+	const types = /^ {4}types: \[(.+)\]$/m.exec(workflow)[1].split(', ');
+	assert.deepEqual(types.sort(), ['edited', 'labeled', 'opened', 'reopened', 'synchronize', 'unlabeled']);
 });

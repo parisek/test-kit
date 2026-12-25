@@ -2,9 +2,10 @@ name: Test integrity
 # Fails a pull request that deletes a test file, adds .skip, .only or .todo, or lowers the test count.
 # The owner label `test-change-approved` allows it (roadmap #5, milestone 1.7, issue #486).
 # The check runs the script of the base branch, so a pull request cannot switch it off by editing the script.
+# `edited`: a new base branch keeps the head commit, so an old green result would count for the new base.
 on:
   pull_request:
-    types: [opened, synchronize, reopened, labeled, unlabeled]
+    types: [opened, edited, synchronize, reopened, labeled, unlabeled]
 
 permissions:
   contents: read
@@ -14,8 +15,12 @@ jobs:
     name: test-integrity
     runs-on: ubuntu-latest
     steps:
+      # The head by its SHA. The default is the merge commit. When a label changes after the merge of the pull request, that is
+      # the squash commit of main, which lacks this head.
+      # The code of the pull request never runs here.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: ${{ github.event.pull_request.head.sha }}
           fetch-depth: 0
           persist-credentials: false
 
@@ -27,6 +32,7 @@ jobs:
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
         run: |
+          git cat-file -e "$BASE_SHA^{commit}" 2>/dev/null || git fetch --quiet origin "$BASE_SHA"
           # The base branch must hold the check. A missing file fails the job; the pull request never supplies its own copy (issue #553).
           git show "$BASE_SHA:scripts/process/check-test-integrity.mjs" > "$RUNNER_TEMP/check-test-integrity.mjs" || { echo "::error::The base branch has no scripts/process/check-test-integrity.mjs."; exit 1; }
 
