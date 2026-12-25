@@ -54,7 +54,7 @@ export function causeLines(report, item) {
 	const all = item.findings.length;
 	const lines = [...groups.values()].map(({ kind, name, count }) => `${CAUSE_TEXT[kind](name)}${count < all ? ` (${count} of ${all} findings)` : ''}`);
 	const more = lines.length - MAX_CAUSES;
-	return more > 0 ? [...lines.slice(0, MAX_CAUSES), `${more} more ${more === 1 ? 'cause' : 'causes'}: open the evidence.`] : lines;
+	return more > 0 ? [...lines.slice(0, MAX_CAUSES), `${more} more ${more === 1 ? 'cause' : 'causes'} that this viewer does not show yet.`] : lines;
 }
 
 const percent = (value) => `${Math.round(value * 100) / 100} %`;

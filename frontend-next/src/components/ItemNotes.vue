@@ -12,7 +12,7 @@ const warnings = computed(() => cellWarnings(props.report, props.item));
 
 <template>
 	<div v-if="causes || standing.length || warnings" class="tk-notes tk-muted" data-item-notes>
-		<p v-for="line in causes ?? []" :key="line" data-cause>{{ line }}</p>
+		<p v-for="(line, i) in causes ?? []" :key="i" data-cause>{{ line }}</p>
 		<template v-for="note in standing" :key="note.id">
 			<p data-standing>{{ note.line }} · {{ note.cause }}<template v-if="note.due"> · <strong>review due</strong></template></p>
 			<p data-standing-reason>{{ note.reason }} · Owner: {{ note.owner }} · Record: {{ note.ref }}</p>

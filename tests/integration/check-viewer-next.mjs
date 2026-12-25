@@ -76,7 +76,7 @@ const ENDED = (() => {
 	return {
 		'index.json': JSON.stringify({ schemaVersion: 1, reports: [{ id: 'rep14', path: 'reports/rep14/report.json', createdAt: '2026-12-19T10:05:00.000Z', kind: 'update', targets: 1, viewports: 1, summary: null }], runs: [{ id: 'run14', createdAt: at, path: 'runs/run14/run.json', progress: 'runs/run14/progress.json' }] }),
 		'runs/run14/progress.json': JSON.stringify({ ...JSON.parse(progressFile()), runId: 'run14', state: 'complete', startedAt: at, updatedAt: '2026-12-19T10:04:00.000Z', current: null, cells: { total: 8, done: 8, failed: 0 } }),
-		'reports/rep14/report.json': JSON.stringify({ ...report, meta: { ...report.meta, title: long }, entries: report.entries.map((entry) => ({ ...entry, title: long, viewports: entry.viewports.map((row) => ({ ...row, warnings: { a: [], b: [{ code: 'LAZY_IMAGES_NOT_SWEPT', count: 2 }] } })) })),
+		'reports/rep14/report.json': JSON.stringify({ ...report, meta: { ...report.meta, title: long }, entries: report.entries.map((entry) => ({ ...entry, title: long, viewports: entry.viewports.map((row) => ({ ...row, warnings: { a: [], b: [{ code: 'LAZY_IMAGES_NOT_SWEPT', count: 2 }, { code: 'W'.repeat(64), count: 1 }] } })) })),
 			causes: [{ id: 'cause', title: long, known: false }], findings: report.findings.map((finding) => ({ ...finding, causeId: 'cause' })) }),
 	};
 })();

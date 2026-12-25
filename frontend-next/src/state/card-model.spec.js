@@ -1,4 +1,6 @@
+import { mount } from '@vue/test-utils';
 import { describe, expect, it } from 'vitest';
+import ItemNotes from '../components/ItemNotes.vue';
 import { cardThumb, causeLines, cellWarnings, standingNotes } from './card-model.js';
 
 const SOURCE = 'http://127.0.0.1:4173/reports/rep1/report.json';
@@ -57,7 +59,19 @@ describe('cause of an item', () => {
 		const many = Array.from({ length: 5 }, (_, i) => ({ id: `c${i}`, known: false }));
 		const lines = causeLines(report({ causes: many }), item(many.map((cause, i) => finding({ id: `f${i}`, causeId: cause.id }))));
 		expect(lines).toHaveLength(4);
-		expect(lines[3]).toBe('2 more causes: open the evidence.');
+		expect(lines[3]).toBe('2 more causes that this viewer does not show yet.');
+	});
+});
+
+describe('the notes of an item', () => {
+	it('keep no cause line of an earlier report, also when two causes have one title', async () => {
+		const of = (titles) => {
+			const causes = titles.map((title, i) => ({ id: `c${i}`, title, known: false }));
+			return { report: report({ causes }), item: item(causes.map((cause, i) => finding({ id: `f${i}`, causeId: cause.id }))) };
+		};
+		const wrapper = mount(ItemNotes, { props: of(['A', 'X', 'X']) });
+		await wrapper.setProps(of(['B', 'X', 'A']));
+		expect(wrapper.findAll('[data-cause]').map((line) => line.text())).toEqual(['B', 'X', 'A'].map((title) => `Possible cause: ${title} (1 of 3 findings)`));
 	});
 });
 
