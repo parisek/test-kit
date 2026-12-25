@@ -35,6 +35,40 @@ afterEach(() => {
 });
 
 describe('App frame (R10.22, R10.28)', () => {
+	it('opens the Live page with "Live" as its path, also with no report data (R10.70)', async () => {
+		serve({});
+		const wrapper = await open('#live');
+		expect(wrapper.find('nav a[aria-current=page]').text()).toBe('Live');
+		expect(wrapper.findAll('[data-path] a').map((a) => a.text())).toEqual(['Live']);
+		// No /live.json: the state "Live without the proxy" and its command (R10.27, R10.17 item 7).
+		expect(wrapper.find('[data-state=live-off]').text()).toContain('test-kit serve REPORT --live');
+		expect(wrapper.find('[data-state=no-data]').exists()).toBe(false);
+		// R10.26: the navigation leaves the Live page; its hash is not written back over #runs.
+		window.location.hash = '#runs';
+		await new Promise((done) => setTimeout(done, 0));
+		await flushPromises();
+		expect(window.location.hash).toBe('#runs');
+		expect(wrapper.find('[data-state=live-off]').exists()).toBe(false);
+		expect(wrapper.find('nav a[aria-current=page]').text()).toBe('Runs');
+		wrapper.unmount();
+	});
+	it('writes a change on Live through the action list: one history entry for a change, none for a swap (R10.7, R10.17 item 5)', async () => {
+		const live = { sides: [{ id: 'local', origin: 'http://127.0.0.1:4101' }, { id: 'production', origin: 'http://127.0.0.1:4102' }], targets: [{ id: 'home', paths: { local: '/', production: '/' } }], viewports: [{ id: 'desktop', width: 1440, height: 900 }] };
+		vi.stubGlobal('fetch', vi.fn(async (path) => (String(path).endsWith('live.json')
+			? { ok: true, status: 200, headers: { get: () => 'application/json' }, json: async () => live } : { status: 404, text: async () => '' })));
+		const wrapper = await open('#live');
+		await flushPromises();
+		const length = window.history.length;
+		await wrapper.find('.tk-live-pickers label:nth-of-type(6) select').setValue('window');
+		expect(window.location.hash).toContain('height=window');
+		expect(window.history.length).toBe(length + 1);
+		document.body.dispatchEvent(new KeyboardEvent('keydown', { key: ' ', bubbles: true }));
+		await flushPromises();
+		expect(window.location.hash).toContain('show=b');
+		expect(window.history.length).toBe(length + 1);
+		expect(wrapper.find('nav a[aria-current=page]').text()).toBe('Live');
+		wrapper.unmount();
+	});
 	it('shows the navigation Tests, Runs, Live and the theme toggle', async () => {
 		serve({});
 		const wrapper = await open();
@@ -350,7 +384,7 @@ describe('Finished run and keys (R10.43, R10.29)', () => {
 		await wrapper.find('[data-key-help-open]').trigger('click');
 		await flushPromises();
 		const help = document.querySelector('[data-key-help]');
-		expect([...help.querySelectorAll('dt kbd')].map((kbd) => kbd.textContent)).toEqual(['j', 'k', '1', '2', '3', '4', 's']);
+		expect([...help.querySelectorAll('dt kbd')].map((kbd) => kbd.textContent)).toEqual(['j', 'k', '1', '2', '3', '4', 's', 'Space']);
 		const box = help.querySelector('[data-shortcuts] input');
 		expect(box.checked).toBe(true);
 		box.checked = false;

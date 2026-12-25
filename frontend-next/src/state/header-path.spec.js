@@ -7,7 +7,10 @@ const index = { reports: [{ id: 'rep1', createdAt: '2026-12-18T09:40:00.000Z' }]
 
 describe('headerPath (R10.22)', () => {
 	it('has no parts on a navigation level', () => {
-		for (const hash of ['#runs', '#tests', '#live', '']) expect(headerPath(parseRoute(hash), { index })).toEqual([]);
+		for (const hash of ['#runs', '#tests', '']) expect(headerPath(parseRoute(hash), { index })).toEqual([]);
+	});
+	it('shows "Live" as the path of the Live page, also with a full Live hash (R10.70)', () => {
+		for (const hash of ['#live', '#live/home/a/b/desktop?layout=swap']) expect(headerPath(parseRoute(hash), { index })).toEqual([{ label: 'Live', href: '#live', record: false, time: null }]);
 	});
 	it('names a running run by its start time, else by its id', () => {
 		const route = parseRoute('#run/run9');
@@ -38,6 +41,11 @@ describe('headerPath (R10.22)', () => {
 		expect(parts('#page/home')).toEqual([['Tests', '#tests'], ['home', '#page/home']]);
 		expect(parts('#component/hero')).toEqual([['Tests', '#tests'], ['hero', '#component/hero']]);
 		expect(parts('#page/ghost')).toEqual([['Tests', '#tests']]);
+	});
+	it('starts the path of Live at the run next to an adjacent report, and has only Live without a report (R10.23, R10.70)', () => {
+		const parts = (options) => headerPath(parseRoute('#live/home/a/b/desktop', { adjacent: true }), { adjacent: true, time, ...options }).map((part) => [part.label, part.href]);
+		expect(parts({ report: { meta: { generated: '2026-12-18T08:00:00.000Z' } } })).toEqual([['Run T(2026-12-18T08:00:00.000Z)', '#'], ['Live', '#live']]);
+		expect(parts({})).toEqual([['Live', '#live']]);
 	});
 	it('puts a component and a page under the run next to an adjacent report, which has no other way up (R10.22, R10.23)', () => {
 		const options = { adjacent: true, report: { meta: { generated: '2026-12-18T08:00:00.000Z' } }, time, knows: (screen, id) => screen === 'page' && id === 'home' };

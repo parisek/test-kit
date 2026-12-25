@@ -1,0 +1,441 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { flushPromises, mount } from '@vue/test-utils';
+import { ref } from 'vue';
+import LiveView from './LiveView.vue';
+
+const index = {
+	sides: [{ id: 'local', origin: 'http://127.0.0.1:4101' }, { id: 'production', origin: 'http://127.0.0.1:4102' }],
+	targets: [{ id: 'home', paths: { local: '/', production: '/start' } }],
+	viewports: [{ id: 'desktop', width: 1440, height: 900 }],
+};
+// The App writes the address of the page (R10.7); here the test does it.
+const navigate = vi.fn((hash, { replace }) => history[replace ? 'replaceState' : 'pushState'](null, '', hash));
+const mountLive = ({ props = {}, ...options }) => mount(LiveView, { ...options, props: { ...props, onNavigate: navigate } });
+function respond(body, ok = true) {
+	return vi.fn(async () => ({ ok, headers: { get: () => 'application/json' }, json: async () => body }));
+}
+
+describe('the Live page (R10.17, R10.70, R10.71, R10.76)', () => {
+	beforeEach(() => { history.replaceState(null, '', '/#live'); });
+	afterEach(() => { vi.unstubAllGlobals(); });
+
+	it('shows two sandboxed frames from the proxy origins and no verdict', async () => {
+		vi.stubGlobal('fetch', respond(index));
+		const wrapper = mountLive({ attachTo: document.body });
+		await flushPromises();
+		const frames = wrapper.findAll('iframe');
+		expect(frames.map((frame) => frame.attributes('src'))).toEqual(['http://127.0.0.1:4101/', 'http://127.0.0.1:4102/start']);
+		for (const frame of frames) expect(frame.attributes('sandbox')).toBe('allow-scripts allow-same-origin allow-popups');
+		expect(location.hash).toBe('#live/home/local/production/desktop?layout=swap&zoom=fit&show=a&sync=on&height=viewport');
+		// R10.71: no class and no verdict; the only use of the word is the sentence that says there is none.
+		expect(wrapper.text().replace('no verdict here', '')).not.toMatch(/unexplained|explained|match|verdict/i);
+		expect(wrapper.text()).toContain('desktop · 1440 px at');
+		// R10.71: the sentence under the pickers.
+		expect(wrapper.find('[data-live-sentence]').text()).toBe('live pages, not evidence · no verdict here');
+		wrapper.unmount();
+	});
+
+	it('swaps with the space bar, replaces the history entry, and ignores the key in a form control', async () => {
+		vi.stubGlobal('fetch', respond(index));
+		const wrapper = mountLive({ attachTo: document.body });
+		await flushPromises();
+		const length = history.length;
+		document.body.dispatchEvent(new KeyboardEvent('keydown', { key: ' ', bubbles: true }));
+		await flushPromises();
+		expect(location.hash).toContain('show=b');
+		expect(history.length).toBe(length);
+		wrapper.find('select').element.dispatchEvent(new KeyboardEvent('keydown', { key: ' ', bubbles: true }));
+		await flushPromises();
+		expect(location.hash).toContain('show=b');
+		wrapper.unmount();
+	});
+
+	it('writes no Live hash when the person left before /live.json answered (R10.26, V2)', async () => {
+		let answer;
+		vi.stubGlobal('fetch', vi.fn(() => new Promise((done) => { answer = done; })));
+		const wrapper = mountLive({ attachTo: document.body });
+		await flushPromises();
+		expect(wrapper.find('[data-state=loading] .tk-skeleton').exists()).toBe(true);
+		history.pushState(null, '', '/#runs');
+		wrapper.unmount();
+		answer({ ok: true, headers: { get: () => 'application/json' }, json: async () => index });
+		await flushPromises();
+		expect(location.hash).toBe('#runs');
+	});
+
+	it('swaps once for a held space bar', async () => {
+		vi.stubGlobal('fetch', respond(index));
+		const wrapper = mountLive({ attachTo: document.body });
+		await flushPromises();
+		document.body.dispatchEvent(new KeyboardEvent('keydown', { key: ' ', bubbles: true }));
+		const held = new KeyboardEvent('keydown', { key: ' ', bubbles: true, cancelable: true, repeat: true });
+		document.body.dispatchEvent(held);
+		await flushPromises();
+		expect(held.defaultPrevented).toBe(true);
+		expect(location.hash).toContain('show=b');
+		wrapper.unmount();
+	});
+
+	it('reads no key while the single-key shortcuts are off, and keeps the button (R10.29, WCAG 2.1.4)', async () => {
+		vi.stubGlobal('fetch', respond(index));
+		const wrapper = mountLive({ attachTo: document.body, global: { provide: { shortcuts: ref(false) } } });
+		await flushPromises();
+		document.body.dispatchEvent(new KeyboardEvent('keydown', { key: ' ', bubbles: true }));
+		await flushPromises();
+		expect(location.hash).toContain('show=a');
+		expect(wrapper.find('.tk-live-bar kbd').exists()).toBe(false);
+		expect(wrapper.find('[data-key-help-open]').exists()).toBe(true);
+		await wrapper.findAll('.tk-live-bar button').find((button) => button.text() === 'Swap sides').trigger('click');
+		await flushPromises();
+		expect(location.hash).toContain('show=b');
+		wrapper.unmount();
+	});
+
+	it('writes a Live hash that arrives by a link back in its resolved form (V2)', async () => {
+		vi.stubGlobal('fetch', respond(index));
+		const wrapper = mountLive({ attachTo: document.body });
+		await flushPromises();
+		const length = history.length;
+		location.hash = '#live/nope/local/production/desktop?layout=grid';
+		await new Promise((done) => setTimeout(done, 0));
+		await flushPromises();
+		expect(location.hash).toBe('#live/home/local/production/desktop?layout=swap&zoom=fit&show=a&sync=on&height=viewport');
+		expect(wrapper.find('[data-live-notice]').exists()).toBe(true);
+		location.hash = '#live';
+		await new Promise((done) => setTimeout(done, 0));
+		await flushPromises();
+		expect(location.hash).toBe('#live/home/local/production/desktop?layout=swap&zoom=fit&show=a&sync=on&height=viewport');
+		expect(history.length).toBe(length + 2);
+		wrapper.unmount();
+	});
+
+	it('leaves the hash of another screen alone, also on Back (R10.26)', async () => {
+		vi.stubGlobal('fetch', respond(index));
+		const wrapper = mountLive({ attachTo: document.body });
+		await flushPromises();
+		location.hash = '#runs';
+		await new Promise((done) => setTimeout(done, 0));
+		expect(location.hash).toBe('#runs');
+		history.back();
+		await new Promise((done) => setTimeout(done, 20));
+		expect(location.hash).toMatch(/^#live\/home\//);
+		history.forward();
+		await new Promise((done) => setTimeout(done, 20));
+		expect(location.hash).toBe('#runs');
+		wrapper.unmount();
+	});
+
+	it('keeps the Live link and ignores the space bar without the proxy (V2)', async () => {
+		vi.stubGlobal('fetch', respond({}, false));
+		history.replaceState(null, '', '/#live/home/local/production/desktop?layout=side-by-side');
+		const wrapper = mountLive({ attachTo: document.body });
+		await flushPromises();
+		const event = new KeyboardEvent('keydown', { key: ' ', bubbles: true, cancelable: true });
+		document.body.dispatchEvent(event);
+		await flushPromises();
+		expect(event.defaultPrevented).toBe(false);
+		expect(location.hash).toBe('#live/home/local/production/desktop?layout=side-by-side');
+		// A Live link that arrives later, and Back, keep their hash too.
+		location.hash = '#live/card/local/staging/mobile?layout=swap';
+		await new Promise((done) => setTimeout(done, 0));
+		expect(location.hash).toBe('#live/card/local/staging/mobile?layout=swap');
+		history.back();
+		await new Promise((done) => setTimeout(done, 20));
+		expect(location.hash).toBe('#live/home/local/production/desktop?layout=side-by-side');
+		wrapper.unmount();
+	});
+
+	it('keeps a Live link that arrives while /live.json still loads (V2)', async () => {
+		let answer;
+		vi.stubGlobal('fetch', vi.fn(() => new Promise((done) => { answer = done; })));
+		const wrapper = mountLive({ attachTo: document.body });
+		location.hash = '#live/card/local/staging/mobile?layout=swap';
+		await new Promise((done) => setTimeout(done, 0));
+		expect(location.hash).toBe('#live/card/local/staging/mobile?layout=swap');
+		answer({ ok: false, headers: { get: () => 'text/plain' } });
+		await flushPromises();
+		wrapper.unmount();
+	});
+
+	it('accepts a scroll message only from the origin and the window of its frame', async () => {
+		vi.stubGlobal('fetch', respond(index));
+		const wrapper = mountLive({ attachTo: document.body });
+		await flushPromises();
+		const [a, b] = wrapper.findAll('iframe').map((frame) => frame.element);
+		const posted = vi.spyOn(b.contentWindow, 'postMessage');
+		const button = () => wrapper.find('.tk-live-bar button');
+		const send = (origin, source, ratio) => window.dispatchEvent(new MessageEvent('message', { origin, source, data: { type: 'test-kit/live-scroll', ratio } }));
+		const swapToB = async () => { await button().trigger('click'); const last = posted.mock.lastCall; await button().trigger('click'); return last; };
+		// A wrong origin from the window of frame A, and the origin of A from the window of frame B: both are ignored.
+		send('http://127.0.0.1:4102', a.contentWindow, 0.9);
+		send('http://127.0.0.1:4101', b.contentWindow, 0.8);
+		expect(await swapToB()).toEqual([{ type: 'test-kit/live-scroll-to', ratio: 0 }, 'http://127.0.0.1:4102']);
+		// A ratio outside 0 to 1 is ignored too.
+		send('http://127.0.0.1:4101', a.contentWindow, 7);
+		expect(await swapToB()).toEqual([{ type: 'test-kit/live-scroll-to', ratio: 0 }, 'http://127.0.0.1:4102']);
+		send('http://127.0.0.1:4101', a.contentWindow, 0.4);
+		expect(await swapToB()).toEqual([{ type: 'test-kit/live-scroll-to', ratio: 0.4 }, 'http://127.0.0.1:4102']);
+		wrapper.unmount();
+	});
+
+	it('syncs the scroll side by side by ratio, ignores the echo, and stops with sync off (#468)', async () => {
+		history.replaceState(null, '', '/#live/home/local/production/desktop?layout=side-by-side&zoom=fit&show=a');
+		vi.stubGlobal('fetch', respond(index));
+		const wrapper = mountLive({ attachTo: document.body });
+		await flushPromises();
+		expect(location.hash).toContain('sync=on');
+		expect(wrapper.findAll('.tk-live-pickers select')).toHaveLength(8);
+		const [a, b] = wrapper.findAll('iframe').map((frame) => frame.element);
+		const toA = vi.spyOn(a.contentWindow, 'postMessage');
+		const toB = vi.spyOn(b.contentWindow, 'postMessage');
+		const send = (origin, source, ratio) => window.dispatchEvent(new MessageEvent('message', { origin, source, data: { type: 'test-kit/live-scroll', ratio } }));
+		send('http://127.0.0.1:4101', a.contentWindow, 0.3);
+		expect(toB).toHaveBeenLastCalledWith({ type: 'test-kit/live-scroll-to', ratio: 0.3 }, 'http://127.0.0.1:4102');
+		// The echo of frame B does not scroll frame A back.
+		send('http://127.0.0.1:4102', b.contentWindow, 0.3);
+		expect(toA).not.toHaveBeenCalled();
+		// A message from the wrong window does not sync.
+		send('http://127.0.0.1:4101', b.contentWindow, 0.8);
+		expect(toB).toHaveBeenCalledTimes(1);
+		await wrapper.findAll('.tk-live-pickers select')[5].setValue('off');
+		await flushPromises();
+		expect(location.hash).toContain('sync=off');
+		send('http://127.0.0.1:4101', a.contentWindow, 0.6);
+		expect(toB).toHaveBeenCalledTimes(1);
+		wrapper.unmount();
+	});
+
+	it('says that the scroll does not sync when a frame does not answer the script (#468)', async () => {
+		vi.useFakeTimers();
+		history.replaceState(null, '', '/#live/home/local/production/desktop?layout=side-by-side&zoom=fit&show=a');
+		vi.stubGlobal('fetch', respond(index));
+		const wrapper = mountLive({ attachTo: document.body });
+		await flushPromises();
+		for (const frame of wrapper.findAll('iframe')) await frame.trigger('load');
+		vi.advanceTimersByTime(2100);
+		await flushPromises();
+		expect(wrapper.find('.tk-note').text()).toContain('the scroll does not sync');
+		wrapper.unmount();
+		vi.useRealTimers();
+	});
+
+	it('asks each load of a frame for its own ready message, and keeps the state of a side that stays', async () => {
+		vi.useFakeTimers();
+		history.replaceState(null, '', '/#live/home/local/production/desktop?layout=side-by-side&zoom=fit&show=a');
+		vi.stubGlobal('fetch', respond({ ...index, sides: [...index.sides, { id: 'staging', origin: 'http://127.0.0.1:4103' }], targets: [{ id: 'home', paths: { local: '/', production: '/start', staging: '/' } }] }));
+		const wrapper = mountLive({ attachTo: document.body });
+		await flushPromises();
+		const [frameA, frameB] = wrapper.findAll('iframe');
+		const ready = (frame, port) => window.dispatchEvent(new MessageEvent('message', { origin: `http://127.0.0.1:${port}`, source: frame.element.contentWindow, data: { type: 'test-kit/live-ready' } }));
+		const note = async (ms) => { vi.advanceTimersByTime(ms); await flushPromises(); return wrapper.find('[data-live-blocked]').exists(); };
+		// The message comes before the load (side A) or just after it (side B).
+		ready(frameA, 4101);
+		await frameA.trigger('load');
+		await frameB.trigger('load');
+		vi.advanceTimersByTime(50);
+		ready(frameB, 4102);
+		expect(await note(15000)).toBe(false);
+		// The person opens a page inside frame A, and that page does not answer.
+		await frameA.trigger('load');
+		expect(await note(15000)).toBe(true);
+		// A new side B says nothing about side A, whose frame stays.
+		await wrapper.findAll('.tk-live-pickers select')[2].setValue('staging');
+		await flushPromises();
+		ready(wrapper.findAll('iframe')[1], 4103);
+		await wrapper.findAll('iframe')[1].trigger('load');
+		expect(await note(15000)).toBe(true);
+		// The next page of frame A answers before its load: the note goes away and stays away.
+		ready(frameA, 4101);
+		expect(await note(100)).toBe(false);
+		await frameA.trigger('load');
+		expect(await note(15000)).toBe(false);
+		wrapper.unmount();
+		vi.useRealTimers();
+	});
+
+	it('counts the ready message of a page that follows within a moment of the load before it', async () => {
+		vi.useFakeTimers();
+		vi.stubGlobal('fetch', respond(index));
+		const wrapper = mountLive({ attachTo: document.body });
+		await flushPromises();
+		const frame = wrapper.findAll('iframe')[0];
+		const ready = () => window.dispatchEvent(new MessageEvent('message', { origin: 'http://127.0.0.1:4101', source: frame.element.contentWindow, data: { type: 'test-kit/live-ready' } }));
+		// Each page answers, before its load or just after it, and sends the person on at once.
+		for (const before of [true, false, true, true]) {
+			if (before) ready();
+			await frame.trigger('load');
+			vi.advanceTimersByTime(20);
+			if (!before) ready();
+			vi.advanceTimersByTime(20);
+		}
+		vi.advanceTimersByTime(15000);
+		await flushPromises();
+		expect(wrapper.find('[data-live-blocked]').exists()).toBe(false);
+		wrapper.unmount();
+		vi.useRealTimers();
+	});
+
+	it('swaps to the top of a page that the person opened in a frame (R10.17 item 2)', async () => {
+		vi.stubGlobal('fetch', respond(index));
+		const wrapper = mountLive({ attachTo: document.body });
+		await flushPromises();
+		const [a, b] = wrapper.findAll('iframe').map((frame) => frame.element);
+		const toB = vi.spyOn(b.contentWindow, 'postMessage').mockImplementation(() => {});
+		const toA = vi.spyOn(a.contentWindow, 'postMessage').mockImplementation(() => {});
+		const say = (data) => window.dispatchEvent(new MessageEvent('message', { origin: 'http://127.0.0.1:4101', source: a.contentWindow, data }));
+		const swap = () => document.body.dispatchEvent(new KeyboardEvent('keydown', { key: ' ', bubbles: true }));
+		say({ type: 'test-kit/live-scroll', ratio: 0.9 });
+		say({ type: 'test-kit/live-ready' });
+		swap();
+		expect(toB).toHaveBeenLastCalledWith({ type: 'test-kit/live-scroll-to', ratio: 0 }, 'http://127.0.0.1:4102');
+		swap();
+		say({ type: 'test-kit/live-scroll', ratio: 0.9 });
+		// The next page has no scroll script: only its load tells.
+		await wrapper.findAll('iframe')[0].trigger('load');
+		await wrapper.findAll('iframe')[0].trigger('load');
+		swap();
+		expect(toB).toHaveBeenLastCalledWith({ type: 'test-kit/live-scroll-to', ratio: 0 }, 'http://127.0.0.1:4102');
+		expect(toA).toHaveBeenCalled();
+		wrapper.unmount();
+	});
+
+	it('sends the position again when the other page has loaded (R10.17 item 2)', async () => {
+		vi.stubGlobal('fetch', respond(index));
+		const wrapper = mountLive({ attachTo: document.body });
+		await flushPromises();
+		const [a, b] = wrapper.findAll('iframe').map((frame) => frame.element);
+		const to = { a: vi.spyOn(a.contentWindow, 'postMessage').mockImplementation(() => {}), b: vi.spyOn(b.contentWindow, 'postMessage').mockImplementation(() => {}) };
+		const origin = { a: 'http://127.0.0.1:4101', b: 'http://127.0.0.1:4102' };
+		const say = (side, data) => window.dispatchEvent(new MessageEvent('message', { origin: origin[side], source: { a, b }[side].contentWindow, data }));
+		const load = (side) => wrapper.findAll('iframe')[side === 'a' ? 0 : 1].trigger('load');
+		const swap = () => document.body.dispatchEvent(new KeyboardEvent('keydown', { key: ' ', bubbles: true }));
+		const ratios = (side) => to[side].mock.calls.map(([data]) => data).filter((data) => data.type === 'test-kit/live-scroll-to').map((data) => data.ratio);
+		const arrive = async (side) => { say(side, { type: 'test-kit/live-ready' }); await load(side); };
+		await arrive('a');
+		say('a', { type: 'test-kit/live-scroll', ratio: 0.6 });
+		// Side B has no listener yet, so the first message can be lost. Its load sends the ratio again, once.
+		swap();
+		expect(ratios('b')).toEqual([0.6]);
+		// A swap back before that keeps the position of side A.
+		swap();
+		expect(ratios('a')).toEqual([0.6]);
+		swap();
+		await arrive('b');
+		expect(ratios('b')).toEqual([0.6, 0.6, 0.6]);
+		say('b', { type: 'test-kit/live-scroll', ratio: 0.6 });
+		await arrive('b');
+		expect(ratios('b')).toHaveLength(3);
+		// The person scrolls side B while its next page loads: the load does not move it.
+		say('b', { type: 'test-kit/live-ready' });
+		swap(); swap();
+		say('b', { type: 'test-kit/live-scroll', ratio: 0.2 });
+		const before = ratios('b').length;
+		await load('b');
+		expect(ratios('b')).toHaveLength(before);
+		wrapper.unmount();
+	});
+
+	it('syncs a side that still loads when its page is there, without an echo (#468)', async () => {
+		history.replaceState(null, '', '/#live/home/local/production/desktop?layout=side-by-side&zoom=fit&show=a');
+		vi.stubGlobal('fetch', respond(index));
+		const wrapper = mountLive({ attachTo: document.body });
+		await flushPromises();
+		const [a, b] = wrapper.findAll('iframe').map((frame) => frame.element);
+		const toA = vi.spyOn(a.contentWindow, 'postMessage').mockImplementation(() => {});
+		const toB = vi.spyOn(b.contentWindow, 'postMessage').mockImplementation(() => {});
+		const ratios = (spy) => spy.mock.calls.map(([data]) => data).filter((data) => data.type === 'test-kit/live-scroll-to').map((data) => data.ratio);
+		const say = (origin, source, data) => window.dispatchEvent(new MessageEvent('message', { origin, source, data }));
+		say('http://127.0.0.1:4101', a.contentWindow, { type: 'test-kit/live-scroll', ratio: 0.3 });
+		say('http://127.0.0.1:4102', b.contentWindow, { type: 'test-kit/live-ready' });
+		await wrapper.findAll('iframe')[1].trigger('load');
+		expect(ratios(toB)).toEqual([0.3, 0.3]);
+		say('http://127.0.0.1:4102', b.contentWindow, { type: 'test-kit/live-scroll', ratio: 0.3 });
+		expect(ratios(toA)).toEqual([]);
+		wrapper.unmount();
+	});
+
+	it('copies the measure command and names its effect (R10.17 item 8)', async () => {
+		vi.stubGlobal('fetch', respond(index));
+		const writeText = vi.fn(async () => {});
+		vi.stubGlobal('navigator', { clipboard: { writeText } });
+		const wrapper = mountLive({ attachTo: document.body });
+		await flushPromises();
+		expect(wrapper.find('.tk-live-measure').text()).toContain('before replaces the stored baseline of this selection');
+		await wrapper.find('.tk-live-measure button').trigger('click');
+		await flushPromises();
+		expect(writeText).toHaveBeenCalledWith('test-kit before --config FILE --side local --target home --viewport desktop && test-kit after --config FILE --side production --target home --viewport desktop');
+		expect(wrapper.find('.tk-live-measure').text()).toContain('Copied.');
+		// Another command is not the one that was copied.
+		await wrapper.findAll('.tk-live-pickers select')[1].setValue('production');
+		await flushPromises();
+		expect(wrapper.find('.tk-live-measure').text()).not.toContain('Copied.');
+		wrapper.unmount();
+	});
+
+	it('shows the serve command and no frame without the proxy (R10.17 item 7)', async () => {
+		vi.stubGlobal('fetch', respond({}, false));
+		const wrapper = mountLive({ attachTo: document.body });
+		await flushPromises();
+		expect(wrapper.find('iframe').exists()).toBe(false);
+		expect(wrapper.text()).toContain('test-kit serve REPORT --live');
+		wrapper.unmount();
+	});
+
+	it('drops a frame source that is not a loopback proxy origin', async () => {
+		const link = '#live/home/local/production/desktop?layout=side-by-side&zoom=50';
+		history.replaceState(null, '', `/${link}`);
+		vi.stubGlobal('fetch', respond({ ...index, sides: [index.sides[0], { id: 'production', origin: 'https://evil.example' }] }));
+		const wrapper = mountLive({ attachTo: document.body });
+		await flushPromises();
+		expect(wrapper.find('iframe').exists()).toBe(false);
+		expect(wrapper.text()).toContain('fewer than two usable sides');
+		expect(wrapper.text()).toContain('only with --live-remote');
+		expect(location.hash, 'the link stays for a reload after a correct start (V2)').toBe(link);
+		wrapper.unmount();
+	});
+
+	it('says which target a change of a side replaced, and keeps the picked sides without a common target (R10.17 items 1 and 5)', async () => {
+		const three = { ...index, sides: [...index.sides, { id: 'stage', origin: 'http://127.0.0.1:4103' }, { id: 'old', origin: 'http://127.0.0.1:4104' }], targets: [...index.targets, { id: 'shop', paths: { local: '/shop', stage: '/shop' } }] };
+		vi.stubGlobal('fetch', respond(three));
+		const wrapper = mountLive({ attachTo: document.body });
+		await flushPromises();
+		const side = (n) => wrapper.find(`.tk-live-pickers label:nth-of-type(${n}) select`);
+		await side(3).setValue('stage');
+		expect(wrapper.find('[data-live-notice]').text()).toBe('The target “home” has no path on both picked sides. The first target that has one shows instead: “shop”.');
+		await wrapper.find('.tk-live-pickers label:nth-of-type(7) select').setValue('75');
+		expect(wrapper.find('[data-live-notice]').exists()).toBe(false);
+		await side(3).setValue('old');
+		expect(wrapper.find('[data-live-notice]').text()).toBe('The target “shop” has no path on both picked sides.');
+		expect(location.hash).toBe('#live//local/old/desktop?layout=swap&zoom=75&show=a&sync=on&height=viewport');
+		wrapper.unmount();
+		// A reload opens the same view.
+		const again = mountLive({ attachTo: document.body });
+		await flushPromises();
+		expect(again.find('.tk-live-pickers label:nth-of-type(3) select').element.value).toBe('old');
+		expect(again.text()).toContain('No target has a path on both picked sides.');
+		expect(again.find('[data-live-notice]').exists()).toBe(false);
+		expect(location.hash).toContain('#live//local/old/desktop?layout=swap&zoom=75');
+		again.unmount();
+	});
+
+	it('makes the frame as tall as the window with height window, and says what it changes (#469)', async () => {
+		history.replaceState(null, '', '/#live/home/local/production/desktop?layout=swap&zoom=50&show=a&height=window');
+		vi.stubGlobal('innerHeight', 1048);
+		vi.stubGlobal('fetch', respond(index));
+		const wrapper = mountLive({ attachTo: document.body });
+		await flushPromises();
+		const frame = wrapper.find('iframe').element;
+		expect(frame.style.height).toBe('2000px');
+		expect(frame.style.width).toBe('1440px');
+		expect(frame.parentElement.style.height).toBe('1000px');
+		expect(wrapper.text()).toContain('desktop · 1440 × 2000 px at 50 %');
+		expect(wrapper.text()).toContain('Elements sized by the viewport height');
+		expect(wrapper.text()).toContain('A measurement uses the viewport height of the config');
+		await wrapper.find('.tk-live-pickers label:nth-of-type(6) select').setValue('viewport');
+		expect(frame.style.height).toBe('900px');
+		expect(location.hash).toContain('height=viewport');
+		expect(wrapper.text()).toContain('desktop · 1440 px at 50 %');
+		expect(wrapper.text()).not.toContain('Elements sized by the viewport height');
+		wrapper.unmount();
+	});
+});

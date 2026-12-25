@@ -67,6 +67,21 @@ const ATLAS_REPORT = (() => {
 	cell.artifacts.lighthouse = { state: 'incompatible', a: provenance('runs/a/lh.json'), b: provenance('runs/b/lh.json'), diff: { ...provenance('diff/lh.json'), changed: false } };
 	return JSON.stringify(report);
 })();
+// R10.70: /live/ serves the build with a live.json of two side servers, as `serve --live` does. Each side page sends
+// the ready message of the scroll script (R10.18 item 6), so no side reads as not answering.
+const sidePage = (name) => `<!doctype html><title>${name}</title><body style="margin:0"><div style="height:3000px">${name}</div><script>parent.postMessage({ type: 'test-kit/live-ready' }, '*');</script>`;
+// The third side has an id of 150 characters: it must wrap, not scroll the page (R10.22).
+const sides = await Promise.all(['local', 'production', `s${'x'.repeat(149)}`].map(async (name) => {
+	const side = createServer((req, res) => { res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' }); res.end(sidePage(name)); });
+	await new Promise((ok) => side.listen(0, '127.0.0.1', ok));
+	return { name, server: side, origin: `http://127.0.0.1:${side.address().port}` };
+}));
+const LIVE = JSON.stringify({
+	sides: sides.map(({ name, origin }) => ({ id: name, origin })),
+	targets: [{ id: 'home', paths: { local: '/', production: '/start', [sides[2].name]: '/' } }],
+	viewports: [{ id: 'desktop', width: 1440, height: 900 }, { id: 'mobile', width: 390, height: 844 }],
+});
+const LIVE_CSP = `${CSP}; frame-src ${sides.map(({ origin }) => origin).join(' ')}`;
 const ATLAS_SIDECARS = (() => {
 	const node = (result, ratio, selector) => ({ result, selector, ratio, expected: 4.5, foreground: '#777777', background: '#ffffff', fontSizePx: 16, fontWeight: 'normal' });
 	const side = (value) => ({ state: 'captured', settingsHash: SETTINGS, version: '13', browserVersion: '145', metrics: summarizeSamples([value, value * 1.5, value * 2].map((lcp) => Object.fromEntries(Object.keys(METRICS).map((key) => [key, key === 'lcp_ms' ? lcp : 0.1]))), 3) });
@@ -95,6 +110,12 @@ const server = createServer(async (req, res) => {
 		return res.end(ATLAS_SIDECARS[sidecar]);
 	}
 	if (path.startsWith('/atlas/')) path = path.slice('/atlas'.length);
+	if (path === '/live/live.json') {
+		res.writeHead(200, { 'Content-Type': 'application/json', 'Content-Security-Policy': LIVE_CSP });
+		return res.end(LIVE);
+	}
+	const live = path.startsWith('/live/');
+	if (live) path = path.slice('/live'.length);
 	if (path === '/store/index.json') {
 		res.writeHead(200, { 'Content-Type': 'application/json', 'Content-Security-Policy': CSP });
 		return res.end(INDEX);
@@ -117,7 +138,7 @@ const server = createServer(async (req, res) => {
 	if (!file.startsWith(root)) { res.writeHead(400); return res.end(); }
 	try {
 		const body = await readFile(file);
-		res.writeHead(200, { 'Content-Type': types[extname(file)] ?? 'application/octet-stream', 'Content-Security-Policy': CSP });
+		res.writeHead(200, { 'Content-Type': types[extname(file)] ?? 'application/octet-stream', 'Content-Security-Policy': live ? LIVE_CSP : CSP });
 		res.end(body);
 	} catch {
 		res.writeHead(404); res.end();
@@ -401,6 +422,88 @@ try {
 		assert.deepEqual(await page.evaluate(() => window.__violations), [], `no CSP violation on Page at ${width} px`);
 		await page.close();
 	}
+	// R10.70, R10.71, R10.76: the Live page with two side frames under the CSP of `serve --live`, its sentence, the
+	// "Live" path, no sideways scroll and 44 px hit areas at 390 px; both sides answer the ready message.
+	for (const width of [390, 1440]) {
+		const page = await browser.newPage({ viewport: { width, height: 800 }, hasTouch: width === 390, isMobile: width === 390 });
+		await page.addInitScript(() => {
+			window.__violations = [];
+			document.addEventListener('securitypolicyviolation', (e) => window.__violations.push(`${e.violatedDirective} ${e.blockedURI}`));
+		});
+		// Without /live.json: the state "Live without the proxy" with its heading in the Heading style (DESIGN.md).
+		await page.goto(`${url}#live`);
+		await page.waitForSelector('[data-state=live-off] h2');
+		assert.deepEqual(await page.locator('[data-state=live-off] h2').evaluate((h) => [getComputedStyle(h).fontSize, getComputedStyle(h).fontWeight]), ['18px', '600'], `the Live state heading uses the Heading style at ${width} px`);
+		// A long side id in swap layout wraps and leaves no sideways scroll.
+		await page.goto(`${url}live/#live/home/${sides[2].name}/local/desktop?layout=swap`);
+		await page.waitForSelector('[data-live-showing]');
+		const wide = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+		assert.ok(wide <= 0, `a 150-character side id gives no horizontal page scroll on Live at ${width} px, got ${wide}`);
+		// Side by side at fit, a long side id wraps in its caption: both panes fit, the stage does not scroll (R10.17 item 3).
+		await page.goto(`${url}live/#live/home/${sides[2].name}/local/desktop?layout=side-by-side`);
+		await page.waitForSelector('[data-live-scale]');
+		const stageOver = await page.locator('.tk-live-stage').evaluate((stage) => stage.scrollWidth - stage.clientWidth);
+		assert.ok(stageOver <= 0, `side by side at fit with a long side id fits the stage at ${width} px, got ${stageOver}`);
+		// As in 1.x, a frame is white behind a side page, also in the dark theme.
+		await page.evaluate(() => document.documentElement.classList.add('dark'));
+		assert.equal(await page.locator('.tk-live-frame').first().evaluate((frame) => getComputedStyle(frame).backgroundColor), 'rgb(255, 255, 255)', `the Live frame is white in the dark theme at ${width} px`);
+		await page.evaluate(() => document.documentElement.classList.remove('dark'));
+		// At zoom 100 % the stage is wider than the window: it scrolls in its own box, not the page (R10.22).
+		for (const layout of ['swap', 'side-by-side']) {
+			await page.goto(`${url}live/#live/home/local/production/desktop?layout=${layout}&zoom=100`);
+			await page.waitForSelector('[data-live-scale]');
+			const over = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+			assert.ok(over <= 0, `zoom 100 % ${layout} gives no horizontal page scroll on Live at ${width} px, got ${over}`);
+			// Side by side, no point of box A lies under pane B (both scroll in the stage).
+			const covered = await page.evaluate(() => {
+				const [a, b] = [...document.querySelectorAll('.tk-live-box')].map((box) => box.getBoundingClientRect());
+				return a && b && !b.width ? 0 : Math.max(0, a.right - b.left);
+			});
+			assert.equal(covered, 0, `box A is not under box B at zoom 100 % ${layout} at ${width} px`);
+		}
+		await page.goto(`${url}live/#live/home/local/production/desktop?layout=side-by-side`);
+		await page.waitForSelector('[data-live-sentence]');
+		assert.equal(await page.locator('[data-live-sentence]').textContent(), 'live pages, not evidence · no verdict here');
+		assert.deepEqual(await page.locator('[data-path] a').allTextContents(), ['Live'], 'the path of the Live page is "Live" (R10.70)');
+		assert.deepEqual(await page.locator('iframe').evaluateAll((frames) => frames.map((frame) => frame.getAttribute('src'))), [`${sides[0].origin}/`, `${sides[1].origin}/start`]);
+		await page.frameLocator('iframe >> nth=1').locator('body').waitFor();
+		await page.waitForTimeout(2500);
+		assert.equal(await page.locator('[data-live-blocked]').count(), 0, `both sides answer the scroll script at ${width} px`);
+		// A side page that scrolls to its own element moves inside its frame; the frame stays at the corner of its box (R10.17 item 3).
+		await page.frameLocator('iframe >> nth=0').locator('body').evaluate((body) => {
+			const mark = document.createElement('i');
+			mark.style.cssText = 'position: absolute; right: 0; bottom: 0';
+			body.style.position = 'relative';
+			body.append(mark);
+			for (const at of ['center', 'start']) mark.scrollIntoView({ block: at, inline: at });
+			mark.remove();
+			scrollTo(0, 0);
+		});
+		await page.waitForTimeout(200);
+		assert.deepEqual(await page.locator('.tk-live-box').first().evaluate((box) => [box.scrollLeft, box.scrollTop]), [0, 0], `the frame stays in its box at ${width} px`);
+		const scroll = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+		assert.ok(scroll <= 0, `no horizontal page scroll on Live at ${width} px, got ${scroll}`);
+		if (width === 390) {
+			const missed = await page.evaluate(() => [...document.querySelectorAll('nav a, main button, main select, header a')].filter((el) => {
+				el.scrollIntoView({ block: 'center', inline: 'center' });
+				const r = el.getBoundingClientRect();
+				const cx = r.left + r.width / 2, cy = r.top + r.height / 2;
+				return [[cx, cy - 21], [cx, cy + 21], [cx - 21, cy], [cx + 21, cy]].map(([x, y]) => document.elementFromPoint(x, y)).some((hit) => !el.contains(hit));
+			}).map((el) => el.textContent.trim().slice(0, 30) || el.tagName));
+			assert.deepEqual(missed, [], `every control of Live has a 44 px hit area on a coarse pointer at 390 px (R10.28)`);
+		}
+		// The header path "Live" opens the Live page with its defaults; the navigation leaves it, and Back returns (R10.26).
+		await page.click('[data-path] a');
+		await page.waitForFunction(() => location.hash.startsWith('#live/home/local/production/desktop?layout=swap'));
+		await page.click('nav[aria-label=Main] a[href="#runs"]');
+		await page.waitForSelector('[data-live-sentence]', { state: 'detached' });
+		assert.equal(await page.evaluate(() => location.hash), '#runs', `Runs leaves the Live page at ${width} px`);
+		await page.goBack();
+		await page.waitForSelector('[data-live-sentence]');
+		assert.ok((await page.evaluate(() => location.hash)).startsWith('#live/'), `Back returns to Live at ${width} px`);
+		assert.deepEqual(await page.evaluate(() => window.__violations), [], `no CSP violation on Live at ${width} px`);
+		await page.close();
+	}
 	// R10.80 to R10.86: the contrast and speed layers with their scales, under the CSP, without sideways scroll, with
 	// 44 px hit areas on a coarse pointer at 390 px. A layer column of Tests reads its sidecars on a click (R10.85).
 	for (const width of [390, 1440]) {
@@ -449,8 +552,9 @@ try {
 	await linked.waitForSelector('[data-notice]', { state: 'detached' });
 	assert.equal(await linked.locator('nav a[aria-current=page]').textContent(), 'Tests', 'a page link marks Tests (R10.22)');
 	await linked.close();
-	console.log('viewer-next: CSP clean, tooltip and theme work, bottom bar at 390 px, 44 px touch targets at 768, 390 and 360 px, hash router notice, Runs from index.json, run chip, header path and Run review, thumbnails, Evidence with screenshots, modes, zoom, marks and sync scroll, Tests atlas with its filter, Component with its run strip and tabs, Page with its tabs, Finished run with keys, decision group, Collected and key help, site layers with their scales, no horizontal scroll');
+	console.log('viewer-next: CSP clean, tooltip and theme work, bottom bar at 390 px, 44 px touch targets at 768, 390 and 360 px, hash router notice, Runs from index.json, run chip, header path and Run review, thumbnails, Evidence with screenshots, modes, zoom, marks and sync scroll, Tests atlas with its filter, Component with its run strip and tabs, Page with its tabs, Finished run with keys, decision group, Collected and key help, site layers with their scales, Live with two side frames, no horizontal scroll');
 } finally {
 	await browser.close();
 	server.close();
+	for (const side of sides) side.server.close();
 }

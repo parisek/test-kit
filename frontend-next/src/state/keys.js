@@ -1,5 +1,5 @@
 // The single-key shortcuts of the 2.0 viewer (R10.29, PRODUCT.md "Keyboard operation"): one rule for every key
-// (s, j, k, and later 1 to 4), and the view setting that turns them off (WCAG 2.1.4). Pure, no DOM access (R4.4).
+// (s, j, k, and later 1 to 4; Live keeps the space bar rule of R10.17), and the view setting that turns them off (WCAG 2.1.4). Pure, no DOM access (R4.4).
 
 export const SHORTCUTS_KEY = 'test-kit-shortcuts';
 // The elements where a typed key belongs to the element: form fields (R10.29) and frames. A button or a link takes
@@ -42,4 +42,5 @@ export const KEY_HELP = [
 	{ keys: ['3'], text: 'Not sure yet: Pass on, on the card in focus' },
 	{ keys: ['4'], text: 'Not sure yet: Noise or unstable, on the card in focus' },
 	{ keys: ['s'], text: 'Sync scroll on or off (Side by side, while the focus is in the comparison)' },
+	{ keys: ['Space'], text: 'Swap the sides (Live, layout swap, outside a control)' },
 ];

@@ -84,7 +84,7 @@
 .tk-filters { display: flex; flex-wrap: wrap; gap: 16px 8px; margin: 0 0 16px; }
 .tk-filter { max-width: 100%; overflow-wrap: anywhere; min-height: 2rem; padding: 0 16px; border: 1px solid var(--ui-control-border); border-radius: 9999px; background: var(--ui-surface); color: var(--ui-text); font-size: 0.8125rem; font-weight: 500; }
 /* DESIGN.md Shapes: a button has the 0.25rem radius; the full radius is for pills only. */
-.tk-filter.tk-button { display: inline-flex; align-items: center; border-radius: 0.25rem; text-decoration: none; }
+.tk-filter.tk-button { display: inline-flex; align-items: center; gap: 8px; border-radius: 0.25rem; text-decoration: none; }
 .tk-filter[aria-pressed=true] { background: var(--ui-active-surface); color: var(--ui-active-text); }
 :root { --verdict-match: #15803d; --verdict-unexplained: #b91c1c; --verdict-explained: #1d4ed8; --verdict-incomplete: #b45309; }
 .dark { --verdict-match: #4ade80; --verdict-unexplained: #f87171; --verdict-explained: #60a5fa; --verdict-incomplete: #fbbf24; }
@@ -238,6 +238,34 @@ button.tk-tab[aria-selected=true] { color: var(--ui-text); border-bottom-color: 
 .tk-target-line .tk-incomplete, .tk-target-line .tk-slower { font-size: 0.8125rem; font-weight: 500; }
 .tk-plain-list { font-size: 0.9375rem; }
 .tk-plain-list .tk-verdict, .tk-page .tk-atlas th .tk-muted { margin-left: 0.5ch; }
+/* R10.70: the Live page of R10.17 in the full window width (DESIGN.md Layout). */
+.tk-live-pickers { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: end; }
+.tk-live-pickers label { min-width: 0; overflow-wrap: anywhere; display: grid; gap: 4px; font-size: 0.8125rem; font-weight: 500; color: var(--ui-muted); }
+.tk-live-pickers select { min-height: 2rem; min-width: 0; max-width: 16rem; padding: 0 8px; border: 1px solid var(--ui-control-border); border-radius: 0.25rem; background: var(--ui-surface); color: var(--ui-text); font: inherit; font-size: 0.9375rem; }
+@media (pointer: coarse) { .tk-live-pickers select { min-height: 2.75rem; } }
+.tk-live-sentence { margin: 8px 0 0; }
+.tk-live-bar { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; margin: 16px 0 8px; font-size: 0.8125rem; font-weight: 500; }
+.tk-live-bar p { margin: 0; min-width: 0; overflow-wrap: anywhere; }
+.tk-live-bar kbd { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.75rem; }
+.tk-note { margin: 8px 0; font-size: 0.8125rem; font-weight: 500; color: var(--ui-muted); max-width: 75ch; }
+/* The frames take their scale from the width, so a scroll bar that comes and goes must not change the width. */
+:root:has(.tk-live) { scrollbar-gutter: stable; }
+/* As in 1.x: a stage wider than the window scrolls inside its own box, never the page (R10.22). */
+.tk-live-stage { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; min-width: 0; max-width: 100%; overflow-x: auto; align-items: start; }
+/* Side by side, each column takes the width of its box, so a box wider than half the stage never lies under the other. */
+.tk-live-stage[data-layout="side-by-side"] { grid-template-columns: max-content max-content; }
+.tk-live-pane { margin: 0; min-width: 0; }
+.tk-live-pane[hidden] { display: none; }
+.tk-live-pane figcaption { width: 0; min-width: 100%; margin-bottom: 4px; font-size: 0.8125rem; font-weight: 500; color: var(--ui-muted); overflow-wrap: anywhere; }
+/* `clip`, not `hidden`: a side page that scrolls to its own element must not scroll the box (R10.17 item 3). */
+.tk-live-box { overflow: clip; border: 1px solid var(--ui-border); background: var(--ui-surface); }
+.tk-live-frame { display: block; border: 0; transform-origin: 0 0; background: #fff; }
+/* As in 1.x: a side page without its own background shows on white, also in the dark theme (R10.70). */
+.tk-live-measure { margin-top: 24px; max-width: 75ch; }
+.tk-live-measure h2 { font-size: 1.125rem; font-weight: 600; margin: 0 0 8px; }
+.tk-live-measure p { font-size: 0.9375rem; }
+.tk-live-measure pre { overflow-x: auto; padding: 8px; border: 1px solid var(--ui-border); border-radius: 0.25rem; background: var(--ui-surface); font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.75rem; line-height: 1.4; white-space: pre-wrap; overflow-wrap: anywhere; }
+.tk-live .tk-state h2 { font-size: 1.125rem; font-weight: 600; margin: 0 0 8px; }
 
 /* Site layers (R10.80 to R10.86): the rows, the measure bar and the ratio scale of DESIGN.md. */
 .tk-layer h2 { margin: 24px 0 8px; }
