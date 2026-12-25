@@ -1,5 +1,6 @@
 // The setup script of the cloud environment links the pinned browser revision to the present one (issue #490).
-// Runs the script with --browsers-only on a temporary copy: no npm, no network, no browser.
+// Runs the script on a temporary copy: no network, no browser. All tests but one use --browsers-only, so no npm runs.
+// The test of the installs runs the full script with a fake npm.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
