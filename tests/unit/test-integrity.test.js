@@ -131,7 +131,7 @@ test('removedTestFilesZ reads NUL separated name-status output', () => {
 	assert.deepEqual(removedTestFilesZ(output), ['tests/unit/gone one.test.js', 'tests/unit/a.test.js']);
 });
 
-test('an integration check that gets a name CI does not run counts as removed', () => {
+test('an integration check that gets a name which integration-checks.mjs does not find counts as removed', () => {
 	const check = 'tests/integration/check-a.mjs';
 	for (const [to, removed] of [
 		['tests/integration/check-b.mjs', []], ['tests/integration/check-a.test.mjs', []], ['tests/integration/a.test.mjs', [check]],

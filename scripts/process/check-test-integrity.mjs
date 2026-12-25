@@ -20,8 +20,8 @@ export function isTestFile(path) {
 	return false;
 }
 
-// CI finds an integration check by its name (integration-checks.mjs). With another name it no longer runs there, also when
-// the new name is a unit test.
+// integration-checks.mjs finds an integration check by its name. With another name it no longer runs there, also when the
+// new name is a unit test.
 const isIntegrationCheck = (path) => /^tests\/integration\/check-[^/]+\.mjs$/.test(path);
 const leavesTests = (from, to) => isTestFile(from) && (!isTestFile(to) || (isIntegrationCheck(from) && !isIntegrationCheck(to)));
 
@@ -98,7 +98,7 @@ export function removedTestFilesZ(output) {
 
 // The same from the TAB separated form, for readability in tests.
 // A deletion counts. A rename counts when the new name is no test file, or when an integration check gets a
-// name that CI does not run (an integration check has no static count).
+// name that integration-checks.mjs does not find (an integration check has no static count).
 export function removedTestFiles(nameStatus) {
 	const removed = [];
 	for (const line of String(nameStatus).split('\n')) {

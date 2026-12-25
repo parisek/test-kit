@@ -63,7 +63,8 @@ parallel tests. Each instance keeps its own variant. Fixture data lives in
 ## Integration checks
 
 `scripts/process/integration-checks.mjs` runs every `tests/integration/check-*.mjs`. A
-new check needs no change of the workflow. The checks need the dependencies, the build of
+new check needs no change of the workflow. `test-integrity` counts a rename out of these
+names as a deleted test. The checks need the dependencies, the build of
 `frontend-next/` and a browser (`npx playwright install chromium`).
 
 ```sh
