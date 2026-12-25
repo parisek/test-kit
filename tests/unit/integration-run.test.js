@@ -1,10 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { copyFileSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { SECONDS, listChecks, parseShard, planShards } from '../integration/run.mjs';
+import { SECONDS, listChecks, parseShard, planShards } from '../../scripts/process/integration-checks.mjs';
 
 // The expected list does not use the filter of the runner.
 const names = readdirSync(new URL('../integration/', import.meta.url));
@@ -13,11 +13,6 @@ const checks = names.filter(name => name.startsWith('check-') && name.endsWith('
 test('listChecks takes every check file and nothing else', () => {
   assert.deepEqual(listChecks(['run.mjs', 'check-b.v2.mjs', 'example-site-server.mjs', 'layers', 'check-a.mjs', 'check-a.test.js']), ['check-a.mjs', 'check-b.v2.mjs']);
   assert.deepEqual(listChecks(names), checks);
-});
-
-// A rename out of the check names (`check-a11y-runner.mjs` to `a11y-runner.test.mjs`) takes a check out of CI without a failure.
-test('no check left the list: lower this number only when you remove a check on purpose', () => {
-  assert.ok(checks.length >= 45, `${checks.length} checks`);
 });
 
 test('the parts hold each check once, for any number of parts', () => {
@@ -49,18 +44,20 @@ test('the workflow runs every part of the count that it names', () => {
   assert.deepEqual(parts.map(part => part.index), Array.from({ length: parts[0].count }, (_, i) => i + 1));
   assert.ok(parts.every(part => part.count === parts[0].count));
   assert.equal(ci.match(/^ {4}steps: (?:&|\*)integration-steps$/gm).length, parts.length);
-  assert.match(ci, /run: node tests\/integration\/run\.mjs --shard "\$SHARD"$/m);
+  assert.match(ci, /run: node scripts\/process\/integration-checks\.mjs --shard "\$SHARD"$/m);
   assert.doesNotMatch(ci, /integration\/check-/, 'the workflow names no single check');
   assert.doesNotMatch(ci.slice(ci.indexOf('\n  viewer:\n'), ci.indexOf('\n  browser:\n')), /^ *(?:- )?if:/m, 'no job or step of a part is conditional');
 });
 
-// Runs a copy of the runner beside small checks. Each check writes its name to the output.
+// Runs a copy of the runner in a folder with small checks. Each check writes its name to the output.
 function runner(t, files) {
   const folder = mkdtempSync(join(tmpdir(), 'integration-run-'));
   t.after(() => rmSync(folder, { recursive: true, force: true }));
-  copyFileSync(new URL('../integration/run.mjs', import.meta.url), join(folder, 'run.mjs'));
-  for (const [name, code] of Object.entries(files)) writeFileSync(join(folder, name), `console.log('ran ${name}');\n${code}`);
-  return (args = [], path = join(folder, 'run.mjs')) => {
+  for (const part of ['scripts/process', 'tests/integration']) mkdirSync(join(folder, part), { recursive: true });
+  const script = 'scripts/process/integration-checks.mjs';
+  copyFileSync(new URL(`../../${script}`, import.meta.url), join(folder, script));
+  for (const [name, code] of Object.entries(files)) writeFileSync(join(folder, 'tests/integration', name), `console.log('ran ${name}');\n${code}`);
+  return (args = [], path = join(folder, script)) => {
     const { status, stdout } = spawnSync(process.execPath, [path, ...args], { encoding: 'utf8', env: { ...process.env, GITHUB_ACTIONS: '' } });
     return { status, ran: [...stdout.matchAll(/^ran (\S+)$/gm)].map(match => match[1]).sort(), stdout, folder };
   };
@@ -90,5 +87,5 @@ test('a wrong argument or an empty part is an error, and a path through a symbol
   for (const args of [['--shard', '3/2'], ['--shard'], ['--all'], ['--shard', '2/2']]) assert.equal(run(args).status, 2, args.join(' '));
   const { folder } = run(['--list']);
   symlinkSync(folder, join(folder, 'link'));
-  assert.equal(run([], join(folder, 'link/run.mjs')).status, 1);
+  assert.equal(run([], join(folder, 'link/scripts/process/integration-checks.mjs')).status, 1);
 });

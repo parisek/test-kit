@@ -7,7 +7,7 @@
 - A change reaches `main` only through a pull request. A direct push is refused.
 - The pull request merges only as a squash merge. This is the rule "squash-merged" in `AGENTS.md`.
 - These checks must pass on the head of the pull request: `Node 22`, `Node 24` and `Local screenshot pipeline` (workflow `CI`), `conventional-pr-title` (workflow `Lint PR Title`), `test-integrity` (workflow `Test integrity`), `owner-paths` (workflow `Owner paths`), and `pr-fields-check` and `tier-3-gate` (workflow `PR fields`). A pull request that touches a rule file or says Tier 3 merges only after the owner label `owner-approved`. `pr-fields-check` skips a Dependabot pull request; GitHub counts a skipped job as passed.
-- `Local screenshot pipeline` passes only when the viewer job and every part of the integration checks pass (`.github/workflows/ci.yml`, `tests/integration/run.mjs`).
+- `Local screenshot pipeline` passes only when the viewer job and every part of the integration checks pass (`.github/workflows/ci.yml`, `scripts/process/integration-checks.mjs`).
 - Each check must come from GitHub Actions (`integration_id` 15368). A commit status with the same name from another source does not count.
 - No force push and no deletion of `main`.
 - The list of bypass actors is empty. The rule applies to the owner too.

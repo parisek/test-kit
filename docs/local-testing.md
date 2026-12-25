@@ -62,20 +62,20 @@ parallel tests. Each instance keeps its own variant. Fixture data lives in
 
 ## Integration checks
 
-`tests/integration/run.mjs` runs every `tests/integration/check-*.mjs`. A new check
-needs no change of the workflow. The checks need the dependencies, the build of
+`scripts/process/integration-checks.mjs` runs every `tests/integration/check-*.mjs`. A
+new check needs no change of the workflow. The checks need the dependencies, the build of
 `frontend-next/` and a browser (`npx playwright install chromium`).
 
 ```sh
 npm ci && npm ci --prefix frontend-next && npm run build:viewer-next
-node tests/integration/run.mjs               # all checks
-node tests/integration/run.mjs --shard 2/4   # one part, as CI runs it
-node tests/integration/run.mjs --list        # only the names
+node scripts/process/integration-checks.mjs               # all checks
+node scripts/process/integration-checks.mjs --shard 2/4   # one part, as CI runs it
+node scripts/process/integration-checks.mjs --list        # only the names
 ```
 
 A failed check does not stop the run. The summary at the end lists each check with
-its time. `pass` also covers a check that prints `skipped`, because it finds no browser
-or no optional package. Set `TEST_KIT_CONSUMER_ALLOW_NETWORK=1` when the npm cache lacks a package.
+its time. `pass` also covers a check that prints `skipped`, because something that it
+needs is missing on this machine. Set `TEST_KIT_CONSUMER_ALLOW_NETWORK=1` when the npm cache lacks a package.
 
 ## Isolated DDEV pilot
 

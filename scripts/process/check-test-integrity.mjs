@@ -15,10 +15,15 @@ export const APPROVAL_LABEL = 'test-change-approved';
 export const TEST_ROOTS = ['tests', 'frontend/src'];
 export function isTestFile(path) {
 	if (typeof path !== 'string') return false;
-	if (path.startsWith('tests/')) return /\.test\.[cm]?js$/.test(path) || /^tests\/integration\/check-[^/]+\.mjs$/.test(path);
+	if (path.startsWith('tests/')) return /\.test\.[cm]?js$/.test(path) || isIntegrationCheck(path);
 	if (path.startsWith('frontend/src/')) return /\.(?:spec|test)\.[cm]?[jt]s$/.test(path);
 	return false;
 }
+
+// CI finds an integration check by its name (integration-checks.mjs). With another name it no longer runs there, also when
+// the new name is a unit test.
+const isIntegrationCheck = (path) => /^tests\/integration\/check-[^/]+\.mjs$/.test(path);
+const leavesTests = (from, to) => isTestFile(from) && (!isTestFile(to) || (isIntegrationCheck(from) && !isIntegrationCheck(to)));
 
 // Patterns that turn a test off or narrow a run to one test.
 const WEAKENING = [
@@ -81,7 +86,7 @@ export function removedTestFilesZ(output) {
 		if (!status) { at += 1; continue; }
 		if (status.startsWith('R')) {
 			const [from, to] = [parts[at + 1], parts[at + 2]];
-			if (isTestFile(from) && !isTestFile(to)) removed.push(from);
+			if (leavesTests(from, to)) removed.push(from);
 			at += 3;
 		} else {
 			if (status === 'D' && isTestFile(parts[at + 1])) removed.push(parts[at + 1]);
@@ -92,14 +97,15 @@ export function removedTestFilesZ(output) {
 }
 
 // The same from the TAB separated form, for readability in tests.
-// A deletion counts. A rename counts when the new name is no test file (an integration check has no static count).
+// A deletion counts. A rename counts when the new name is no test file, or when an integration check gets a
+// name that CI does not run (an integration check has no static count).
 export function removedTestFiles(nameStatus) {
 	const removed = [];
 	for (const line of String(nameStatus).split('\n')) {
 		const [status, from, to] = line.split('\t');
 		if (!status) continue;
 		if (status === 'D' && isTestFile(from)) removed.push(from);
-		if (status.startsWith('R') && isTestFile(from) && !isTestFile(to)) removed.push(from);
+		if (status.startsWith('R') && leavesTests(from, to)) removed.push(from);
 	}
 	return removed;
 }

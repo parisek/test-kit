@@ -73,8 +73,8 @@ jobs:
       - run: npm run test:viewer-next
       - run: npm run build:viewer-next
 
-  # The integration checks, in parts of about equal time on separate machines. tests/integration/run.mjs finds the checks,
-  # so a new check needs no change here. Four jobs, not a matrix: a matrix has one result for all its parts, and it is not
+  # The integration checks, in parts of about equal time on separate machines. scripts/process/integration-checks.mjs finds the
+  # checks, so a new check needs no change here. Four jobs, not a matrix: a matrix has one result for all its parts, and it is not
   # documented what that result is after a re-run of one part.
   integration-1:
     name: Integration checks 1/4
@@ -92,7 +92,7 @@ jobs:
       - run: npm ci --prefix frontend-next
       - run: npm run build:viewer-next
       - run: npx playwright install --with-deps chromium
-      - run: node tests/integration/run.mjs --shard "$SHARD"
+      - run: node scripts/process/integration-checks.mjs --shard "$SHARD"
         env:
           TEST_KIT_CONSUMER_ALLOW_NETWORK: 1
           TEST_KIT_CHROME_PATH: /usr/bin/google-chrome
