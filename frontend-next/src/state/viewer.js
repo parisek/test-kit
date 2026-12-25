@@ -5,6 +5,7 @@ import { parseIndex } from './index-list.js';
 import { readProgress } from './progress.js';
 import { NAV_OF, NOTICES, parseRoute } from './route.js';
 import { readShortcuts, writeShortcuts } from './keys.js';
+import { readSidebar, writeSidebar } from './sidebar.js';
 import { nextTheme, readTheme, writeTheme } from './theme.js';
 
 // The navigation item of a hash (R10.22). Every hash names one: an unknown hash opens the nearest
@@ -13,11 +14,13 @@ export function screenOf(hash, options) {
 	return NAV_OF[parseRoute(hash, options).screen] ?? null;
 }
 
-export function createViewer({ storage, hash = '', adjacent = false } = {}) {
+export function createViewer({ storage, hash = '', adjacent = false, narrow = false } = {}) {
 	const route = parseRoute(hash, { adjacent });
 	const state = reactive({
 		// PRODUCT.md, WCAG 2.1.4: the single-key shortcuts can be turned off; the choice is a view setting.
 		theme: readTheme(storage), shortcuts: readShortcuts(storage), adjacent, hash, route, screen: NAV_OF[route.screen] ?? null,
+		// R10.72: the components panel of Live. R10.60: `liveUsable` is true when Live shows frames, so its comparison needs the history.
+		sidebar: readSidebar(storage, narrow), liveUsable: false,
 		// R10.23: 'loading', then 'report' (adjacent report.json), 'index', 'none' (No data) or 'error'.
 		source: 'loading', sourceError: null, refreshError: null, index: null, report: null,
 		// R10.24: the progress of the runs the viewer follows, by run id: { status: 'loading' | 'ready' | 'none',
@@ -38,6 +41,7 @@ export function createViewer({ storage, hash = '', adjacent = false } = {}) {
 		state.hash = value;
 		state.route = parseRoute(value, { adjacent: state.adjacent });
 		state.screen = NAV_OF[state.route.screen] ?? null;
+		if (state.route.screen !== 'live') state.liveUsable = false;
 	};
 	function dispatch(action, value) {
 		if (action === 'theme') {
@@ -46,6 +50,11 @@ export function createViewer({ storage, hash = '', adjacent = false } = {}) {
 		} else if (action === 'shortcuts') {
 			state.shortcuts = value === true;
 			writeShortcuts(storage, state.shortcuts);
+		} else if (action === 'sidebar') {
+			state.sidebar = !state.sidebar;
+			writeSidebar(storage, state.sidebar);
+		} else if (action === 'live-usable') {
+			state.liveUsable = state.route.screen === 'live';
 		} else if (action === 'collect') {
 			// Collected keeps every entry until a reload: no entry leaves without a word. The lines are the copied text,
 			// built by state/commands.js. The same action copied twice stays one entry: the CLI refuses a second record.

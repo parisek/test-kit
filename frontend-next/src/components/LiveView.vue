@@ -7,11 +7,19 @@ import { computed, inject, nextTick, onMounted, onUnmounted, reactive, ref, watc
 import {
 	HEIGHTS, LAYOUTS, SYNCS, ZOOMS, buildLiveHash, isLiveHash, frameHeight, frameSource, measureCommand, parseLiveHash, readLiveIndex, resolveLive, scaleFactor, SYNC_TOLERANCE, syncSettle, syncStep, targetsFor, validRatio,
 } from '../state/live-link.js';
+import { singleKey } from '../state/keys.js';
 import KeyHelp from './KeyHelp.vue';
+import { comparisonLine, comparisonOf, componentsPanel } from '../state/live-model.js';
+import { localTime } from '../state/time.js';
 
+// R10.73: the history walk of R10.60 (`{ status, history }`) or the adjacent report.json (already adapted).
+// `loading` is true while the data source or the history walk is still read: the page then states nothing about a
+// comparison (R10.27 loading, R10.21).
+const props = defineProps({ history: { type: Object, default: null }, adjacentReport: { type: Object, default: null }, adjacent: { type: Boolean, default: false }, loading: { type: Boolean, default: false }, sidebar: { type: Boolean, default: true } });
 // R10.7: the address holds the state of this page. Each change goes to the App, which writes the history entry and dispatches
 // the action `hash`, so the state of the viewer and the address never differ. `choice` is the resolved copy of the address.
-const emit = defineEmits(['navigate']);
+// `usable`: /live.json lists sides, so the page shows a comparison and needs its reports (R10.60, R10.73).
+const emit = defineEmits(['navigate', 'usable', 'sidebar']);
 // The key help turns the single-key shortcuts off (PRODUCT.md, WCAG 2.1.4). Without a provider they are on.
 const shortcuts = inject('shortcuts', ref(true));
 const index = ref(null);
@@ -35,6 +43,18 @@ const blocked = reactive({ a: false, b: false });
 const loading = { a: true, b: true };
 const pending = { a: null, b: null };
 const copied = ref('');
+// R10.72: the `[` key and the toggle show or hide the components panel. The choice is a view setting of the store.
+const panelToggle = ref(null);
+const panelBox = ref(null);
+function togglePanel() {
+	// A panel that hides with the focus inside it gives the focus to its toggle.
+	if (props.sidebar && panelBox.value?.contains(document.activeElement)) panelToggle.value?.focus();
+	emit('sidebar');
+}
+const historyLoading = computed(() => props.loading);
+const comparison = computed(() => comparisonOf({ adjacentReport: props.adjacent ? props.adjacentReport : null, history: props.history?.status === 'ready' ? props.history.history : [] }, choice.targetId, choice.viewportId));
+const line = computed(() => comparisonLine(comparison.value, { adjacent: props.adjacent }));
+const panel = computed(() => componentsPanel(comparison.value, [{ label: 'Side A', id: choice.sideA }, { label: 'Side B', id: choice.sideB }]));
 const timers = {};
 let observer = null;
 // #468: the frame that the viewer scrolled and the ratio it sent, so its echo does not scroll back.
@@ -175,6 +195,12 @@ function loaded(side) {
 // R10.17 item 2: the space bar swaps only outside a form control, a link and a frame.
 function onKey(event) {
 	if (!shortcuts.value || event.defaultPrevented || event.target?.closest?.('[role=dialog]')) return;
+	// R10.72, R10.29: `[` shows or hides the panel, outside a form control and a frame.
+	if (index.value?.usable && singleKey(event) === '[') {
+		event.preventDefault();
+		togglePanel();
+		return;
+	}
 	if (!index.value?.usable || event.key !== ' ' || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey || choice.layout !== 'swap') return;
 	if (event.target?.closest?.('input, textarea, select, button, a, iframe, [contenteditable]:not([contenteditable="false"])')) return;
 	event.preventDefault();
@@ -235,6 +261,7 @@ onMounted(async () => {
 		// The person can leave the page before the answer: the address then names another screen (R10.26, V2).
 		if (left || !isLiveHash(location.hash)) return;
 		index.value = read;
+		if (read?.usable) emit('usable');
 		if (!index.value) throw new Error('no live.json');
 		// Without two usable sides the link stays as it came: a reload after a correct start still opens its view (V2).
 		if (!index.value.usable) unusable.value = true;
@@ -288,15 +315,46 @@ watch(stage, (element) => {
 				<label>Zoom <select :value="choice.zoom" @change="change('zoom', $event.target.value)"><option v-for="zoom in ZOOMS" :key="zoom" :value="zoom">{{ zoom === 'fit' ? 'fit' : zoom + ' %' }}</option></select></label>
 			</form>
 			<p class="tk-muted tk-live-sentence" data-live-sentence>live pages, not evidence · no verdict here</p>
+			<p class="tk-live-comparison" data-live-comparison>
+				<template v-if="historyLoading"><span class="sr-only">Reading the reports.</span><span class="tk-skeleton" aria-hidden="true"></span></template>
+				<template v-else-if="line"><span>Last comparison:</span> <a v-if="line.href" :href="line.href" class="tk-record" :title="line.generated ?? undefined">{{ localTime(line.generated) }}</a><span v-else class="tk-record" :title="line.generated ?? undefined">{{ localTime(line.generated) }}</span></template>
+				<template v-else>no comparison of this page yet</template>
+			</p>
 			<div class="tk-live-bar">
 				<p v-if="viewport" data-live-scale>{{ viewport.id }} · {{ viewport.width }}<template v-if="choice.height === 'window'"> × {{ height }}</template> px at {{ percent }} %</p>
 				<p v-if="choice.layout === 'swap'" data-live-showing>Showing side {{ choice.show === 'a' ? 'A' : 'B' }}: {{ choice.show === 'a' ? choice.sideA : choice.sideB }}</p>
 				<button v-if="choice.layout === 'swap'" type="button" class="tk-filter tk-button" @click="swap">Swap sides <kbd v-if="shortcuts">Space</kbd></button>
-				<KeyHelp v-if="choice.layout === 'swap'" />
+				<KeyHelp />
 			</div>
 			<p v-if="scrollBlocked" class="tk-note" data-live-blocked>The page does not answer the scroll script (its policy blocks it, or it left the side), so {{ choice.layout === 'swap' ? 'a swap does not carry the scroll position' : 'the scroll does not sync' }}.</p>
 			<p v-if="choice.height === 'window' && viewport && height > viewport.height" class="tk-note">The frame is {{ height }} px tall, not {{ viewport.height }} px. Elements sized by the viewport height (<code>100vh</code>) grow with it.</p>
 			<p v-if="!targets.length" class="tk-note">No target has a path on both picked sides.</p>
+			<!-- One toggle that stays in place, as the 1.x side list toggle: the focus stays on it (DESIGN.md "Kept from 1.x"). -->
+			<button ref="panelToggle" type="button" class="tk-filter tk-button tk-live-panel-toggle" aria-controls="live-panel" :aria-expanded="sidebar ? 'true' : 'false'" :aria-keyshortcuts="shortcuts ? '[' : undefined" data-live-panel-toggle @click="togglePanel">{{ sidebar ? 'Hide components' : 'Show components' }} <kbd v-if="shortcuts">[</kbd></button>
+			<div class="tk-live-body" :data-panel="sidebar ? 'shown' : 'hidden'">
+			<!-- The panel scrolls and can hold no link, so it takes the focus itself: the arrow keys scroll it (PRODUCT.md). -->
+			<aside v-show="sidebar" ref="panelBox" id="live-panel" class="tk-live-panel" tabindex="0" aria-labelledby="live-panel-title" data-live-panel>
+				<h2 id="live-panel-title">Components</h2>
+				<template v-if="historyLoading">
+					<p class="tk-note">Reading the reports.</p>
+					<div v-for="n in 4" :key="n" class="tk-skeleton" aria-hidden="true"></div>
+				</template>
+				<p v-else-if="!panel" class="tk-note">no comparison of this page yet</p>
+				<p v-else-if="panel.noMap" class="tk-note" data-live-nomap>not in this report: the component map needs <code>components.classPrefix</code> (R6.50)</p>
+				<template v-else>
+					<p class="tk-note">in the server HTML · <span class="tk-record" :title="line?.generated ?? undefined">{{ localTime(line?.generated) }}</span></p>
+					<section v-for="side in panel.sides" :key="side.label" class="tk-live-panel-side" :data-panel-side="side.label">
+						<h3>{{ side.label }}: {{ side.id }}</h3>
+						<p v-if="side.state === 'absent'" class="tk-note">not in the last run</p>
+						<p v-else-if="side.state === 'unmeasured'" class="tk-note">not measured</p>
+						<p v-else-if="!side.items.length && !side.omitted" class="tk-note">no component in the server HTML</p>
+						<ul v-else class="tk-plain-list">
+							<li v-for="item in side.items" :key="item.id"><a v-if="item.href" :href="item.href" class="tk-record">{{ item.id }}</a><span v-else class="tk-record">{{ item.id }}</span> <span class="tk-muted">× {{ item.count }}</span></li>
+							<li v-if="side.omitted" class="tk-muted">{{ side.omitted }} more not listed</li>
+						</ul>
+					</section>
+				</template>
+			</aside>
 			<div ref="stage" class="tk-live-stage" :data-layout="choice.layout">
 				<figure v-for="side in ['a', 'b']" :key="side" class="tk-live-pane" :hidden="choice.layout === 'swap' && choice.show !== side">
 					<figcaption>Side {{ side === 'a' ? 'A' : 'B' }}: {{ side === 'a' ? choice.sideA : choice.sideB }}</figcaption>
@@ -304,6 +362,7 @@ watch(stage, (element) => {
 						<iframe v-if="sources[side]" :ref="setFrame(side)" :key="sources[side] + choice.viewportId" class="tk-live-frame" :style="frameStyle" :src="sources[side]" :title="`Side ${side === 'a' ? 'A' : 'B'}: ${side === 'a' ? choice.sideA : choice.sideB}`" sandbox="allow-scripts allow-same-origin allow-popups" referrerpolicy="no-referrer" @load="loaded(side)"></iframe>
 					</div>
 				</figure>
+			</div>
 			</div>
 			<section v-if="command" class="tk-live-measure" aria-labelledby="measure-title">
 				<h2 id="measure-title">Measure this view</h2>

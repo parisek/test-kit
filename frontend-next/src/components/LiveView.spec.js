@@ -1,7 +1,15 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { flushPromises, mount } from '@vue/test-utils';
-import { ref } from 'vue';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { adaptReport } from '../../../src/report/model.js';
+import { h, ref } from 'vue';
 import LiveView from './LiveView.vue';
+import { createViewer } from '../state/viewer.js';
+
+// The v4 fixture: target home at desktop, both runs on side local; side b lists button, card and header.
+const v4 = () => adaptReport(JSON.parse(readFileSync(resolve(process.cwd(), '../tests/fixtures/reports/v4.json'), 'utf8')));
+const RID = '2026-12-18T10-00-01-000Z-1-abcdef0';
 
 const index = {
 	sides: [{ id: 'local', origin: 'http://127.0.0.1:4101' }, { id: 'production', origin: 'http://127.0.0.1:4102' }],
@@ -13,6 +21,11 @@ const navigate = vi.fn((hash, { replace }) => history[replace ? 'replaceState' :
 const mountLive = ({ props = {}, ...options }) => mount(LiveView, { ...options, props: { ...props, onNavigate: navigate } });
 function respond(body, ok = true) {
 	return vi.fn(async () => ({ ok, headers: { get: () => 'application/json' }, json: async () => body }));
+}
+// The page with the panel setting of the store, as the App gives it.
+function mountStored(props, options) {
+	const { state, dispatch } = createViewer({ storage: window.localStorage, hash: '#live', ...options });
+	return mount({ render: () => h(LiveView, { ...props, sidebar: state.sidebar, onSidebar: () => dispatch('sidebar') }) }, { attachTo: document.body });
 }
 
 describe('the Live page (R10.17, R10.70, R10.71, R10.76)', () => {
@@ -81,9 +94,12 @@ describe('the Live page (R10.17, R10.70, R10.71, R10.76)', () => {
 		const wrapper = mountLive({ attachTo: document.body, global: { provide: { shortcuts: ref(false) } } });
 		await flushPromises();
 		document.body.dispatchEvent(new KeyboardEvent('keydown', { key: ' ', bubbles: true }));
+		document.body.dispatchEvent(new KeyboardEvent('keydown', { key: '[', bubbles: true }));
 		await flushPromises();
 		expect(location.hash).toContain('show=a');
-		expect(wrapper.find('.tk-live-bar kbd').exists()).toBe(false);
+		expect(wrapper.find('[data-live-panel-toggle]').attributes('aria-expanded')).toBe('true');
+		expect(wrapper.find('[data-live-panel-toggle]').attributes('aria-keyshortcuts')).toBeUndefined();
+		expect(wrapper.findAll('kbd')).toHaveLength(0);
 		expect(wrapper.find('[data-key-help-open]').exists()).toBe(true);
 		await wrapper.findAll('.tk-live-bar button').find((button) => button.text() === 'Swap sides').trigger('click');
 		await flushPromises();
@@ -154,6 +170,71 @@ describe('the Live page (R10.17, R10.70, R10.71, R10.76)', () => {
 		expect(location.hash).toBe('#live/card/local/staging/mobile?layout=swap');
 		answer({ ok: false, headers: { get: () => 'text/plain' } });
 		await flushPromises();
+		wrapper.unmount();
+	});
+
+	it('shows the components panel and the last comparison from the report, and hides the panel with [ (R10.72, R10.73)', async () => {
+		vi.stubGlobal('fetch', respond(index));
+		window.localStorage.removeItem('test-kit-sidebar');
+		const history = { status: 'ready', history: [{ reportId: RID, report: v4() }] };
+		const wrapper = mountStored({ history });
+		await flushPromises();
+		const line = wrapper.find('[data-live-comparison] a');
+		expect(line.attributes('href')).toBe(`#r-${RID}/evidence/home/desktop`);
+		expect(line.attributes('title')).toBe('2026-12-02T10:05:00.000Z');
+		const panel = wrapper.find('[data-live-panel]');
+		expect(panel.attributes('tabindex'), 'the keyboard reaches the scroll box').toBe('0');
+		expect(panel.text()).toContain('in the server HTML');
+		expect(panel.find('[data-panel-side="Side A"]').findAll('a').map((link) => [link.text(), link.attributes('href')])).toEqual([['button', '#component/button'], ['card', '#component/card'], ['header', '#component/header']]);
+		expect(panel.find('[data-panel-side="Side B"]').text()).toContain('not in the last run');
+		// No class and no verdict in the panel or the line (R10.71).
+		expect(panel.text()).not.toMatch(/unexplained|explained|match|verdict/i);
+		// `[` outside a form control hides the panel and stores the choice; inside a select it does nothing.
+		const toggle = wrapper.find('[data-live-panel-toggle]');
+		expect(toggle.attributes('aria-expanded')).toBe('true');
+		expect(toggle.attributes('aria-controls')).toBe('live-panel');
+		wrapper.find('select').element.dispatchEvent(new KeyboardEvent('keydown', { key: '[', bubbles: true }));
+		await flushPromises();
+		expect(wrapper.find('[data-live-panel]').isVisible()).toBe(true);
+		document.body.dispatchEvent(new KeyboardEvent('keydown', { key: '[', bubbles: true }));
+		await flushPromises();
+		expect(wrapper.find('[data-live-panel]').isVisible()).toBe(false);
+		expect(toggle.attributes('aria-expanded')).toBe('false');
+		expect(window.localStorage.getItem('test-kit-sidebar')).toBe('hidden');
+		// `[` with the focus on a link inside the panel gives the focus to the toggle.
+		await toggle.trigger('click');
+		panel.find('a').element.focus();
+		document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: '[', bubbles: true }));
+		await flushPromises();
+		expect(wrapper.find('[data-live-panel]').isVisible()).toBe(false);
+		expect(document.activeElement).toBe(toggle.element);
+		// The toggle stays in place, so the focus stays on it after a click.
+		toggle.element.focus();
+		await toggle.trigger('click');
+		expect(wrapper.find('[data-live-panel]').isVisible()).toBe(true);
+		expect(document.activeElement).toBe(toggle.element);
+		expect(window.localStorage.getItem('test-kit-sidebar')).toBe('visible');
+		wrapper.unmount();
+	});
+
+	it('states no comparison while the data is still read (R10.27)', async () => {
+		vi.stubGlobal('fetch', respond(index));
+		const wrapper = mount(LiveView, { props: { history: null, loading: true }, attachTo: document.body });
+		await flushPromises();
+		expect(wrapper.find('[data-live-comparison]').text()).toBe('Reading the reports.');
+		// R10.27: grey rows keep the layout still.
+		expect(wrapper.findAll('[data-live-comparison] .tk-skeleton')).toHaveLength(1);
+		expect(wrapper.findAll('[data-live-panel] .tk-skeleton')).toHaveLength(4);
+		expect(wrapper.find('[data-live-panel]').text()).not.toContain('no comparison');
+		wrapper.unmount();
+	});
+
+	it('says "no comparison of this page yet" when no report holds the cell (R10.73)', async () => {
+		vi.stubGlobal('fetch', respond(index));
+		const wrapper = mount(LiveView, { props: { history: { status: 'ready', history: [{ reportId: RID, gap: true }] } }, attachTo: document.body });
+		await flushPromises();
+		expect(wrapper.find('[data-live-comparison]').text()).toBe('no comparison of this page yet');
+		expect(wrapper.find('[data-live-comparison] a').exists()).toBe(false);
 		wrapper.unmount();
 	});
 
@@ -297,6 +378,24 @@ describe('the Live page (R10.17, R10.70, R10.71, R10.76)', () => {
 		expect(toB).toHaveBeenLastCalledWith({ type: 'test-kit/live-scroll-to', ratio: 0 }, 'http://127.0.0.1:4102');
 		expect(toA).toHaveBeenCalled();
 		wrapper.unmount();
+	});
+
+	it('opens with the panel as the person left it, and hidden in a narrow window (R10.72, R10.28)', async () => {
+		vi.stubGlobal('fetch', respond(index));
+		const shown = async (stored, options) => {
+			window.localStorage.removeItem('test-kit-sidebar');
+			if (stored) window.localStorage.setItem('test-kit-sidebar', stored);
+			const wrapper = mountStored({}, options);
+			await flushPromises();
+			const result = [wrapper.find('[data-live-panel]').isVisible(), wrapper.find('[data-live-panel-toggle]').attributes('aria-expanded')];
+			wrapper.unmount();
+			return result;
+		};
+		expect(await shown('hidden')).toEqual([false, 'false']);
+		expect(await shown(null)).toEqual([true, 'true']);
+		expect(await shown(null, { narrow: true })).toEqual([false, 'false']);
+		expect(await shown('visible', { narrow: true })).toEqual([true, 'true']);
+		window.localStorage.removeItem('test-kit-sidebar');
 	});
 
 	it('sends the position again when the other page has loaded (R10.17 item 2)', async () => {

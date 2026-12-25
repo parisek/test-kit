@@ -43,4 +43,5 @@ export const KEY_HELP = [
 	{ keys: ['4'], text: 'Not sure yet: Noise or unstable, on the card in focus' },
 	{ keys: ['s'], text: 'Sync scroll on or off (Side by side, while the focus is in the comparison)' },
 	{ keys: ['Space'], text: 'Swap the sides (Live, layout swap, outside a control)' },
+	{ keys: ['['], text: 'Show or hide the components panel (Live)' },
 ];
