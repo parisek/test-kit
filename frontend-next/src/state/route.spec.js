@@ -152,6 +152,17 @@ describe('buildRoute (R10.26)', () => {
 		expect(buildRoute({ screen: 'nope' })).toBe(null);
 		expect(buildRoute(null)).toBe(null);
 	});
+	it('reads and builds the form of Exceptions (R10.44)', () => {
+		expect(parseRoute('#r-rep1/exceptions')).toMatchObject({ screen: 'exceptions', reportId: 'rep1', notice: null });
+		expect(parseRoute('#exceptions', { adjacent: true })).toMatchObject({ screen: 'exceptions', reportId: null, notice: null });
+		expect(parseRoute('#r-rep1/exceptions/home')).toMatchObject({ screen: 'exceptions', notice: NOTICES.query });
+		expect(parseRoute('#r-rep1/exceptions?mode=slider')).toMatchObject({ screen: 'exceptions', notice: NOTICES.query });
+		expect(parseRoute('#exceptions')).toMatchObject({ screen: 'runs', notice: NOTICES.unknown });
+		expect(buildRoute({ screen: 'exceptions', reportId: 'rep1' })).toBe('#r-rep1/exceptions');
+		expect(buildRoute({ screen: 'exceptions' }, { adjacent: true })).toBe('#exceptions');
+		expect(buildRoute({ screen: 'exceptions', reportId: 'a.b' })).toBe(null);
+		expect(buildRoute({ screen: 'report', reportId: 'rep1', view: 'exceptions' })).toBe(null);
+	});
 	describe('#tests query (R10.63)', () => {
 		it('reads filter, viewport and search, and builds them back', () => {
 			const r = parseRoute('#tests?filter=differences&viewport=mobile&q=hero%20card');

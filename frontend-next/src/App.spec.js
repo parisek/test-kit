@@ -3,6 +3,8 @@ import { flushPromises, mount } from '@vue/test-utils';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import App from './App.vue';
+import ExceptionsView from './components/ExceptionsView.vue';
+import { adaptReport } from '../../src/report/model.js';
 
 const V4 = JSON.parse(readFileSync(resolve(process.cwd(), '../tests/fixtures/reports/v4.json'), 'utf8'));
 
@@ -217,6 +219,228 @@ describe('sources and states (R10.23, R10.27)', () => {
 	});
 });
 
+describe('Exceptions (R10.44)', () => {
+	const hash = `sha256:${'f'.repeat(64)}`;
+	const step = (id, state) => ({ id, title: id, contract: 'menu', state, resultA: { state: 'complete', result: 1 }, resultB: { state: 'complete', result: state === 'same' ? 1 : 2 } });
+	// Three pages: "home" fails the screenshot and the heading outline, "blog" fails the screenshot and the behavior, "shop" matches.
+	const reportOf = () => {
+		const report = structuredClone(V4);
+		delete report.delta;
+		report.checks['behavior.menu'] = { basis: 'relative', layer: 'project', title: 'Menu <b>opens</b>' };
+		const [home] = report.entries;
+		report.entries = ['home', 'blog', 'shop'].map((id) => ({ ...structuredClone(home), id, title: `<i>${id}</i>`, path: `/${id}` }));
+		for (const entry of report.entries.slice(1)) {
+			const file = (src) => ({ src, kind: 'behavior', tool: 'test-kit-behavior', version: '1', settingsHash: hash });
+			entry.viewports[0].artifacts.behavior = { state: 'complete', scope: { checks: ['behavior.menu'] }, a: file(`runs/a/${entry.id}.json`), b: file(`runs/b/${entry.id}.json`), diff: { ...file(`diff/behavior/${entry.id}.json`), changed: entry.id === 'blog', steps: 1 } };
+		}
+		report.findings.push({ ...report.findings[0], id: 'blog-desktop', targetId: 'blog' },
+			{ id: 'behavior-blog', targetId: 'blog', viewportId: 'desktop', artifact: 'behavior', checkId: 'behavior.menu', layer: 'project', message: 'open: changed', severity: 'warning' });
+		return report;
+	};
+	// The sidecar reader needs a real body; the other files are read as text.
+	function serveFiles(files) {
+		vi.stubGlobal('fetch', vi.fn(async (path) => {
+			const key = Object.keys(files).find((name) => String(path) === name || String(path).endsWith(`/${name}`));
+			return key === undefined ? new Response('', { status: 404 }) : new Response(JSON.stringify(files[key]));
+		}));
+	}
+	const settle = async () => { for (let i = 0; i < 6; i++) await flushPromises(); };
+	const files = (extra = {}) => ({ 'index.json': INDEX, 'reports/rep2/report.json': reportOf(), ...extra });
+	const names = (wrapper) => wrapper.findAll('[data-check]').map((row) => row.attributes('data-check'));
+	it('lists the checks with an unexplained result, the narrowest first, and opens the first one', async () => {
+		serveFiles(files());
+		const wrapper = await open('#r-rep2/exceptions');
+		await settle();
+		expect(wrapper.find('nav a[aria-current=page]').text()).toBe('Runs');
+		expect(wrapper.findAll('[data-path] a').at(-1).text()).toBe('Exceptions');
+		expect(names(wrapper)).toEqual(['heading-outline', 'behavior.menu', 'screenshot']);
+		expect(wrapper.find('[data-exceptions-sentence]').text()).toMatch(/^3 checks have an unexplained result\.\s+3 results were not measured\. Finished run lists them\.$/);
+		expect(wrapper.find('[data-finished-run]').attributes('href')).toBe('#r-rep2');
+		expect(wrapper.find('[data-newness=none]').text()).toContain('after --delta');
+		expect(wrapper.find('[data-position]').text()).toBe('1 of 3 checks to decide · keys j and k move between the checks, 1 to 4 act when the focus is on an item under Where it fails or in Decide');
+		// DESIGN.md "Color": a count above zero has its verdict color, a count of zero is muted.
+		expect(wrapper.find('[data-counts]').findAll('.tk-count').map((count) => [count.attributes('data-status'), /^0 /.test(count.text()) === (count.attributes('data-zero') === 'true')]))
+			.toEqual([['unexplained', true], ['explained', true], ['match', true], ['incomplete', true]]);
+		expect(wrapper.find('[data-order]').text(), 'rule 4: the page names each key').toMatch(/narrowest first.*most failing cells, then screenshot, html, status and the order of the checks/);
+		const row = wrapper.find('[data-check=heading-outline]');
+		expect(row.find('[data-share]').text()).toBe('Fails in 1 of 3 cells that fail or match.');
+		expect(row.find('[data-open-evidence]').attributes('href')).toBe('#r-rep2/evidence/home/desktop/content');
+		expect(row.find('[data-message]').text()).toBe('The page has no h1.');
+		expect(row.find('[data-correlation]').text()).toContain('not a cause');
+		expect(row.find('[data-fact=pathPrefix] + dd').text()).toContain('/home 1 of 1 failing · 0 of 2 matching');
+		// Only the check in focus is open, and the context column decides on its item.
+		expect(wrapper.findAll('[data-detail]').length).toBe(1);
+		expect(wrapper.find('[data-context] [data-decide-item]').text()).toBe('<i>home</i> · desktop · Content');
+		wrapper.unmount();
+	});
+	it('moves with j past the first 50 rows and shows the part that holds the next row (R10.29)', async () => {
+		const report = reportOf();
+		for (let i = 0; i < 60; i++) {
+			report.checks[`more-${i}`] = { basis: 'relative', layer: 'package', title: `More ${i}` };
+			report.findings.push({ id: `more-${i}`, targetId: 'home', viewportId: 'desktop', artifact: 'content', checkId: `more-${i}`, layer: 'package', message: 'Differs.', severity: 'warning' });
+		}
+		serveFiles(files({ 'reports/rep2/report.json': report }));
+		const wrapper = await open('#r-rep2/exceptions');
+		await settle();
+		const total = Number(wrapper.find('[data-position]').text().match(/of (\d+)/)[1]);
+		expect(total).toBeGreaterThan(60);
+		expect(wrapper.findAll('[data-exception]')).toHaveLength(50);
+		wrapper.findAll('[data-exception]').at(-1).element.focus();
+		await wrapper.findAll('[data-exception]').at(-1).trigger('click');
+		document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: 'j', bubbles: true }));
+		await settle();
+		expect(wrapper.find('[data-position]').text()).toContain(`51 of ${total} checks to decide`);
+		expect(document.activeElement).toBe(wrapper.findAll('[data-exception]')[50].element);
+		wrapper.unmount();
+	});
+	it('reads the steps of a behavior check when it comes into focus, as text', async () => {
+		serveFiles(files({ 'diff/behavior/blog.json': { state: 'complete', changed: true, steps: [step('open', 'changed')] }, 'diff/behavior/shop.json': { state: 'complete', changed: false, steps: [step('open', 'same')] } }));
+		const wrapper = await open('#r-rep2/exceptions');
+		await settle();
+		expect(fetch.mock.calls.some(([path]) => String(path).includes('diff/behavior')), 'no sidecar before the check is in focus').toBe(false);
+		await wrapper.find('[data-check="behavior.menu"] [data-exception]').trigger('click');
+		await settle();
+		const row = wrapper.find('[data-check="behavior.menu"]');
+		expect(row.find('h2').text()).toBe('Menu <b>opens</b>');
+		expect(row.find('[data-fact=steps] + dd').text()).toContain('open 1 of 1 failing · 0 of 1 matching');
+		expect(row.find('[data-steps]').exists()).toBe(false);
+		wrapper.unmount();
+	});
+	it('says when the steps were not read (rule 8)', async () => {
+		serveFiles(files());
+		const wrapper = await open('#r-rep2/exceptions');
+		await wrapper.find('[data-check="behavior.menu"] [data-exception]').trigger('click');
+		await settle();
+		expect(wrapper.find('[data-steps=unread]').text()).toContain('The steps of 2 cells were not read');
+		expect(wrapper.find('[data-facts-same]').text(), 'steps that nobody read are not "the same"').not.toContain('Behavior step');
+		expect(wrapper.find('[data-facts-empty]').text(), 'nor missing in the report').not.toContain('Behavior step');
+		wrapper.unmount();
+	});
+	it('reads the steps of at most 200 cells (rule 8)', async () => {
+		const report = reportOf();
+		const shop = report.entries.at(-1);
+		for (let i = 0; i < 205; i++) report.entries.push({ ...structuredClone(shop), id: `shop-${i}` });
+		serveFiles(files({ 'reports/rep2/report.json': report }));
+		const wrapper = await open('#r-rep2/exceptions');
+		await settle();
+		await wrapper.find('[data-check="behavior.menu"] [data-exception]').trigger('click');
+		await vi.waitFor(() => expect(wrapper.find('[data-steps=unread]').exists()).toBe(true));
+		expect(fetch.mock.calls.filter(([path]) => String(path).includes('diff/behavior')).length).toBe(200);
+		wrapper.unmount();
+	});
+	it('drops the steps and the near misses that it read for an earlier report', async () => {
+		const waiting = [];
+		vi.stubGlobal('fetch', vi.fn(() => new Promise((done) => waiting.push(done))));
+		const answer = (state) => new Response(JSON.stringify({ state: 'complete', changed: state !== 'same', steps: [step('open', state)] }));
+		const entry = () => ({ status: 'ready', report: adaptReport(reportOf()) });
+		const wrapper = mount(ExceptionsView, { attachTo: document.body, props: { route: { reportId: 'rep2' }, entry: entry(), source: 'http://localhost/reports/rep2/report.json' } });
+		await wrapper.find('[data-check="behavior.menu"] [data-exception]').trigger('click');
+		await settle();
+		expect(waiting.length).toBe(1);
+		await wrapper.setProps({ entry: entry() });
+		await settle();
+		expect(waiting.length, 'the new report reads its own steps').toBe(2);
+		waiting[0](answer('changed'));
+		await settle();
+		waiting[2](answer('changed'));
+		await settle();
+		expect(wrapper.find('[data-steps=loading]').exists(), 'the answer for the earlier report shows nothing').toBe(true);
+		waiting[1](answer('changed'));
+		await settle();
+		waiting[3](answer('same'));
+		await settle();
+		expect(wrapper.find('[data-fact=steps] + dd').text()).toContain('open 1 of 1 failing · 0 of 1 matching');
+		wrapper.unmount();
+	});
+	it('moves with j and k, and keys 1 to 4 act only on the item in focus (R10.29, R10.40)', async () => {
+		serveFiles(files());
+		const writeText = vi.fn(async () => {});
+		vi.stubGlobal('navigator', { ...window.navigator, clipboard: { writeText } });
+		const wrapper = await open('#r-rep2/exceptions');
+		await settle();
+		const key = async (value, target = document.activeElement) => { target.dispatchEvent(new KeyboardEvent('keydown', { key: value, bubbles: true })); await settle(); };
+		await key('2', document.body);
+		expect(writeText, 'no item in focus: no action').not.toHaveBeenCalled();
+		await key('j', document.body);
+		expect(document.activeElement.textContent).toBe('Heading outline');
+		await key('j');
+		await key('j');
+		expect(document.activeElement.textContent).toBe('Visual');
+		expect(wrapper.find('[data-position]').text()).toMatch(/^3 of 3 /);
+		const places = wrapper.findAll('[data-place]');
+		expect(places.length).toBe(2);
+		await places[1].find('[data-to-group]').trigger('click');
+		await settle();
+		expect(document.activeElement.hasAttribute('data-decisions')).toBe(true);
+		expect(wrapper.find('[data-decide-item]').text()).toBe('<i>blog</i> · desktop · Visual');
+		await key('2');
+		expect(writeText.mock.calls[0][0]).toContain('#r-rep2/evidence/blog/desktop/screenshot');
+		expect(wrapper.find('[data-collected-count]').exists()).toBe(true);
+		wrapper.unmount();
+	});
+	it('reads the near misses only when a person opens them, and names each kind (rule 7)', async () => {
+		serveFiles(files());
+		const wrapper = await open('#r-rep2/exceptions');
+		await settle();
+		expect(wrapper.find('[data-near-kinds]').exists()).toBe(false);
+		const details = wrapper.find('[data-near]');
+		details.element.open = true;
+		await details.trigger('toggle');
+		await settle();
+		expect(wrapper.find('[data-near-note]').text()).toContain('It is never a finding');
+		expect(wrapper.findAll('[data-near-kind]').map((kind) => kind.attributes('data-near-kind'))).toEqual(['speed', 'layout', 'contrast', 'pixel', 'standing']);
+		expect(wrapper.find('[data-near-kind=speed]').text()).toBe('none: the report holds no such artifact');
+		wrapper.unmount();
+	});
+	it('says that a report has no unexplained exception with the number of results not measured (rules 3 and 9)', async () => {
+		const report = { ...reportOf(), findings: [] };
+		serveFiles(files({ 'reports/rep2/report.json': report }));
+		const wrapper = await open('#r-rep2/exceptions');
+		await settle();
+		expect(wrapper.find('[data-exceptions-sentence]').text()).toMatch(/^This report has no unexplained exception\.\s+3 results were not measured\. Finished run lists them\.$/);
+		expect(wrapper.find('[data-exceptions]').exists()).toBe(false);
+		expect(wrapper.find('[data-near]').exists()).toBe(true);
+		wrapper.unmount();
+	});
+	it.each([['none', undefined, /^What is new is not in this report\./], ['incompatible', 'The group differs.', /^What is new is not known: The group differs\.$/]])('says that the delta is %s also without a row (rule 5)', async (state, diagnostic, text) => {
+		const report = { ...reportOf(), findings: [] };
+		if (diagnostic) report.delta = { ...structuredClone(V4.delta), state: 'incompatible', diagnostic, counts: null, items: [], itemsOmitted: 0 };
+		serveFiles(files({ 'reports/rep2/report.json': report }));
+		const wrapper = await open('#r-rep2/exceptions');
+		await settle();
+		expect(wrapper.find('[data-exceptions]').exists()).toBe(false);
+		expect(wrapper.find(`[data-newness=${state}]`).text()).toMatch(text);
+		wrapper.unmount();
+	});
+	it('opens next to an adjacent report.json with #exceptions, and asks for no contrast data (R10.14, R10.81)', async () => {
+		const report = reportOf();
+		report.entries[0].viewports[0].artifacts.a11y = { state: 'complete', evidence: { src: 'runs/b/a11y/home.json', tool: 'test-kit', version: '1', settingsHash: hash }, result: { violations: false, checks: 1 } };
+		serveFiles({ 'report.json': report });
+		const wrapper = await open('#exceptions');
+		await settle();
+		expect(names(wrapper).length).toBe(3);
+		expect(wrapper.find('[data-open-evidence]').attributes('href')).toBe('#evidence/home/desktop/content');
+		const details = wrapper.find('[data-near]');
+		details.element.open = true;
+		await details.trigger('toggle');
+		await settle();
+		expect(wrapper.find('[data-near-kind=contrast]').text()).toBe('the contrast data is not served in this view; open the store viewer');
+		expect(fetch.mock.calls.some(([path]) => String(path).includes('a11y'))).toBe(false);
+		wrapper.unmount();
+	});
+	it('opens Runs with a notice for a report that the index does not list, and says when a report cannot be read', async () => {
+		serveFiles(files({ 'reports/rep2/report.json': { schemaVersion: 4 } }));
+		let wrapper = await open('#r-gone/exceptions');
+		await settle();
+		expect(wrapper.find('[data-notice]').text()).toContain('Runs opens instead');
+		wrapper.unmount();
+		wrapper = await open('#r-rep2/exceptions');
+		await settle();
+		expect(wrapper.find('[data-screen=exceptions] [data-state=error]').text()).toContain('The report cannot be read');
+		wrapper.unmount();
+	});
+});
+
 describe('Finished run and keys (R10.43, R10.29)', () => {
 	const files = (report = V4) => ({ 'index.json': INDEX, 'reports/rep2/report.json': report });
 	const NEWEST = '2026-12-16T10-00-00-000Z-1-abcdef0';
@@ -243,7 +467,7 @@ describe('Finished run and keys (R10.43, R10.29)', () => {
 		expect(wrapper.find('[data-delta]').attributes('title')).toBe(V4.delta.since.generated);
 		expect(wrapper.find('[data-scope-line]').exists(), 'the fixture has no scope, noFixture or warning').toBe(false);
 		expect(wrapper.find('header [data-key-help-open]').exists(), 'the key help sits on the screen, not in the header').toBe(false);
-		expect(wrapper.find('[data-later]').text()).toContain('Not built yet on this screen');
+		expect(wrapper.find('[data-exceptions-link]').attributes('href')).toBe('#r-rep2/exceptions');
 		expect(wrapper.find('[data-context] [data-fixed-none]').text()).toBe('Fixed since: nothing.');
 		// DESIGN.md "Layout": run details close the context column.
 		const details = wrapper.find('[data-context] > :last-child');
@@ -564,7 +788,7 @@ describe('Finished run and keys (R10.43, R10.29)', () => {
 describe('a report with titles that are not text (R9.1 does not check them)', () => {
 	// The history walk of Tests reads only an id with the form of a capture run ID (R10.60).
 	const ID = '2026-12-18T10-00-09-000Z-1-abcdef0';
-	it.each([`#r-${ID}`, `#r-${ID}/evidence`, '#tests', '#page'])('shows the ID in place of the title on %s', async (hash) => {
+	it.each([`#r-${ID}`, `#r-${ID}/exceptions`, `#r-${ID}/evidence`, '#tests', '#page'])('shows the ID in place of the title on %s', async (hash) => {
 		const report = JSON.parse(JSON.stringify(V4));
 		for (const row of [...report.entries, ...report.causes, ...report.findings]) row.title = { toString: null };
 		serve({ 'index.json': { ...INDEX, reports: [{ ...INDEX.reports[0], id: ID, path: `reports/${ID}/report.json` }] }, [`reports/${ID}/report.json`]: report });
@@ -798,10 +1022,10 @@ describe('running run (R10.24, R10.27)', () => {
 		else expect(wrapper.find('[data-slower-rest]').text()).toMatch(/not measured|no median yet/);
 		wrapper.unmount();
 	});
-	const followEvidence = async (wrapper) => {
-		window.location.hash = wrapper.find('[data-screen=run] [data-open-evidence]').attributes('href');
+	const follow = async (wrapper, screen) => {
+		window.location.hash = wrapper.find(`[data-screen=run] ${screen === 'evidence' ? '[data-open-evidence]' : '[data-exceptions-link]'}`).attributes('href');
 		window.dispatchEvent(new Event('hashchange'));
-		await vi.waitFor(() => expect(wrapper.find('[data-screen=evidence]').exists()).toBe(true));
+		await vi.waitFor(() => expect(wrapper.find(`[data-screen=${screen}]`).exists()).toBe(true));
 	};
 	it.each([
 		['names another run', (text) => ({ status: 200, text: async () => text })],
@@ -823,11 +1047,13 @@ describe('running run (R10.24, R10.27)', () => {
 		expect(wrapper.find('[data-screen=run] .tk-result-title').text()).toBe('The run');
 		expect(wrapper.find('[data-run-result] [data-state=error]').exists()).toBe(false);
 		// The card opens the evidence of the content that it showed (principle 1).
-		await followEvidence(wrapper);
+		await follow(wrapper, 'evidence');
 		expect(wrapper.findComponent({ name: 'EvidenceView' }).props('entry').report.pair.bRunId).toBe('run9');
 		wrapper.unmount();
 	});
-	it.each(['ready', 'late'])('opens the evidence of the content that Run review shows, with a %s read of another run under the same report id (R10.24)', async (first) => {
+	it.each([
+		['Evidence', 'evidence', 'ready'], ['Evidence', 'evidence', 'late'], ['Exceptions', 'exceptions', 'ready'], ['Exceptions', 'exceptions', 'late'],
+	])('opens %s (%s) with the content that Run review shows, with a %s read of another run under the same report id (R10.24)', async (_, screen, first) => {
 		const row = { ...INDEX.reports[0], id: 'rep9', path: 'reports/rep9/report.json', createdAt: new Date(Date.now() + 1000).toISOString() };
 		const named = (runId) => JSON.parse(JSON.stringify(V4).replaceAll(`"${V4.pair.bRunId}"`, `"${runId}"`));
 		const served = { 'index.json': { ...index, runs: [], reports: [row] }, 'runs/run9/progress.json': progress({ state: 'complete', current: null }), 'reports/rep9/report.json': named('run8') };
@@ -842,11 +1068,11 @@ describe('running run (R10.24, R10.27)', () => {
 		window.location.hash = '#run/run9';
 		window.dispatchEvent(new Event('hashchange'));
 		await vi.waitFor(() => expect(wrapper.find('[data-screen=run] [data-card]').exists()).toBe(true));
-		await followEvidence(wrapper);
+		await follow(wrapper, screen);
 		endFirst?.({ status: 200, text: async () => JSON.stringify(named('run8')) });
 		await flushPromises();
-		expect(wrapper.find('[data-screen=evidence]').exists()).toBe(true);
-		expect(wrapper.findComponent({ name: 'EvidenceView' }).props('entry').report.pair.bRunId).toBe('run9');
+		expect(wrapper.find(`[data-screen=${screen}]`).exists()).toBe(true);
+		expect(wrapper.findComponent({ name: screen === 'evidence' ? 'EvidenceView' : 'ExceptionsView' }).props('entry').report.pair.bRunId).toBe('run9');
 		wrapper.unmount();
 	});
 	it('opens no cards of another run from the link of a report that cannot be read (R10.24)', async () => {

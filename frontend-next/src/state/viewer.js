@@ -47,7 +47,7 @@ export function createViewer({ storage, hash = '', adjacent = false, narrow = fa
 		// R10.24, principle 1: a link of Run review opens the content that Run review showed. The file can have changed, and an
 		// earlier read under the report id can hold another run, so the checked content replaces it, an unreadable one too.
 		const checked = from.screen === 'run' ? state.reports[runReportKey(from.runId)] : null;
-		if (checked && ['report', 'evidence'].includes(state.route.screen) && state.route.reportId === state.runReport[from.runId]) state.reports[state.route.reportId] = checked;
+		if (checked && ['report', 'evidence', 'exceptions'].includes(state.route.screen) && state.route.reportId === state.runReport[from.runId]) state.reports[state.route.reportId] = checked;
 		state.screen = NAV_OF[state.route.screen] ?? null;
 		if (state.route.screen !== 'live') state.liveUsable = false;
 	};
@@ -93,7 +93,7 @@ export function createViewer({ storage, hash = '', adjacent = false, narrow = fa
 			}
 		} else if (action === 'report-gone') {
 			// R10.26: a report id that the index does not list as available opens Runs with a notice.
-			if (['report', 'evidence'].includes(state.route.screen) && state.route.reportId === value) {
+			if (['report', 'evidence', 'exceptions'].includes(state.route.screen) && state.route.reportId === value) {
 				state.route = { ...parseRoute('#runs', { adjacent: state.adjacent }), notice: NOTICES.report };
 				state.screen = NAV_OF.runs;
 			}

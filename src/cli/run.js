@@ -401,7 +401,7 @@ export async function dispatch({ command, positions, options }, dependencies = {
     }
     if (options.near) {
       const { queryNear } = await import('../query/near.js');
-      return { output: await queryNear(positions[0], { target: options.target, kind: options.kind, within: options.within ?? 10, maxTargets: options.maxTargets ?? 50, maxLines: options.maxLines ?? 50 }), exitCode: 0 };
+      return { output: await queryNear(positions[0], { target: options.target, kind: options.kind, within: options.within ?? 10, maxTargets: options.maxTargets ?? 50, maxLines: options.maxLines }), exitCode: 0 };
     }
     if (options.exceptions) {
       const { queryExceptions } = await import('../query/exceptions.js');

@@ -5,6 +5,7 @@
 //   #r-<report id>[/<view>[/<target id>/<viewport id>/<artifact>/<finding id>]][?mode=<mode>]
 //                             the 1.x finding link of R10.14: overview, findings and info open the
 //                             Finished run, evidence opens the Evidence screen
+//   #r-<report id>/exceptions the Exceptions of a report (R10.44), `#exceptions` next to an adjacent report.json
 //   #tests[?filter=<filter>&viewport=<viewport id>&q=<search>]   the Tests atlas (R10.63)
 //   #component/<id>, #page/<id>   also next to an adjacent report.json (R10.60)
 //   #layer/<layer id>[?page=<target id>]   a site layer (R10.80, R10.85), also next to an adjacent report.json
@@ -16,7 +17,7 @@
 
 import { LAYER_IDS } from '../../../src/report/site-layers.js';
 
-export const VIEWS = ['overview', 'evidence', 'findings', 'info'];
+export const VIEWS = ['overview', 'evidence', 'findings', 'info', 'exceptions'];
 export const ARTIFACTS = ['screenshot', 'html', 'status', 'content', 'behavior', 'lighthouse'];
 export const MODES = ['side-by-side', 'slider', 'difference', 'blink'];
 export const ITEM_SCREENS = ['component', 'page', 'layer'];
@@ -25,7 +26,7 @@ export const TEST_FILTERS = ['all', 'not-selected', 'no-design', 'differences', 
 export const SEARCH_MAX = 100;
 // The navigation item of each screen (R10.22).
 export const NAV_OF = {
-	runs: 'runs', run: 'runs', report: 'runs', evidence: 'runs',
+	runs: 'runs', run: 'runs', report: 'runs', evidence: 'runs', exceptions: 'runs',
 	tests: 'tests', component: 'tests', page: 'tests', layer: 'tests',
 	live: 'live',
 };
@@ -107,6 +108,8 @@ function parseReport(reportId, segments, query) {
 	if (decoded.some(urlLike) || queryParts.some(urlLike)) return report(NOTICES.url);
 	const view = decoded[0] || 'overview';
 	if (!VIEWS.includes(view)) return report(NOTICES.view);
+	// R10.44: the form of Exceptions has no more parts and no query.
+	if (view === 'exceptions') return route('exceptions', { ...at, view, notice: decoded.length > 1 || query !== '' ? NOTICES.query : null });
 	if (view !== 'evidence' && view !== 'findings') return route('report', { ...at, view });
 	if (decoded.length > 1 + PARTS.length) return report(NOTICES.parts);
 	const result = route(view === 'evidence' ? 'evidence' : 'report', { ...at, view });
@@ -266,12 +269,12 @@ export function buildRoute(value, options) {
 			const page = typeof r.page === 'string' && r.page !== '' && r.page.length <= 160 && !urlLike(r.page) ? encode(r.page) : undefined;
 			return page === undefined ? null : `#layer/${r.id}?page=${page}`;
 		}
-		case 'report': case 'evidence': break;
+		case 'report': case 'evidence': case 'exceptions': break;
 		default: return null;
 	}
 	if (!adjacent && !validId(r.reportId)) return null;
-	const view = r.screen === 'evidence' ? 'evidence' : (r.view ?? 'overview');
-	if (!VIEWS.includes(view) || (r.screen === 'report' && view === 'evidence')) return null;
+	const view = r.screen === 'report' ? (r.view ?? 'overview') : r.screen;
+	if (!VIEWS.includes(view) || (r.screen === 'report' && ['evidence', 'exceptions'].includes(view))) return null;
 	const parts = [];
 	if (view === 'evidence' || view === 'findings') {
 		const values = PARTS.map((name) => r[name] ?? null);

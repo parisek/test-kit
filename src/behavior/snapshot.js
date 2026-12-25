@@ -1,10 +1,9 @@
 import { createHash } from 'node:crypto';
 import { relativePath } from '../report/safe.js';
 import { BEHAVIOR_ORIGINS } from '../report/catalog.js';
-import { MAX_DURATION_MS } from '../capture/timings.js';
+import { stepDuration } from './duration.js';
 import { keepFailure } from './failure.js';
 const CONTRACT_NAME = /^[a-z0-9][a-z0-9-]{0,79}$/;
-export const stepDuration = value => Number.isSafeInteger(value) && value >= 0 && value <= MAX_DURATION_MS;
 export function validateBehaviorSnapshot(value) {
   if (!value || value.tool !== 'test-kit-behavior' || typeof value.version !== 'string' || !/^[a-f0-9]{64}$/.test(value.settingsHash) || !['complete', 'failed', 'missing'].includes(value.state) || !Array.isArray(value.steps) || value.steps.length > 3000) throw new Error('Invalid behavior snapshot.');
   if (!value.settings || typeof value.settings !== 'object' || createHash('sha256').update(JSON.stringify(value.settings)).digest('hex') !== value.settingsHash) throw new Error('Behavior settings hash differs.');

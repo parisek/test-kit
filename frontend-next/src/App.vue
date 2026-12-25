@@ -5,6 +5,7 @@
 import { computed, markRaw, onBeforeUnmount, onMounted, provide, shallowRef, watch, watchEffect } from 'vue';
 import IconTooltip from './components/ui/IconTooltip.vue';
 import EvidenceView from './components/EvidenceView.vue';
+import ExceptionsView from './components/ExceptionsView.vue';
 import FinishedRun from './components/FinishedRun.vue';
 import RunReview from './components/RunReview.vue';
 import RunsView from './components/RunsView.vue';
@@ -118,7 +119,7 @@ const reportKey = computed(() => (state.adjacent ? '' : state.route.screen === '
 const reportSource = computed(() => new URL(state.adjacent ? 'report.json' : `reports/${shownReportId.value}/report.json`, window.location.href).href);
 let reportReads = 0;
 watch(() => [state.route.screen, shownReportId.value, state.index], async ([, , index], [, , lastIndex] = []) => {
-	if (state.adjacent || !['report', 'evidence', 'run'].includes(state.route.screen) || !state.index) return;
+	if (state.adjacent || !['report', 'evidence', 'exceptions', 'run'].includes(state.route.screen) || !state.index) return;
 	const id = shownReportId.value;
 	if (state.route.screen === 'run' && id === null) return;
 	const { reports } = state.index;
@@ -244,6 +245,7 @@ const view = computed(() => {
 	if (state.route.screen === 'run' && state.index && state.route.runId) return 'run';
 	if (state.route.screen === 'evidence' && (state.index || state.adjacent)) return 'evidence';
 	if (state.route.screen === 'report' && (state.index || state.adjacent)) return 'report';
+	if (state.route.screen === 'exceptions' && (state.index || state.adjacent)) return 'exceptions';
 	if (state.route.screen === 'tests' && state.index) return 'tests';
 	if (state.route.screen === 'component' && (state.index || state.adjacent) && state.route.id) return 'component';
 	if (state.route.screen === 'page' && (state.index || state.adjacent) && state.route.id) return 'page';
@@ -301,6 +303,7 @@ const view = computed(() => {
 		<PageView v-else-if="view === 'page'" :key="state.route.id" :index="state.index" :history="itemHistory" :id="state.route.id" :running="Boolean(chip)" :adjacent="state.adjacent" :error="state.adjacent ? state.reports['']?.error ?? null : null" @missing="(id) => dispatch('item-gone', id)" />
 		<LayerView v-else-if="view === 'layer'" :key="`${state.route.id}?${state.route.page}`" :index="state.index" :history="state.history" :route="state.route" :source="layerReport" :layers="state.layers" :adjacent="state.adjacent" :error="state.adjacent ? state.reports['']?.error ?? null : null" :running="Boolean(chip)" />
 		<EvidenceView v-else-if="view === 'evidence'" :route="state.route" :entry="state.reports[reportKey] ?? null" :source="reportSource" :adjacent="state.adjacent" @gone="(notice) => dispatch('evidence-gone', notice)" />
+		<ExceptionsView v-else-if="view === 'exceptions'" :key="reportKey" :route="state.route" :entry="state.reports[reportKey] ?? null" :source="reportSource" :adjacent="state.adjacent" />
 		<LiveView v-else-if="view === 'live'" :history="liveHistory" :adjacent="state.adjacent" :adjacent-report="adjacentReport" :loading="liveLoading" :sidebar="state.sidebar" @navigate="writeHash" @usable="dispatch('live-usable')" @sidebar="dispatch('sidebar')" />
 		<FinishedRun v-else-if="view === 'report'" :key="reportKey" :route="state.route" :entry="state.reports[reportKey] ?? null" :adjacent="state.adjacent" :newest="newestReport === state.route.reportId" :tests-known="!needsHistory || state.history?.status === 'ready'" :index="state.index" :history="state.history" :source="reportSource" />
 		<RunReview v-else-if="view === 'run'" :key="state.route.runId" :run-id="state.route.runId" :entry="state.progress[state.route.runId] ?? null" :report-id="shownReportId" :report-invalid="state.reports[reportKey]?.status === 'error'">
