@@ -9,19 +9,26 @@ const report = (extra = {}) => ({
 });
 const rows = (mobile, desktop) => report({ entries: [{ id: 'home', kind: 'page', title: 'Home', viewports: [{ id: 'mobile', ...mobile }, { id: 'desktop', ...desktop }] }] });
 
-const NOTHING = { label: null, state: null, at: null, durationMs: null, settingsHash: null, tools: [], settle: null, overrides: null };
+const NOTHING = { label: null, state: null, at: null, durationMs: null, settingsHash: null, tools: [], ownTools: false, settle: null, overrides: null };
 
 describe('run facts (R6.41, R9.7)', () => {
 	it('gives both runs of a pair, and a missing value is null, never 0', () => {
 		expect(runFacts(report())).toEqual([
 			{ part: 'A, baseline', id: 'a', side: 'local', label: 'before', state: 'partial', at: '2026-12-01T10:00:00.000Z', durationMs: 1200, settingsHash: 'sha256:1',
-				tools: ['playwright 1.0.0'], settle: JSON.stringify({ waitMs: 5 }, null, 2), overrides: JSON.stringify([{ id: 'home', settle: { waitMs: 9 } }], null, 2) },
+				tools: ['playwright 1.0.0'], ownTools: true, settle: JSON.stringify({ waitMs: 5 }, null, 2), overrides: JSON.stringify([{ id: 'home', settle: { waitMs: 9 } }], null, 2) },
 			{ part: 'B, compared run', id: 'b', side: 'stage', ...NOTHING },
 		]);
 	});
 	it('gives the one run of a subject report, and drops a duration that is no whole number', () => {
 		expect(runFacts(report({ pair: undefined, subject: { runId: 'b' }, runs: [{ id: 'b', side: 'stage', durationMs: -1 }] })))
 			.toEqual([{ part: 'Checked run', id: 'b', side: 'stage', ...NOTHING }]);
+	});
+});
+
+describe('tools of a run', () => {
+	it('are the tools of the whole report when the run records none', () => {
+		const value = report({ meta: { viewports: [], tools: [{ name: 'pixelmatch', version: '8.0.0' }] } });
+		expect(runFacts(value).map(({ tools, ownTools }) => [tools, ownTools])).toEqual([[['playwright 1.0.0'], true], [['pixelmatch 8.0.0'], false]]);
 	});
 });
 

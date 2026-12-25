@@ -28,7 +28,7 @@ const notes = computed(() => captureNotes(props.report));
 			<details class="tk-folded" data-run-settings>
 				<summary :aria-label="`Settle recipe and tools, ${run.part}`">Settle recipe and tools</summary>
 				<dl class="tk-facts tk-facts-stacked">
-					<dt>Tools</dt><dd class="tk-record">{{ run.tools.length ? run.tools.join(', ') : 'not recorded' }}</dd>
+					<dt>{{ run.ownTools || !run.tools.length ? 'Tools' : 'Tools of the whole report' }}</dt><dd class="tk-record">{{ run.tools.length ? run.tools.join(', ') : 'not recorded' }}</dd>
 					<dt>Settle recipe</dt><dd class="tk-record tk-json">{{ run.settle ?? 'not recorded' }}</dd>
 					<template v-if="run.overrides"><dt>Settle recipe of single targets</dt><dd class="tk-record tk-json">{{ run.overrides }}</dd></template>
 					<dt>Settings hash</dt><dd class="tk-record">{{ run.settingsHash ?? 'not recorded' }}</dd>

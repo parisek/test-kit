@@ -12,7 +12,7 @@ const duration = (run) => (Number.isSafeInteger(run?.durationMs) && run.duration
 
 const isPlain = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
 const json = (value) => (value === undefined || value === null ? null : typeof value === 'string' ? value : JSON.stringify(value, null, 2));
-// A legacy report holds its tools in `meta` only, as 1.x reads it.
+// Some reports hold the tools in `meta` only: these are the tools of the whole report, and `ownTools` is then false.
 const toolsOf = (report, run) => {
 	const tools = run?.tools ?? report.meta?.tools;
 	return Array.isArray(tools) ? tools.filter((tool) => isPlain(tool) && text(tool.name)).map((tool) => [tool.name, text(tool.version)].filter(Boolean).join(' ')) : [];
@@ -28,7 +28,7 @@ export function runFacts(report) {
 		const own = typeof run?.side === 'string' && Object.hasOwn(sides, run.side) ? sides[run.side] : null;
 		return {
 			part, id, side: text(run?.side), label: text(run?.label), state: text(run?.state), at: text(run?.at), durationMs: duration(run), settingsHash: text(run?.settingsHash),
-			tools: toolsOf(report, run), settle: json(own?.settle ?? run?.settle),
+			tools: toolsOf(report, run), ownTools: Array.isArray(run?.tools), settle: json(own?.settle ?? run?.settle),
 			overrides: Array.isArray(settings.targets) && settings.targets.length ? json(settings.targets) : null,
 		};
 	});
