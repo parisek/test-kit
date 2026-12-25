@@ -1,5 +1,7 @@
+import { mount } from '@vue/test-utils';
 import { describe, expect, it } from 'vitest';
 import { headerLine } from '../../../src/report/scope.js';
+import RunDetails from '../components/RunDetails.vue';
 import { captureNotes, runFacts, scopeRows, settleRows } from './run-details.js';
 
 const report = (extra = {}) => ({
@@ -9,19 +11,30 @@ const report = (extra = {}) => ({
 });
 const rows = (mobile, desktop) => report({ entries: [{ id: 'home', kind: 'page', title: 'Home', viewports: [{ id: 'mobile', ...mobile }, { id: 'desktop', ...desktop }] }] });
 
-const NOTHING = { label: null, state: null, at: null, durationMs: null, settingsHash: null, tools: [], ownTools: false, settle: [], overrides: [] };
+const NOTHING = { label: null, state: null, at: null, settingsHash: null, tools: [], ownTools: false, settle: [], overrides: [] };
 
 describe('run facts (R6.41, R9.7)', () => {
 	it('gives both runs of a pair, and a missing value is null, never 0', () => {
 		expect(runFacts(report())).toEqual([
 			{ part: 'A, baseline', id: 'a', side: 'local', label: 'before', state: 'partial', at: '2026-12-01T10:00:00.000Z', durationMs: 1200, settingsHash: 'sha256:1',
 				tools: ['playwright 1.0.0'], ownTools: true, settle: [{ name: 'Wait', values: ['5 ms'] }], overrides: [{ name: 'home · Wait', values: ['9 ms'] }] },
-			{ part: 'B, compared run', id: 'b', side: 'stage', ...NOTHING },
+			{ part: 'B, compared run', id: 'b', side: 'stage', ...NOTHING, durationMs: undefined },
 		]);
 	});
 	it('gives the one run of a subject report, and drops a duration that is no whole number', () => {
 		expect(runFacts(report({ pair: undefined, subject: { runId: 'b' }, runs: [{ id: 'b', side: 'stage', durationMs: -1 }] })))
-			.toEqual([{ part: 'Checked run', id: 'b', side: 'stage', ...NOTHING }]);
+			.toEqual([{ part: 'Checked run', id: 'b', side: 'stage', ...NOTHING, durationMs: null }]);
+	});
+	it('says "not measured" for null, and names what adds a run time that the report does not hold (R6.41, R10.21)', () => {
+		const value = report({ runs: [{ id: 'a', side: 'local', at: '2026-12-01T10:00:00.000Z', durationMs: null }, { id: 'b', side: 'stage', durationMs: 61500 }] });
+		const times = (of) => mount(RunDetails, { props: { report: of } }).findAll('[data-run-duration]').map((cell) => cell.text());
+		expect(times(value)).toEqual(['not measured', '1 min 2 s']);
+		delete value.runs[0].durationMs;
+		expect(times(value)[0]).toBe('not in this report: a comparison that writes schema version 4 adds it (R6.41)');
+	});
+	it('shows the times and the run ID as records (DESIGN.md, Typography)', () => {
+		const cells = mount(RunDetails, { props: { report: report() } }).findAll('[data-run-facts]')[0].findAll('dt').map((name) => [name.text(), name.element.nextElementSibling.classList.contains('tk-record')]);
+		expect(Object.fromEntries(cells)).toEqual({ Side: false, Label: false, State: false, Captured: true, 'Run time': true, Run: true });
 	});
 });
 
@@ -81,9 +94,10 @@ describe('capture notes (R3.8, R5.11)', () => {
 		expect(captureNotes(value)[0].title).toBe('2 captures with a warning');
 		expect(headerLine(value)).toContain('in 2 cells (6 in all)');
 	});
-	it('names no side for the one run of a subject report, and never throws on a wrong type', () => {
+	it('lists no availability problem and names no side for a subject report (R11.6), and never throws on a wrong type', () => {
 		const value = { ...rows({ availability: { b: 'http-error' }, warnings: { b: [{ code: 'CAPTURE_RETRIED', count: 1 }] } }, { availability: { a: { toString: 1, valueOf: 1 } }, warnings: 'x', dropped: 4 }), pair: undefined, subject: { runId: 'b' } };
-		expect(captureNotes(value).map((note) => note.items)).toEqual([[{ place: 'Home · mobile', text: 'HTTP error' }], [{ place: 'Home · mobile', captures: 1, text: 'CAPTURE_RETRIED (1)' }]]);
+		expect(captureNotes(value).map((note) => note.items)).toEqual([[{ place: 'Home · mobile', captures: 1, text: 'CAPTURE_RETRIED (1)' }]]);
+		expect(captureNotes({ ...rows({}, {}), entries: [{ id: 'home', kind: 'page', title: { toString: null }, viewports: [] }] })[0].items[0].place).toBe('home · mobile');
 	});
 	it('never says 0 when the captures only cut their lists', () => {
 		const [note] = captureNotes(rows({ dropped: { omitted: { b: 7 } } }));

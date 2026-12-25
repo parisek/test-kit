@@ -6,6 +6,7 @@ import { TARGET_SCOPE_ARTIFACTS } from '../../../src/report/catalog.js';
 import { ARTIFACT_LABELS } from './header-path.js';
 import { ARTIFACTS } from './route.js';
 import { formatRatio } from './runs-model.js';
+import { titleOf } from './title.js';
 
 // The words of a scope that has no class because it is not complete (R10.27, principle 1).
 const STATE_WORDS = { failed: 'capture failed', missing: 'missing', incompatible: 'not comparable' };
@@ -84,7 +85,7 @@ export function runItems(report) {
 		const matching = new Set((target.viewports ?? []).filter((row) => cellClass(report, target, row.id) === 'match').map((row) => row.id));
 		result.matchCells += matching.size;
 		const scopes = scopesOf(target);
-		const notMeasured = (viewportId, state) => result.notMeasured.push({ targetId: target.id, title: target.title ?? target.id, viewportId, artifact: null, state, cls: null, word: STATE_WORDS[state] ?? 'not measured' });
+		const notMeasured = (viewportId, state) => result.notMeasured.push({ targetId: target.id, title: titleOf(target), viewportId, artifact: null, state, cls: null, word: STATE_WORDS[state] ?? 'not measured' });
 		// R8.7, principle 1: a cell can fail while each of its artifacts is complete. The cell itself is then not measured,
 		// and no artifact of it counts as a match. A target without any scope is missing (`targetState`).
 		const failed = new Set();
@@ -97,7 +98,7 @@ export function runItems(report) {
 		if (!scopes.length) notMeasured(null, 'missing');
 		for (const scope of scopes) {
 			const state = artifactState(target, scope.viewportId, scope.artifact);
-			const item = { targetId: target.id, title: target.title ?? target.id, viewportId: scope.viewportId, artifact: scope.artifact, state };
+			const item = { targetId: target.id, title: titleOf(target), viewportId: scope.viewportId, artifact: scope.artifact, state };
 			const word = STATE_WORDS[state] ?? 'not measured';
 			if (state !== 'complete') result.notMeasured.push({ ...item, cls: null, word });
 			const cls = artifactClass(report, target, scope.viewportId, scope.artifact);
@@ -123,7 +124,7 @@ export function runItems(report) {
 			const { findings: all, ...place } = scope;
 			const findings = all.filter((finding) => counted(report, target, finding, 'missing'));
 			const cls = looseClass(report, target, findings);
-			const item = { targetId: target.id, title: target.title ?? target.id, ...place, state: 'missing', cls };
+			const item = { targetId: target.id, title: titleOf(target), ...place, state: 'missing', cls };
 			if (cls === null) result.notMeasured.push({ ...item, word: STATE_WORDS.missing });
 			else addLoose({ ...item, findings, change: countFindings(findings) });
 		}

@@ -5,10 +5,12 @@
 import { noFixtureIds, reportScope } from '../../../src/report/scope.js';
 import { cellWarningsText, sanitizeWarnings } from '../../../src/report/warnings.js';
 import { droppedNotListed, droppedWarnings } from '../../../src/report/dropped.js';
+import { titleOf } from './title.js';
 
 const plural = (count, one, many = `${one}s`) => `${count} ${count === 1 ? one : many}`;
 const text = (value) => (typeof value === 'string' && value.trim() ? value : null);
-const duration = (run) => (Number.isSafeInteger(run?.durationMs) && run.durationMs >= 0 ? run.durationMs : null);
+// Undefined when the report holds no such key, null when the run was not measured (R6.41): two different facts (R10.21).
+const duration = (run) => (run?.durationMs === undefined ? undefined : Number.isSafeInteger(run.durationMs) && run.durationMs >= 0 ? run.durationMs : null);
 
 const isPlain = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
 // The settle recipe in words (R5.4, R5.8): the viewer shows no raw JSON (PRODUCT.md). A key that this viewer does not
@@ -93,11 +95,12 @@ const SIDES = ['a', 'b'];
 export function captureNotes(report) {
 	// A subject report has one run (R9.7), so its lists name no side.
 	const prefix = (side) => (report.subject ? '' : `${side.toUpperCase()}: `);
-	const cells = (report.entries ?? []).flatMap((target) => (target.viewports ?? []).map((row) => ({ target, row, place: `${target.title ?? target.id} · ${row.id}` })));
+	const cells = (report.entries ?? []).flatMap((target) => (target.viewports ?? []).map((row) => ({ target, row, place: `${titleOf(target)} · ${row.id}` })));
 	// The project entry has no viewport rows, so it has none to miss.
 	const absent = (report.entries ?? []).filter((target) => target.kind !== 'project').flatMap((target) => (report.meta?.viewports ?? [])
-		.filter((viewport) => !(target.viewports ?? []).some((row) => row.id === viewport.id)).map((viewport) => ({ place: `${target.title ?? target.id} · ${viewport.id}`, text: 'absent' })));
-	const availability = cells.map(({ row, place }) => ({ place, text: SIDES.filter((side) => PROBLEMS.has(row.availability?.[side]))
+		.filter((viewport) => !(target.viewports ?? []).some((row) => row.id === viewport.id)).map((viewport) => ({ place: `${titleOf(target)} · ${viewport.id}`, text: 'absent' })));
+	// A subject report has no sides A and B, so it has no availability problem (R11.6), as in `summary`.
+	const availability = report.subject ? [] : cells.map(({ row, place }) => ({ place, text: SIDES.filter((side) => PROBLEMS.has(row.availability?.[side]))
 		.map((side) => `${prefix(side)}${PROBLEMS.get(row.availability[side])}`).join(' · ') })).filter((cell) => cell.text);
 	const valid = (row) => SIDES.map((side) => sanitizeWarnings(row.warnings?.[side])).filter((list) => list.length);
 	const warnings = cells.map(({ row, place }) => ({ place, captures: valid(row).length,
@@ -119,7 +122,7 @@ export function captureNotes(report) {
 		{ id: 'availability', title: `${plural(availability.length, 'viewport measurement')} with an availability problem`, note: null, items: availability },
 		{ id: 'warnings', title: `${plural(captures, 'capture')} with a warning`, note: null, items: warnings },
 		{ id: 'aborted', title: requests ? `${plural(requests, 'font or stylesheet request')} aborted${cut ? `, ${cut} more not listed` : ''}` : `${plural(cut, 'aborted request')} not listed`,
-			note: ['The page may show a fallback font or miss a stylesheet on that side. A remote side aborts every request to another origin.',
+			note: ['The captures recorded these aborted requests. The page may show a fallback font or miss a stylesheet on that side.',
 				cut ? `${plural(cut, 'aborted request is', 'aborted requests are')} not listed in the captures, and can be fonts or stylesheets too.` : null].filter(Boolean).join(' '),
 			items: [...aborted.values()].map(({ place, count }) => ({ place, text: plural(count, 'request') })) },
 	].filter((part) => part.items.length || (part.id === 'aborted' && cut));

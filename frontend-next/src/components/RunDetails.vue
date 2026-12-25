@@ -10,6 +10,8 @@ const props = defineProps({ report: { type: Object, required: true } });
 const runs = computed(() => runFacts(props.report));
 const scope = computed(() => scopeRows(props.report));
 const notes = computed(() => captureNotes(props.report));
+// R10.21: a value that the report does not hold names what adds it. A run without a measurement has null (R6.41).
+const runTime = (ms) => (ms === undefined ? 'not in this report: a comparison that writes schema version 4 adds it (R6.41)' : ms === null ? 'not measured' : formatDuration(ms));
 </script>
 
 <template>
@@ -21,8 +23,8 @@ const notes = computed(() => captureNotes(props.report));
 				<dt>Side</dt><dd>{{ run.side ?? 'not recorded' }}</dd>
 				<template v-if="run.label"><dt>Label</dt><dd>{{ run.label }}</dd></template>
 				<dt>State</dt><dd>{{ run.state ?? 'not recorded' }}</dd>
-				<dt>Captured</dt><dd :title="run.at ?? undefined">{{ localTime(run.at) }}</dd>
-				<dt>Run time</dt><dd>{{ run.durationMs === null ? 'not recorded' : formatDuration(run.durationMs) }}</dd>
+				<dt>Captured</dt><dd class="tk-record" :title="run.at ?? undefined">{{ localTime(run.at) }}</dd>
+				<dt>Run time</dt><dd class="tk-record" data-run-duration>{{ runTime(run.durationMs) }}</dd>
 				<dt>Run</dt><dd class="tk-record" data-run-id>{{ run.id }}</dd>
 			</dl>
 			<details class="tk-folded" data-run-settings>
