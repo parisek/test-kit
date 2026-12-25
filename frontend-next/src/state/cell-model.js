@@ -49,13 +49,14 @@ export function cellResults(report, place, items, route = {}) {
 }
 
 // The Evidence link of a scope. A type without a value in the hash (R10.14) names a finding of the scope, so the page opens
-// that result and not another one of the cell.
-function scopeHref(report, item, reportId, options) {
+// that result and not another one of the cell. `open` holds the unexplained findings of the scope.
+function scopeHref(item, open, reportId, options) {
 	const route = evidenceRoute(item, reportId);
-	const finding = route.artifact === null ? findingsFor(report, item.targetId, { viewportId: item.viewportId, artifact: item.artifact })
-		.find((row) => typeof row.id === 'string' && (item.viewportId !== null || row.viewportId == null) && !findingIsExplained(report, row)) : null;
+	const finding = route.artifact === null ? open.find((row) => typeof row.id === 'string') : null;
 	return (finding ? buildRoute({ ...route, findingId: finding.id }, options) : null) ?? buildRoute(route, options);
 }
+const openFindings = (report, { targetId, viewportId, artifact }) => findingsFor(report, targetId, { viewportId, artifact })
+	.filter((row) => (viewportId !== null || row.viewportId == null) && !findingIsExplained(report, row));
 
 /**
  * The run strip of one result (R10.66): one mark for each report of the history, oldest at the left. The shown report gives
@@ -76,7 +77,7 @@ export function cellStrip(history, reportId, report, item, { adjacent = false } 
 		if (mark.mark !== 'class') return { ...mark, href: null, current: mark.reportId === reportId };
 		const other = reports.get(mark.reportId);
 		const state = artifactState(targetOf(other, item.targetId), item.viewportId, item.artifact);
-		return { ...mark, word: wordOf(mark.class, state), status: mark.class ?? 'unclassified', current: mark.reportId === reportId, href: scopeHref(other, item, mark.reportId, { adjacent }) };
+		return { ...mark, word: wordOf(mark.class, state), status: mark.class ?? 'unclassified', current: mark.reportId === reportId, href: scopeHref(item, openFindings(other, item), mark.reportId, { adjacent }) };
 	});
 	const note = at > 0 ? `This report is mark ${marks.length - at} of ${marks.length}.` : at < 0 && marks.length ? 'This report is not one of these runs.' : null;
 	return { marks, sentence: stripSentence(marks, at === 0 ? undefined : 'in the newest run'), note };
@@ -119,7 +120,7 @@ export function whereView(report, check, { targetId, reportId, toDecide = [], ad
 		failing: [...own.values()].filter((cell) => cell.group === 'failing').length,
 		cells: columns.map((viewportId) => {
 			const cell = own.get(viewportId);
-			return cell ? { ...cellWord(report, cell), href: scopeHref(report, { targetId: entry.id, viewportId, artifact: cell.artifact }, reportId, { adjacent }) } : null;
+			return cell ? { ...cellWord(report, cell), href: scopeHref({ targetId: entry.id, viewportId, artifact: cell.artifact }, cell.open, reportId, { adjacent }) } : null;
 		}),
 	}));
 	rows.sort((x, y) => Number(y.current) - Number(x.current) || y.failing - x.failing);

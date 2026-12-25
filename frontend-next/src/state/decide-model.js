@@ -3,6 +3,7 @@
 // an artifact at target scope, R9.9) and an artifact. Report data is untrusted: the view shows these values as text.
 import { artifactClass, artifactIndex, artifactState, cellClass, cellState, findingIsExplained, findingsFor } from '../../../src/report/classify.js';
 import { TARGET_SCOPE_ARTIFACTS } from '../../../src/report/catalog.js';
+import { TEST_TYPES } from '../../../src/report/atlas.js';
 import { ARTIFACT_LABELS } from './header-path.js';
 import { ARTIFACTS } from './route.js';
 import { formatRatio } from './runs-model.js';
@@ -13,7 +14,9 @@ const STATE_WORDS = { failed: 'capture failed', missing: 'missing', incompatible
 // The status words of a delta item (R9.22) on a card: the change against the previous run (DESIGN.md, Decision card).
 const STATUS_WORDS = { new: 'new', changed: 'changed', open: 'still open' };
 
-export const typeLabel = (artifact) => ARTIFACT_LABELS[artifact] ?? artifact;
+// The name of a type (R10.30, R10.61): `a11y` is Accessibility, `layout` is Design.
+const TYPE_LABELS = new Map(TEST_TYPES.map((type) => [type.kind, type.label]));
+export const typeLabel = (artifact) => ARTIFACT_LABELS[artifact] ?? TYPE_LABELS.get(artifact) ?? artifact;
 
 function scopesOf(target) {
 	const scopes = [];

@@ -359,6 +359,7 @@ button.tk-tab[aria-selected=true] { color: var(--ui-text); border-bottom-color: 
 /* Evidence (R10.30, R10.33): the parts under the evidence, and the mark of the shown report in the run strip. */
 .tk-evidence section > h2 { margin: 24px 0 8px; font-size: 1.125rem; font-weight: 600; line-height: 1.3; }
 .tk-evidence .tk-context > section:first-child > h2 { margin-top: 0; }
+.tk-evidence [data-results] { margin: 16px 0 8px; }
 .tk-where .tk-table-box { margin: 8px 0; }
 /* A cell link has the height of a control, so the item name centers on it. */
 .tk-where .tk-atlas th, .tk-where .tk-atlas td { vertical-align: middle; }

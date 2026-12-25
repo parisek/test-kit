@@ -461,7 +461,7 @@ describe('Finished run and keys (R10.43, R10.29)', () => {
 		expect(cards[0].find('[data-change]').text()).toBe('pixel difference 0.5% · new');
 		expect(cards[0].find('[data-open-evidence]').attributes('href')).toBe('#r-rep2/evidence/home/desktop/screenshot');
 		expect(wrapper.find('[data-position]').text()).toBe('1 of 2 to decide · keys j and k, 1 to 4 on the card in focus');
-		expect(wrapper.find('[data-not-measured]').text()).toContain('whole item · lint');
+		expect(wrapper.find('[data-not-measured]').text()).toContain('whole item · Lint');
 		expect(wrapper.find('[data-not-measured] a').attributes('href')).toBe('#r-rep2/evidence/home');
 		expect(wrapper.find('[data-folded]').exists()).toBe(false);
 		expect(wrapper.find('[data-delta]').attributes('title')).toBe(V4.delta.since.generated);
@@ -1449,7 +1449,7 @@ describe('Evidence (R10.30, R10.31)', () => {
 		const wrapper = await open(`#r-${RUN(1)}/evidence/home/desktop/screenshot`);
 		expect(wrapper.findAll('[data-result][aria-pressed=true]').map((el) => el.attributes('data-result'))).toEqual(['screenshot']);
 		await wrapper.find('[data-result=a11y]').trigger('click');
-		expect(wrapper.find('[data-decide-item]').text()).toContain('a11y');
+		expect(wrapper.find('[data-decide-item]').text()).toContain('Accessibility');
 		expect(wrapper.find('[data-where-sentence]').text()).toContain('heading-outline');
 		window.location.hash = `#r-${RUN(1)}/evidence/home/desktop/content`;
 		await new Promise((done) => setTimeout(done, 0));

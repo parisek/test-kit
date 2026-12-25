@@ -24,12 +24,12 @@ describe('Results of a cell (R10.30, R10.40)', () => {
 		return [result.rows.map((row) => `${row.label} ${row.word} ${row.decide}`), result.start];
 	};
 	it('holds the type in view and each result to decide that has no tab', () => {
-		expect(rows({ targetId: 'home', viewportId: 'desktop', artifact: 'screenshot' })).toEqual([['Visual unexplained true', 'a11y unexplained true', 'lint · whole item unexplained true'], 0]);
+		expect(rows({ targetId: 'home', viewportId: 'desktop', artifact: 'screenshot' })).toEqual([['Visual unexplained true', 'Accessibility unexplained true', 'Lint · whole item unexplained true'], 0]);
 		expect(rows({ targetId: 'home', viewportId: 'desktop', artifact: 'html' })[0][0]).toBe('HTML unexplained true');
 	});
 	it('opens the scope of the linked finding, and a result to decide when the link names no type', () => {
 		expect(rows({ targetId: 'home', viewportId: 'desktop', findingId: 'a1' })[1]).toBe(1);
-		expect(rows({ targetId: 'home', viewportId: 'mobile' })).toEqual([['Visual match false', 'lint · whole item unexplained true', 'a11y match false'], 1]);
+		expect(rows({ targetId: 'home', viewportId: 'mobile' })).toEqual([['Visual match false', 'Lint · whole item unexplained true', 'Accessibility match false'], 1]);
 		expect(rows({ targetId: 'home', viewportId: 'mobile', artifact: 'screenshot' })[1], 'a link that names the type opens it').toBe(0);
 	});
 	it('names the state of a type that is not complete, and holds no result for a cell without evidence', () => {

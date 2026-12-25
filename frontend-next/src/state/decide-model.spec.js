@@ -126,7 +126,7 @@ describe('Finished run model (R10.43)', () => {
 	});
 	it('names the place of an item, also at target scope', () => {
 		expect(placeText({ viewportId: 'desktop', artifact: 'screenshot' })).toBe('desktop · Visual');
-		expect(placeText({ viewportId: null, artifact: 'lint' })).toBe('whole item · lint');
+		expect(placeText({ viewportId: null, artifact: 'lint' })).toBe('whole item · Lint');
 		expect(placeText({ viewportId: 'desktop', artifact: null })).toBe('desktop');
 	});
 });
