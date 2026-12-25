@@ -16,6 +16,8 @@ async function more(event) {
 	await nextTick();
 	if (hadFocus && !button.isConnected) list.value?.children[first]?.focus();
 }
+// A key that moves through the rows shows the part that holds the next row.
+defineExpose({ async reveal(index) { while (index >= limit.value) limit.value += PART; await nextTick(); } });
 </script>
 
 <template>

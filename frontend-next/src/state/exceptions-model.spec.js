@@ -99,12 +99,18 @@ describe('Exceptions model (R10.44)', () => {
 		const model = exceptionRows({ ...report(pages(['a', 'b']), []), causes, findings: [pixels('a', { causeId: known.id })] });
 		expect([model.rows, model.toDecide, model.folded]).toEqual([[], 0, 1]);
 	});
+	it('shows the first three different messages of a place and counts the rest', () => {
+		const texts = ['One', 'Two', 'One', ' ', 'Three', 'Four', 'Five'];
+		const value = report(pages(['a', 'b']), texts.map((message, i) => outline('a', { id: `f${i}`, message })));
+		const [row] = exceptionRows(value).rows;
+		expect(placeView(value, row, row.places[0])).toMatchObject({ findings: '7 findings', messages: ['One', 'Two', 'Three'], more: '2 more messages of this check that the row does not show.' });
+	});
 	it('says when the item holds findings of other checks (rule 6)', () => {
 		const other = { ...outline('a'), id: 'text-a', checkId: 'text-difference' };
 		const base = report(pages(['a', 'b']), [outline('a')]);
 		const value = { ...base, findings: [outline('a'), other] };
 		const [row] = exceptionRows(value).rows;
-		expect(placeView(value, row, row.places[0])).toMatchObject({ message: 'No h1 on a.', findings: '1 finding', others: 'This item also holds findings of other checks: 1 unexplained. A decision covers every unexplained finding of the item.' });
+		expect(placeView(value, row, row.places[0])).toMatchObject({ messages: ['No h1 on a.'], more: null, findings: '1 finding', others: 'This item also holds findings of other checks: 1 unexplained. A decision covers every unexplained finding of the item.' });
 		const cause = { id: 'known', title: 'Known', known: true };
 		const explained = { ...base, causes: [...base.causes, cause], findings: [outline('a'), { ...other, causeId: 'known' }] };
 		const [only] = exceptionRows(explained).rows;

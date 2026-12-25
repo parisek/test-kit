@@ -269,6 +269,26 @@ describe('Exceptions (R10.44)', () => {
 		expect(wrapper.find('[data-context] [data-decide-item]').text()).toBe('<i>home</i> · desktop · Content');
 		wrapper.unmount();
 	});
+	it('moves with j past the first 50 rows and shows the part that holds the next row (R10.29)', async () => {
+		const report = reportOf();
+		for (let i = 0; i < 60; i++) {
+			report.checks[`more-${i}`] = { basis: 'relative', layer: 'package', title: `More ${i}` };
+			report.findings.push({ id: `more-${i}`, targetId: 'home', viewportId: 'desktop', artifact: 'content', checkId: `more-${i}`, layer: 'package', message: 'Differs.', severity: 'warning' });
+		}
+		serveFiles(files({ 'reports/rep2/report.json': report }));
+		const wrapper = await open('#r-rep2/exceptions');
+		await settle();
+		const total = Number(wrapper.find('[data-position]').text().match(/of (\d+)/)[1]);
+		expect(total).toBeGreaterThan(60);
+		expect(wrapper.findAll('[data-exception]')).toHaveLength(50);
+		wrapper.findAll('[data-exception]').at(-1).element.focus();
+		await wrapper.findAll('[data-exception]').at(-1).trigger('click');
+		document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: 'j', bubbles: true }));
+		await settle();
+		expect(wrapper.find('[data-position]').text()).toContain(`51 of ${total} exceptions`);
+		expect(document.activeElement).toBe(wrapper.findAll('[data-exception]')[50].element);
+		wrapper.unmount();
+	});
 	it('reads the steps of a behavior check when it comes into focus, as text', async () => {
 		serveFiles(files({ 'diff/behavior/blog.json': { state: 'complete', changed: true, steps: [step('open', 'changed')] }, 'diff/behavior/shop.json': { state: 'complete', changed: false, steps: [step('open', 'same')] } }));
 		const wrapper = await open('#r-rep2/exceptions');

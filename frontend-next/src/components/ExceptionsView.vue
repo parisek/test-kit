@@ -33,6 +33,7 @@ const current = computed(() => Math.max(0, model.value?.rows.findIndex((row) => 
 const row = computed(() => model.value?.rows[current.value] ?? null);
 const place = computed(() => row.value?.places[focusPlace.value] ?? row.value?.places[0] ?? null);
 const list = ref(null);
+const rowList = ref(null);
 const panel = ref(null);
 const select = (check) => {
 	if (row.value?.check !== check) focusPlace.value = 0;
@@ -79,12 +80,12 @@ watch([report, () => row.value?.check], ([, check]) => { if (check) loadSteps(ch
 
 const buttons = () => [...(list.value?.querySelectorAll('[data-exception]') ?? [])];
 async function move(step) {
-	const all = buttons();
-	if (!all.length) return;
+	const rows = model.value?.rows ?? [];
+	if (!rows.length || !list.value) return;
 	const inList = list.value.contains(document.activeElement);
-	const index = inList ? Math.min(all.length - 1, Math.max(0, current.value + step)) : Math.min(all.length - 1, current.value);
-	select(model.value.rows[index].check);
-	await nextTick();
+	const index = inList ? Math.min(rows.length - 1, Math.max(0, current.value + step)) : current.value;
+	select(rows[index].check);
+	await rowList.value.reveal(index);
 	buttons()[index]?.focus();
 }
 function onKey(event) {
@@ -129,7 +130,7 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onKey));
 
 					<div class="tk-position"><p class="tk-muted" role="status" data-position>{{ current + 1 }} of {{ model.rows.length }} {{ model.rows.length === 1 ? 'exception' : 'exceptions' }}<template v-if="shortcuts"> · keys j and k, 1 to 4 on the item in focus</template></p><KeyHelp /></div>
 					<div ref="list">
-						<PartList :items="model.rows" data-exceptions>
+						<PartList ref="rowList" :items="model.rows" data-exceptions>
 							<template #default="{ item }">
 								<div class="tk-exception" :data-check="item.check">
 									<h2><button type="button" class="tk-exception-button" :aria-expanded="item === row" data-exception @click="select(item.check)">{{ item.name }}</button></h2>
@@ -147,7 +148,8 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onKey));
 													<span class="tk-muted">{{ [at.findings, at.note].filter(Boolean).join(' · ') }}</span>
 													<a v-if="at.href" :href="at.href" class="tk-text-link" data-open-evidence>Open evidence</a>
 													<button type="button" class="tk-filter tk-button" :aria-label="`Decide, ${at.item.title}, ${placeText(at.item)}`" data-to-group @click="toGroup(at.index)">Decide</button>
-													<p v-if="at.message" class="tk-muted" data-message>{{ at.message }}</p>
+													<p v-for="(message, i) in at.messages" :key="i" class="tk-muted" data-message>{{ message }}</p>
+													<p v-if="at.more" class="tk-muted" data-more-messages>{{ at.more }}</p>
 												</div>
 											</template>
 										</PartList>

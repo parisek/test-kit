@@ -114,6 +114,7 @@ export function newnessNote(delta) {
 	return { state: 'complete', text: null };
 }
 
+const MAX_MESSAGES = 3;
 const STATE_TEXT = { failed: 'capture failed', missing: 'missing', incompatible: 'not comparable', complete: 'not measured as a cell of this check' };
 const STATUS_TEXT = { new: 'new', changed: 'changed', open: 'still open' };
 /** The words of a place: its findings, the state of its artifact (rule 2) or its change, and the findings of other checks (rule 6). */
@@ -121,9 +122,11 @@ export function placeView(report, row, place) {
 	const { item, findings } = place;
 	const others = (item.findings ?? []).filter((finding) => checkOf(finding) !== row.check);
 	const open = others.filter((finding) => !findingIsExplained(report, finding)).length;
-	const messages = findings.map((finding) => finding.message ?? finding.title).filter((text) => typeof text === 'string' && text !== '');
+	const messages = [...new Set(findings.map((finding) => finding.message ?? finding.title).filter((text) => typeof text === 'string' && text.trim() !== '').map((text) => text.slice(0, 500)))];
+	const more = messages.length - MAX_MESSAGES;
 	return {
-		message: messages[0]?.slice(0, 500) ?? null,
+		messages: messages.slice(0, MAX_MESSAGES),
+		more: more > 0 ? `${count(more, 'more message', 'more messages')} of this check that the row does not show.` : null,
 		findings: count(findings.length, 'finding', 'findings'),
 		note: place.outside ? `outside the measured cells: ${STATE_TEXT[item.state] ?? 'not measured'}` : place.status ? STATUS_TEXT[place.status] : report.delta?.state === 'complete' ? 'no known change' : null,
 		others: others.length ? `This item also holds findings of other checks: ${[open ? `${open} unexplained` : null, others.length - open ? `${others.length - open} explained` : null].filter(Boolean).join(', ')}. A decision covers every unexplained finding of the item.` : null,
