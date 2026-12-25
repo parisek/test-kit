@@ -1782,6 +1782,29 @@ describe('Site layers (R10.80 to R10.86)', () => {
 		expect(reads(), 'a sidecar that was read stays in the memory').toBe(2);
 		wrapper.unmount();
 	});
+	it('reads a failed sidecar again also when the history is read again as the layer opens (R10.60, R10.81)', async () => {
+		const listed = { ...index, reports: [...index.reports] };
+		const calls = serveAll({ 'index.json': listed, [`reports/${ONE}/report.json`]: withContrast() }, { [SRC]: sidecar });
+		const base = fetch;
+		let offline = true;
+		vi.stubGlobal('fetch', vi.fn((path, options) => (offline && String(path).endsWith(SRC) ? Promise.reject(new TypeError('offline')) : base(path, options))));
+		const timers = vi.spyOn(window, 'setInterval');
+		const wrapper = await open('#layer/contrast');
+		const go = async (hash) => { window.location.hash = hash; await new Promise((ok) => setTimeout(ok, 20)); await settle(wrapper); };
+		await settle(wrapper);
+		await go('#runs');
+		// A newer report that cannot be read: the walk runs again when the layer opens, and the last finished run stays.
+		const broken = '2026-12-31T10-00-00-000Z-1-abcdef0';
+		listed.reports.unshift({ ...index.reports[0], id: broken, path: `reports/${broken}/report.json` });
+		await timers.mock.calls.find(([, ms]) => ms === 30000)[0]();
+		await settle(wrapper);
+		offline = false;
+		await go('#layer/contrast');
+		expect(calls.filter((path) => String(path).endsWith(SRC))).toHaveLength(1);
+		expect(wrapper.find('[data-not-read]').exists()).toBe(false);
+		timers.mockRestore();
+		wrapper.unmount();
+	});
 	it('says what turns on a layer that the run did not select, and names an unknown page', async () => {
 		serveAll({ 'index.json': index, [`reports/${ONE}/report.json`]: withContrast() }, { [SRC]: sidecar });
 		const wrapper = await open('#layer/health');

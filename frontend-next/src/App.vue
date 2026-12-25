@@ -197,8 +197,15 @@ async function readLayer(layer, again = false) {
 	const values = await readLayerSidecars(report, layer, reader.read);
 	dispatch('layer-read', { reportId, layer, values, failed: reader.failed() });
 }
+// True until the opened layer has its report: the history walk can still run when the person opens the layer.
+let layerOpened = false;
 // One getter for each value: a getter of a new array calls the watcher on each check of the index.
-watch([() => state.route.screen, () => state.route.id, () => layerReport.value?.reportId], ([screen, id], [screenBefore, idBefore]) => { if (screen === 'layer') readLayer(id, screen !== screenBefore || id !== idBefore); }, { immediate: true });
+watch([() => state.route.screen, () => state.route.id, () => layerReport.value?.reportId], ([screen, id, reportId], [screenBefore, idBefore]) => {
+	if (screen !== screenBefore || id !== idBefore) layerOpened = true;
+	if (screen !== 'layer' || reportId === undefined) return;
+	readLayer(id, layerOpened);
+	layerOpened = false;
+}, { immediate: true });
 // R10.7: a screen that changes its own address asks here. pushState and replaceState fire no hashchange, so the action
 // `hash` follows each of them.
 // R10.63: a change of filter, viewport or search replaces the history entry. R10.17 item 5: a change on Live adds one.
