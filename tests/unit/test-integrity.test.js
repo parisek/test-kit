@@ -1,9 +1,9 @@
 // The test-integrity check fails a pull request that weakens the tests (issue #486, roadmap #5 milestone 1.7).
-// Pure functions, the text of the workflow, and one run of the script in a small git repository.
+// Pure functions, the text of the workflow, and runs of the script in a small git repository and through a symbolic link.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -193,4 +193,14 @@ test('a .gitattributes file cannot hide an added skip', { skip: hasGit ? false :
 	const { status, stdout } = check(base, head);
 	assert.equal(status, 1);
 	assert.match(stdout, /a\.test\.js:1 adds skip/);
+});
+
+test('the script checks also when its path holds a symbolic link', (t) => {
+	// The temporary folder of macOS is such a path. The script did nothing there and passed.
+	const dir = mkdtempSync(join(tmpdir(), 'test-integrity-'));
+	t.after(() => rmSync(dir, { recursive: true, force: true }));
+	symlinkSync(fileURLToPath(new URL('../../scripts/process', import.meta.url)), join(dir, 'link'));
+	const { status, stderr } = spawnSync(process.execPath, [join(dir, 'link', 'check-test-integrity.mjs')], { encoding: 'utf8' });
+	assert.equal(status, 2);
+	assert.match(stderr, /^Usage: /);
 });

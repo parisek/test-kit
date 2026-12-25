@@ -6,7 +6,8 @@
 // The functions below are pure. Only main() reads git. Git gets arguments, never a shell string.
 // Exit: 0 pass, 1 the tests are weaker, 2 usage.
 import { execFileSync } from 'node:child_process';
-import { pathToFileURL } from 'node:url';
+import { realpathSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 
 export const APPROVAL_LABEL = 'test-change-approved';
 
@@ -146,4 +147,5 @@ function main(argv) {
 	return result.ok ? 0 : 1;
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) process.exit(main(process.argv.slice(2)));
+// The real path of both sides, so a call through a symbolic link also checks. Without it the script did nothing and passed.
+if (process.argv[1] && realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url))) process.exit(main(process.argv.slice(2)));
