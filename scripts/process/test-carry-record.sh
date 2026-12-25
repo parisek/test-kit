@@ -125,8 +125,9 @@ cat > "$T/bin/gh" <<'FAKE'
 # GH_CLOUD=1 acts as the proxy of a cloud session: it adds a footer to a comment and refuses a status.
 [ "$1" = api ] || exit 1
 # GH_RACE makes the gate start on the head in the middle of the run: with the comment, or right before the n-th read of its statuses.
-# GH_CONTEXT is the context of that run. GH_OTHER makes another carry post its comment and its status right before the first
-# read of the comments, or right before the n-th read of the statuses of the head.
+# GH_CONTEXT is the context of that run. GH_ENDS names a file with its record and its last status, when it also ends right there.
+# GH_OTHER makes another carry post its comment and its status right before the first read of the comments, or right before the
+# n-th read of the statuses of the head.
 other_carry() {
 	local file; file="$GH_T/api/statuses-$(jq -r .head.sha "$GH_T/api/pull.json").json"
 	cp "$GH_T/carried.json" "$GH_T/api/comments.json"; cp "$GH_T/carried-status.json" "$file"
@@ -134,6 +135,9 @@ other_carry() {
 gate_runs() {
 	local file; file="$GH_T/api/statuses-$(jq -r .head.sha "$GH_T/api/pull.json").json"; [ -f "$file" ] || echo '[]' > "$file"
 	jq --arg c "${GH_CONTEXT:-review/codex}" '[{id: (length + 1), context: $c, state: "pending", description: "Codex review running", target_url: ""}] + .' "$file" > "$GH_T/tmp" && mv "$GH_T/tmp" "$file"
+	[ -n "${GH_ENDS:-}" ] || return 0
+	jq --slurpfile e "$GH_ENDS" '[$e[0].status + {id: (length + 1)}] + .' "$file" > "$GH_T/tmp" && mv "$GH_T/tmp" "$file"
+	jq --slurpfile e "$GH_ENDS" '. + $e[0].comments' "$GH_T/api/comments.json" > "$GH_T/tmp" && mv "$GH_T/tmp" "$GH_T/api/comments.json"
 }
 # GH_AT: right before this call of the run, GH_EVENT happens: the gate starts on the head, a person sets a label or a base, or
 # somebody pushes a commit.
@@ -450,6 +454,17 @@ newest() { jq -r '.[0] | .state + " " + .description' "$T/api/statuses-$GOOD.jso
 setup "$GOOD" "$OLD" "$M0"; GH_RACE=comment carry --post
 [ "$rc" -eq 1 ] && [ "$(newest)" = 'error Codex: the gate ran at the same time as the carry' ] && grep -q 'Its result counts' <<<"$out" && pass "carry: a gate run between the check and the status takes the success back" || bad "carry: gate run during the writes (exit $rc, $(newest)): $out"
 rm "$T/posted"; no_carry "the next run does not take the carried success for the result" 'already ran on the later commit'
+# The whole gate run fits there. The status that takes the carried one back is no result of the gate, so the next proof reads
+# the one of the gate. A run that failed leaves no record.
+for end in "fits 0 success" "needs-owner 3 failure" "conflicts 1 failure" "none 1 error"; do
+	read -r verdict want state <<<"$end"
+	setup "$GOOD" "$OLD" "$M0"
+	jq -n --arg s "$state" --arg d "Codex: $verdict (base $M1, rules $M2)" --argjson b "$(record "$GOOD" "$verdict" 2 "")" '
+		{id: 2, html_url: "u2", author_association: "OWNER", created_at: "2026-01-03T00:00:00Z", updated_at: "2026-01-03T00:00:00Z", body: $b} as $c
+		| {status: {context: "review/codex", state: $s, description: $d, target_url: "u2", created_at: $c.created_at}, comments: (if $s == "error" then [] else [$c] end)}' > "$T/ends.json"
+	GH_RACE=comment GH_ENDS="$T/ends.json" carry --post; first="$rc $(newest)"; carry
+	[ "$first" = '1 error Codex: the gate ran at the same time as the carry' ] && [ "$rc" -eq "$want" ] && pass "carry: a gate run that ends between the check and the status decides the next proof ($verdict: exit $want)" || bad "carry: ended gate run, $verdict (exit $first, then $rc): $out"
+done
 setup "$GOOD" "$OLD" "$M0"; GH_RACE=3 carry --post
 [ "$rc" -eq 1 ] && [ "$(newest)" = 'pending Codex review running' ] && pass "carry: the status of a later gate run stays the newest one" || bad "carry: gate run after the status (exit $rc, $(newest)): $out"
 setup "$GOOD" "$OLD" "$M0"; GH_CLOUD=1 GH_RACE=comment carry --post
