@@ -44,6 +44,9 @@
 .tk-card { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; height: 100%; padding: 16px; border: 1px solid var(--ui-border); border-radius: 0.25rem; background: var(--ui-surface); min-width: 0; overflow-wrap: anywhere; }
 .tk-card h3 { margin: 0; font-size: 0.9375rem; }
 .tk-card p { margin: 0; }
+.tk-notes { display: grid; gap: 4px; font-size: 0.8125rem; min-width: 0; }
+.tk-notes p { margin: 0; }
+.tk-list .tk-notes { flex-basis: 100%; }
 .tk-card[aria-current=true] { border-color: var(--ui-text); }
 /* DESIGN.md Layout: a main column and a context column of 22rem at the right; below 1024px the context moves under it. */
 .tk-columns { display: grid; gap: 24px; }

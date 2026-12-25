@@ -76,7 +76,8 @@ const ENDED = (() => {
 	return {
 		'index.json': JSON.stringify({ schemaVersion: 1, reports: [{ id: 'rep14', path: 'reports/rep14/report.json', createdAt: '2026-12-19T10:05:00.000Z', kind: 'update', targets: 1, viewports: 1, summary: null }], runs: [{ id: 'run14', createdAt: at, path: 'runs/run14/run.json', progress: 'runs/run14/progress.json' }] }),
 		'runs/run14/progress.json': JSON.stringify({ ...JSON.parse(progressFile()), runId: 'run14', state: 'complete', startedAt: at, updatedAt: '2026-12-19T10:04:00.000Z', current: null, cells: { total: 8, done: 8, failed: 0 } }),
-		'reports/rep14/report.json': JSON.stringify({ ...report, meta: { ...report.meta, title: long }, entries: report.entries.map((entry) => ({ ...entry, title: long })) }),
+		'reports/rep14/report.json': JSON.stringify({ ...report, meta: { ...report.meta, title: long }, entries: report.entries.map((entry) => ({ ...entry, title: long, viewports: entry.viewports.map((row) => ({ ...row, warnings: { a: [], b: [{ code: 'LAZY_IMAGES_NOT_SWEPT', count: 2 }] } })) })),
+			causes: [{ id: 'cause', title: long, known: false }], findings: report.findings.map((finding) => ({ ...finding, causeId: 'cause' })) }),
 	};
 })();
 // R10.70: /live/ serves the build with a live.json of two side servers, as `serve --live` does. Each side page sends
@@ -153,7 +154,7 @@ const server = createServer(async (req, res) => {
 		return res.end(REPORT);
 	}
 	// A 1 x 1 PNG for every thumbnail (R10.25) and every screenshot of rep12 (R10.31).
-	if (/^\/store\/reports\/rep\d+\/diffs\/hero\.png$/.test(path) || /^\/store\/reports\/rep12\/[A-Za-z0-9/._-]+\.png$/.test(path)) {
+	if (/^\/store\/reports\/rep\d+\/diffs\/hero\.png$/.test(path) || /^\/store\/reports\/rep12\/[A-Za-z0-9/._-]+\.png$/.test(path) || /^\/reports\/rep14\/[A-Za-z0-9/._-]+\.png$/.test(path)) {
 		res.writeHead(200, { 'Content-Type': 'image/png', 'Content-Security-Policy': CSP });
 		return res.end(Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64'));
 	}
@@ -369,6 +370,9 @@ try {
 		await page.addInitScript(() => { const set = window.setInterval; window.setInterval = (fn, ms, ...rest) => { if (ms === 30000) window.__refresh = fn; return set(fn, ms, ...rest); }; });
 		await page.goto(`${url}ended/#run/run14`);
 		await page.waitForSelector('[data-screen=run] [data-card]');
+		// DESIGN.md "Decision card": the thumbnail loads from the folder of the report, and the notes show.
+		await page.waitForSelector('[data-card] [data-card-thumb] img.loaded', { timeout: 5000 });
+		assert.ok(await page.locator('[data-card] [data-cause]').first().isVisible() && await page.locator('[data-card] [data-cell-warnings]').first().isVisible(), 'a card shows its cause and the capture warnings');
 		if (width === 390) {
 			await page.locator('[data-screen=run] [data-sheet-ok]').first().click();
 			await page.waitForSelector('[data-decision-sheet]');
