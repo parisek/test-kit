@@ -11,7 +11,37 @@ const text = (value) => (typeof value === 'string' && value.trim() ? value : nul
 const duration = (run) => (Number.isSafeInteger(run?.durationMs) && run.durationMs >= 0 ? run.durationMs : null);
 
 const isPlain = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
-const json = (value) => (value === undefined || value === null ? null : typeof value === 'string' ? value : JSON.stringify(value, null, 2));
+// The settle recipe in words (R5.4, R5.8): the viewer shows no raw JSON (PRODUCT.md). A key that this viewer does not
+// know keeps its own name, so the recipe is never shorter than the report says.
+const SETTINGS = [['waitMs', 'Wait'], ['selectors', 'Wait for'], ['masks', 'Masks'], ['disableMotion', 'Motion'], ['reveal', 'Reveal steps'],
+	['lazyImages', 'Lazy images'], ['pin', 'Pinned as static'], ['afterSweep', 'Wait for after the lazy images'], ['hide', 'Hidden']];
+const ON_OFF = { disableMotion: ['off', 'on'], lazyImages: ['loaded by scrolling the page', 'no scrolling'] };
+const ODD = 'a value that this viewer cannot read';
+const word = (value) => {
+	if (typeof value === 'string') return value;
+	if (typeof value === 'number' || typeof value === 'boolean') return String(value);
+	if (isPlain(value) && typeof value.action === 'string' && typeof value.selector === 'string') return `${value.action} ${value.selector}`;
+	return ODD;
+};
+function settingValues(key, value) {
+	if (key === 'waitMs' && typeof value === 'number') return [`${value} ms`];
+	if (Object.hasOwn(ON_OFF, key) && typeof value === 'boolean') return [ON_OFF[key][value ? 0 : 1]];
+	if (Array.isArray(value)) return value.length ? value.map(word) : ['none'];
+	return [word(value)];
+}
+/** The settings of a recipe as rows of a name and its values, or no row when the report holds no recipe. */
+export function settleRows(recipe, place = '') {
+	if (typeof recipe === 'string' && recipe.trim()) return [{ name: `${place}Recipe`, values: [recipe] }];
+	if (!isPlain(recipe)) return [];
+	const known = SETTINGS.filter(([key]) => Object.hasOwn(recipe, key));
+	const other = Object.keys(recipe).filter((key) => !SETTINGS.some(([name]) => name === key)).map((key) => [key, key]);
+	return [...known, ...other].map(([key, name]) => ({ name: `${place}${name}`, values: settingValues(key, recipe[key]) }));
+}
+// The recipes that single targets set (R5.8), each row with its target, and with the side when it is for one side.
+const overrideRows = (targets) => (Array.isArray(targets) ? targets : []).filter(isPlain).flatMap((target) => [
+	...settleRows(target.settle, `${word(target.id)} · `),
+	...Object.entries(isPlain(target.settleBySide) ? target.settleBySide : {}).flatMap(([side, recipe]) => settleRows(recipe, `${word(target.id)} · side ${side} · `)),
+]);
 // Some reports hold the tools in `meta` only: these are the tools of the whole report, and `ownTools` is then false.
 const toolsOf = (report, run) => {
 	const tools = run?.tools ?? report.meta?.tools;
@@ -28,8 +58,7 @@ export function runFacts(report) {
 		const own = typeof run?.side === 'string' && Object.hasOwn(sides, run.side) ? sides[run.side] : null;
 		return {
 			part, id, side: text(run?.side), label: text(run?.label), state: text(run?.state), at: text(run?.at), durationMs: duration(run), settingsHash: text(run?.settingsHash),
-			tools: toolsOf(report, run), ownTools: Array.isArray(run?.tools), settle: json(own?.settle ?? run?.settle),
-			overrides: Array.isArray(settings.targets) && settings.targets.length ? json(settings.targets) : null,
+			tools: toolsOf(report, run), ownTools: Array.isArray(run?.tools), settle: settleRows(own?.settle ?? run?.settle), overrides: overrideRows(settings.targets),
 		};
 	});
 }

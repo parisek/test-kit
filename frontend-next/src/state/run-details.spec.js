@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { headerLine } from '../../../src/report/scope.js';
-import { captureNotes, runFacts, scopeRows } from './run-details.js';
+import { captureNotes, runFacts, scopeRows, settleRows } from './run-details.js';
 
 const report = (extra = {}) => ({
 	pair: { kind: 'update', aRunId: 'a', bRunId: 'b' }, runs: [{ id: 'a', side: 'local', label: 'before', at: '2026-12-01T10:00:00.000Z', durationMs: 1200, state: 'partial', settingsHash: 'sha256:1', tools: [{ name: 'playwright', version: '1.0.0' }, null], settings: { sides: { local: { settle: { waitMs: 5 } } }, targets: [{ id: 'home', settle: { waitMs: 9 } }] } }, { id: 'b', side: 'stage' }],
@@ -9,13 +9,13 @@ const report = (extra = {}) => ({
 });
 const rows = (mobile, desktop) => report({ entries: [{ id: 'home', kind: 'page', title: 'Home', viewports: [{ id: 'mobile', ...mobile }, { id: 'desktop', ...desktop }] }] });
 
-const NOTHING = { label: null, state: null, at: null, durationMs: null, settingsHash: null, tools: [], ownTools: false, settle: null, overrides: null };
+const NOTHING = { label: null, state: null, at: null, durationMs: null, settingsHash: null, tools: [], ownTools: false, settle: [], overrides: [] };
 
 describe('run facts (R6.41, R9.7)', () => {
 	it('gives both runs of a pair, and a missing value is null, never 0', () => {
 		expect(runFacts(report())).toEqual([
 			{ part: 'A, baseline', id: 'a', side: 'local', label: 'before', state: 'partial', at: '2026-12-01T10:00:00.000Z', durationMs: 1200, settingsHash: 'sha256:1',
-				tools: ['playwright 1.0.0'], ownTools: true, settle: JSON.stringify({ waitMs: 5 }, null, 2), overrides: JSON.stringify([{ id: 'home', settle: { waitMs: 9 } }], null, 2) },
+				tools: ['playwright 1.0.0'], ownTools: true, settle: [{ name: 'Wait', values: ['5 ms'] }], overrides: [{ name: 'home · Wait', values: ['9 ms'] }] },
 			{ part: 'B, compared run', id: 'b', side: 'stage', ...NOTHING },
 		]);
 	});
@@ -29,6 +29,25 @@ describe('tools of a run', () => {
 	it('are the tools of the whole report when the run records none', () => {
 		const value = report({ meta: { viewports: [], tools: [{ name: 'pixelmatch', version: '8.0.0' }] } });
 		expect(runFacts(value).map(({ tools, ownTools }) => [tools, ownTools])).toEqual([[['playwright 1.0.0'], true], [['pixelmatch 8.0.0'], false]]);
+	});
+});
+
+describe('settle recipe in words (R5.4, R5.8)', () => {
+	it('names each setting, and a cleared list says "none"', () => {
+		expect(settleRows({ hide: [], disableMotion: true, lazyImages: false, masks: ['.ad', '.map'], reveal: [{ action: 'click', selector: '#menu' }] })).toEqual([
+			{ name: 'Masks', values: ['.ad', '.map'] }, { name: 'Motion', values: ['off'] }, { name: 'Reveal steps', values: ['click #menu'] },
+			{ name: 'Lazy images', values: ['no scrolling'] }, { name: 'Hidden', values: ['none'] },
+		]);
+	});
+	it('keeps an unknown key and says when a value has a wrong type, never JSON', () => {
+		expect(settleRows({ later: 3, masks: { x: 1 }, pin: [null] })).toEqual([
+			{ name: 'Masks', values: ['a value that this viewer cannot read'] }, { name: 'Pinned as static', values: ['a value that this viewer cannot read'] }, { name: 'later', values: ['3'] },
+		]);
+		for (const value of [null, undefined, 4, []]) expect(settleRows(value)).toEqual([]);
+	});
+	it('names the target and the side of a recipe for one side', () => {
+		const value = report({ runs: [{ id: 'a', side: 'local', settings: { targets: [null, { id: 'home', settleBySide: { local: { waitMs: 0 } } }] } }, { id: 'b', side: 'stage' }] });
+		expect(runFacts(value)[0].overrides).toEqual([{ name: 'home · side local · Wait', values: ['0 ms'] }]);
 	});
 });
 

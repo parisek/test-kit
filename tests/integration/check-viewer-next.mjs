@@ -76,7 +76,7 @@ const ENDED = (() => {
 	return {
 		'index.json': JSON.stringify({ schemaVersion: 1, reports: [{ id: 'rep14', path: 'reports/rep14/report.json', createdAt: '2026-12-19T10:05:00.000Z', kind: 'update', targets: 1, viewports: 1, summary: null }], runs: [{ id: 'run14', createdAt: at, path: 'runs/run14/run.json', progress: 'runs/run14/progress.json' }] }),
 		'runs/run14/progress.json': JSON.stringify({ ...JSON.parse(progressFile()), runId: 'run14', state: 'complete', startedAt: at, updatedAt: '2026-12-19T10:04:00.000Z', current: null, cells: { total: 8, done: 8, failed: 0 } }),
-		'reports/rep14/report.json': JSON.stringify({ ...report, meta: { ...report.meta, title: long }, entries: report.entries.map((entry) => ({ ...entry, title: long, viewports: entry.viewports.map((row) => ({ ...row, warnings: { a: [], b: [{ code: 'LAZY_IMAGES_NOT_SWEPT', count: 2 }, { code: 'W'.repeat(64), count: 1 }] } })) })),
+		'reports/rep14/report.json': JSON.stringify({ ...report, meta: { ...report.meta, title: long }, runs: report.runs.map((run) => ({ ...run, settings: { sides: { [run.side]: { settle: { waitMs: 500, disableMotion: true, masks: [`.${long}`, '.map'] } } }, targets: [{ id: 'home', settle: { hide: [] } }] } })), entries: report.entries.map((entry) => ({ ...entry, title: long, viewports: entry.viewports.map((row) => ({ ...row, warnings: { a: [], b: [{ code: 'LAZY_IMAGES_NOT_SWEPT', count: 2 }, { code: 'W'.repeat(64), count: 1 }] } })) })),
 			causes: [{ id: 'cause', title: long, known: false }], findings: report.findings.map((finding) => ({ ...finding, causeId: 'cause' })) }),
 	};
 })();
@@ -393,6 +393,7 @@ try {
 		} else assert.equal(await page.locator('[data-screen=run] [data-context] [data-decisions]').isVisible(), true, 'the context column holds the decision group');
 		// Run details close the context column: each folded list opens and wraps its long names.
 		for (const summary of await page.locator('[data-run-details] summary').all()) await summary.click();
+		assert.ok((await page.locator('[data-run-settings] [data-settle]').first().textContent()).startsWith('Wait500 ms'), 'the settle recipe shows in words (R5.4)');
 		assert.ok(await page.locator('[data-capture-note=warnings] li').first().isVisible(), 'Run details name the cells with a capture warning');
 		const scroll = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
 		assert.ok(scroll <= 0, `no horizontal page scroll on an ended Run review at ${width} px, got ${scroll}`);
