@@ -465,6 +465,10 @@ for end in "fits 0 success" "needs-owner 3 failure" "conflicts 1 failure" "none 
 	GH_RACE=comment GH_ENDS="$T/ends.json" carry --post; first="$rc $(newest)"; carry
 	[ "$first" = '1 error Codex: the gate ran at the same time as the carry' ] && [ "$rc" -eq "$want" ] && pass "carry: a gate run that ends between the check and the status decides the next proof ($verdict: exit $want)" || bad "carry: ended gate run, $verdict (exit $first, then $rc): $out"
 done
+# Another carry already took the carried status back above that run.
+setup "$GOOD" "$OLD" "$M0"; echo '{"status": {"context": "review/codex", "state": "error", "description": "Codex: the gate ran at the same time as the carry"}, "comments": []}' > "$T/ends.json"
+GH_RACE=3 GH_ENDS="$T/ends.json" carry --post
+[ "$rc" -eq 1 ] && [ "$(grep -c '^status' "$T/posted")" -eq 1 ] && pass "carry: a status that is taken back already is not taken back again" || bad "carry: taken back twice (exit $rc, $(paste -sd, "$T/posted")): $out"
 setup "$GOOD" "$OLD" "$M0"; GH_RACE=3 carry --post
 [ "$rc" -eq 1 ] && [ "$(newest)" = 'pending Codex review running' ] && pass "carry: the status of a later gate run stays the newest one" || bad "carry: gate run after the status (exit $rc, $(newest)): $out"
 setup "$GOOD" "$OLD" "$M0"; GH_CLOUD=1 GH_RACE=comment carry --post

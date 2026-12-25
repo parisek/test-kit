@@ -378,9 +378,9 @@ function main(argv) {
 	// one of this script.
 	const after = statusesOf(sha);
 	if (after.some(ofGate)) {
-		// The status of this script must not hide the run of the gate.
+		// A carried status must not hide the run of the gate. Another carry can have taken it back already.
 		const top = after.find((status) => status.context === CONTEXTS[0]);
-		if (top && !ofGate(top)) setStatus('error', TAKEN_BACK);
+		if (CARRIED_STATUS.test(top?.description ?? '')) setStatus('error', TAKEN_BACK);
 		return no('the gate ran on the head meanwhile. Its result counts.');
 	}
 	console.log(url);
