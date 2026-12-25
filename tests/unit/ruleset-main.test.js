@@ -59,10 +59,10 @@ test('the required check "Local screenshot pipeline" passes only when each part 
 	const ci = readFileSync(join(root, '.github/workflows/ci.yml'), 'utf8');
 	const job = ci.slice(ci.indexOf('\n  browser:\n'));
 	assert.match(job, /^ {4}name: Local screenshot pipeline$/m);
-	assert.match(job, /^ {4}if: always\(\)$/m, 'GitHub counts a skipped job as passed');
+	assert.deepEqual(job.match(/^ *(?:- )?if:.*$/gm), ['    if: always()'], 'GitHub counts a skipped job as passed, and a skipped step does not fail the job');
 	assert.doesNotMatch(ci, /continue-on-error/);
 	const needs = /^ {4}needs: \[(.+)\]$/m.exec(job)[1].split(', ');
-	const jobs = [...ci.slice(ci.search(/^jobs:/m)).matchAll(/^  ([a-z0-9-]+):$/gm)].map((m) => m[1]);
+	const jobs = [...ci.slice(ci.search(/^jobs:/m)).matchAll(/^  ([A-Za-z0-9_-]+):$/gm)].map((m) => m[1]);
 	assert.deepEqual(needs, jobs.filter((id) => !['test', 'browser'].includes(id)), 'only the Node jobs report on their own');
 	assert.match(job, /^ {10}RESULTS: \$\{\{ join\(needs\.\*\.result, ' '\) \}\}$/m, 'the job reads the result of each part');
 	const script = job.slice(job.indexOf('run: |\n') + 7).split('\n').map((line) => line.slice(10)).join('\n');
