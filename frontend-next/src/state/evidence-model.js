@@ -189,7 +189,7 @@ export const EVIDENCE_NOTICES = {
 	findingPlace: 'The finding of this link belongs to another place. Its place opens instead.',
 	findingCheck: 'The finding of this link belongs to another type, which has no tab. Its result opens, and the check list names the finding.',
 	viewport: 'The item has no viewport of this link. Its first viewport opens instead.',
-	artifact: 'The cell has no evidence of the type of this link. Its first evidence type opens instead.',
+	artifact: 'The cell has no evidence of the type of this link. Its first evidence type shows instead.',
 };
 
 // The tabs with the class of each evidence type in words, or null when the type has no class (DESIGN.md, tabs).

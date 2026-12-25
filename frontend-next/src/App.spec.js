@@ -1451,6 +1451,23 @@ describe('Evidence (R10.30, R10.31)', () => {
 		await wrapper.find('[data-result=a11y]').trigger('click');
 		expect(wrapper.find('[data-decide-item]').text()).toContain('Accessibility');
 		expect(wrapper.find('[data-where-sentence]').text()).toContain('heading-outline');
+		expect(wrapper.find('[data-no-tab-note]').exists()).toBe(true);
+		const go = async (hash) => {
+			window.location.hash = hash;
+			await new Promise((done) => setTimeout(done, 0));
+			await flushPromises();
+		};
+		// Another image mode of the same place never moves the decision to another result (R10.29).
+		await go(`#r-${RUN(1)}/evidence/home/desktop/screenshot?mode=difference`);
+		expect(wrapper.find('[data-decide-item]').text()).toContain('Accessibility');
+		await go(`#r-${RUN(1)}/evidence/home/desktop//home-a11y`);
+		expect(wrapper.find('[data-decide-item]').text()).toContain('Accessibility');
+		expect(wrapper.find('[data-notice]').exists()).toBe(false);
+		await go(`#r-${RUN(1)}/evidence/home/desktop/screenshot?mode=slider`);
+		expect(wrapper.find('[data-decide-item]').text()).toContain('Accessibility');
+		await wrapper.find('[data-tab=screenshot]').trigger('click');
+		await go(`#r-${RUN(1)}/evidence/home/desktop/screenshot`);
+		expect(wrapper.find('[data-decide-item]').text()).toContain('Visual');
 		window.location.hash = `#r-${RUN(1)}/evidence/home/desktop/content`;
 		await new Promise((done) => setTimeout(done, 0));
 		await flushPromises();

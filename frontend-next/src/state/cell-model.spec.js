@@ -54,8 +54,14 @@ describe('Results of a cell (R10.30, R10.40)', () => {
 		}
 	});
 	it('says "explained (standing)" on the tab only when a standing record explains the whole result (R9.15)', () => {
-		const cls = { ...report, standing: undefined };
-		expect(tabWord(cls, { explained: [] }, { target: { id: 'home' }, viewportId: 'desktop' }, { id: 'screenshot', cls: 'explained', word: 'explained' })).toBe('explained');
+		const entry = { id: 's1', kind: 'update', sideA: 'local', sideB: 'stage', targetId: 'home', viewportId: 'desktop', artifact: 'screenshot', maxRatio: 4, cause: 'fluid-type', reason: 'Decided', ref: 'ADR 7', owner: 'team', status: 'active', ratio: 3.1 };
+		const word = (standing) => {
+			const found = { ...reportOf([page('home', [cell('desktop', { screenshot: { state: 'complete', diff: { ratio: 3.1, changed: true, size: { a: { width: 100, height: 200 }, b: { width: 100, height: 200 } } } } })])], [finding('s1', 'home', 'desktop', 'screenshot')]),
+				schemaVersion: 4, pair: { kind: 'update', aRunId: 'a', bRunId: 'b' }, runs: [{ id: 'a', side: 'local' }, { id: 'b', side: 'stage' }], standing };
+			return tabWord(found, { explained: [{ targetId: 'home', viewportId: 'desktop', artifact: 'screenshot', findings: found.findings }] }, { target: { id: 'home' }, viewportId: 'desktop' }, { id: 'screenshot', cls: 'explained', word: 'explained' });
+		};
+		expect(word([entry])).toBe('explained (standing)');
+		expect(word([])).toBe('explained');
 	});
 	it('names at most 10 other viewports', () => {
 		const many = { findings: Array.from({ length: 12 }, (_, i) => finding(`f${i}`, 'home', `v${i}`, 'a11y')) };

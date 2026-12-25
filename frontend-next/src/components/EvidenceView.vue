@@ -52,8 +52,17 @@ const elsewhere = computed(() => (item.value?.target ? checksElsewhere(report.va
 const items = computed(() => (report.value ? runItems(report.value) : null));
 const results = computed(() => (item.value?.target ? cellResults(report.value, item.value, items.value, props.route) : { rows: [], start: 0 }));
 const picked = ref(null);
-watch(() => [report.value, props.route.targetId, props.route.viewportId, props.route.artifact, props.route.findingId], () => { picked.value = null; });
 const result = computed(() => results.value.rows.find((row) => row.key === picked.value) ?? results.value.rows[results.value.start] ?? null);
+// A new place or a new finding link starts again. Another image mode of the same place keeps the result in focus, although its
+// link names no finding, so a decision never moves to another result by itself (R10.29).
+const placeKey = computed(() => JSON.stringify([props.route.reportId, item.value?.target?.id ?? null, item.value?.viewportId ?? null, item.value?.artifact ?? null]));
+let lastKey = null;
+watch(() => result.value?.key ?? null, (key) => { lastKey = key; }, { immediate: true, flush: 'post' });
+watch([placeKey, () => props.route.findingId, () => props.route.artifact], ([now, finding], [before]) => { picked.value = now !== before || finding ? null : lastKey; });
+// The tab of the type in view puts it in focus again.
+const openTab = (tab) => { if (tab.id === item.value.artifact) picked.value = results.value.rows[0].key; };
+// R10.14: a type without a value in the hash. A link of a run that has no finding of it can only open the item.
+const noTab = computed(() => Boolean(result.value) && (result.value.viewportId === null || !EVIDENCE_TYPES.some((type) => type.id === result.value.artifact)));
 // The type in view, or the bare cell without one: its notes hold the capture warnings, which show on every cell (R5.11).
 const inView = computed(() => (item.value.artifact ? results.value.rows[0] : { targetId: item.value.target.id, viewportId: item.value.viewportId ?? null, artifact: null, findings: [] }));
 // R10.66: the run strip of the result in focus.
@@ -103,7 +112,7 @@ const label = (id) => EVIDENCE_TYPES.find((type) => type.id === id)?.label ?? id
 				<p v-if="availability" class="tk-record tk-muted" data-availability>{{ availability }}</p>
 				<p v-if="facts.error" class="tk-notice" role="status" data-cell-error>{{ facts.error }}</p>
 				<nav v-if="tabs.length" class="tk-tabs" aria-label="Evidence type" data-tabs>
-					<a v-for="tab in tabs" :key="tab.id" :href="link(item.viewportId, tab.id)" class="tk-tab" :aria-current="tab.id === item.artifact ? 'true' : undefined" :data-tab="tab.id">{{ tab.label }}<span v-if="tab.word" class="tk-verdict" :data-status="tab.cls ?? 'none'">&nbsp;·&nbsp;<span class="tk-dot" aria-hidden="true"></span>{{ tabWord(report, items, item, tab) }}</span></a>
+					<a v-for="tab in tabs" :key="tab.id" :href="link(item.viewportId, tab.id)" class="tk-tab" :aria-current="tab.id === item.artifact ? 'true' : undefined" :data-tab="tab.id" @click="openTab(tab)">{{ tab.label }}<span v-if="tab.word" class="tk-verdict" :data-status="tab.cls ?? 'none'">&nbsp;·&nbsp;<span class="tk-dot" aria-hidden="true"></span>{{ tabWord(report, items, item, tab) }}</span></a>
 				</nav>
 				<p v-else-if="!results.rows.length" class="tk-muted" data-no-evidence>This cell has no evidence in this report.</p>
 				<ItemNotes :report="report" :item="inView" data-cell-notes />
@@ -139,6 +148,7 @@ const label = (id) => EVIDENCE_TYPES.find((type) => type.id === id)?.label ?? id
 						<p v-if="strip.note" class="tk-muted" data-strip-note>{{ strip.note }}</p>
 						<p v-if="history.reportsOmitted" class="tk-muted" data-omitted>{{ history.reportsOmitted }} older {{ history.reportsOmitted === 1 ? 'report was' : 'reports were' }} not read: the history reads at most 64 MiB of reports.</p>
 					</template>
+					<p v-if="noTab" class="tk-muted" data-no-tab-note>{{ result.label }} has no tab yet. A link to a run or an item without a finding of it opens the item, with another result in focus when it has one.</p>
 				</section>
 				<WhereItFails v-if="result?.decide" :key="`${route.reportId} ${result.key}`" :report="report" :item="result" :to-decide="items.toDecide" :source="source" :report-id="route.reportId" :adjacent="adjacent" />
 			</div>
