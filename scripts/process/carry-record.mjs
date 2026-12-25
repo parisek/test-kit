@@ -288,16 +288,28 @@ function main(argv) {
 	const rewritten = (event) => event.event === 'head_ref_force_pushed' && event.created_at >= started;
 	if (allPages(`repos/{owner}/{repo}/issues/${pr}/events`).some(rewritten)) return no('the branch was rewritten (force push) after the review started.');
 	const done = approved ? 0 : 3;
-	const gates = pull.labels.map((label) => label.name).filter((name) => name.startsWith('gate/'));
+	const gateLabels = (from) => from.labels.map((label) => label.name).filter((name) => name.startsWith('gate/')).sort();
+	const gates = gateLabels(pull);
 	// Only the labels that this run read go away. A label that somebody sets meanwhile stays, such as a request for a review.
 	const setLabel = () => run(fileURLToPath(new URL('gate-label.sh', import.meta.url)), [pr, approved ? 'codex-approved' : 'owner', '--from', ...gates.map((name) => name.slice('gate/'.length))]);
 	if (gates.includes('gate/codex-pending')) return no('the label gate/codex-pending asks for a review. Remove it first when the carried record replaces that request.');
 	const blocking = gates.find((name) => name === 'gate/codex-changes' || (approved && name === 'gate/owner'));
 	if (blocking) return no(`the label ${blocking} waits for a person or a fix.`);
+	// What a person or the gate can change during the run is read again as the last step before an answer, and before the first
+	// write. seen: the statuses of the head that the answer rests on.
+	const readAgain = (seen) => {
+		const now = api(`repos/{owner}/{repo}/pulls/${pr}`);
+		const statuses = statusesOf(sha);
+		if (now.state !== 'open' || now.head.sha !== sha || now.base.ref !== target) return { statuses, change: 'the pull request changed meanwhile.' };
+		if (gateLabels(now).join() !== gates.join()) return { statuses, change: 'a gate label changed meanwhile.' };
+		return { statuses, change: statuses.find(ofGate)?.id === seen.find(ofGate)?.id ? undefined : 'the gate ran on the head meanwhile.' };
+	};
 	// The gate itself reviewed the head. A carried record gets the full proof each time, also with its status: that status
 	// tells nothing about a run of the gate at the same time.
 	if (record.sha === sha) {
 		if (Object.hasOwn(record, 'layer')) return no(`the record reviews a layer, and the head is still the reviewed commit. Merge ${target} into the branch first.`);
+		const { change } = readAgain(gated);
+		if (change) return no(change);
 		console.log(`#${pr}: the Codex record (${record.verdict}) is on the head ${sha.slice(0, 7)}, with its status.`);
 		// The label of an approval is wrong here. Beside another gate label it stays: that one can be a decision of a person.
 		if (post && !approved && gates.join() === 'gate/codex-approved') setLabel();
@@ -346,12 +358,10 @@ function main(argv) {
 	const present = carried.find((entry) => entry.record.sha === sha);
 	const comment = carriedComment(newest, { sha, base, reviewedBase: reviewed.base, lower });
 	if (present && !holdsText(present, comment)) return no('the head has a carried record with another text than this script writes.');
+	const { statuses: before, change } = readAgain(own);
+	if (change) return no(change);
 	console.log(`#${pr}: ${sha.slice(0, 7)} holds the same change as ${record.sha.slice(0, 7)} (${record.verdict}).${present ? ' The carried record is on the head.' : ''}`);
 	if (!post) return done;
-	// A run of the gate that started since the check above counts more. So the statuses are read again before the first write
-	// and after the last one. A status that the gate writes later than that stands above the one of this script.
-	const before = statusesOf(sha);
-	if (before.some(ofGate)) return no('the gate ran on the head meanwhile.');
 	const url = present?.url ?? send(`repos/{owner}/{repo}/issues/${pr}/comments`, { body: comment }).html_url;
 	// The same order as the gate: the label before the status, so a failed move never leaves a success status behind.
 	if (gates.join() !== (approved ? 'gate/codex-approved' : 'gate/owner')) setLabel();
@@ -363,6 +373,8 @@ function main(argv) {
 		if (!isRefused(error)) throw error;
 		console.log(`#${pr}: no status ${CONTEXTS[0]}: ${String(error.stderr).trim()}. Run this script without --post before the merge: it proves the record again.`);
 	}
+	// A run of the gate that started since then counts more. A status that the gate writes later than this read stands above the
+	// one of this script.
 	const after = statusesOf(sha);
 	if (after.some(ofGate)) {
 		// The status of this script must not hide the run of the gate.
