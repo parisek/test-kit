@@ -41,8 +41,8 @@ jobs:
           jq -j '.pull_request.body // ""' "$GITHUB_EVENT_PATH" > "$RUNNER_TEMP/body.md"
           node "$RUNNER_TEMP/scripts/process/pr-fields.mjs" --body "$RUNNER_TEMP/body.md" --vision "$RUNNER_TEMP/docs/vision.md" --spec "$RUNNER_TEMP/docs/specification.md"
 
-  # The commit status `tier-3-gate` is `pending` while the label is missing. The job of the same name fails only when the check
-  # cannot run. GitHub wants both to pass. The reasons are in owner-paths.yml. The last step is the same in both files.
+  # A commit status and this job, both with the name `tier-3-gate`. GitHub wants both to pass. What each one says and why is in
+  # owner-paths.yml. The last step is the same in both files.
   tier-3-gate:
     name: tier-3-gate
     runs-on: ubuntu-latest
