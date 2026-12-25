@@ -179,7 +179,7 @@ function nearText(item) {
 		return [...LENGTH].some((property) => item.subject.endsWith(`.${property}`)) ? `${number(value)} px` : number(value);
 	};
 	const word = { speed: 'median', layout: 'difference', contrast: 'ratio', pixel: 'pixel difference', standing: item.measure === 'ratio' ? 'pixel difference' : 'size difference' }[item.kind];
-	return `${word} ${unit(item.value)}, limit ${unit(item.limit)}, margin ${percent(item.share)} of the limit${item.rangeCrosses ? '. The slowest sample is over the limit' : ''}`;
+	return `${word} ${unit(item.value)}, limit ${unit(item.limit)}, margin ${percent(item.share)} of the limit${item.rangeCrosses ? '. The largest sample is over the limit' : ''}`;
 }
 /**
  * The result of `nearMisses` in words (R10.44, rule 7). `served` false: nothing serves the a11y sidecars here (R10.81), so
@@ -194,13 +194,16 @@ export function nearView(report, result, { served = true } = {}) {
 		})),
 		kinds: NEAR_KINDS.map((kind) => {
 			const state = result.states[kind], unmeasured = result.unmeasured[kind];
-			const notServed = kind === 'contrast' && !served && state.unread > 0;
+			const noneRead = kind === 'contrast' && state.unread > 0 && state.state === 'none';
+			const notServed = noneRead && !served;
 			return {
 				kind, label: NEAR_LABEL[kind], state: state.state,
 				text: [
 					notServed ? 'the contrast data is not served in this view; open the store viewer' : state.state === 'measured' ? (state.items ? `${state.items} near` : 'none near')
 						: `${state.state === 'none' ? 'none' : 'not recorded'}: ${state.reason}`,
 					state.unread && !notServed ? `${count(state.unread, 'cell', 'cells')} not read` : null,
+					// A published history has an index.json as the store viewer has, so there the text names both reasons (R10.81).
+					noneRead && served ? 'a published history does not serve the contrast data; open the store viewer' : null,
 					unmeasured ? `${count(unmeasured, 'cell', 'cells')} not measured` : null,
 					state.aliasesUnread ? `${count(state.aliasesUnread, 'cell', 'cells')} without token aliases, so a match by alias can be listed` : null,
 					state.nodesOmitted ? `${count(state.nodesOmitted, 'node', 'nodes')} not in the data, so the list can be short` : null,

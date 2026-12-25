@@ -123,7 +123,7 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onKey));
 					{{ model.notMeasured }} {{ model.notMeasured === 1 ? 'result was' : 'results were' }} not measured. <a :href="runHref" class="tk-text-link" data-finished-run>{{ model.notMeasured ? 'Finished run lists them' : 'Open Finished run' }}</a>.
 				</p>
 				<template v-if="model.rows.length">
-					<p class="tk-muted" data-order>Order: the narrowest first (the smallest part of the cells that fail or match), <template v-if="newness.state === 'complete'">then a check with a new result, then one with a changed result, </template>then the most failing cells. A check with nothing to compare comes last.</p>
+					<p class="tk-muted" data-order>Order: the narrowest first (the smallest part of the cells that fail or match), <template v-if="newness.state === 'complete'">then a check with a new result, then one with a changed result, </template>then the most failing cells, then screenshot, html, status and the order of the checks in the report. A check with nothing to compare comes after the others.</p>
 					<p v-if="newness.state === 'complete'" class="tk-muted" data-newness="complete">New and changed come from the previous run: the result of the cell is new or changed, and the report does not say which check did it.</p>
 					<p v-else-if="newness.state === 'incompatible'" class="tk-muted" data-newness="incompatible">What is new is not known: {{ newness.text }}</p>
 					<p v-else class="tk-muted" data-newness="none">What is new is not in this report. <code>after --delta</code> or <code>diff --since</code> adds the change against the previous run.</p>

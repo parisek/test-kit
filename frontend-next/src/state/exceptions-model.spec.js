@@ -145,7 +145,9 @@ describe('Exceptions model (R10.44)', () => {
 		const text = Object.fromEntries(view.kinds.map((kind) => [kind.kind, kind.text]));
 		expect(text.speed).toBe('none: the report holds no such artifact');
 		expect(text.contrast).toBe('the contrast data is not served in this view; open the store viewer');
-		expect(nearView(value, result).kinds.find((kind) => kind.kind === 'contrast').text).toBe('none: no complete artifact was read · 1 cell not read');
+		expect(nearView(value, result).kinds.find((kind) => kind.kind === 'contrast').text).toBe('none: no complete artifact was read · 1 cell not read · a published history does not serve the contrast data; open the store viewer');
+		const part = { ...result, states: { ...result.states, contrast: { state: 'measured', items: 0, unread: 1 } } };
+		expect(nearView(value, part).kinds.find((kind) => kind.kind === 'contrast').text, 'some of the data was served').toBe('none near · 1 cell not read');
 	});
 	it('writes each near miss with the unit of its kind', () => {
 		const item = (kind, extra) => ({ kind, targetId: 'a', viewportId: 'desktop', subject: null, value: 0.6, limit: 1, margin: 0.4, share: 0.04, ...extra });
@@ -155,7 +157,7 @@ describe('Exceptions model (R10.44)', () => {
 			item('contrast', { subject: 'p.note', value: 4.6, limit: 4.5 }), item('standing', { measure: 'size', value: 9.7, limit: 10 }), item('standing', { measure: 'ratio', value: 1.95, limit: 2 }),
 		], states, unmeasured: { speed: 2, layout: 0, contrast: 0, pixel: 0, standing: 0 }, cellsOmitted: 3 });
 		expect(view.items.map((entry) => entry.text)).toEqual([
-			'median 2.45 s, limit 2.50 s, margin 4% of the limit. The slowest sample is over the limit',
+			'median 2.45 s, limit 2.50 s, margin 4% of the limit. The largest sample is over the limit',
 			'difference 0.6 px, limit 1 px, margin 4% of the limit', 'difference 0.01, limit 0.01, margin 4% of the limit',
 			'ratio 4.6:1, limit 4.5:1, margin 4% of the limit', 'size difference 9.7 px, limit 10 px, margin 4% of the limit', 'pixel difference 1.95%, limit 2%, margin 4% of the limit',
 		]);

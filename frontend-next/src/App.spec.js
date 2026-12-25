@@ -258,6 +258,7 @@ describe('Exceptions (R10.44)', () => {
 		expect(wrapper.find('[data-finished-run]').attributes('href')).toBe('#r-rep2');
 		expect(wrapper.find('[data-newness=none]').text()).toContain('after --delta');
 		expect(wrapper.find('[data-position]').text()).toBe('1 of 3 exceptions · keys j and k, 1 to 4 on the item in focus');
+		expect(wrapper.find('[data-order]').text(), 'rule 4: the page names each key').toMatch(/narrowest first.*most failing cells, then screenshot, html, status and the order of the checks/);
 		const row = wrapper.find('[data-check=heading-outline]');
 		expect(row.find('[data-share]').text()).toBe('Fails in 1 of 3 cells that fail or match.');
 		expect(row.find('[data-open-evidence]').attributes('href')).toBe('#r-rep2/evidence/home/desktop/content');

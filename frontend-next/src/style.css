@@ -349,7 +349,7 @@ button.tk-tab[aria-selected=true] { color: var(--ui-text); border-bottom-color: 
 .tk-exception p, .tk-place p { margin: 0; flex-basis: 100%; }
 .tk-exceptions .tk-exception h2 { margin: 0; font-size: 0.9375rem; }
 .tk-exception-button { position: relative; min-height: 2rem; padding: 0; border: 0; background: none; color: var(--ui-text); font: inherit; font-weight: 600; text-align: left; text-decoration: underline; overflow-wrap: anywhere; cursor: pointer; }
-.tk-exception-detail { flex-basis: 100%; min-width: 0; padding-left: 16px; border-left: 1px solid var(--ui-control-border); }
+.tk-exception-detail { flex-basis: 100%; min-width: 0; padding-left: 16px; }
 .tk-exceptions h3 { margin: 16px 0 8px; font-size: 0.9375rem; font-weight: 600; }
 .tk-place[aria-current=true] > span:first-child { font-weight: 600; }
 /* The line of a term and of its value keep one baseline. */
