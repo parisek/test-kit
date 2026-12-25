@@ -409,6 +409,36 @@ try {
 		assert.deepEqual(await page.evaluate(() => window.__violations), [], `no CSP violation on an ended Run review at ${width} px`);
 		await page.close();
 	}
+	// R10.44: Exceptions of a report with a check that fails on one item and matches on another, and of a report with long
+	// titles. The near misses read the sidecars of the page origin under the CSP.
+	for (const [store, id, width] of [['atlas', ATLAS_IDS[1], 1280], ['atlas', ATLAS_IDS[1], 390], ['ended', 'rep14', 390], ['ended', 'rep14', 360]]) {
+		const page = await browser.newPage({ viewport: { width, height: 800 }, hasTouch: width < 1000, isMobile: width < 1000 });
+		await page.addInitScript(() => { window.__violations = []; document.addEventListener('securitypolicyviolation', (event) => window.__violations.push(event.violatedDirective)); });
+		await page.goto(`${url}${store}/#r-${id}`);
+		await page.click('[data-exceptions-link]');
+		await page.waitForSelector('[data-detail]');
+		assert.equal(await page.evaluate(() => window.location.hash), `#r-${id}/exceptions`, 'Finished run links Exceptions');
+		if (store === 'atlas') assert.ok(await page.locator('[data-facts] [data-fact]').count() > 0, 'a check that fails and matches shows what is different');
+		else assert.ok(await page.locator('[data-nothing-to-compare]').isVisible());
+		await page.click('[data-near] summary');
+		await page.waitForSelector('[data-near-kinds]');
+		if (store === 'atlas') assert.equal(await page.locator('[data-near-kind=contrast]').getAttribute('data-near-state'), 'measured', 'the contrast sidecar was read');
+		await page.locator('[data-to-group]').first().click();
+		assert.equal(await page.evaluate(() => document.activeElement?.hasAttribute('data-decisions')), true, '"Decide" moves the focus to the decision group');
+		const scroll = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+		assert.ok(scroll <= 0, `no horizontal page scroll on Exceptions (${store}) at ${width} px, got ${scroll}`);
+		if (width < 1000) {
+			const small = await page.evaluate(() => [...document.querySelectorAll('.tk-exceptions a, .tk-exceptions button, .tk-exceptions summary')].filter((el) => {
+				const box = el.getBoundingClientRect(), after = getComputedStyle(el, '::after');
+				const size = (own, extra) => Math.max(own, after.content === 'none' ? 0 : Number.parseFloat(extra) || 0);
+				return box.width > 0 && (size(box.width, after.width) < 44 || size(box.height, after.height) < 44);
+			}).map((el) => `${el.textContent.trim().slice(0, 30)} ${Math.round(el.getBoundingClientRect().width)}x${Math.round(el.getBoundingClientRect().height)}`));
+			assert.deepEqual(small, [], `every control of Exceptions has a 44 px touch area at ${width} px`);
+		}
+		assert.deepEqual(await page.evaluate(() => window.__violations), [], `no CSP violation on Exceptions at ${width} px`);
+		if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/${store}-${width}.png`, fullPage: true });
+		await page.close();
+	}
 	// R10.60, R10.63: the Tests atlas of the last finished run, under the CSP, without sideways scroll; its filter
 	// stays in the hash, and on a coarse pointer every control has a 44 px hit area.
 	for (const width of [390, 1440]) {
@@ -704,7 +734,7 @@ try {
 	await linked.waitForSelector('[data-notice]', { state: 'detached' });
 	assert.equal(await linked.locator('nav a[aria-current=page]').textContent(), 'Tests', 'a page link marks Tests (R10.22)');
 	await linked.close();
-	console.log('viewer-next: CSP clean, tooltip and theme work, bottom bar at 390 px, 44 px touch targets at 768, 390 and 360 px, hash router notice, Runs from index.json, run chip, header path and Run review, thumbnails, Evidence with screenshots, modes, zoom, marks and sync scroll, Tests atlas with its filter, Component with its run strip and tabs, Page with its tabs, Finished run with keys, decision group, Collected and key help, site layers with their scales, Live with two side frames, no horizontal scroll');
+	console.log('viewer-next: CSP clean, tooltip and theme work, bottom bar at 390 px, 44 px touch targets at 768, 390 and 360 px, hash router notice, Runs from index.json, run chip, header path and Run review, thumbnails, Evidence with screenshots, modes, zoom, marks and sync scroll, Tests atlas with its filter, Component with its run strip and tabs, Page with its tabs, Finished run with keys, decision group, Collected and key help, site layers with their scales, Exceptions with facts and near misses, Live with two side frames, no horizontal scroll');
 } finally {
 	await browser.close();
 	server.close();

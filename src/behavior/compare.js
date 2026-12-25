@@ -1,4 +1,4 @@
-import { stepDuration } from './snapshot.js';
+import { stepDuration } from './duration.js';
 import { keepFailure } from './failure.js';
 // Pure A/B alignment. Missing and incompatible evidence never becomes a match.
 export function compareBehavior(a, b) {

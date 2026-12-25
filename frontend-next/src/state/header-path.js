@@ -44,7 +44,7 @@ export function headerPath(route, { index = null, report = null, progress = null
 		const href = knows(route.screen, route.id) ? buildRoute({ screen: route.screen, id: route.id }, options) : null;
 		return [...top(), ...(href ? [{ label: route.id, href, record: true, time: null }] : [])];
 	}
-	if (route.screen !== 'report' && route.screen !== 'evidence') return [];
+	if (!['report', 'evidence', 'exceptions'].includes(route.screen)) return [];
 	if (adjacent ? !report : !index?.reports?.some((row) => row.id === route.reportId)) return [];
 	const parts = [];
 	const at = reportTime(route, { index, report, adjacent });
@@ -52,6 +52,10 @@ export function headerPath(route, { index = null, report = null, progress = null
 	if (runHref !== null) {
 		parts.push(at ? { label: `Run ${time(at)}`, href: runHref || '#', record: false, time: at }
 			: { label: adjacent ? 'Run' : route.reportId, href: runHref || '#', record: !adjacent, time: null });
+	}
+	if (route.screen === 'exceptions') {
+		const href = buildRoute({ screen: 'exceptions', reportId: route.reportId }, options);
+		if (href) parts.push({ label: 'Exceptions', href, record: false, time: null });
 	}
 	if (route.screen === 'evidence' && route.targetId && hasItem(route.targetId, route.viewportId)) {
 		const item = { screen: 'evidence', reportId: route.reportId, targetId: route.targetId, viewportId: route.viewportId, artifact: route.artifact };

@@ -217,6 +217,156 @@ describe('sources and states (R10.23, R10.27)', () => {
 	});
 });
 
+describe('Exceptions (R10.44)', () => {
+	const hash = `sha256:${'f'.repeat(64)}`;
+	const step = (id, state) => ({ id, title: id, contract: 'menu', state, resultA: { state: 'complete', result: 1 }, resultB: { state: 'complete', result: state === 'same' ? 1 : 2 } });
+	// Three pages: "home" fails the screenshot and the heading outline, "blog" fails the screenshot and the behavior, "shop" matches.
+	const reportOf = () => {
+		const report = structuredClone(V4);
+		delete report.delta;
+		report.checks['behavior.menu'] = { basis: 'relative', layer: 'project', title: 'Menu <b>opens</b>' };
+		const [home] = report.entries;
+		report.entries = ['home', 'blog', 'shop'].map((id) => ({ ...structuredClone(home), id, title: `<i>${id}</i>`, path: `/${id}` }));
+		for (const entry of report.entries.slice(1)) {
+			const file = (src) => ({ src, kind: 'behavior', tool: 'test-kit-behavior', version: '1', settingsHash: hash });
+			entry.viewports[0].artifacts.behavior = { state: 'complete', scope: { checks: ['behavior.menu'] }, a: file(`runs/a/${entry.id}.json`), b: file(`runs/b/${entry.id}.json`), diff: { ...file(`diff/behavior/${entry.id}.json`), changed: entry.id === 'blog', steps: 1 } };
+		}
+		report.findings.push({ ...report.findings[0], id: 'blog-desktop', targetId: 'blog' },
+			{ id: 'behavior-blog', targetId: 'blog', viewportId: 'desktop', artifact: 'behavior', checkId: 'behavior.menu', layer: 'project', message: 'open: changed', severity: 'warning' });
+		return report;
+	};
+	// The sidecar reader needs a real body; the other files are read as text.
+	function serveFiles(files) {
+		vi.stubGlobal('fetch', vi.fn(async (path) => {
+			const key = Object.keys(files).find((name) => String(path) === name || String(path).endsWith(`/${name}`));
+			return key === undefined ? new Response('', { status: 404 }) : new Response(JSON.stringify(files[key]));
+		}));
+	}
+	const settle = async () => { for (let i = 0; i < 6; i++) await flushPromises(); };
+	const files = (extra = {}) => ({ 'index.json': INDEX, 'reports/rep2/report.json': reportOf(), ...extra });
+	const names = (wrapper) => wrapper.findAll('[data-check]').map((row) => row.attributes('data-check'));
+	it('lists the checks with an unexplained result, the narrowest first, and opens the first one', async () => {
+		serveFiles(files());
+		const wrapper = await open('#r-rep2/exceptions');
+		await settle();
+		expect(wrapper.find('nav a[aria-current=page]').text()).toBe('Runs');
+		expect(wrapper.findAll('[data-path] a').at(-1).text()).toBe('Exceptions');
+		expect(names(wrapper)).toEqual(['heading-outline', 'behavior.menu', 'screenshot']);
+		expect(wrapper.find('[data-exceptions-sentence]').text()).toMatch(/^3 checks have an unexplained result\.\s+3 results were not measured\. Finished run lists them\.$/);
+		expect(wrapper.find('[data-finished-run]').attributes('href')).toBe('#r-rep2');
+		expect(wrapper.find('[data-newness=none]').text()).toContain('after --delta');
+		expect(wrapper.find('[data-position]').text()).toBe('1 of 3 exceptions · keys j and k, 1 to 4 on the item in focus');
+		const row = wrapper.find('[data-check=heading-outline]');
+		expect(row.find('[data-share]').text()).toBe('Fails in 1 of 3 cells that fail or match.');
+		expect(row.find('[data-open-evidence]').attributes('href')).toBe('#r-rep2/evidence/home/desktop/content');
+		expect(row.find('[data-message]').text()).toBe('The page has no h1.');
+		expect(row.find('[data-correlation]').text()).toContain('not a cause');
+		expect(row.find('[data-fact=pathPrefix] + dd').text()).toContain('/home 1 of 1 failing · 0 of 2 matching');
+		// Only the check in focus is open, and the context column decides on its item.
+		expect(wrapper.findAll('[data-detail]').length).toBe(1);
+		expect(wrapper.find('[data-context] [data-decide-item]').text()).toBe('<i>home</i> · desktop · Content');
+		wrapper.unmount();
+	});
+	it('reads the steps of a behavior check when it comes into focus, as text', async () => {
+		serveFiles(files({ 'diff/behavior/blog.json': { state: 'complete', changed: true, steps: [step('open', 'changed')] }, 'diff/behavior/shop.json': { state: 'complete', changed: false, steps: [step('open', 'same')] } }));
+		const wrapper = await open('#r-rep2/exceptions');
+		await settle();
+		expect(fetch.mock.calls.some(([path]) => String(path).includes('diff/behavior')), 'no sidecar before the check is in focus').toBe(false);
+		await wrapper.find('[data-check="behavior.menu"] [data-exception]').trigger('click');
+		await settle();
+		const row = wrapper.find('[data-check="behavior.menu"]');
+		expect(row.find('h2').text()).toBe('Menu <b>opens</b>');
+		expect(row.find('[data-fact=steps] + dd').text()).toContain('open 1 of 1 failing · 0 of 1 matching');
+		expect(row.find('[data-steps]').exists()).toBe(false);
+		wrapper.unmount();
+	});
+	it('says when the steps were not read (rule 8)', async () => {
+		serveFiles(files());
+		const wrapper = await open('#r-rep2/exceptions');
+		await wrapper.find('[data-check="behavior.menu"] [data-exception]').trigger('click');
+		await settle();
+		expect(wrapper.find('[data-steps=unread]').text()).toContain('The steps of 2 cells were not read');
+		wrapper.unmount();
+	});
+	it('moves with j and k, and keys 1 to 4 act only on the item in focus (R10.29, R10.40)', async () => {
+		serveFiles(files());
+		const writeText = vi.fn(async () => {});
+		vi.stubGlobal('navigator', { ...window.navigator, clipboard: { writeText } });
+		const wrapper = await open('#r-rep2/exceptions');
+		await settle();
+		const key = async (value, target = document.activeElement) => { target.dispatchEvent(new KeyboardEvent('keydown', { key: value, bubbles: true })); await settle(); };
+		await key('2', document.body);
+		expect(writeText, 'no item in focus: no action').not.toHaveBeenCalled();
+		await key('j', document.body);
+		expect(document.activeElement.textContent).toBe('Heading outline');
+		await key('j');
+		await key('j');
+		expect(document.activeElement.textContent).toBe('Visual');
+		expect(wrapper.find('[data-position]').text()).toMatch(/^3 of 3 /);
+		const places = wrapper.findAll('[data-place]');
+		expect(places.length).toBe(2);
+		await places[1].find('[data-to-group]').trigger('click');
+		await settle();
+		expect(document.activeElement.hasAttribute('data-decisions')).toBe(true);
+		expect(wrapper.find('[data-decide-item]').text()).toBe('<i>blog</i> · desktop · Visual');
+		await key('2');
+		expect(writeText.mock.calls[0][0]).toContain('#r-rep2/evidence/blog/desktop/screenshot');
+		expect(wrapper.find('[data-collected-count]').exists()).toBe(true);
+		wrapper.unmount();
+	});
+	it('reads the near misses only when a person opens them, and names each kind (rule 7)', async () => {
+		serveFiles(files());
+		const wrapper = await open('#r-rep2/exceptions');
+		await settle();
+		expect(wrapper.find('[data-near-kinds]').exists()).toBe(false);
+		const details = wrapper.find('[data-near]');
+		details.element.open = true;
+		await details.trigger('toggle');
+		await settle();
+		expect(wrapper.find('[data-near-note]').text()).toContain('It is never a finding');
+		expect(wrapper.findAll('[data-near-kind]').map((kind) => kind.attributes('data-near-kind'))).toEqual(['speed', 'layout', 'contrast', 'pixel', 'standing']);
+		expect(wrapper.find('[data-near-kind=speed]').text()).toBe('none: the report holds no such artifact');
+		wrapper.unmount();
+	});
+	it('says that a report has no unexplained exception with the number of results not measured (rules 3 and 9)', async () => {
+		const report = { ...reportOf(), findings: [] };
+		serveFiles(files({ 'reports/rep2/report.json': report }));
+		const wrapper = await open('#r-rep2/exceptions');
+		await settle();
+		expect(wrapper.find('[data-exceptions-sentence]').text()).toMatch(/^This report has no unexplained exception\.\s+3 results were not measured\. Finished run lists them\.$/);
+		expect(wrapper.find('[data-exceptions]').exists()).toBe(false);
+		expect(wrapper.find('[data-near]').exists()).toBe(true);
+		wrapper.unmount();
+	});
+	it('opens next to an adjacent report.json with #exceptions, and asks for no contrast data (R10.14, R10.81)', async () => {
+		const report = reportOf();
+		report.entries[0].viewports[0].artifacts.a11y = { state: 'complete', evidence: { src: 'runs/b/a11y/home.json', tool: 'test-kit', version: '1', settingsHash: hash }, result: { violations: false, checks: 1 } };
+		serveFiles({ 'report.json': report });
+		const wrapper = await open('#exceptions');
+		await settle();
+		expect(names(wrapper).length).toBe(3);
+		expect(wrapper.find('[data-open-evidence]').attributes('href')).toBe('#evidence/home/desktop/content');
+		const details = wrapper.find('[data-near]');
+		details.element.open = true;
+		await details.trigger('toggle');
+		await settle();
+		expect(wrapper.find('[data-near-kind=contrast]').text()).toBe('the contrast data is not served in this view; open the store viewer');
+		expect(fetch.mock.calls.some(([path]) => String(path).includes('a11y'))).toBe(false);
+		wrapper.unmount();
+	});
+	it('opens Runs with a notice for a report that the index does not list, and says when a report cannot be read', async () => {
+		serveFiles(files({ 'reports/rep2/report.json': { schemaVersion: 4 } }));
+		let wrapper = await open('#r-gone/exceptions');
+		await settle();
+		expect(wrapper.find('[data-notice]').text()).toContain('Runs opens instead');
+		wrapper.unmount();
+		wrapper = await open('#r-rep2/exceptions');
+		await settle();
+		expect(wrapper.find('[data-screen=exceptions] [data-state=error]').text()).toContain('The report cannot be read');
+		wrapper.unmount();
+	});
+});
+
 describe('Finished run and keys (R10.43, R10.29)', () => {
 	const files = (report = V4) => ({ 'index.json': INDEX, 'reports/rep2/report.json': report });
 	const NEWEST = '2026-12-16T10-00-00-000Z-1-abcdef0';
@@ -243,7 +393,7 @@ describe('Finished run and keys (R10.43, R10.29)', () => {
 		expect(wrapper.find('[data-delta]').attributes('title')).toBe(V4.delta.since.generated);
 		expect(wrapper.find('[data-scope-line]').exists(), 'the fixture has no scope, noFixture or warning').toBe(false);
 		expect(wrapper.find('header [data-key-help-open]').exists(), 'the key help sits on the screen, not in the header').toBe(false);
-		expect(wrapper.find('[data-later]').text()).toContain('Not built yet on this screen');
+		expect(wrapper.find('[data-exceptions-link]').attributes('href')).toBe('#r-rep2/exceptions');
 		expect(wrapper.find('[data-context] [data-fixed-none]').text()).toBe('Fixed since: nothing.');
 		// DESIGN.md "Layout": run details close the context column.
 		const details = wrapper.find('[data-context] > :last-child');

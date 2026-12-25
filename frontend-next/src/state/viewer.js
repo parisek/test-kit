@@ -88,7 +88,7 @@ export function createViewer({ storage, hash = '', adjacent = false, narrow = fa
 			}
 		} else if (action === 'report-gone') {
 			// R10.26: a report id that the index does not list as available opens Runs with a notice.
-			if (['report', 'evidence'].includes(state.route.screen) && state.route.reportId === value) {
+			if (['report', 'evidence', 'exceptions'].includes(state.route.screen) && state.route.reportId === value) {
 				state.route = { ...parseRoute('#runs', { adjacent: state.adjacent }), notice: NOTICES.report };
 				state.screen = NAV_OF.runs;
 			}

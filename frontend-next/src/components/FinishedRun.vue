@@ -20,6 +20,7 @@ import ItemNotes from './ItemNotes.vue';
 import RunDetails from './RunDetails.vue';
 import { cardThumb, standingNotes } from '../state/card-model.js';
 import { collectedText, decisionGroup, linesText } from '../state/commands.js';
+import { copyText } from '../state/copy.js';
 import { slowerSentence, slowerView } from '../state/slower-model.js';
 import { clockTime } from '../state/time.js';
 import { layerLinks } from '../state/layer-model.js';
@@ -55,6 +56,7 @@ const scopeText = computed(() => (report.value ? headerLine(report.value) : null
 const sinceIso = computed(() => (typeof report.value?.delta?.since?.generated === 'string' ? report.value.delta.since.generated : undefined));
 const titleOf = (targetId) => report.value?.entries?.find((target) => target.id === targetId)?.title ?? targetId;
 const evidence = (item) => buildRoute(evidenceRoute(item, props.route.reportId), { adjacent: props.adjacent }) ?? null;
+const exceptions = computed(() => buildRoute({ screen: 'exceptions', reportId: props.route.reportId }, { adjacent: props.adjacent }));
 const keyOf = (item) => `${item.targetId}\u0000${item.viewportId ?? ''}\u0000${item.artifact}`;
 
 // R10.40, R10.41: the decision group of each item to decide, built from the report; the page URL gives the links.
@@ -67,14 +69,6 @@ const thumbs = computed(() => (items.value ? items.value.toDecide.map((item) => 
 const explainedWord = (item) => (standingNotes(report.value, item).all ? 'explained (standing)' : 'explained');
 const open = ref({});
 const status = ref({});
-const copyText = async (text) => {
-	try {
-		await navigator.clipboard.writeText(text);
-		return true;
-	} catch {
-		return false;
-	}
-};
 // An action copies its lines and adds them to Collected. An action with "…" opens the command box; a refused copy
 // opens it too, so the person can select the text.
 const act = async (index, action) => {
@@ -239,6 +233,9 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onKey));
 			<p v-if="scopeText" class="tk-muted" data-scope-line>{{ scopeText }}</p>
 			<p v-if="delta" class="tk-muted" :title="sinceIso" data-delta>{{ delta }}</p>
 
+			<!-- R10.44: the way to the Exceptions of this report, also with nothing to decide: that page lists the near misses. -->
+			<p v-if="exceptions" class="tk-exceptions-link"><a :href="exceptions" class="tk-text-link" data-exceptions-link>Exceptions</a> <span class="tk-muted">by check: where each one fails, what is different there, and the near misses.</span></p>
+
 			<h2 id="tk-to-decide">To decide</h2>
 			<template v-if="items.toDecide.length">
 				<div class="tk-position"><p class="tk-muted" role="status" data-position>{{ current + 1 }} of {{ items.toDecide.length }} to decide<template v-if="shortcuts"> · keys j and k, 1 to 4 on the card in focus</template></p><KeyHelp /></div>
@@ -292,7 +289,6 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onKey));
 			<p v-if="items.matchCells" class="tk-muted" data-folded>{{ items.matchCells }} match {{ items.matchCells === 1 ? 'cell is' : 'cells are' }} not listed.<template v-if="!adjacent && newest">{{ " " }}<a href="#tests" data-folded-tests>Open Tests</a> to see them by component.</template><template v-else-if="!adjacent && !testsKnown"></template><template v-else-if="!adjacent">{{ " " }}Tests shows the last finished run only; the viewport row of an item on its Evidence shows them.</template><template v-else>{{ " " }}This report has no Tests list; the viewport row of an item on its Evidence shows them.</template></p>
 			<p v-if="foldedOther" class="tk-muted" data-folded-other>{{ foldedOther }}<template v-if="!adjacent && newest">{{ " " }}<a href="#tests">Open Tests</a> to see them by component.</template><template v-else>{{ " " }}The viewport row and the types of an item on its Evidence show them.</template></p>
 
-			<p class="tk-muted" data-later>Not built yet on this screen: Exceptions. It arrives in the next step of the 2.0 viewer.</p>
 			</div>
 			<!-- DESIGN.md Layout: the context column (22rem at the right; under the main column below 1024px). -->
 			<aside class="tk-context" aria-label="Run context" data-context>

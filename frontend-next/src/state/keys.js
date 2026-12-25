@@ -35,8 +35,8 @@ export function writeShortcuts(storage, on) {
 
 // The key help lists every key the viewer reads (PRODUCT.md). Keys of later steps join this list with their screens.
 export const KEY_HELP = [
-	{ keys: ['j'], text: 'Next item to decide (Finished run and Run review)' },
-	{ keys: ['k'], text: 'Previous item to decide (Finished run and Run review)' },
+	{ keys: ['j'], text: 'Next item to decide (Finished run and Run review), next check (Exceptions)' },
+	{ keys: ['k'], text: 'Previous item to decide (Finished run and Run review), previous check (Exceptions)' },
 	{ keys: ['1'], text: 'This is OK: the first action of the group (Known difference, Record decision report-only or Allowlist entry), on the card in focus' },
 	{ keys: ['2'], text: 'This is not OK: Fix, on the card in focus' },
 	{ keys: ['3'], text: 'Not sure yet: Pass on, on the card in focus' },
