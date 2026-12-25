@@ -290,14 +290,20 @@ test('preview takes the worst target by class before the largest ratio (R10.13, 
   assert.equal(build({ runs: [], reports: [{ id: 'r1', value: rowOnly }] }).reports[0].preview, null);
 });
 
-test('preview focus is the centre of the largest region, in percent of the padded canvas (R10.13)', () => {
+test('preview focus is the centre of the topmost region with 10 % of the largest one, in percent of the padded canvas (R10.13)', () => {
   const diff = (extra) => ({ ratio: 1, src: 'diff/home/mobile.png', size: { a: { width: 390, height: 844 }, b: { width: 390, height: 1000 } }, ...extra });
   const focus = (d) => build({ runs: [], reports: [{ id: 'r1', value: v2({ entries: [{ id: 'home', viewports: [{ id: 'mobile', ratio: 1, state: 'complete', artifacts: { screenshot: { diff: d } } }] }], findings: [] }) }] }).reports[0].preview.focus;
   // A small region at the top and a large one in the middle of a page 1000 px tall (the larger height).
   const regions = [{ x: 0, y: 0, width: 10, height: 10, pixels: 50, unit: 'px' }, { x: 95, y: 450, width: 200, height: 100, pixels: 9000, unit: 'px' }];
   assert.deepEqual(focus(diff({ regions })), { x: 50, y: 50 });
-  // First region wins a tie.
-  assert.deepEqual(focus(diff({ regions: [{ x: 0, y: 900, width: 39, height: 100, pixels: 5 }, { x: 0, y: 0, width: 39, height: 100, pixels: 5 }] })), { x: 5, y: 95 });
+  // Inserted content: the shifted rest of the page is the largest region, the change is above it (#563).
+  const inserted = (pixels) => [{ x: 0, y: 600, width: 390, height: 400, pixels: 10000 }, { x: 0, y: 200, width: 390, height: 200, pixels }];
+  assert.deepEqual(focus(diff({ regions: inserted(1000) })), { x: 50, y: 30 });
+  assert.deepEqual(focus(diff({ regions: inserted(999) })), { x: 50, y: 80 });
+  // The largest region counts only when it is usable.
+  assert.deepEqual(focus(diff({ regions: [{ x: 0, y: 600, width: 390, height: 401, pixels: 10000 }, ...inserted(5).slice(1)] })), { x: 50, y: 30 });
+  // The first region wins a tie of the top edge.
+  assert.deepEqual(focus(diff({ regions: [{ x: 0, y: 0, width: 39, height: 100, pixels: 5 }, { x: 195, y: 0, width: 39, height: 100, pixels: 9 }] })), { x: 5, y: 5 });
   // No regions, no size, a region outside the canvas or a bad number: no focus.
   assert.equal(focus(diff({ regions: [] })), null);
   assert.equal(focus(diff({ regions: undefined })), null);

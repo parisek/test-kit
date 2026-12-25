@@ -21,6 +21,7 @@ import { cardThumb, standingNotes } from '../state/card-model.js';
 import { collectedText, decisionGroup, linesText } from '../state/commands.js';
 import { slowerSentence, slowerView } from '../state/slower-model.js';
 import { clockTime } from '../state/time.js';
+import { titleOf } from '../state/title.js';
 import { layerLinks } from '../state/layer-model.js';
 
 const props = defineProps({ route: { type: Object, required: true }, entry: { type: Object, default: null }, adjacent: { type: Boolean, default: false }, newest: { type: Boolean, default: false }, testsKnown: { type: Boolean, default: true }, index: { type: Object, default: null }, history: { type: Object, default: null }, source: { type: String, default: null }, embedded: { type: Boolean, default: false } });
@@ -52,7 +53,7 @@ const title = computed(() => report.value?.meta?.title ?? 'Finished run');
 // R10.21: the 1.x report header line (scope, noFixture, capture warnings) is the run sentence area of Finished run.
 const scopeText = computed(() => (report.value ? headerLine(report.value) : null));
 const sinceIso = computed(() => (typeof report.value?.delta?.since?.generated === 'string' ? report.value.delta.since.generated : undefined));
-const titleOf = (targetId) => report.value?.entries?.find((target) => target.id === targetId)?.title ?? targetId;
+const targetTitle = (targetId) => titleOf(report.value?.entries?.find((target) => target.id === targetId)) || targetId;
 const evidence = (item) => buildRoute(evidenceRoute(item, props.route.reportId), { adjacent: props.adjacent }) ?? null;
 const keyOf = (item) => `${item.targetId}\u0000${item.viewportId ?? ''}\u0000${item.artifact}`;
 
@@ -305,7 +306,7 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onKey));
 				<h2>Fixed since</h2>
 				<ul class="tk-list" data-fixed>
 					<li v-for="item in fixed.items" :key="keyOf(item)">
-						<span>{{ titleOf(item.targetId) }} · <span class="tk-record">{{ placeText(item) }}</span></span>
+						<span>{{ targetTitle(item.targetId) }} · <span class="tk-record">{{ placeText(item) }}</span></span>
 						<span v-if="item.baselineChanged" class="tk-muted">the baseline changed: run A is new</span>
 						<a v-if="evidence(item)" :href="evidence(item)" data-fixed-evidence>Open evidence</a>
 					</li>

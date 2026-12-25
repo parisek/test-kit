@@ -8,11 +8,12 @@ import { sameOriginUrl } from '../../../src/report/safe.js';
 import { standingFor } from '../../../src/standing/model.js';
 import { findingIsExplained } from '../../../src/rules/classify.js';
 import { findingBasis } from '../../../src/report/catalog.js';
+import { titleOf } from './title.js';
 
 const targetOf = (report, item) => report.entries.find((entry) => entry.id === item.targetId) ?? null;
 
 /**
- * The thumbnail of an item: the difference image for a screenshot item, placed at the largest change, else the
+ * The thumbnail of an item: the difference image for a screenshot item, placed at the first notable change, else the
  * screenshot of the compared side (B) of the same cell. Null without a complete screenshot of the cell, or when a path is
  * not a plain relative PNG path (R10.13). `source` is the URL of the report.
  */
@@ -47,7 +48,7 @@ export function causeLines(report, item) {
 		if (!cause) continue;
 		const kind = causeExplains(report, finding) ? 'explains' : cause.known === true ? 'recorded' : 'possible';
 		const key = `${kind}\u0000${cause.id}`;
-		if (!groups.has(key)) groups.set(key, { kind, name: cause.title ?? cause.id, count: 0 });
+		if (!groups.has(key)) groups.set(key, { kind, name: titleOf(cause), count: 0 });
 		groups.get(key).count += 1;
 	}
 	if (!groups.size) return null;

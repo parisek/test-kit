@@ -3,6 +3,7 @@
 // `tests --atlas` use too. A change of time is never a class, a finding or a verdict.
 import { historyIds, timeFacts } from '../../../src/report/atlas.js';
 import { historyItems, timeText } from './tests-model.js';
+import { titleOf } from './title.js';
 
 // R10.62: whether the history walk (the newest 10 reports) holds the report. Outside it there is no median, so the
 // page reads no history file for it.
@@ -33,7 +34,7 @@ export function slowerView({ index, history, reportId, report, adjacent = false 
 		else if (time.median === null) { view.noMedian += 1; view.medianRuns = Math.max(view.medianRuns, time.medianOf); }
 		else {
 			view.compared += 1;
-			if (time.slower) view.items.push({ targetId: entry.id, title: entry.title ?? entry.id, text: timeText(time), over: time.ms / Math.max(time.median, 1) });
+			if (time.slower) view.items.push({ targetId: entry.id, title: titleOf(entry), text: timeText(time), over: time.ms / Math.max(time.median, 1) });
 		}
 	}
 	view.items.sort((a, b) => b.over - a.over);
