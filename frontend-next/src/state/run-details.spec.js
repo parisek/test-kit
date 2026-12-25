@@ -1,23 +1,27 @@
 import { describe, expect, it } from 'vitest';
+import { headerLine } from '../../../src/report/scope.js';
 import { captureNotes, runFacts, scopeRows } from './run-details.js';
 
 const report = (extra = {}) => ({
-	pair: { kind: 'update', aRunId: 'a', bRunId: 'b' }, runs: [{ id: 'a', side: 'local', label: 'before', at: '2026-12-01T10:00:00.000Z', durationMs: 1200 }, { id: 'b', side: 'stage' }],
+	pair: { kind: 'update', aRunId: 'a', bRunId: 'b' }, runs: [{ id: 'a', side: 'local', label: 'before', at: '2026-12-01T10:00:00.000Z', durationMs: 1200, state: 'partial', settingsHash: 'sha256:1', tools: [{ name: 'playwright', version: '1.0.0' }, null], settings: { sides: { local: { settle: { waitMs: 5 } } }, targets: [{ id: 'home', settle: { waitMs: 9 } }] } }, { id: 'b', side: 'stage' }],
 	meta: { viewports: [{ id: 'mobile' }, { id: 'desktop' }] },
 	entries: [{ id: 'home', kind: 'page', title: 'Home', viewports: [{ id: 'mobile' }, { id: 'desktop' }] }], ...extra,
 });
 const rows = (mobile, desktop) => report({ entries: [{ id: 'home', kind: 'page', title: 'Home', viewports: [{ id: 'mobile', ...mobile }, { id: 'desktop', ...desktop }] }] });
 
+const NOTHING = { label: null, state: null, at: null, durationMs: null, settingsHash: null, tools: [], settle: null, overrides: null };
+
 describe('run facts (R6.41, R9.7)', () => {
 	it('gives both runs of a pair, and a missing value is null, never 0', () => {
 		expect(runFacts(report())).toEqual([
-			{ part: 'A, baseline', id: 'a', side: 'local', label: 'before', at: '2026-12-01T10:00:00.000Z', durationMs: 1200 },
-			{ part: 'B, compared run', id: 'b', side: 'stage', label: null, at: null, durationMs: null },
+			{ part: 'A, baseline', id: 'a', side: 'local', label: 'before', state: 'partial', at: '2026-12-01T10:00:00.000Z', durationMs: 1200, settingsHash: 'sha256:1',
+				tools: ['playwright 1.0.0'], settle: JSON.stringify({ waitMs: 5 }, null, 2), overrides: JSON.stringify([{ id: 'home', settle: { waitMs: 9 } }], null, 2) },
+			{ part: 'B, compared run', id: 'b', side: 'stage', ...NOTHING },
 		]);
 	});
 	it('gives the one run of a subject report, and drops a duration that is no whole number', () => {
 		expect(runFacts(report({ pair: undefined, subject: { runId: 'b' }, runs: [{ id: 'b', side: 'stage', durationMs: -1 }] })))
-			.toEqual([{ part: 'Checked run', id: 'b', side: 'stage', label: null, at: null, durationMs: null }]);
+			.toEqual([{ part: 'Checked run', id: 'b', side: 'stage', ...NOTHING }]);
 	});
 });
 
@@ -41,16 +45,31 @@ describe('capture notes (R3.8, R5.11)', () => {
 	it('names the cells with an availability problem and with a capture warning', () => {
 		const value = rows({ availability: { a: 'ok', b: 'http-error' } }, { availability: { a: 'capture-error', b: 'constructor' }, warnings: { a: [], b: [{ code: 'LAZY_IMAGES_NOT_SWEPT', count: 2 }] } });
 		expect(captureNotes(value).map(({ title, items }) => ({ title, items }))).toEqual([
-			{ title: '2 cells with an availability problem', items: [{ place: 'Home · mobile', text: 'B: HTTP error' }, { place: 'Home · desktop', text: 'A: capture error' }] },
-			{ title: '1 cell with a capture warning', items: [{ place: 'Home · desktop', text: 'A: none · B: LAZY_IMAGES_NOT_SWEPT (2)' }] },
+			{ title: '2 viewport measurements with an availability problem', items: [{ place: 'Home · mobile', text: 'B: HTTP error' }, { place: 'Home · desktop', text: 'A: capture error' }] },
+			{ title: '1 capture with a warning', items: [{ place: 'Home · desktop', captures: 1, text: 'A: none · B: LAZY_IMAGES_NOT_SWEPT (2)' }] },
 		]);
+	});
+	it('counts a warning on A and on B as two captures, as the scope line does (R5.11)', () => {
+		const list = [{ code: 'LAZY_IMAGES_NOT_SWEPT', count: 3 }];
+		const value = rows({ warnings: { a: list, b: list } });
+		expect(captureNotes(value)[0].title).toBe('2 captures with a warning');
+		expect(headerLine(value)).toContain('in 2 cells (6 in all)');
+	});
+	it('names no side for the one run of a subject report, and never throws on a wrong type', () => {
+		const value = { ...rows({ availability: { b: 'http-error' }, warnings: { b: [{ code: 'CAPTURE_RETRIED', count: 1 }] } }, { availability: { a: { toString: 1, valueOf: 1 } }, warnings: 'x', dropped: 4 }), pair: undefined, subject: { runId: 'b' } };
+		expect(captureNotes(value).map((note) => note.items)).toEqual([[{ place: 'Home · mobile', text: 'HTTP error' }], [{ place: 'Home · mobile', captures: 1, text: 'CAPTURE_RETRIED (1)' }]]);
+	});
+	it('never says 0 when the captures only cut their lists', () => {
+		const [note] = captureNotes(rows({ dropped: { omitted: { b: 7 } } }));
+		expect(note.title).toBe('7 aborted requests not listed');
+		expect(note.items).toEqual([]);
 	});
 	it('adds up the aborted fonts and stylesheets by side and origin, and says what the captures do not list', () => {
 		const font = { resourceType: 'font', origin: 'https://fonts.example', count: 2 };
 		const [note, ...rest] = captureNotes(rows({ dropped: { a: [], b: [font, { ...font, resourceType: 'image' }] } }, { dropped: { a: [], b: [font], omitted: { a: 0, b: 7 } } }));
 		expect(rest).toEqual([]);
-		expect(note.title).toBe('4 font or stylesheet requests aborted');
+		expect(note.title).toBe('4 font or stylesheet requests aborted, 7 more not listed');
 		expect(note.items).toEqual([{ place: 'B: font from https://fonts.example', text: '4 requests' }]);
-		expect(note.note).toContain('7 more aborted requests are not listed in the captures');
+		expect(note.note).toContain('7 aborted requests are not listed in the captures');
 	});
 });

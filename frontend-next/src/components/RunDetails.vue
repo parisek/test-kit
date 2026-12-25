@@ -20,10 +20,20 @@ const notes = computed(() => captureNotes(props.report));
 			<dl class="tk-facts" data-run-facts>
 				<dt>Side</dt><dd>{{ run.side ?? 'not recorded' }}</dd>
 				<template v-if="run.label"><dt>Label</dt><dd>{{ run.label }}</dd></template>
+				<dt>State</dt><dd>{{ run.state ?? 'not recorded' }}</dd>
 				<dt>Captured</dt><dd :title="run.at ?? undefined">{{ localTime(run.at) }}</dd>
 				<dt>Run time</dt><dd>{{ run.durationMs === null ? 'not recorded' : formatDuration(run.durationMs) }}</dd>
-				<dt>Run</dt><dd class="tk-record">{{ run.id }}</dd>
+				<dt>Run</dt><dd class="tk-record" data-run-id>{{ run.id }}</dd>
 			</dl>
+			<details class="tk-folded" data-run-settings>
+				<summary :aria-label="`Settle recipe and tools, ${run.part}`">Settle recipe and tools</summary>
+				<dl class="tk-facts tk-facts-stacked">
+					<dt>Tools</dt><dd class="tk-record">{{ run.tools.length ? run.tools.join(', ') : 'not recorded' }}</dd>
+					<dt>Settle recipe</dt><dd class="tk-record tk-json">{{ run.settle ?? 'not recorded' }}</dd>
+					<template v-if="run.overrides"><dt>Settle recipe of single targets</dt><dd class="tk-record tk-json">{{ run.overrides }}</dd></template>
+					<dt>Settings hash</dt><dd class="tk-record">{{ run.settingsHash ?? 'not recorded' }}</dd>
+				</dl>
+			</details>
 		</template>
 		<details v-if="scope.length" class="tk-folded" data-scope-details>
 			<summary>Scope details</summary>

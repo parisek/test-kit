@@ -233,6 +233,7 @@ button.tk-tab[aria-selected=true] { color: var(--ui-text); border-bottom-color: 
 .tk-plain-list li { padding: 4px 0; overflow-wrap: anywhere; }
 .tk-facts { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 4px 16px; margin: 0 0 8px; font-size: 0.9375rem; }
 .tk-facts-stacked { grid-template-columns: minmax(0, 1fr); }
+.tk-json { white-space: pre-wrap; }
 .tk-facts dt { color: var(--ui-muted); font-weight: 500; }
 .tk-facts dd { margin: 0; overflow-wrap: anywhere; }
 .tk-atlas td.tk-wrap { white-space: normal; min-width: 8rem; }
@@ -295,7 +296,7 @@ button.tk-tab[aria-selected=true] { color: var(--ui-text); border-bottom-color: 
 .tk-live-body[data-panel=shown] { grid-template-columns: 16rem minmax(0, 1fr); }
 .tk-live-panel { min-width: 0; max-height: 80vh; overflow-y: auto; overflow-wrap: anywhere; border: 1px solid var(--ui-border); border-radius: 0.25rem; padding: 24px; background: var(--ui-surface); }
 .tk-live-panel h2 { font-size: 1.125rem; font-weight: 600; margin: 0; }
-.tk-live-panel h3 { font-size: 0.8125rem; font-weight: 500; color: var(--ui-muted); margin: 16px 0 4px; }
+.tk-live-panel h3, [data-run-details] h3 { font-size: 0.8125rem; font-weight: 500; color: var(--ui-muted); margin: 16px 0 4px; }
 .tk-live-panel ul { margin: 0; padding: 0; list-style: none; }
 .tk-live-panel-toggle kbd { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.75rem; }
 .tk-live-panel-toggle { margin-bottom: 8px; }

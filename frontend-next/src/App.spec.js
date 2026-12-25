@@ -248,7 +248,7 @@ describe('Finished run and keys (R10.43, R10.29)', () => {
 		// DESIGN.md "Layout": run details close the context column.
 		const details = wrapper.find('[data-context] > :last-child');
 		expect(details.attributes('data-run-details')).toBe('');
-		expect(details.findAll('[data-run-facts] .tk-record').map((run) => run.text())).toEqual([V4.pair.aRunId, V4.pair.bRunId]);
+		expect(details.findAll('[data-run-facts] [data-run-id]').map((run) => run.text())).toEqual([V4.pair.aRunId, V4.pair.bRunId]);
 		wrapper.unmount();
 	});
 	it('lists fixed items with the baseline flag and folds the matching scopes', async () => {
