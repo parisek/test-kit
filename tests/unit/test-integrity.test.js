@@ -173,7 +173,9 @@ const hasGit = spawnSync('git', ['--version']).status === 0;
 test('a .gitattributes file cannot hide an added skip', { skip: hasGit ? false : 'needs git' }, (t) => {
 	const dir = mkdtempSync(join(tmpdir(), 'test-integrity-'));
 	t.after(() => rmSync(dir, { recursive: true, force: true }));
-	const git = (...args) => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.com', '-c', 'commit.gpgsign=false', ...args], { cwd: dir, encoding: 'utf8' }).trim();
+	// Without the environment of the caller: GIT_DIR of a hook or a rebase would lead git to the real repository.
+	const options = { cwd: dir, encoding: 'utf8', env: { PATH: process.env.PATH, HOME: dir, GIT_CONFIG_NOSYSTEM: '1' } };
+	const git = (...args) => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.com', ...args], options).trim();
 	const commit = (files) => {
 		for (const [path, text] of Object.entries(files)) {
 			mkdirSync(dirname(join(dir, path)), { recursive: true });
@@ -184,7 +186,7 @@ test('a .gitattributes file cannot hide an added skip', { skip: hasGit ? false :
 		return git('rev-parse', 'HEAD');
 	};
 	const script = fileURLToPath(new URL('../../scripts/process/check-test-integrity.mjs', import.meta.url));
-	const check = (base, head) => spawnSync(process.execPath, [script, '--base', base, '--head', head], { cwd: dir, encoding: 'utf8' });
+	const check = (base, head) => spawnSync(process.execPath, [script, '--base', base, '--head', head], options);
 	git('init', '-q');
 	const base = commit({ 'tests/unit/a.test.js': "test('a', () => {});\n" });
 	const same = commit({ '.gitattributes': '*.test.js -diff\n' });
