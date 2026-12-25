@@ -41,8 +41,13 @@ export function createViewer({ storage, hash = '', adjacent = false, narrow = fa
 		layers: null,
 	});
 	const setRoute = (value) => {
+		const from = state.route;
 		state.hash = value;
 		state.route = parseRoute(value, { adjacent: state.adjacent });
+		// R10.24, principle 1: a link of Run review opens the content that Run review showed. The file can have changed, and an
+		// earlier read under the report id can hold another run, so the checked content replaces it, an unreadable one too.
+		const checked = from.screen === 'run' ? state.reports[runReportKey(from.runId)] : null;
+		if (checked && ['report', 'evidence'].includes(state.route.screen) && state.route.reportId === state.runReport[from.runId]) state.reports[state.route.reportId] = checked;
 		state.screen = NAV_OF[state.route.screen] ?? null;
 		if (state.route.screen !== 'live') state.liveUsable = false;
 	};
@@ -120,10 +125,12 @@ export function createViewer({ storage, hash = '', adjacent = false, narrow = fa
 			const { reportId, layer, values } = value;
 			if (state.layers?.reportId === reportId) state.layers[layer] = { status: 'ready', values: markRaw(values) };
 		} else if (action === 'report-loading') {
-			state.reports[value] = { status: 'loading', report: null, error: null };
+			state.reports[value.key] = { status: 'loading', report: null, error: null, read: value.read };
 		} else if (action === 'report-read') {
 			// A report is untrusted: it shows only after adaptReport validates it (R9.1, R9.28).
-			const { key, data, error } = value;
+			// `read` names the read that started. A read whose entry was replaced since then is late, and is dropped.
+			const { key, data, error, read } = value;
+			if (read !== undefined && state.reports[key]?.read !== read) return;
 			if (error) state.reports[key] = { status: 'error', report: null, error };
 			else {
 				try {

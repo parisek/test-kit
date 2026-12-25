@@ -73,10 +73,17 @@ describe('the report of a run (R10.24)', () => {
 		expect(reportCandidates(reports, '2026-12-18T09:40:00.000Z', new Set(['r4'])).map((row) => row.id)).toEqual(['r2']);
 	});
 	it('needs pair.bRunId or subject.runId to name the run', () => {
-		expect(reportNamesRun({ pair: { bRunId: 'run1' } }, 'run1')).toBe(true);
-		expect(reportNamesRun({ subject: { runId: 'run1' } }, 'run1')).toBe(true);
-		expect(reportNamesRun({ pair: { aRunId: 'run1', bRunId: 'run0' } }, 'run1')).toBe(false);
+		expect(reportNamesRun({ schemaVersion: 4, pair: { bRunId: 'run1' } }, 'run1')).toBe(true);
+		expect(reportNamesRun({ schemaVersion: 4, subject: { runId: 'run1' } }, 'run1')).toBe(true);
+		expect(reportNamesRun({ schemaVersion: 4, pair: { aRunId: 'run1', bRunId: 'run0' } }, 'run1')).toBe(false);
 		expect(reportNamesRun(null, 'run1')).toBe(false);
+	});
+	it('never takes a legacy report whose own pair field names the run, because the adapted report names another pair (R9.1)', () => {
+		const legacy = { pair: { bRunId: 'run1' }, entries: [] };
+		expect(reportNamesRun(legacy, 'run1')).toBe(false);
+		expect(reportNamesRun({ ...legacy, schemaVersion: 1 }, 'run1')).toBe(false);
+		expect(reportNamesRun({ ...legacy, schemaVersion: 4 }, 'run1')).toBe(true);
+		expect(reportNamesRun({ ...legacy, schemaVersion: 99 }, 'run1'), 'a version that this viewer does not know shows its error').toBe(true);
 	});
 });
 
