@@ -158,6 +158,15 @@ describe('Exceptions model (R10.44)', () => {
 		expect(factsView(result, { failing: 1, matching: 1 }, { stepsUnread: 1 }).facts[0].values.map((value) => value.text)).toEqual(['not read', 'open']);
 		expect(factsView({ facts: [], hidden: ['steps'], empty: ['steps', 'group'] }, { failing: 1, matching: 1 }, { stepsUnread: 2 })).toMatchObject({ same: null, empty: 'Group' });
 	});
+	it('never lists a fact both as a difference and as "nothing to say"', () => {
+		const value = report(pages(['a', 'b']), [outline('a')]);
+		value.entries[1].viewports[0].components = { a: { state: 'complete', items: [], omitted: 0 }, b: { state: 'complete', items: [], omitted: 0 } };
+		delete value.entries[0].viewports[0].components;
+		const [row] = exceptionRows(value).rows;
+		const view = factsView(exceptionFacts(value, row.cells), row.counts);
+		expect(view.facts.map((fact) => fact.name)).toContain('components');
+		expect(view.empty ?? '').not.toContain('Component');
+	});
 	it('stops at the file limit and counts the rest as not read (rule 8)', async () => {
 		let asked = 0;
 		const read = limitFiles(async () => { asked += 1; return { state: 'complete', changed: false, steps: [] }; }, 2);
@@ -202,6 +211,6 @@ describe('Exceptions model (R10.44)', () => {
 		]);
 		expect(view.kinds[0].text).toBe('1 near · 2 cells not measured');
 		expect(view.kinds[1].text).toBe('1 near · 1 cell not read · 1 cell without token aliases, so a match by alias can be listed');
-		expect(view.cellsOmitted).toMatch(/^3 cells were not read/);
+		expect(view.cellsOmitted).toMatch(/^The list can be short: .* counted once for each kind: 3\.$/);
 	});
 });

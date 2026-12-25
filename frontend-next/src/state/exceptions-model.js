@@ -224,6 +224,6 @@ export function nearView(report, result, { served = true } = {}) {
 				next: state.state === 'not-recorded' ? NEAR_NEXT[kind] ?? null : null,
 			};
 		}),
-		cellsOmitted: result.cellsOmitted ? `${count(result.cellsOmitted, 'cell was', 'cells were')} not read: each kind reads at most 50 cells, and all kinds together at most 64 MiB.` : null,
+		cellsOmitted: result.cellsOmitted ? `The list can be short: each kind reads at most 50 cells, and all kinds together at most 64 MiB. Left out, with a cell counted once for each kind: ${result.cellsOmitted}.` : null,
 	};
 }
