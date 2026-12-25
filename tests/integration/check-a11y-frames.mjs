@@ -9,8 +9,9 @@ import { fileURLToPath } from 'node:url';
 import { resolveChecks, runChecks } from '../../src/packs/index.js';
 import { a11yPack } from '../../src/packs/a11y/index.js';
 import { runAxe } from '../../src/packs/a11y/runner.js';
+import { SKIPPED } from '../../scripts/process/integration-checks.mjs';
 
-const skip = reason => { console.log(`check-a11y-frames skipped: ${reason}`); process.exit(0); };
+const skip = reason => { console.log(`check-a11y-frames skipped: ${reason}`); process.exit(SKIPPED); };
 const require = createRequire(import.meta.url);
 try { require.resolve('axe-core/axe.min.js'); } catch { skip('axe-core is not installed.'); }
 let chromium;

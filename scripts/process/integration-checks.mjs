@@ -5,13 +5,17 @@
 //   --shard  run only part n of count. CI runs the parts on separate machines (.github/workflows/ci.yml).
 //   --list   print the checks of the part and do not run them.
 // A failed check does not stop the run: one run reports every failure of its part.
-// Exit: 0 all checks pass, 1 a check fails, 2 usage or a part without a check.
+// A check that cannot run on this machine exits with SKIPPED. It is listed as `skip`, never as `pass`. In CI it fails the run.
+// Exit: 0 no check fails, 1 a check fails (in CI also: a check does not run), 2 usage or a part without a check.
 import { readdirSync, realpathSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const folder = fileURLToPath(new URL('../../tests/integration/', import.meta.url));
+
+// The exit code of a check that lacks what it needs, for example a browser. Exit 0 would claim that its assertions ran.
+export const SKIPPED = 77;
 
 // Seconds of the slow checks in CI (median of 12 green runs, 2026-12-25). They only balance the parts.
 // A check that is not listed counts as DEFAULT_SECONDS. A wrong or missing number makes a part slower, never incomplete.
@@ -77,14 +81,17 @@ function main(argv) {
 		console.log(`${ci ? '::group::' : '\n== '}${name}`);
 		const started = Date.now();
 		const { status, signal, error } = spawnSync(process.execPath, [join(folder, name)], { stdio: 'inherit' });
-		const ok = status === 0;
+		const outcome = status === 0 ? 'pass' : status === SKIPPED ? 'skip' : 'FAIL';
 		if (ci) console.log('::endgroup::');
-		if (!ok) console.log(`${ci ? '::error::' : ''}${name} fails (${error?.message ?? signal ?? `exit ${status}`}).`);
-		results.push({ name, ok, seconds: Math.round((Date.now() - started) / 1000) });
+		if (outcome === 'FAIL') console.log(`${ci ? '::error::' : ''}${name} fails (${error?.message ?? signal ?? `exit ${status}`}).`);
+		if (outcome === 'skip') console.log(`${ci ? '::error::' : ''}${name} did not run: something that it needs is missing.`);
+		results.push({ name, outcome, seconds: Math.round((Date.now() - started) / 1000) });
 	}
 	console.log(`\nIntegration checks, part ${shard.index} of ${shard.count}:`);
-	for (const { name, ok, seconds } of results) console.log(`${ok ? 'pass' : 'FAIL'} ${String(seconds).padStart(4)} s  ${name}`);
-	return results.every(({ ok }) => ok) ? 0 : 1;
+	for (const { name, outcome, seconds } of results) console.log(`${outcome} ${String(seconds).padStart(4)} s  ${name}`);
+	const count = value => results.filter(({ outcome }) => outcome === value).length;
+	console.log(`${count('pass')} pass, ${count('FAIL')} fail, ${count('skip')} did not run.`);
+	return count('FAIL') || (ci && count('skip')) ? 1 : 0;
 }
 
 if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) process.exitCode = main(process.argv.slice(2));

@@ -75,8 +75,9 @@ node scripts/process/integration-checks.mjs --list        # only the names
 ```
 
 A failed check does not stop the run. The summary at the end lists each check with
-its time. `pass` also covers a check that prints `skipped`, because something that it
-needs is missing on this machine. Set `TEST_KIT_CONSUMER_ALLOW_NETWORK=1` when the npm cache lacks a package.
+its time. `skip` is a check that did not run, because something that it needs is missing
+on this machine. It ends with the exit code `SKIPPED` of the runner. In CI a skipped check
+fails the run. Set `TEST_KIT_CONSUMER_ALLOW_NETWORK=1` when the npm cache lacks a package.
 
 ## Isolated DDEV pilot
 

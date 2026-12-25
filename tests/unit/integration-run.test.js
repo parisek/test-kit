@@ -4,7 +4,7 @@ import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync
 import { spawnSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { SECONDS, listChecks, parseShard, planShards } from '../../scripts/process/integration-checks.mjs';
+import { SECONDS, SKIPPED, listChecks, parseShard, planShards } from '../../scripts/process/integration-checks.mjs';
 
 // The expected list does not use the filter of the runner.
 const names = readdirSync(new URL('../integration/', import.meta.url));
@@ -57,8 +57,8 @@ function runner(t, files) {
   const script = 'scripts/process/integration-checks.mjs';
   copyFileSync(new URL(`../../${script}`, import.meta.url), join(folder, script));
   for (const [name, code] of Object.entries(files)) writeFileSync(join(folder, 'tests/integration', name), `console.log('ran ${name}');\n${code}`);
-  return (args = [], path = join(folder, script)) => {
-    const { status, stdout } = spawnSync(process.execPath, [path, ...args], { encoding: 'utf8', env: { ...process.env, GITHUB_ACTIONS: '' } });
+  return (args = [], path = join(folder, script), GITHUB_ACTIONS = '') => {
+    const { status, stdout } = spawnSync(process.execPath, [path, ...args], { encoding: 'utf8', env: { ...process.env, GITHUB_ACTIONS } });
     return { status, ran: [...stdout.matchAll(/^ran (\S+)$/gm)].map(match => match[1]).sort(), stdout, folder };
   };
 }
@@ -71,6 +71,23 @@ test('a failed, killed or unfinished check fails the run, and the other checks s
     assert.match(stdout, /^FAIL +\d+ s {2}check-a\.mjs$/m);
     assert.match(stdout, /^pass +\d+ s {2}check-b\.mjs$/m);
   }
+});
+
+test('a check that cannot run is no pass, and it fails the run in CI', t => {
+  const run = runner(t, { 'check-a.mjs': `process.exit(${SKIPPED});`, 'check-b.mjs': '' });
+  const [local, ci] = [run(), run([], undefined, 'true')];
+  assert.deepEqual([local.status, ci.status], [0, 1]);
+  for (const { stdout } of [local, ci]) {
+    assert.match(stdout, /^skip +\d+ s {2}check-a\.mjs$/m);
+    assert.match(stdout, /^1 pass, 0 fail, 1 did not run\.$/m);
+  }
+  assert.match(ci.stdout, /^::error::check-a\.mjs did not run/m);
+});
+
+test('each check that skips itself says so with its exit code', () => {
+  const skipping = checks.map(name => readFileSync(new URL(`../integration/${name}`, import.meta.url), 'utf8')).flatMap(text => text.match(/^.*skipped: .*process\.exit\(.*$/gm) ?? []);
+  assert.ok(skipping.length >= 5);
+  for (const line of skipping) assert.match(line, /process\.exit\(SKIPPED\)/);
 });
 
 test('the parts together run each check once and pass when all checks pass', t => {
