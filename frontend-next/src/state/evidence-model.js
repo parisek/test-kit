@@ -113,15 +113,18 @@ export function checkList(report, targetId, viewportId = null) {
 		.map((finding, index) => checkRow(report, finding, index));
 }
 
+const MAX_NAMES = 10;
 /**
- * The findings of the check list that belong to another viewport of the item: `{ count, viewports }`, or null. The list
+ * The findings of the check list that belong to another viewport: `{ count, viewports, omitted }`, or null. It names at
+ * most 10 viewports and counts the rest. The list
  * shows one viewport, so the page names what it leaves out (principle 1).
  */
 export function checksElsewhere(report, targetId, viewportId) {
 	const types = EVIDENCE_TYPES.map((type) => type.id);
 	const others = (report?.findings ?? []).filter((finding) => isPlain(finding) && finding.targetId === targetId && !types.includes(finding.artifact)
 		&& finding.viewportId != null && finding.viewportId !== viewportId);
-	return others.length ? { count: others.length, viewports: [...new Set(others.map((finding) => cap(finding.viewportId, 40)))] } : null;
+	const ids = [...new Set(others.map((finding) => cap(finding.viewportId, 40)))];
+	return others.length ? { count: others.length, viewports: ids.slice(0, MAX_NAMES), omitted: Math.max(0, ids.length - MAX_NAMES) } : null;
 }
 
 // The tabs of a cell: only the evidence types the report indexes for it (R10.30, R10.4).

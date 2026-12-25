@@ -58,6 +58,18 @@ function looseScopes(report, target, scopes) {
 	return [...loose.values()];
 }
 
+/**
+ * The class of one scope as `runItems` gives it: the class of its artifact, else the class of the findings that count
+ * although the artifact has no class (R8.12). Null when neither exists.
+ */
+export function scopeClass(report, target, viewportId, artifact) {
+	const cls = artifactClass(report, target, viewportId, artifact);
+	if (cls !== null) return cls;
+	const state = artifactState(target, viewportId, artifact);
+	return looseClass(report, target, findingsFor(report, target.id, { viewportId, artifact })
+		.filter((finding) => (viewportId !== null || finding.viewportId == null) && counted(report, target, finding, state)));
+}
+
 const countFindings = (findings) => `${findings.length} ${findings.length === 1 ? 'finding' : 'findings'}`;
 // R9.13: the producer stops the findings of a layout artifact at a limit and counts the differences without a finding.
 export function findingsOmitted(target, viewportId, artifact) {
@@ -80,13 +92,20 @@ function changeOf(report, target, scope) {
  * outside those cells. Report order inside each list. An item to decide or explained holds the `findings` that give it
  * its class.
  */
-export function runItems(report) {
+export function runItems(whole) {
 	const result = { toDecide: [], explained: [], notMeasured: [], match: 0, oracle: 0, unclassified: 0, matchCells: 0, matchOther: 0 };
 	const addLoose = (item) => {
 		if (item.cls === 'oracle') result.oracle += 1;
 		else result[item.cls === 'explained' ? 'explained' : 'toDecide'].push(item);
 	};
-	for (const target of report?.entries ?? []) {
+	// The findings of one target at a time: a report can hold many of both.
+	const byTarget = new Map();
+	for (const finding of whole?.findings ?? []) {
+		if (!byTarget.has(finding.targetId)) byTarget.set(finding.targetId, []);
+		byTarget.get(finding.targetId).push(finding);
+	}
+	for (const target of whole?.entries ?? []) {
+		const report = { ...whole, findings: byTarget.get(target.id) ?? [] };
 		// The folded line counts cells, a target in a viewport, as DESIGN.md does ("238 match cells are not listed").
 		const matching = new Set((target.viewports ?? []).filter((row) => cellClass(report, target, row.id) === 'match').map((row) => row.id));
 		result.matchCells += matching.size;

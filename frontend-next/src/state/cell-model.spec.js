@@ -29,7 +29,7 @@ describe('Results of a cell (R10.30, R10.40)', () => {
 	});
 	it('opens the scope of the linked finding, and a result to decide when the link names no type', () => {
 		expect(rows({ targetId: 'home', viewportId: 'desktop', findingId: 'a1' })[1]).toBe(1);
-		expect(rows({ targetId: 'home', viewportId: 'mobile' })).toEqual([['Visual match false', 'lint · whole item unexplained true'], 1]);
+		expect(rows({ targetId: 'home', viewportId: 'mobile' })).toEqual([['Visual match false', 'lint · whole item unexplained true', 'a11y match false'], 1]);
 		expect(rows({ targetId: 'home', viewportId: 'mobile', artifact: 'screenshot' })[1], 'a link that names the type opens it').toBe(0);
 	});
 	it('names the state of a type that is not complete, and holds no result for a cell without evidence', () => {
@@ -38,9 +38,13 @@ describe('Results of a cell (R10.30, R10.40)', () => {
 		expect(at('desktop')).toMatchObject([{ word: 'capture failed', decide: false }]);
 		expect(at('mobile')).toEqual([]);
 	});
+	it('names at most 10 other viewports', () => {
+		const many = { findings: Array.from({ length: 12 }, (_, i) => finding(`f${i}`, 'home', `v${i}`, 'a11y')) };
+		expect(checksElsewhere(many, 'home', 'desktop')).toMatchObject({ count: 12, omitted: 2 });
+	});
 	it('names the findings of the check list at other viewports', () => {
 		const more = { ...report, findings: [...report.findings, finding('a2', 'home', 'mobile', 'a11y', 'heading')] };
-		expect(checksElsewhere(more, 'home', 'desktop')).toEqual({ count: 1, viewports: ['mobile'] });
+		expect(checksElsewhere(more, 'home', 'desktop')).toEqual({ count: 1, viewports: ['mobile'], omitted: 0 });
 		expect(checksElsewhere(report, 'home', 'desktop')).toBeNull();
 	});
 	it('calls a finding of an oracle target "oracle" (R11.6)', () => {
@@ -61,6 +65,15 @@ describe('Run strip of a result (R10.66)', () => {
 		expect(strip.marks.map((mark) => mark.href)).toEqual([null, '#r-r2/evidence/home/desktop/screenshot', null, '#r-r4/evidence/home/desktop/screenshot']);
 		expect(strip.sentence).toBe('not in this run × 1, then capture failed × 1, then not read × 1, then unexplained in this run (last mark)');
 		expect(strip.note).toBeNull();
+	});
+	it('gives the class of a counted finding where the artifact has no class (R8.12), and opens that result (R10.26)', () => {
+		const scan = { targetId: 'home', viewportId: 'desktop', artifact: 'a11y' };
+		const found = [finding('a1', 'home', 'desktop', 'a11y', 'heading')];
+		const failed = reportOf([page('home', [cell('desktop', { a11y: a11y('failed') })])], found);
+		const loose = reportOf([page('home', [cell('desktop', { screenshot: shot() })])], found);
+		const strip = cellStrip([{ reportId: 'r2', report: loose }, { reportId: 'r1', report: failed }], 'r2', loose, scan);
+		expect(strip.marks.map((mark) => mark.word)).toEqual(['unexplained', 'unexplained']);
+		expect(strip.marks[1].href).toMatch(/\/a1$/);
 	});
 	it('reads the shown report from the page and places it when it is not the newest', () => {
 		const strip = cellStrip(history, 'r2', make('complete'), item);
@@ -87,9 +100,18 @@ describe('Where a check fails (R10.33)', () => {
 		expect(view.rows.map((row) => [row.targetId, row.current, row.cells.map((at) => at?.word ?? null)])).toEqual([
 			['home', true, ['unexplained', null]], ['blog', false, ['unexplained', 'unexplained']], ['about', false, ['match', 'capture failed']], ['judged', false, ['oracle', null]],
 		]);
-		expect(view.rows[1].cells[1].href).toBe('#r-r1/evidence/blog/mobile');
+		expect(view.rows[1].cells[1].href).toBe('#r-r1/evidence/blog/mobile//b2');
 		expect(view.counts).toEqual({ failing: 3, explained: 0, matching: 1, unmeasured: 2 });
 		expect(view.sentence).toBe('Fails in 3 of 4 cells that fail or match');
+	});
+	it('counts a failure outside the measured cells, as Exceptions does (R10.44 rule 2)', () => {
+		const failed = reportOf([page('home', [cell('desktop', { a11y: a11y('failed') })])], [finding('a1', 'home', 'desktop', 'a11y', 'heading')]);
+		expect(whereView(failed, 'heading', { targetId: 'home', reportId: 'r1', toDecide: runItems(failed).toDecide }).outside).toBe(1);
+		expect(whereView(report, 'heading', { targetId: 'home', reportId: 'r1', toDecide: runItems(report).toDecide }).outside).toBe(0);
+	});
+	it('calls an oracle cell that ran no check "unclassified" (R11.6)', () => {
+		const none = reportOf([page('home', [cell('desktop', { a11y: { ...a11y(), result: { checks: 0 } } })], { judge: 'oracle' })], []);
+		expect(whereView(none, 'heading', { targetId: 'home', reportId: 'r1' }).rows[0].cells[0].word).toBe('unclassified');
 	});
 	it('holds one column for a check of the whole item', () => {
 		const lint = reportOf([{ id: '@project', viewports: [], artifacts: { lint: { state: 'complete', scope: { checks: ['tidy'] }, result: { checks: 1 } } } }], [finding('l1', '@project', null, 'lint', 'tidy')]);

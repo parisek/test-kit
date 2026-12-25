@@ -1,13 +1,14 @@
 <script setup>
 // The notes of an item of Finished run and Run review: the cause when known, the standing known difference that explains
 // it (R9.15) and the capture warnings of its cell (R5.11). Report data is untrusted: only text nodes.
+// `cell` false leaves out the capture warnings, where another block shows them.
 import { computed } from 'vue';
 import { causeLines, cellWarnings, standingNotes } from '../state/card-model.js';
 
-const props = defineProps({ report: { type: Object, required: true }, item: { type: Object, required: true } });
+const props = defineProps({ report: { type: Object, required: true }, item: { type: Object, required: true }, cell: { type: Boolean, default: true } });
 const causes = computed(() => causeLines(props.report, props.item));
 const standing = computed(() => standingNotes(props.report, props.item).notes);
-const warnings = computed(() => cellWarnings(props.report, props.item));
+const warnings = computed(() => (props.cell ? cellWarnings(props.report, props.item) : null));
 </script>
 
 <template>

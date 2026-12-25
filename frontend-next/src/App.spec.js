@@ -1407,7 +1407,8 @@ describe('Evidence (R10.30, R10.31)', () => {
 		expect(wrapper.findAll('[data-cell-history] [data-mark]').map((mark) => mark.attributes('data-current'))).toEqual(['true', undefined]);
 		expect(wrapper.find('[data-strip-note]').text()).toBe('This report is mark 1 of 2.');
 		expect(wrapper.find('[data-where-row=home]').attributes('aria-current')).toBe('true');
-		expect(wrapper.find('[data-where] [data-nothing-to-compare], [data-where] [data-facts], [data-where] [data-facts-none]').exists()).toBe(true);
+		expect(wrapper.find('[data-where-counts]').text()).toBe('1 failing · 0 explained · 0 matching · 0 unmeasured');
+		expect(wrapper.find('[data-where] [data-nothing-to-compare]').text()).toMatch(/^Not in this report:/);
 		vi.stubGlobal('navigator', { clipboard: { writeText: vi.fn(async () => {}) } });
 		const press = () => document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: '2', bubbles: true, cancelable: true }));
 		wrapper.find('[data-tab=screenshot]').element.focus();
@@ -1418,6 +1419,25 @@ describe('Evidence (R10.30, R10.31)', () => {
 		press();
 		await flushPromises();
 		expect(wrapper.find('[data-collected-count]').text()).toBe('1 link');
+		expect(wrapper.find('[data-copy-status]').text()).not.toBe('');
+		// The status belongs to the report that it was copied from.
+		window.location.hash = `#r-${RUN(2)}/evidence/home/desktop/screenshot`;
+		await new Promise((done) => setTimeout(done, 0));
+		await flushPromises();
+		expect(wrapper.find('[data-copy-status]').text()).toBe('');
+		wrapper.unmount();
+	});
+	it('keeps the capture warnings of the cell when a result of the whole item is in focus (R5.11)', async () => {
+		serve(store(1, (report) => {
+			const home = report.entries.find((entry) => entry.id === 'home');
+			home.kind = 'component';
+			home.viewports[0].warnings = { a: [{ code: 'LAZY_IMAGES_NOT_SWEPT', count: 7 }], b: [] };
+			report.checks = { ...report.checks, tidy: { basis: 'absolute', layer: 'package', title: 'Tidy' } };
+			report.findings = [{ id: 'home-lint', targetId: 'home', artifact: 'lint', checkId: 'tidy', runId: report.runs[1].id, layer: 'package', severity: 'warning', message: 'No label', location: { file: 'a.js', line: 1 } }];
+		}));
+		const wrapper = await open(`#r-${RUN(1)}/evidence/home/desktop`);
+		expect(wrapper.find('[data-decide-item]').text()).toContain('whole item');
+		expect(wrapper.find('[data-cell-warnings]').text()).toContain('LAZY_IMAGES_NOT_SWEPT (7)');
 		wrapper.unmount();
 	});
 	it('puts a result without a tab in focus, and starts again at another cell (R10.30)', async () => {
@@ -1427,7 +1447,7 @@ describe('Evidence (R10.30, R10.31)', () => {
 			report.findings.push({ id: 'home-a11y', targetId: 'home', viewportId: 'desktop', artifact: 'a11y', checkId: 'heading-outline', runId: report.runs[1].id, layer: 'package', severity: 'warning', message: 'No label' });
 		}));
 		const wrapper = await open(`#r-${RUN(1)}/evidence/home/desktop/screenshot`);
-		expect(wrapper.findAll('[data-result]').map((el) => el.attributes('aria-pressed'))).toEqual(['true', 'false']);
+		expect(wrapper.findAll('[data-result][aria-pressed=true]').map((el) => el.attributes('data-result'))).toEqual(['screenshot']);
 		await wrapper.find('[data-result=a11y]').trigger('click');
 		expect(wrapper.find('[data-decide-item]').text()).toContain('a11y');
 		expect(wrapper.find('[data-where-sentence]').text()).toContain('heading-outline');

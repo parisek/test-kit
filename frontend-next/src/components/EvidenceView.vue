@@ -7,7 +7,6 @@ import { liveLinkOf } from '../state/live-link.js';
 import { EVIDENCE_NOTICES, EVIDENCE_TYPES, availabilityText, cellFacts, allowlistRows, evidenceTabsWithClass, checkList, checksElsewhere, resolveItem, sideNames, viewportRow } from '../state/evidence-model.js';
 import { cellResults, cellStrip } from '../state/cell-model.js';
 import { runItems } from '../state/decide-model.js';
-import { standingNotes } from '../state/card-model.js';
 import { singleKey } from '../state/keys.js';
 import { MODE_LIST } from '../state/compare-model.js';
 import { buildRoute } from '../state/route.js';
@@ -55,11 +54,10 @@ const results = computed(() => (item.value?.target ? cellResults(report.value, i
 const picked = ref(null);
 watch(() => [report.value, props.route.targetId, props.route.viewportId, props.route.artifact, props.route.findingId], () => { picked.value = null; });
 const result = computed(() => results.value.rows.find((row) => row.key === picked.value) ?? results.value.rows[results.value.start] ?? null);
-// The notes of the result, or of a cell without a result: its capture warnings show on every cell (R5.11).
-const noted = computed(() => result.value ?? { targetId: item.value.target.id, viewportId: item.value.viewportId ?? null, artifact: null, findings: [] });
-// R9.15: a standing known difference explains the whole result, so its class word says so (DESIGN.md "Kept from 1.x").
-const standing = computed(() => Boolean(result.value && standingNotes(report.value, result.value).all));
-const tabWord = (tab) => (standing.value && result.value.artifact === tab.id && tab.id === item.value.artifact ? 'explained (standing)' : tab.word);
+// The type in view, or the bare cell without one: its notes hold the capture warnings, which show on every cell (R5.11).
+const inView = computed(() => (item.value.artifact ? results.value.rows[0] : { targetId: item.value.target.id, viewportId: item.value.viewportId ?? null, artifact: null, findings: [] }));
+// R9.15: a standing known difference that explains the whole result is in its class word (DESIGN.md "Kept from 1.x").
+const tabWord = (tab) => (tab.id === item.value.artifact ? inView.value.word : tab.word);
 // R10.66: the run strip of the result in focus.
 const strip = computed(() => (result.value && !props.adjacent && props.history?.status === 'ready' ? cellStrip(props.history.history, props.route.reportId, report.value, result.value) : null));
 const times = computed(() => new Map((props.index?.reports ?? []).map((row) => [row.id, row.createdAt])));
@@ -109,8 +107,9 @@ const label = (id) => EVIDENCE_TYPES.find((type) => type.id === id)?.label ?? id
 				<nav v-if="tabs.length" class="tk-tabs" aria-label="Evidence type" data-tabs>
 					<a v-for="tab in tabs" :key="tab.id" :href="link(item.viewportId, tab.id)" class="tk-tab" :aria-current="tab.id === item.artifact ? 'true' : undefined" :data-tab="tab.id">{{ tab.label }}<span v-if="tab.word" class="tk-verdict" :data-status="tab.cls ?? 'none'">&nbsp;·&nbsp;<span class="tk-dot" aria-hidden="true"></span>{{ tabWord(tab) }}</span></a>
 				</nav>
-				<p v-else class="tk-muted" data-no-evidence>This cell has no evidence in this report.</p>
-				<ItemNotes :report="report" :item="noted" />
+				<p v-else-if="!results.rows.length" class="tk-muted" data-no-evidence>This cell has no evidence in this report.</p>
+				<ItemNotes :report="report" :item="inView" data-cell-notes />
+				<ItemNotes v-if="result && result.key !== inView.key" :report="report" :item="result" :cell="false" data-result-notes />
 				<section v-if="checks.length || allowed.length || elsewhere" class="tk-checks" aria-labelledby="tk-checks-title" data-check-list>
 					<h2 id="tk-checks-title">Checks</h2>
 					<ul v-if="checks.length" class="tk-check-rows">
@@ -120,15 +119,15 @@ const label = (id) => EVIDENCE_TYPES.find((type) => type.id === id)?.label ?? id
 							<span class="tk-verdict" :data-status="finding.status"><span class="tk-dot" aria-hidden="true"></span>{{ finding.word }}</span>
 						</li>
 					</ul>
-					<p v-if="elsewhere" class="tk-muted" data-checks-elsewhere>{{ elsewhere.count }} more {{ elsewhere.count === 1 ? 'finding' : 'findings' }} of these checks at other viewports: {{ elsewhere.viewports.join(', ') }}.</p>
+					<p v-if="elsewhere" class="tk-muted" data-checks-elsewhere>{{ elsewhere.count }} {{ elsewhere.count === 1 ? 'finding of a check' : 'findings of checks' }} without a tab {{ elsewhere.count === 1 ? 'is' : 'are' }} at other viewports: {{ elsewhere.viewports.join(', ') }}<template v-if="elsewhere.omitted"> and {{ elsewhere.omitted }} more</template>.</p>
 					<AllowlistRows v-if="allowed.length" :items="allowed" />
 				</section>
 				<p v-if="tabs.length" class="tk-muted" data-checks-note>Only the checks set up in the config run. Nothing runs by default.</p>
 				<p class="tk-muted" data-later>Not built yet on this screen: the Accessibility and Design tabs, the short count of a tab, the keys j and k between the items, and the parts of the check list besides the findings and the allowlist (the state line of each lint or accessibility result, the "no finding" sentence, the overrides and the other checks of the catalog). They arrive in later steps of the 2.0 viewer; the 1.x viewer shows the whole check list today.</p>
-				<div v-if="results.rows.length > 1" class="tk-filters" role="group" aria-label="Result in focus" data-results>
+				<div v-if="results.rows.length > (item.artifact ? 1 : 0)" class="tk-filters" role="group" aria-label="Result in focus" data-results>
 					<button v-for="row in results.rows" :key="row.key" type="button" class="tk-filter tk-button" :aria-pressed="row === result ? 'true' : 'false'" :data-result="row.artifact" @click="picked = row.key">{{ row.label }} · {{ row.word }}</button>
 				</div>
-				<p v-if="results.rows.length > 1" class="tk-muted" data-results-note>A result to decide that has no tab is listed here. The selected one is the subject of Decide, Where it fails and Runs of this result.</p>
+				<p v-if="results.rows.length > (item.artifact ? 1 : 0)" class="tk-muted" data-results-note>This list holds the type in view and each result without a tab. The selected one is the subject of Decide, Where it fails and Runs of this result.</p>
 				<ScreenshotComparison v-if="item.artifact === 'screenshot'" :screenshot="selected" :source="source" :item="title" :viewport-id="item.viewportId" :sides="sides" :limit="report.meta?.matchBelow ?? null" :mode="route.mode" :modes="modes" />
 				<div v-else-if="item.artifact" class="tk-state" data-state="not-built">
 					<p>The {{ label(item.artifact) }} evidence of the 2.0 viewer is not built yet. It arrives in a later step of this wave; the 1.x viewer shows it today.</p>
@@ -143,15 +142,15 @@ const label = (id) => EVIDENCE_TYPES.find((type) => type.id === id)?.label ?? id
 						<p v-if="history.reportsOmitted" class="tk-muted" data-omitted>{{ history.reportsOmitted }} older {{ history.reportsOmitted === 1 ? 'report was' : 'reports were' }} not read: the history reads at most 64 MiB of reports.</p>
 					</template>
 				</section>
-				<WhereItFails v-if="result?.decide" :key="result.key" :report="report" :item="result" :source="source" :report-id="route.reportId" :adjacent="adjacent" />
+				<WhereItFails v-if="result?.decide" :key="`${route.reportId} ${result.key}`" :report="report" :item="result" :to-decide="items.toDecide" :source="source" :report-id="route.reportId" :adjacent="adjacent" />
 			</div>
 			<aside class="tk-context" aria-label="Decision" data-context>
 				<template v-if="result?.decide">
-					<DecidePanel :key="result.key" ref="panel" :report="report" :item="result" :source="source" :report-id="route.reportId" :adjacent="adjacent" />
+					<DecidePanel :key="`${route.reportId} ${result.key}`" ref="panel" :report="report" :item="result" :source="source" :report-id="route.reportId" :adjacent="adjacent" />
 				</template>
 				<section v-else data-no-decision>
 					<h2>Decide</h2>
-					<p class="tk-muted">{{ result ? `${result.label}: ${standing ? 'explained (standing)' : result.word}. Only an unexplained result needs a decision.` : 'This cell has no result to decide.' }}</p>
+					<p class="tk-muted">{{ result ? `${result.label}: ${result.word}. Only an unexplained result needs a decision.` : 'This cell has no result to decide.' }}</p>
 				</section>
 				<!-- The keys of the screen: 1 to 4 here, s in the comparison. The help also turns them off (WCAG 2.1.4). -->
 				<div class="tk-position"><p v-if="shortcuts && result?.decide" class="tk-muted" data-decide-keys>Keys 1 to 4 act while the focus is in Decide.</p><KeyHelp /></div>

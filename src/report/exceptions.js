@@ -51,8 +51,15 @@ export function exceptionCells(report, check) {
 	for (const entry of report.entries) for (const artifacts of [entry.artifacts, ...(entry.viewports ?? []).map((row) => row.artifacts)]) {
 		for (const [kind, index] of Object.entries(artifacts ?? {})) if (index?.scope?.checks?.includes?.(check)) kinds.add(kind);
 	}
+	// The findings of one target at a time: a report can hold many of both.
+	const byTarget = new Map();
+	for (const finding of findings) {
+		if (!byTarget.has(finding.targetId)) byTarget.set(finding.targetId, []);
+		byTarget.get(finding.targetId).push(finding);
+	}
 	const cells = [];
 	for (const entry of report.entries) {
+		const mine = byTarget.get(entry.id) ?? [];
 		const scopes = [...(entry.viewports ?? []).map((row) => ({ viewportId: row.id, row, artifacts: row.artifacts ?? {} })), { viewportId: null, row: null, artifacts: entry.artifacts ?? {} }];
 		for (const { viewportId, row, artifacts } of scopes) {
 			const selected = Object.entries(artifacts).filter(([kind, index]) => selects(kind, index, check, kinds));
@@ -61,8 +68,8 @@ export function exceptionCells(report, check) {
 			// viewport artifact with no `viewportId` counts for every viewport; at target scope only a finding with no
 			// `viewportId` of an artifact selected there.
 			const own = viewportId === null
-				? findings.filter((finding) => finding.targetId === entry.id && finding.viewportId == null && selected.some(([kind]) => kind === finding.artifact))
-				: findingsFor({ findings }, entry.id, { viewportId });
+				? mine.filter((finding) => finding.viewportId == null && selected.some(([kind]) => kind === finding.artifact))
+				: findingsFor({ findings: mine }, entry.id, { viewportId });
 			const open = own.filter((finding) => !findingIsExplained(report, finding));
 			const scoped = selected.some(([, index]) => Array.isArray(index?.scope?.checks)) || CHECKLESS.includes(check);
 			let group;

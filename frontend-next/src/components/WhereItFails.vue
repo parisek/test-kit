@@ -11,7 +11,7 @@ import { countParts } from '../state/exceptions-model.js';
 import { useSteps } from './use-steps.js';
 
 const PART = 50;
-const props = defineProps({ report: { type: Object, required: true }, item: { type: Object, required: true }, source: { type: String, default: null }, reportId: { type: String, default: null }, adjacent: { type: Boolean, default: false } });
+const props = defineProps({ report: { type: Object, required: true }, item: { type: Object, required: true }, toDecide: { type: Array, required: true }, source: { type: String, default: null }, reportId: { type: String, default: null }, adjacent: { type: Boolean, default: false } });
 const checks = computed(() => openChecks(props.report, props.item));
 const picked = ref(null);
 const current = computed(() => checks.value.find((row) => row.check === picked.value) ?? checks.value[0]);
@@ -26,7 +26,7 @@ async function more(event) {
 	await nextTick();
 	if (hadFocus && !button.isConnected) box.value?.focus();
 }
-const view = computed(() => whereView(props.report, current.value.check, { targetId: props.item.targetId, reportId: props.reportId, adjacent: props.adjacent }));
+const view = computed(() => whereView(props.report, current.value.check, { targetId: props.item.targetId, reportId: props.reportId, toDecide: props.toDecide, adjacent: props.adjacent }));
 const { facts, steps } = useSteps(() => props.report, view, () => props.source);
 const count = (n) => `${n} ${n === 1 ? 'finding' : 'findings'}`;
 </script>
@@ -44,7 +44,7 @@ const count = (n) => `${n} ${n === 1 ? 'finding' : 'findings'}`;
 			</PartList>
 		</template>
 		<p data-where-sentence><strong>{{ current.name }}</strong><template v-if="current.name !== current.check">{{ ' ' }}<span class="tk-record tk-muted">{{ current.check }}</span></template>. {{ view.sentence }}.</p>
-		<p class="tk-muted" data-where-counts><CountParts :parts="countParts({ counts: view.counts, outside: 0 })" /></p>
+		<p class="tk-muted" data-where-counts><CountParts :parts="countParts(view)" /></p>
 		<template v-if="view.rows.length">
 			<div ref="box" class="tk-table-box" tabindex="0" role="region" aria-label="Cells of the check, by viewport">
 				<table class="tk-atlas" data-where-grid>
@@ -63,6 +63,7 @@ const count = (n) => `${n} ${n === 1 ? 'finding' : 'findings'}`;
 			<p class="tk-muted" role="status" data-where-order>This item first, then the items with the most failing cells. Showing {{ Math.min(limit, view.rows.length) }} of {{ view.rows.length }}.</p>
 			<button v-if="view.rows.length > limit" type="button" class="tk-filter tk-button" data-where-more @click="more">Show {{ Math.min(PART, view.rows.length - limit) }} more</button>
 		</template>
+		<p v-else class="tk-muted" data-where-none>The report has no measured cell of this check.</p>
 		<h3>What is different where it fails</h3>
 		<DifferentFacts :facts="facts" :steps="steps"><p class="tk-muted" data-nothing-to-compare>Not in this report: the check needs a cell that fails and a cell that matches.</p></DifferentFacts>
 	</section>
