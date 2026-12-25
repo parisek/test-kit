@@ -5,8 +5,9 @@ import { execFileSync, spawnSync } from 'node:child_process';
 import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 
-const root = new URL('../../', import.meta.url).pathname;
+const root = fileURLToPath(new URL('../../', import.meta.url));
 const read = (file) => readFileSync(join(root, '.github/workflows', file), 'utf8');
 // The text of a job: from its key to the next job.
 function job(file, id) {
@@ -179,6 +180,8 @@ test('both jobs run the same step, name their status as themselves and keep the 
 		assert.equal(envOf(text, 'FORK'), '${{ github.event.pull_request.head.repo.full_name != github.repository }}');
 		assert.doesNotMatch(text, /continue-on-error/);
 	}
+	// Node is ready before the files of the pull request arrive, so nothing in them can take part in the setup.
+	for (const text of [...Object.values(JOBS), job('pr-fields.yml', 'pr-fields-check')]) assert.deepEqual([...text.matchAll(/uses: actions\/([a-z-]+)@/g)].map((m) => m[1]), ['setup-node', 'checkout']);
 	assert.equal(envOf(JOBS['owner-paths'], 'CHECK'), 'check-owner-paths.mjs');
 	assert.equal(envOf(JOBS['tier-3-gate'], 'CHECK'), 'tier3-gate.mjs');
 	assert.match(read('owner-paths.yml'), /^permissions:\n {2}contents: read\n {2}pull-requests: read\n {2}statuses: write\n\n/m);
