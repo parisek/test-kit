@@ -245,6 +245,11 @@ git -C "$T/run" config merge.default union; no_carry "a merge driver of the sett
 git -C "$T/run" config --unset merge.default
 mkdir -p "$T/home/git"; printf '[merge]\n\tdefault = union\n' > "$T/home/.gitconfig"
 HOME="$T/home" no_carry "a merge driver of the settings of the user does not count" 'src/ci.yml: the merge has a conflict'
+for name in "" text; do
+	printf '[merge "%s"]\n\tdriver = git merge-file --union %%A %%O %%B\n' "$name" > "$T/home/.gitconfig"
+	HOME="$T/home" no_carry "a merge driver with the name '$name' does not count" 'src/ci.yml: the merge has a conflict'
+done
+rm "$T/home/.gitconfig"
 GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=merge.default GIT_CONFIG_VALUE_0=union no_carry "a merge driver of the environment does not count" 'src/ci.yml: the merge has a conflict'
 echo 'src/ci.yml merge=union' > "$T/home/git/attributes"
 XDG_CONFIG_HOME="$T/home" no_carry "an attribute of the user does not count" 'src/ci.yml: the merge has a conflict'
@@ -439,7 +444,9 @@ setup "$GOOD" "$GOOD" "$M1"; jq '[.[1]]' "$T/carried.json" > "$T/late.json"; jq 
 [ "$rc" -eq 0 ] && grep -q 'is on the head .*, with its status' <<<"$out" && pass "carry: a carried comment above a record of the gate for the head does not hide it" || bad "carry: comment above the gate record (exit $rc): $out"
 # Another carry of the same head writes its comment and its status during the run. That is no run of the gate.
 for at in 1 comments 2 3; do
-	setup "$GOOD" "$OLD" "$M0"; GH_OTHER=$at carry --post; first=$rc; rm -f "$T/posted"; carry --post
+	setup "$GOOD" "$OLD" "$M0"; GH_OTHER=$at carry --post; first=$rc
+	[ "$at" != comments ] || { ! grep -q status "$T/posted" && pass "carry: the status that another carry just wrote is not written again"; } || bad "carry: a second status ($(paste -sd, "$T/posted"))"
+	rm -f "$T/posted"; carry --post
 	[ "$first$rc" = 00 ] && [ "$(newest)" = "success Codex: fits, carried from ${OLD:0:7} (base $M1, rules $M2)" ] && pass "carry: another carry at the same time is no run of the gate ($at)" || bad "carry: two carries, $at (exit $first, $rc, $(newest)): $out"
 done
 # Another refusal than the one of the cloud proxy.

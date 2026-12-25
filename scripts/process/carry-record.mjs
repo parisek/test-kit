@@ -196,8 +196,9 @@ const statusesOf = (sha) => allPages(`repos/{owner}/{repo}/commits/${sha}/status
 function treeDifferences({ reviewedBase, reviewed, base, sha }) {
 	// No attribute of the checkout counts, so no .gitattributes selects another merge driver. The same holds for the settings and
 	// the attributes of the machine and of the user. Not covered: .git/info/attributes of the clone, which git has no option for.
+	// No driver has the name in merge.default, so git takes its own merge of text. An empty name could belong to a driver.
 	const noAttributes = `--attr-source=${run('git', ['hash-object', '-t', 'tree', '--stdin'], { input: '' }).trim()}`;
-	const settings = ['merge.default=', 'merge.directoryRenames=conflict', 'merge.renames=true', 'merge.renameLimit=7000', 'merge.renormalize=false', 'core.attributesFile=/dev/null'].flatMap((setting) => ['-c', setting]);
+	const settings = ['merge.default=no-driver-of-carry-record', 'merge.directoryRenames=conflict', 'merge.renames=true', 'merge.renameLimit=7000', 'merge.renormalize=false', 'core.attributesFile=/dev/null'].flatMap((setting) => ['-c', setting]);
 	const merge = spawnSync('git', [...settings, noAttributes, 'merge-tree', '--write-tree', '--messages', '--name-only', '-z', `--merge-base=${reviewedBase}`, base, reviewed], { encoding: 'utf8', env: { ...process.env, GIT_ATTR_NOSYSTEM: '1' }, maxBuffer: 256 * 1024 * 1024 });
 	if (merge.status !== 0 && merge.status !== 1) throw new Error(`git merge-tree failed: ${merge.error?.message ?? merge.stderr}`);
 	// The tree, the paths with a conflict, an empty field, then the messages: a count, so many paths, a type and a text.
