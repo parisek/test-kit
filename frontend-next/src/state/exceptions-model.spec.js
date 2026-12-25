@@ -106,6 +106,13 @@ describe('Exceptions model (R10.44)', () => {
 		const [row] = exceptionRows(value).rows;
 		expect(placeView(value, row, row.places[0])).toMatchObject({ findings: '7 findings', messages: ['One', 'Two', 'Three'], more: '2 more messages of this check that the row does not show.' });
 	});
+	it('says how many layout differences have no finding (R9.13)', () => {
+		const value = { ...report(pages(['a', 'b']), []), findings: [{ id: 'l', targetId: 'a', viewportId: 'desktop', artifact: 'layout', message: 'A part differs.' }] };
+		value.entries[0].viewports[0].artifacts.layout = { state: 'complete', scope: { checks: ['layout'] }, diff: { kind: 'layout', findingsOmitted: 150 } };
+		const [row] = exceptionRows(value).rows;
+		expect(placeView(value, row, row.places[0]).findings).toBe('1 finding, 150 more differences have no finding in this report');
+		expect(row.places[0].item.change).toBe('1 finding, 150 more differences have no finding in this report');
+	});
 	it('says when the item holds findings of other checks (rule 6)', () => {
 		const other = { ...outline('a'), id: 'text-a', checkId: 'text-difference' };
 		const base = report(pages(['a', 'b']), [outline('a')]);

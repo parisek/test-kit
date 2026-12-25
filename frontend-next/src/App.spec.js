@@ -257,7 +257,7 @@ describe('Exceptions (R10.44)', () => {
 		expect(wrapper.find('[data-exceptions-sentence]').text()).toMatch(/^3 checks have an unexplained result\.\s+3 results were not measured\. Finished run lists them\.$/);
 		expect(wrapper.find('[data-finished-run]').attributes('href')).toBe('#r-rep2');
 		expect(wrapper.find('[data-newness=none]').text()).toContain('after --delta');
-		expect(wrapper.find('[data-position]').text()).toBe('1 of 3 exceptions · keys j and k, 1 to 4 on the item in focus');
+		expect(wrapper.find('[data-position]').text()).toBe('1 of 3 exceptions · keys j and k move between the checks, 1 to 4 act when the focus is on an item under Where it fails or in Decide');
 		// DESIGN.md "Color": a count above zero has its verdict color, a count of zero is muted.
 		expect(wrapper.find('[data-counts]').findAll('.tk-count').map((count) => [count.attributes('data-status'), /^0 /.test(count.text()) === (count.attributes('data-zero') === 'true')]))
 			.toEqual([['unexplained', true], ['explained', true], ['match', true], ['incomplete', true]]);

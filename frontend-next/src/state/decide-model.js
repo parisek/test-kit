@@ -1,7 +1,7 @@
 // Pure facts of the Finished run (R10.43, R4.4): the items of a report by class, the run sentence, the delta line
 // and "fixed since". An item is one scope of the report, as in the delta of R9.22: a target, a viewport (null for
 // an artifact at target scope, R9.9) and an artifact. Report data is untrusted: the view shows these values as text.
-import { artifactClass, artifactState, cellClass, cellState, findingIsExplained, findingsFor } from '../../../src/report/classify.js';
+import { artifactClass, artifactIndex, artifactState, cellClass, cellState, findingIsExplained, findingsFor } from '../../../src/report/classify.js';
 import { TARGET_SCOPE_ARTIFACTS } from '../../../src/report/catalog.js';
 import { ARTIFACT_LABELS } from './header-path.js';
 import { ARTIFACTS } from './route.js';
@@ -59,12 +59,18 @@ function looseScopes(report, target, scopes) {
 }
 
 const countFindings = (findings) => `${findings.length} ${findings.length === 1 ? 'finding' : 'findings'}`;
+// R9.13: the producer stops the findings of a layout artifact at a limit and counts the differences without a finding.
+export function findingsOmitted(target, viewportId, artifact) {
+	const omitted = target && artifact === 'layout' ? artifactIndex(target, viewportId, artifact)?.diff?.findingsOmitted : 0;
+	return Number.isInteger(omitted) && omitted > 0 ? omitted : 0;
+}
+export const omittedText = (omitted) => (omitted ? `${omitted} more ${omitted === 1 ? 'difference has' : 'differences have'} no finding in this report` : null);
 
 // What changed, in one short phrase: the pixel ratio of a screenshot, else the count of findings of the scope.
 function changeOf(report, target, scope) {
 	if (scope.artifact === 'screenshot' && typeof scope.row?.ratio === 'number') return `pixel difference ${formatRatio(scope.row.ratio)}`;
 	const findings = findingsFor(report, target.id, { viewportId: scope.viewportId, artifact: scope.artifact });
-	return findings.length ? countFindings(findings) : null;
+	return findings.length ? [countFindings(findings), omittedText(findingsOmitted(target, scope.viewportId, scope.artifact))].filter(Boolean).join(', ') : null;
 }
 
 /**

@@ -6,7 +6,7 @@ import { findingIsExplained } from '../../../src/report/classify.js';
 import { CHECKLESS, countCells, exceptionCells } from '../../../src/report/exceptions.js';
 import { MAX_NEAR_ITEMS, NEAR_ARTIFACT, NEAR_KINDS } from '../../../src/report/near.js';
 import { LENGTH } from '../../../src/layout/compare.js';
-import { runItems, typeLabel } from './decide-model.js';
+import { findingsOmitted, omittedText, runItems, typeLabel } from './decide-model.js';
 import { formatMeasure, metricLabel } from './layer-model.js';
 import { formatRatio } from './runs-model.js';
 import { titleOf } from './title.js';
@@ -130,7 +130,7 @@ export function placeView(report, row, place) {
 	return {
 		messages: messages.slice(0, MAX_MESSAGES),
 		more: more > 0 ? `${count(more, 'more message', 'more messages')} of this check that the row does not show.` : null,
-		findings: count(findings.length, 'finding', 'findings'),
+		findings: [count(findings.length, 'finding', 'findings'), omittedText(findingsOmitted(report.entries.find((entry) => entry.id === item.targetId), item.viewportId, item.artifact))].filter(Boolean).join(', '),
 		note: place.outside ? `outside the measured cells: ${STATE_TEXT[item.state] ?? 'not measured'}` : place.status ? STATUS_TEXT[place.status] : report.delta?.state === 'complete' ? 'no known change' : null,
 		others: others.length ? `This item also holds findings of other checks: ${[open ? `${open} unexplained` : null, others.length - open ? `${others.length - open} explained` : null].filter(Boolean).join(', ')}. The decision is for the whole item. A record action that covers only a part of its unexplained findings says so.` : null,
 	};

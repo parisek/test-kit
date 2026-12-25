@@ -50,6 +50,16 @@ describe('Decision group (R10.40, R10.41)', () => {
 		expect(groupOf([relative, { ...relative, id: 'text-2' }]).groups[0].note, 'one record covers both').toBeNull();
 		expect(groupOf([absolute, { ...absolute, id: 'bare', evidenceFingerprint: undefined }]).groups[0].note).toMatch(/^Allowlist entry covers 1 of the 2 /);
 	});
+	it('says that Record decision leaves out the differences without a finding (R9.13)', () => {
+		const diff = (extra) => ({ state: 'complete', diff: { kind: 'layout', ...extra } });
+		const of = (extra) => decisionGroup({ ...report, findings: [{ id: 'l1', targetId: 'home', viewportId: 'desktop', artifact: 'layout', part: 'hero', property: 'width', designFingerprint: HASH, message: 'x' }],
+			entries: report.entries.map((e) => ({ ...e, viewports: e.viewports.map((v) => ({ ...v, artifacts: { ...v.artifacts, layout: diff(extra) } })) })) }, { targetId: 'home', viewportId: 'desktop', artifact: 'layout' }, opts);
+		const cut = of({ findingsOmitted: 150 });
+		expect(cut.groups.slice(0, 2).map((g) => g.note)).toEqual(Array(2).fill('150 more differences have no finding in this report, so Record decision does not cover them.'));
+		expect(action(cut, 'decision-ok').lines.length).toBe(1);
+		expect(of({}).groups[0].note).toBeNull();
+		expect(of({ findingsOmitted: 'many' }).groups[0].note).toBeNull();
+	});
 	it('copies no allowlist line for a budget finding (R9.12: never explained)', () => {
 		const content = { targetId: 'home', viewportId: 'desktop', artifact: 'content' };
 		const budget = { ...report, findings: report.findings.map((f) => (f.checkId ? { ...f, checkId: 'lighthouse-budget', evidenceFingerprint: HASH } : f)) };

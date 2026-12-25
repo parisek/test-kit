@@ -8,7 +8,7 @@ import { PART, PROPERTY } from '../../../src/layout/compare.js';
 import { isHash } from '../../../src/rules/model.js';
 import { relativePath } from '../../../src/report/safe.js';
 import { buildRoute } from './route.js';
-import { evidenceRoute } from './decide-model.js';
+import { evidenceRoute, findingsOmitted, omittedText } from './decide-model.js';
 
 // R10.41: 1 to 160 ASCII characters, the first a letter, a digit, `_` or `@`, so a value never reads as a flag.
 const PLAIN_ID = /^[A-Za-z0-9_@][A-Za-z0-9._@-]{0,159}$/;
@@ -107,7 +107,8 @@ export function decisionGroup(report, item, { source = null, page = '', reportId
 			}).filter(Boolean) : []);
 			const reason = target && viewport ? 'No layout difference of this item has a part and a property that a command can name.' : unsafe;
 			const scope = coverage('Record decision', lines('report-only').length, 'a difference with a design value and no decision (R9.14)');
-			if (scope) { okNotes.push(scope); notOkNotes.push(scope); }
+			const cut = omittedText(findingsOmitted(entry, item.viewportId, item.artifact));
+			for (const note of [scope, cut ? `${cut}, so Record decision does not cover them.` : null].filter(Boolean)) { okNotes.push(note); notOkNotes.push(note); }
 			ok.push(action('decision-ok', 'Record decision… report-only', 'record-decision', lines('report-only'), reason, true));
 			notOk.push(action('decision-fix', 'Record decision… implement', 'record-decision', lines('implement'), reason, true));
 		} else {

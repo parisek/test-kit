@@ -129,7 +129,7 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onKey));
 					<p v-else-if="newness.state === 'incompatible'" class="tk-muted" data-newness="incompatible">What is new is not known: {{ newness.text }}</p>
 					<p v-else class="tk-muted" data-newness="none">What is new is not in this report. <code>after --delta</code> or <code>diff --since</code> adds the change against the previous run.</p>
 
-					<div class="tk-position"><p class="tk-muted" role="status" data-position>{{ current + 1 }} of {{ model.rows.length }} {{ model.rows.length === 1 ? 'exception' : 'exceptions' }}<template v-if="shortcuts"> · keys j and k, 1 to 4 on the item in focus</template></p><KeyHelp /></div>
+					<div class="tk-position"><p class="tk-muted" role="status" data-position>{{ current + 1 }} of {{ model.rows.length }} {{ model.rows.length === 1 ? 'exception' : 'exceptions' }}<template v-if="shortcuts"> · keys j and k move between the checks, 1 to 4 act when the focus is on an item under Where it fails or in Decide</template></p><KeyHelp /></div>
 					<div ref="list">
 						<PartList ref="rowList" :items="model.rows" data-exceptions>
 							<template #default="{ item }">
@@ -154,7 +154,7 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onKey));
 												</div>
 											</template>
 										</PartList>
-										<p v-if="item.counts.explained" class="tk-muted" data-explained-cells><span class="tk-count" data-status="explained">{{ item.counts.explained }}</span> {{ item.counts.explained === 1 ? 'cell is' : 'cells are' }} explained. <a :href="runHref" class="tk-text-link">Finished run</a> lists the explained results.</p>
+										<p v-if="item.counts.explained" class="tk-muted" data-explained-cells><span class="tk-count" data-status="explained">{{ item.counts.explained }}</span> {{ item.counts.explained === 1 ? 'cell is' : 'cells are' }} explained. <a :href="runHref" class="tk-text-link">Finished run</a> lists their items: under Explained, or under To decide when the item also has an unexplained result.</p>
 
 										<h3>What is different where it fails</h3>
 										<template v-if="facts">
@@ -181,7 +181,7 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onKey));
 						</PartList>
 					</div>
 				</template>
-				<p v-if="model.folded" class="tk-muted" data-folded><span class="tk-count" data-status="explained">{{ model.folded }}</span> {{ model.folded === 1 ? 'check has explained results and needs' : 'checks have explained results and need' }} no decision. <a :href="runHref">Finished run</a> lists them.</p>
+				<p v-if="model.folded" class="tk-muted" data-folded><span class="tk-count" data-status="explained">{{ model.folded }}</span> {{ model.folded === 1 ? 'check has explained results and needs' : 'checks have explained results and need' }} no decision. <a :href="runHref">Finished run</a> lists their items: under Explained, or under To decide when the item also has an unexplained result.</p>
 
 				<details class="tk-near" data-near @toggle="nearOpen = $event.target.open">
 					<summary>Near misses</summary>
