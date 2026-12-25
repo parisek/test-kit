@@ -439,6 +439,7 @@ describe('Finished run and keys (R10.43, R10.29)', () => {
 		const report = structuredClone(V4);
 		const [home] = report.entries;
 		home.viewports[0].warnings = { a: [], b: [{ code: 'LAZY_IMAGES_NOT_SWEPT', count: 2 }] };
+		home.viewports[0].artifacts.html = { state: 'failed', diagnostic: 'No HTML.' };
 		report.causes = [{ id: 'font', title: 'New <b>font</b>', known: false }];
 		report.findings[0].causeId = 'font';
 		serve(files(report));
@@ -448,6 +449,8 @@ describe('Finished run and keys (R10.43, R10.29)', () => {
 		expect(visual.find('[data-cause]').text(), 'report text stays text').toBe('Possible cause: New <b>font</b>');
 		expect(visual.find('[data-cell-warnings]').text()).toBe('Capture warnings: A: none · B: LAZY_IMAGES_NOT_SWEPT (2)');
 		expect(content.find('[data-cause]').exists()).toBe(false);
+		// A cell with an item that is not measured shows its warnings there too.
+		expect(wrapper.find('[data-not-measured] [data-cell-warnings]').text()).toContain('LAZY_IMAGES_NOT_SWEPT (2)');
 		// An image that does not load leaves no space.
 		await visual.find('[data-card-thumb] img').trigger('error');
 		expect(visual.find('[data-card-thumb]').exists()).toBe(false);

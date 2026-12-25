@@ -282,6 +282,7 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onKey));
 						<span>{{ item.title }} · <span class="tk-record">{{ placeText(item) }}</span></span>
 						<span class="tk-muted">{{ item.word }}</span>
 						<a v-if="evidence(item)" :href="evidence(item)">Open evidence</a>
+						<ItemNotes :report="report" :item="item" />
 					</li>
 				</ul>
 			</template>
@@ -290,7 +291,7 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onKey));
 			<p v-if="items.matchCells" class="tk-muted" data-folded>{{ items.matchCells }} match {{ items.matchCells === 1 ? 'cell is' : 'cells are' }} not listed.<template v-if="!adjacent && newest">{{ " " }}<a href="#tests" data-folded-tests>Open Tests</a> to see them by component.</template><template v-else-if="!adjacent && !testsKnown"></template><template v-else-if="!adjacent">{{ " " }}Tests shows the last finished run only; the viewport row of an item on its Evidence shows them.</template><template v-else>{{ " " }}This report has no Tests list; the viewport row of an item on its Evidence shows them.</template></p>
 			<p v-if="foldedOther" class="tk-muted" data-folded-other>{{ foldedOther }}<template v-if="!adjacent && newest">{{ " " }}<a href="#tests">Open Tests</a> to see them by component.</template><template v-else>{{ " " }}The viewport row and the types of an item on its Evidence show them.</template></p>
 
-			<p class="tk-muted" data-later>Not built yet on this screen: Run details and Exceptions. They arrive in the next steps of the 2.0 viewer.</p>
+			<p class="tk-muted" data-later>Not built yet on this screen: the capture warnings of a cell that is not listed, Run details and Exceptions. They arrive in the next steps of the 2.0 viewer.</p>
 			</div>
 			<!-- DESIGN.md Layout: the context column (22rem at the right; under the main column below 1024px). -->
 			<aside class="tk-context" aria-label="Run context" data-context>

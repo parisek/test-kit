@@ -7,6 +7,7 @@ import { cellWarningsText } from '../../../src/report/warnings.js';
 import { sameOriginUrl } from '../../../src/report/safe.js';
 import { standingFor } from '../../../src/standing/model.js';
 import { findingIsExplained } from '../../../src/rules/classify.js';
+import { findingBasis } from '../../../src/report/catalog.js';
 
 const targetOf = (report, item) => report.entries.find((entry) => entry.id === item.targetId) ?? null;
 
@@ -27,6 +28,11 @@ export function cardThumb(report, item, source) {
 	return { src, position: focus ? `${focus.x}% ${focus.y}%` : '0% 0%', alt: `${difference ? 'Difference' : 'Compared side'} of ${item.title} at ${item.viewportId}` };
 }
 
+// Only a known cause of a relative finding explains it (R7.3). A standing record, an allowlist entry (R9.12) and a layout
+// decision (R9.14) explain a finding too, but not through its cause.
+const causeExplains = (report, finding) => finding.artifact !== 'layout' && findingBasis(report, finding) !== 'absolute'
+	&& findingIsExplained({ ...report, standing: undefined }, finding);
+
 const MAX_CAUSES = 3;
 const CAUSE_TEXT = { explains: (name) => `Cause: ${name}`, recorded: (name) => `The recorded cause ${name} does not explain this difference`, possible: (name) => `Possible cause: ${name}` };
 /**
@@ -39,7 +45,7 @@ export function causeLines(report, item) {
 	for (const finding of item.findings ?? []) {
 		const cause = report.causes.find((entry) => entry.id === finding.causeId);
 		if (!cause) continue;
-		const kind = findingIsExplained(report, finding) ? 'explains' : cause.known === true ? 'recorded' : 'possible';
+		const kind = causeExplains(report, finding) ? 'explains' : cause.known === true ? 'recorded' : 'possible';
 		const key = `${kind}\u0000${cause.id}`;
 		if (!groups.has(key)) groups.set(key, { kind, name: cause.title ?? cause.id, count: 0 });
 		groups.get(key).count += 1;
@@ -62,7 +68,7 @@ export function standingNotes(report, item) {
 	let count = 0;
 	for (const finding of item.findings ?? []) {
 		const entry = standingFor(report, finding);
-		if (!entry || findingIsExplained({ ...report, standing: undefined }, finding)) continue;
+		if (!entry || causeExplains(report, finding)) continue;
 		count += 1;
 		found.set(entry.id, { id: entry.id, line: `ratio ${percent(entry.ratio)} of max ${percent(entry.maxRatio)}`, cause: entry.cause, reason: entry.reason, owner: entry.owner, ref: entry.ref, due: entry.status === 'due' });
 	}

@@ -40,6 +40,14 @@ describe('cause of an item', () => {
 		expect(causeLines(scoped, item([finding({ causeId: 'c1' })]))).toEqual(['The recorded cause New font does not explain this difference']);
 		expect(causeLines(report({ causes }), item([finding({ causeId: 'c2' })]))).toEqual(['Possible cause: c2']);
 	});
+	it('never says that a cause explains what a standing record or an allowlist entry explains (R7.3, R9.12)', () => {
+		const standing = [{ id: 's1', kind: 'update', sideA: 'local', sideB: 'stage', targetId: 'home', viewportId: 'desktop', artifact: 'screenshot', maxRatio: 4, cause: 'fluid-type', reason: 'Decided', ref: 'ADR 7', owner: 'team', status: 'active', ratio: 3.1 }];
+		expect(causeLines(report({ causes, standing }), item([finding({ causeId: 'c2' })]))).toEqual(['Possible cause: c2']);
+		expect(causeLines(report({ causes: [{ ...causes[0], acceptance: 'recorded-evidence' }], standing }), item([finding({ causeId: 'c1' })]))).toEqual(['The recorded cause New font does not explain this difference']);
+		const absolute = report({ causes, checks: { lint: { basis: 'absolute', layer: 'package', title: 'Lint' } } });
+		expect(causeLines(absolute, item([finding({ causeId: 'c1', checkId: 'lint', artifact: 'content', runId: 'b' })]))).toEqual(['The recorded cause New font does not explain this difference']);
+		expect(causeLines(report({ causes }), item([finding({ causeId: 'c1', artifact: 'layout' })]))).toEqual(['The recorded cause New font does not explain this difference']);
+	});
 	it('counts the findings that name a cause, and says nothing without one', () => {
 		expect(causeLines(report({ causes }), item([finding({ causeId: 'c2' }), finding({ id: 'f2' })]))).toEqual(['Possible cause: c2 (1 of 2 findings)']);
 		expect(causeLines(report({ causes }), item())).toBeNull();
