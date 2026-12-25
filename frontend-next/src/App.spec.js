@@ -245,6 +245,10 @@ describe('Finished run and keys (R10.43, R10.29)', () => {
 		expect(wrapper.find('header [data-key-help-open]').exists(), 'the key help sits on the screen, not in the header').toBe(false);
 		expect(wrapper.find('[data-later]').text()).toContain('Not built yet on this screen');
 		expect(wrapper.find('[data-context] [data-fixed-none]').text()).toBe('Fixed since: nothing.');
+		// DESIGN.md "Layout": run details close the context column.
+		const details = wrapper.find('[data-context] > :last-child');
+		expect(details.attributes('data-run-details')).toBe('');
+		expect(details.findAll('[data-run-facts] [data-run-id]').map((run) => run.text())).toEqual([V4.pair.aRunId, V4.pair.bRunId]);
 		wrapper.unmount();
 	});
 	it('lists fixed items with the baseline flag and folds the matching scopes', async () => {
