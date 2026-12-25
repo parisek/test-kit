@@ -988,10 +988,10 @@ describe('running run (R10.24, R10.27)', () => {
 		else expect(wrapper.find('[data-slower-rest]').text()).toMatch(/not measured|no median yet/);
 		wrapper.unmount();
 	});
-	const followEvidence = async (wrapper) => {
-		window.location.hash = wrapper.find('[data-screen=run] [data-open-evidence]').attributes('href');
+	const follow = async (wrapper, screen) => {
+		window.location.hash = wrapper.find(`[data-screen=run] ${screen === 'evidence' ? '[data-open-evidence]' : '[data-exceptions-link]'}`).attributes('href');
 		window.dispatchEvent(new Event('hashchange'));
-		await vi.waitFor(() => expect(wrapper.find('[data-screen=evidence]').exists()).toBe(true));
+		await vi.waitFor(() => expect(wrapper.find(`[data-screen=${screen}]`).exists()).toBe(true));
 	};
 	it.each([
 		['names another run', (text) => ({ status: 200, text: async () => text })],
@@ -1013,11 +1013,13 @@ describe('running run (R10.24, R10.27)', () => {
 		expect(wrapper.find('[data-screen=run] .tk-result-title').text()).toBe('The run');
 		expect(wrapper.find('[data-run-result] [data-state=error]').exists()).toBe(false);
 		// The card opens the evidence of the content that it showed (principle 1).
-		await followEvidence(wrapper);
+		await follow(wrapper, 'evidence');
 		expect(wrapper.findComponent({ name: 'EvidenceView' }).props('entry').report.pair.bRunId).toBe('run9');
 		wrapper.unmount();
 	});
-	it.each(['ready', 'late'])('opens the evidence of the content that Run review shows, with a %s read of another run under the same report id (R10.24)', async (first) => {
+	it.each([
+		['Evidence', 'evidence', 'ready'], ['Evidence', 'evidence', 'late'], ['Exceptions', 'exceptions', 'ready'], ['Exceptions', 'exceptions', 'late'],
+	])('opens %s (%s) with the content that Run review shows, with a %s read of another run under the same report id (R10.24)', async (_, screen, first) => {
 		const row = { ...INDEX.reports[0], id: 'rep9', path: 'reports/rep9/report.json', createdAt: new Date(Date.now() + 1000).toISOString() };
 		const named = (runId) => JSON.parse(JSON.stringify(V4).replaceAll(`"${V4.pair.bRunId}"`, `"${runId}"`));
 		const served = { 'index.json': { ...index, runs: [], reports: [row] }, 'runs/run9/progress.json': progress({ state: 'complete', current: null }), 'reports/rep9/report.json': named('run8') };
@@ -1032,11 +1034,11 @@ describe('running run (R10.24, R10.27)', () => {
 		window.location.hash = '#run/run9';
 		window.dispatchEvent(new Event('hashchange'));
 		await vi.waitFor(() => expect(wrapper.find('[data-screen=run] [data-card]').exists()).toBe(true));
-		await followEvidence(wrapper);
+		await follow(wrapper, screen);
 		endFirst?.({ status: 200, text: async () => JSON.stringify(named('run8')) });
 		await flushPromises();
-		expect(wrapper.find('[data-screen=evidence]').exists()).toBe(true);
-		expect(wrapper.findComponent({ name: 'EvidenceView' }).props('entry').report.pair.bRunId).toBe('run9');
+		expect(wrapper.find(`[data-screen=${screen}]`).exists()).toBe(true);
+		expect(wrapper.findComponent({ name: screen === 'evidence' ? 'EvidenceView' : 'ExceptionsView' }).props('entry').report.pair.bRunId).toBe('run9');
 		wrapper.unmount();
 	});
 	it('opens no cards of another run from the link of a report that cannot be read (R10.24)', async () => {
