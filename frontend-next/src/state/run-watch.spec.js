@@ -91,7 +91,7 @@ describe('createRunWatch (R10.24)', () => {
 	it('waits for the report of an after run: the newest newer report that names the run', async () => {
 		const h = harness({
 			files: { 'runs/run1/progress.json': progress({ state: 'complete' }) },
-			reports: { rep3: { pair: { bRunId: 'other' } }, rep2: { pair: { bRunId: 'run1' } } },
+			reports: { rep3: { schemaVersion: 4, pair: { bRunId: 'other' } }, rep2: { schemaVersion: 4, pair: { bRunId: 'run1' } } },
 		});
 		h.state.index = { reports: [], runs: [] };
 		h.watch.track(['run1']);
@@ -110,7 +110,7 @@ describe('createRunWatch (R10.24)', () => {
 		expect(h.pending()).toEqual([]);
 	});
 	it('takes the newest report of the run when its first read failed, with the next index read', async () => {
-		const reports = { rep2: { pair: { bRunId: 'run1' } }, rep3: null };
+		const reports = { rep2: { schemaVersion: 4, pair: { bRunId: 'run1' } }, rep3: null };
 		const h = harness({ files: { 'runs/run1/progress.json': progress({ state: 'complete' }) }, reports });
 		h.state.index = { reports: [
 			{ id: 'rep3', available: true, createdAt: '2026-12-18T09:45:00.000Z' },
@@ -122,16 +122,28 @@ describe('createRunWatch (R10.24)', () => {
 		h.watch.indexRead('run1');
 		await settle();
 		expect(h.state.runReport.run1, 'still unread, so the found one stays').toBe('rep2');
-		reports.rep3 = { pair: { bRunId: 'run1' } };
+		reports.rep3 = { schemaVersion: 4, pair: { bRunId: 'run1' } };
 		h.watch.indexRead('run1');
 		await settle();
 		expect(h.state.runReport.run1).toBe('rep3');
 		expect(h.reads.filter((path) => path === 'report:rep2'), 'the found report is not read again').toHaveLength(1);
 		expect(h.pending()).toEqual([]);
 	});
+	it('goes on to the next report when a legacy report names the run only before it is adapted (R10.24, R9.1)', async () => {
+		const reports = { rep2: { schemaVersion: 4, pair: { bRunId: 'run1' } }, rep3: { pair: { bRunId: 'run1' }, entries: [] } };
+		const h = harness({ files: { 'runs/run1/progress.json': progress({ state: 'complete' }) }, reports });
+		h.state.index = { reports: [
+			{ id: 'rep3', available: true, createdAt: '2026-12-18T09:45:00.000Z' },
+			{ id: 'rep2', available: true, createdAt: '2026-12-18T09:44:00.000Z' },
+		], runs: [] };
+		h.watch.track(['run1']);
+		await settle();
+		expect(h.reads).toContain('report:rep3');
+		expect(h.state.runReport.run1).toBe('rep2');
+	});
 	it('finishes a slow read of a newer report although the index is read again in between', async () => {
 		let end = null;
-		const reports = { rep2: { pair: { bRunId: 'run1' } } };
+		const reports = { rep2: { schemaVersion: 4, pair: { bRunId: 'run1' } } };
 		const h = harness({ files: { 'runs/run1/progress.json': progress({ state: 'complete' }) }, reports });
 		const row = (id, minute) => ({ id, available: true, createdAt: `2026-12-18T09:${minute}:00.000Z` });
 		h.state.index = { reports: [row('rep2', 44)], runs: [] };
@@ -143,18 +155,18 @@ describe('createRunWatch (R10.24)', () => {
 		await settle();
 		h.watch.indexRead('run1');
 		await settle();
-		end({ pair: { bRunId: 'run1' } });
+		end({ schemaVersion: 4, pair: { bRunId: 'run1' } });
 		await settle();
 		expect(h.state.runReport.run1).toBe('rep3');
 		expect(h.reads.filter((path) => path === 'report:rep3')).toHaveLength(1);
 	});
 	it('forgets an invalid report that names another run after it is read again', async () => {
-		const reports = { rep2: { pair: { bRunId: 'run1' } } };
+		const reports = { rep2: { schemaVersion: 4, pair: { bRunId: 'run1' } } };
 		const h = harness({ files: { 'runs/run1/progress.json': progress({ state: 'complete' }) }, reports });
 		h.state.index = { reports: [{ id: 'rep2', available: true, createdAt: '2026-12-18T09:44:00.000Z' }], runs: [] };
 		h.watch.track(['run1']);
 		await settle();
-		reports.rep2 = { pair: { bRunId: 'other' } };
+		reports.rep2 = { schemaVersion: 4, pair: { bRunId: 'other' } };
 		h.watch.reportInvalid('run1');
 		await settle();
 		expect(h.state.runReport.run1 ?? null).toBe(null);
@@ -163,7 +175,7 @@ describe('createRunWatch (R10.24)', () => {
 	it('reaches a matching report behind more than 20 newer reports that cannot be read', async () => {
 		const h = harness({
 			files: { 'runs/run1/progress.json': progress({ state: 'complete' }) },
-			reports: { old: { pair: { bRunId: 'run1' } } },
+			reports: { old: { schemaVersion: 4, pair: { bRunId: 'run1' } } },
 		});
 		const unread = Array.from({ length: 25 }, (_, i) => ({ id: `u${i}`, available: true, createdAt: `2026-12-18T10:${String(59 - i).padStart(2, '0')}:00.000Z` }));
 		h.state.index = { reports: [...unread, { id: 'old', available: true, createdAt: '2026-12-18T09:41:00.000Z' }], runs: [] };
@@ -191,7 +203,7 @@ describe('createRunWatch (R10.24)', () => {
 		expect(h.state.progress.run1).toMatchObject({ lastCell: { cell, done: 1 }, progress: { view: 'failed', current: null } });
 	});
 	it('reads a rejected report only once and reads nothing while hidden', async () => {
-		const h = harness({ files: { 'runs/run1/progress.json': progress({ state: 'complete' }) }, reports: { rep3: { pair: { bRunId: 'other' } } } });
+		const h = harness({ files: { 'runs/run1/progress.json': progress({ state: 'complete' }) }, reports: { rep3: { schemaVersion: 4, pair: { bRunId: 'other' } } } });
 		h.state.index = { reports: [{ id: 'rep3', available: true, createdAt: '2026-12-18T09:45:00.000Z' }], runs: [] };
 		h.watch.track(['run1']);
 		await settle();
