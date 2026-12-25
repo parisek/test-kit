@@ -141,7 +141,7 @@ const timeOf = (reportId) => {
 				<template v-else>
 					<p class="tk-muted">Measured in the server HTML. A component that only script adds after the load is not listed.</p>
 					<section v-for="side in view.where" :key="side.key" :data-side="side.key">
-						<h2>{{ side.label }}: <template v-if="!side.pagesMeasured && !side.targets">not measured</template><template v-else>{{ side.pagesUnmeasured ? 'at least ' : '' }}{{ side.targets }} {{ side.targets === 1 ? 'page' : 'pages' }}</template></h2>
+						<h2>{{ side.label }}: <template v-if="side.pagesUnmeasured && !side.pagesMeasured && !side.targets">not measured</template><template v-else>{{ side.pagesUnmeasured ? 'at least ' : '' }}{{ side.targets }} {{ side.targets === 1 ? 'page' : 'pages' }}</template></h2>
 						<ul v-if="side.used.length" class="tk-plain-list">
 							<li v-for="item in side.used" :key="`${item.targetId}-${item.viewportId}`">
 								<a v-if="item.href" :href="item.href" class="tk-record">{{ item.targetId }}</a>

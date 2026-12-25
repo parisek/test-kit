@@ -31,17 +31,23 @@ const base = () => ({ screen: 'tests', filter: props.route.filter, viewport: vie
 const hrefOf = (fields) => buildRoute({ ...base(), ...fields }) ?? '#tests';
 function go(event, fields) {
 	event.preventDefault();
-	// A dropped search does not stay in the field after another change.
-	search.value = props.route.q ?? '';
-	searchDropped.value = false;
+	// A click from the search field fires `change` first: the notice of that search stays, and the next change clears it.
+	if (!droppedNow) searchDropped.value = false;
+	droppedNow = false;
 	emit('query', hrefOf(fields));
 }
 // A search that fails the part rules of R10.14 is dropped with a notice; the filter and the viewport stay (R10.63).
 const searchDropped = ref(false);
+let droppedNow = false;
 function onSearch() {
 	const q = search.value.trim() || null;
+	// Enter fires `change` and `submit`: the second one has nothing new, so it keeps the notice of the first.
+	if (q === ((props.route.q ?? '').trim() || null)) return;
 	const href = buildRoute({ ...base(), q });
 	searchDropped.value = href === null;
+	droppedNow = searchDropped.value;
+	// The field shows the search in use, never the dropped text.
+	if (searchDropped.value) search.value = '';
 	// The filter and the viewport stay; only the search is dropped.
 	emit('query', href ?? hrefOf({ q: null }));
 }

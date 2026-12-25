@@ -235,6 +235,9 @@ describe('the Live page (R10.17, R10.70, R10.71, R10.76)', () => {
 		expect(wrapper.findAll('[data-live-comparison] .tk-skeleton')).toHaveLength(1);
 		expect(wrapper.findAll('[data-live-panel] .tk-skeleton')).toHaveLength(4);
 		expect(wrapper.find('[data-live-panel]').text()).not.toContain('no comparison');
+		// An older walk without this cell says nothing about the report that is still read.
+		await wrapper.setProps({ history: { status: 'ready', history: [{ reportId: RID, gap: true }] } });
+		expect(wrapper.find('[data-live-comparison]').text()).toBe('Reading the reports.');
 		wrapper.unmount();
 	});
 
