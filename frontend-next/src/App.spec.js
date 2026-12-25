@@ -1749,14 +1749,29 @@ describe('Site layers (R10.80 to R10.86)', () => {
 		store.unmount();
 	});
 	it('reads a sidecar that failed again when the person opens the layer again (R10.81)', async () => {
-		const sidecars = {};
+		const sidecars = { [SRC]: sidecar };
+		const timers = vi.spyOn(window, 'setInterval');
 		const calls = serveAll({ 'index.json': index, [`reports/${ONE}/report.json`]: withContrast() }, sidecars);
+		const base = fetch;
+		let offline = true;
+		vi.stubGlobal('fetch', vi.fn((path, options) => {
+			if (!offline || !String(path).endsWith(SRC)) return base(path, options);
+			calls.push(path);
+			return Promise.reject(new TypeError('offline'));
+		}));
 		const wrapper = await open('#layer/contrast');
 		const go = async (hash) => { window.location.hash = hash; await new Promise((ok) => setTimeout(ok, 20)); await settle(wrapper); };
 		const reads = () => calls.filter((path) => String(path).endsWith(SRC)).length;
 		await settle(wrapper);
 		expect(wrapper.find('[data-not-read]').text()).toContain('1 contrast sidecar not read');
-		sidecars[SRC] = sidecar;
+		// A check of the index is no opening of the layer, also when the list of reports changes.
+		index.reports.unshift({ ...index.reports[0], id: '2026-12-31T10-00-00-000Z-1-abcdef0', path: 'reports/2026-12-31T10-00-00-000Z-1-abcdef0/report.json' });
+		await timers.mock.calls.find(([, ms]) => ms === 30000)[0]();
+		await settle(wrapper);
+		index.reports.shift();
+		timers.mockRestore();
+		expect(reads()).toBe(1);
+		offline = false;
 		await go('#tests');
 		expect(reads()).toBe(1);
 		await go('#layer/contrast');

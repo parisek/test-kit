@@ -19,7 +19,7 @@ import { lastFinished } from '../../src/report/atlas.js';
 import { artifactIndex } from '../../src/report/classify.js';
 import { resolveItem, targetOf } from './state/evidence-model.js';
 import { SIDECAR_LAYERS } from './state/layer-model.js';
-import { sidecarReader } from './state/sidecar.js';
+import { layerReader, sidecarReader } from './state/sidecar.js';
 import { holdsComponent } from './state/component-model.js';
 import { headerPath } from './state/header-path.js';
 import { chipText, reportCandidates, runningRunId } from './state/progress.js';
@@ -177,30 +177,28 @@ const itemHistory = computed(() => {
 	return layerReport.value ? { status: 'ready', history: [layerReport.value], reportsOmitted: 0 } : null;
 });
 // R10.81, R10.82: the sidecars of a layer, read once for a report, when the person opens the layer or its column.
-async function readLayer(layer) {
+// The files that were read stay here for a second read of the same report and layer.
+let readSidecars = { key: null, known: new Map() };
+async function readLayer(layer, again = false) {
 	const source = layerReport.value;
 	if (!source || !SIDECAR_LAYERS.includes(layer)) return;
 	const { reportId, report } = source;
 	const last = state.layers?.reportId === reportId ? state.layers[layer] : null;
-	// A read that failed is read again when the person opens the layer again. A sidecar past the bound is not a failed read.
-	if (last && !(last.status === 'ready' && last.failed)) return;
+	// A layer with a failed read is read again only when the person opens it again (`again`), never on a new index.
+	if (last && !(again && last.status === 'ready' && last.failed)) return;
 	dispatch('layer-loading', { reportId, layer });
 	// R10.81: a contrast sidecar is read only from a report that the index of the store viewer passed. Nothing checked an
 	// adjacent report.json, so the page asks for none and says that the data is not served.
 	if (state.adjacent && layer === 'contrast') { dispatch('layer-read', { reportId, layer, values: new Map() }); return; }
 	const base = new URL(reportId === '' ? 'report.json' : `reports/${reportId}/report.json`, window.location.href).href;
-	const reader = sidecarReader(base);
-	let failed = false;
-	const values = await readLayerSidecars(report, layer, async (src, limits) => {
-		try { return await reader(src, limits); } catch (problem) {
-			if (!limits.budget.over) failed = true;
-			throw problem;
-		}
-	});
-	dispatch('layer-read', { reportId, layer, values, failed });
+	const key = JSON.stringify([reportId, layer]);
+	if (readSidecars.key !== key) readSidecars = { key, known: new Map() };
+	const reader = layerReader(sidecarReader(base), readSidecars.known);
+	const values = await readLayerSidecars(report, layer, reader.read);
+	dispatch('layer-read', { reportId, layer, values, failed: reader.failed() });
 }
-// One getter for each value: a new array on each check of the index would read a failed sidecar again and again.
-watch([() => state.route.screen, () => state.route.id, () => layerReport.value?.reportId], ([screen, id]) => { if (screen === 'layer') readLayer(id); }, { immediate: true });
+// One getter for each value: a getter of a new array calls the watcher on each check of the index.
+watch([() => state.route.screen, () => state.route.id, () => layerReport.value?.reportId], ([screen, id], [screenBefore, idBefore]) => { if (screen === 'layer') readLayer(id, screen !== screenBefore || id !== idBefore); }, { immediate: true });
 // R10.7: a screen that changes its own address asks here. pushState and replaceState fire no hashchange, so the action
 // `hash` follows each of them.
 // R10.63: a change of filter, viewport or search replaces the history entry. R10.17 item 5: a change on Live adds one.
