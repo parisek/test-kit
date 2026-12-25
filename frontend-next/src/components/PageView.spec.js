@@ -82,3 +82,13 @@ describe('Page screen (R10.65)', () => {
 		expect(view.find('.tk-slower').text()).toBe('slower than usual');
 	});
 });
+
+describe('The tabs of Page', () => {
+	it('leaves a key with a modifier to the browser', async () => {
+		const view = show();
+		const press = async (init) => { await view.find('[data-tabs]').trigger('keydown', { key: 'ArrowRight', ...init }); return view.find('[aria-selected=true]').attributes('data-tab'); };
+		expect(await press({ altKey: true })).toBe('structure');
+		expect(await press({ metaKey: true })).toBe('structure');
+		expect(await press({})).toBe('tests');
+	});
+});

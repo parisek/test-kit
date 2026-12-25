@@ -26,16 +26,21 @@ const view = computed(() => (ready.value ? testsView(props.history.history, prop
 const unread = computed(() => (ready.value ? unreadNewer(props.index, props.history.history) : []));
 const search = ref(props.route.q ?? '');
 watch(() => props.route.q, (value) => { search.value = value ?? ''; });
-const hrefOf = (fields) => buildRoute({ screen: 'tests', filter: props.route.filter, viewport: props.route.viewport, q: props.route.q, ...fields }) ?? '#tests';
+// The links carry the viewport that shows: an id that the run does not have leaves with the next change.
+const base = () => ({ screen: 'tests', filter: props.route.filter, viewport: view.value ? view.value.viewportId : props.route.viewport, q: props.route.q });
+const hrefOf = (fields) => buildRoute({ ...base(), ...fields }) ?? '#tests';
 function go(event, fields) {
 	event.preventDefault();
+	// A dropped search does not stay in the field after another change.
+	search.value = props.route.q ?? '';
+	searchDropped.value = false;
 	emit('query', hrefOf(fields));
 }
 // A search that fails the part rules of R10.14 is dropped with a notice; the filter and the viewport stay (R10.63).
 const searchDropped = ref(false);
 function onSearch() {
-	const q = search.value === '' ? null : search.value;
-	const href = buildRoute({ screen: 'tests', filter: props.route.filter, viewport: props.route.viewport, q });
+	const q = search.value.trim() || null;
+	const href = buildRoute({ ...base(), q });
 	searchDropped.value = href === null;
 	// The filter and the viewport stay; only the search is dropped.
 	emit('query', href ?? hrefOf({ q: null }));
@@ -82,7 +87,7 @@ const shownCount = computed(() => (view.value ? view.value.rows.length + view.va
 			<p v-for="item in unread" :key="item.id" class="tk-notice" role="status" data-unread>The report of <span v-if="item.createdAt" class="tk-record" :title="item.createdAt">{{ clockTime(item.createdAt) }}</span><span v-else class="tk-record">{{ item.id }}</span> could not be read. This shows an older run.</p>
 			<p v-if="history.reportsOmitted" class="tk-notice" role="status" data-omitted>{{ history.reportsOmitted }} older {{ history.reportsOmitted === 1 ? 'report was' : 'reports were' }} not read: the history reads at most 64 MiB of reports.</p>
 			<p v-if="view.olderGaps" class="tk-muted" data-older-gaps>{{ view.olderGaps }} older {{ view.olderGaps === 1 ? 'report' : 'reports' }} of the history could not be read. {{ view.olderGaps === 1 ? 'It counts' : 'They count' }} in no median and in no filter.</p>
-			<p v-if="view.viewportUnknown" class="tk-notice" role="status" data-viewport-unknown>The last finished run has no viewport of that name. All viewports show instead.</p>
+			<p v-if="view.viewportUnknown" class="tk-notice" role="status" data-viewport-unknown>The last finished run has no viewport <span class="tk-record">{{ route.viewport }}</span>. All viewports show instead.</p>
 
 			<div v-if="view.project.length" class="tk-project" data-project>
 				<span class="tk-muted">Project</span>

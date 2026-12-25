@@ -31,6 +31,8 @@ watch(() => view.value?.missing, (missing) => { if (missing) emit('missing', pro
 const unread = computed(() => (ready.value ? unreadNewer(props.index, props.history.history) : []));
 // The 1.x tabs component (DESIGN.md): arrow keys, Home and End move between the tabs.
 function tabKey(event) {
+	// A key with a modifier belongs to the browser: Alt and the left arrow go back.
+	if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
 	const keys = TABS.map(([key]) => key);
 	const at = keys.indexOf(tab.value);
 	const next = { ArrowRight: at + 1, ArrowLeft: at - 1, Home: 0, End: keys.length - 1 }[event.key];
@@ -96,7 +98,7 @@ const STATE_WORD = { 'not-recorded': 'not recorded' };
 												<template v-if="item.result">
 													<span class="tk-verdict" :data-status="item.result.view.status"><span class="tk-dot" aria-hidden="true"></span>{{ item.result.view.word }}</span>
 													<span v-if="item.result.view.incomplete" class="tk-incomplete" :title="item.result.view.incomplete"> incomplete</span>
-													<span v-if="item.result.byPrefix" class="tk-muted" title="matched by the prefix ID--; it can be a variant or another component"> by prefix</span>
+													<span v-if="item.result.byPrefix" class="tk-muted" :title="`matched by the prefix ${item.id}--; it can be a variant or another component`"> by prefix</span>
 												</template>
 												<span v-else class="tk-muted">not tested in this run</span>
 											</td>

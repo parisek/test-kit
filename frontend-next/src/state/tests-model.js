@@ -131,7 +131,7 @@ export function testsView(history, { filter = null, viewport = null, q = null } 
 			designCheck: row.kind === 'component' ? hasDesignCheck(history, row.targetId) : true,
 		};
 	});
-	const needle = typeof q === 'string' ? q.toLowerCase() : '';
+	const needle = typeof q === 'string' ? q.trim().toLowerCase() : '';
 	const kept = rows.filter((row) => {
 		if (needle && !searchable(row.targetId).includes(needle) && !searchable(row.title).includes(needle)) return false;
 		if (filter === 'not-selected') return row.cells.some((item) => item.view.kind === 'not-selected');

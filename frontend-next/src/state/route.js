@@ -55,6 +55,7 @@ export const NOTICES = {
 	layer: 'The link names an unknown layer. Tests opens instead.',
 	layerReport: 'The link names an unknown layer. The report opens instead.',
 	adjacent: 'This viewer shows one report. It has no run list and no tests. The report opens instead.',
+	testsPart: 'The link has a part that Tests does not have. Tests opens instead.',
 	filter: 'The link names an unknown filter. Everything shows instead.',
 	search: 'The search of the link is not plain text. It is not used.',
 	// R10.14: a typed search goes into the hash, and the hash never carries a URL.
@@ -200,7 +201,8 @@ export function parseRoute(hash, options) {
 	}
 	let result;
 	if (head === 'tests') {
-		if (segments.length !== 1) return home(NOTICES.unknown);
+		// Tests is the nearest valid level (R10.26).
+		if (segments.length !== 1) return route('tests', { notice: NOTICES.testsPart });
 		return parseTests(query);
 	}
 	if (head === 'runs') {
