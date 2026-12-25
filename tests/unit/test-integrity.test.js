@@ -167,10 +167,12 @@ test('the workflow checks the head commit itself and runs again for a new base',
 	assert.match(workflow, /^ {10}git cat-file -e "\$BASE_SHA\^\{commit\}" 2>\/dev\/null \|\| git fetch --quiet origin "\$BASE_SHA"\n[^]*git show "\$BASE_SHA:/m);
 	const types = /^ {4}types: \[(.+)\]$/m.exec(workflow)[1].split(', ');
 	assert.deepEqual(types.sort(), ['edited', 'labeled', 'opened', 'reopened', 'synchronize', 'unlabeled']);
+	// Node is ready before the files of the pull request arrive, so nothing in them can take part in the setup.
+	assert.deepEqual([...workflow.matchAll(/uses: actions\/([a-z-]+)@/g)].map((m) => m[1]), ['setup-node', 'checkout']);
 });
 
 const hasGit = spawnSync('git', ['--version']).status === 0;
-test('a .gitattributes file cannot hide an added skip', { skip: hasGit ? false : 'needs git' }, (t) => {
+test('a .gitattributes file or a git setting cannot hide an added skip', { skip: hasGit ? false : 'needs git' }, (t) => {
 	const dir = mkdtempSync(join(tmpdir(), 'test-integrity-'));
 	t.after(() => rmSync(dir, { recursive: true, force: true }));
 	// Without the environment of the caller: GIT_DIR of a hook or a rebase would lead git to the real repository.
@@ -192,9 +194,15 @@ test('a .gitattributes file cannot hide an added skip', { skip: hasGit ? false :
 	const same = commit({ '.gitattributes': '*.test.js -diff\n' });
 	assert.equal(check(base, same).status, 0);
 	const head = commit({ 'tests/unit/a.test.js': "test.skip('a', () => {});\n" });
-	const { status, stdout } = check(base, head);
-	assert.equal(status, 1);
-	assert.match(stdout, /a\.test\.js:1 adds skip/);
+	const plain = commit({ '.gitattributes': '' });
+	const converted = commit({ '.gitattributes': '*.test.js diff=x\n' });
+	for (const [tip, setting] of [[head, ''], [plain, '[diff]\n\texternal = true'], [plain, '[diff]\n\tnoprefix = true'], [converted, '[diff "x"]\n\ttextconv = true']]) {
+		git('checkout', '-q', tip);
+		writeFileSync(join(dir, '.gitconfig'), setting);
+		const { status, stdout } = check(base, tip);
+		assert.equal(status, 1, setting);
+		assert.match(stdout, /a\.test\.js:1 adds skip/);
+	}
 });
 
 test('the script checks also when its path holds a symbolic link', (t) => {
