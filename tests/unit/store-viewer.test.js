@@ -117,6 +117,20 @@ test('an a11y sidecar that fails the file rules makes the report unavailable (R1
   assert.deepEqual([paths.good, paths.limit, paths.link], ['reports/good/report.json', 'reports/limit/report.json', null]);
 });
 
+test('the index checks every a11y sidecar of a large report (R10.81)', async t => {
+  const f = await fixture(t);
+  await f.addReport('many');
+  const dir = join(f.store, 'reports/many'), file = join(dir, 'report.json');
+  const value = JSON.parse(await readFile(file, 'utf8'));
+  value.entries = Array.from({ length: 130 }, (_, n) => ({ id: `p${n}`, viewports: [{ id: 'mobile', ratio: 0, state: 'complete', artifacts: { a11y: { state: 'complete', evidence: { src: `a11y/p${n}.json`, tool: 'test-kit', version: '1.0.0', settingsHash: H1 }, result: { violations: false, checks: 1 } } } }] }));
+  await writeFile(file, JSON.stringify(value));
+  await mkdir(join(dir, 'a11y'));
+  for (let n = 0; n < 130; n++) await writeFile(join(dir, `a11y/p${n}.json`), '{}');
+  assert.deepEqual((await refreshStoreViewer({ store: f.store, now: NOW })).unavailable, []);
+  await rm(join(dir, 'a11y/p129.json'));
+  assert.match((await refreshStoreViewer({ store: f.store, now: NOW })).warnings.join('\n'), /\(a11y\/p129\.json\)/);
+});
+
 test('a report.json that is a symbolic link, inside the store, is listed without a path (R10.60, R11.31)', async t => {
   const f = await fixture(t);
   await f.addReport('rep-1');

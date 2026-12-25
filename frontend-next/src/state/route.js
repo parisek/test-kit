@@ -6,12 +6,15 @@
 //                             the 1.x finding link of R10.14: overview, findings and info open the
 //                             Finished run, evidence opens the Evidence screen
 //   #tests[?filter=<filter>&viewport=<viewport id>&q=<search>]   the Tests atlas (R10.63)
-//   #component/<id>, #page/<id>, #layer/<id>
+//   #component/<id>, #page/<id>
+//   #layer/<layer id>[?page=<target id>]   a site layer (R10.80, R10.85), also next to an adjacent report.json
 //   #live and its forms       R10.17, parsed by the Live page, in every viewer
 // Next to an adjacent report.json (R10.23) the report part is absent: the empty hash and the
-// 1.x forms without `r-<report id>` open that report, and the store forms other than #live show a notice.
+// 1.x forms without `r-<report id>` open that report, and the store forms other than #live and #layer show a notice.
 // Ids other than a report id or a run id are checked against the loaded data later, not here.
 // A notice never repeats text from the hash.
+
+import { LAYER_IDS } from '../../../src/report/site-layers.js';
 
 export const VIEWS = ['overview', 'evidence', 'findings', 'info'];
 export const ARTIFACTS = ['screenshot', 'html', 'status', 'content', 'behavior', 'lighthouse'];
@@ -48,6 +51,8 @@ export const NOTICES = {
 	mode: 'The link names an unknown mode. Side by side opens instead.',
 	overlay: 'The overlay mode is not in this viewer. Side by side opens instead.',
 	item: 'The link names no valid item. Tests opens instead.',
+	layer: 'The link names an unknown layer. Tests opens instead.',
+	layerReport: 'The link names an unknown layer. The report opens instead.',
 	adjacent: 'This viewer shows one report. It has no run list and no tests. The report opens instead.',
 	filter: 'The link names an unknown filter. Everything shows instead.',
 	search: 'The search of the link is not plain text. It is not used.',
@@ -73,7 +78,7 @@ function encode(part) {
 }
 
 const route = (screen, fields = {}) => ({
-	screen, reportId: null, runId: null, id: null, view: null, filter: null, viewport: null, q: null,
+	screen, reportId: null, runId: null, id: null, page: null, view: null, filter: null, viewport: null, q: null,
 	targetId: null, viewportId: null, artifact: null, findingId: null, mode: null, notice: null, ...fields,
 });
 
@@ -144,6 +149,26 @@ function parseTests(query) {
 	return result;
 }
 
+// R10.85: `#layer/<layer id>?page=<target id>`. The layer id is checked against its list. The page is matched against
+// the report later, as every id (R10.26).
+function parseLayer(segments, query, adjacent) {
+	const id = segments.length === 2 ? decode(segments[1]) : undefined;
+	if (!LAYER_IDS.includes(id)) return adjacent ? route('report', { view: 'overview', notice: NOTICES.layerReport }) : route('tests', { notice: NOTICES.layer });
+	const result = route('layer', { id });
+	for (const pair of query.split('&')) {
+		if (pair === '') continue;
+		const at = pair.indexOf('=');
+		const key = decode(at < 0 ? pair : pair.slice(0, at));
+		const value = decode(at < 0 ? '' : pair.slice(at + 1));
+		if (key === undefined || value === undefined) result.notice = NOTICES.unreadable;
+		else if (urlLike(key) || urlLike(value)) result.notice = NOTICES.url;
+		else if (key !== 'page') result.notice = NOTICES.query;
+		else if (value.length > 160) result.notice = NOTICES.unreadable;
+		else if (value !== '') result.page = value;
+	}
+	return result;
+}
+
 // Returns the route of a hash. Every hash gives a route: an unknown or undecodable part gives a
 // notice and the nearest valid level (R10.26).
 export function parseRoute(hash, options) {
@@ -167,6 +192,7 @@ export function parseRoute(hash, options) {
 	// Each part is decoded before use (R10.14).
 	const head = decode(segments[0]);
 	if (head === undefined) return home(NOTICES.unreadable);
+	if (head === 'layer') return parseLayer(segments, query, adjacent);
 	if (adjacent) {
 		if (VIEWS.includes(head)) return parseReport(null, segments, query);
 		return home(['runs', 'run', 'tests', ...ITEM_SCREENS].includes(head) ? NOTICES.adjacent : NOTICES.unknownReport);
@@ -229,7 +255,13 @@ export function buildRoute(value, options) {
 		}
 		case 'live': return '#live';
 		case 'run': return adjacent || !validId(r.runId) ? null : `#run/${r.runId}`;
-		case 'component': case 'page': case 'layer': return adjacent ? null : one(r.screen, r.id);
+		case 'component': case 'page': return adjacent ? null : one(r.screen, r.id);
+		case 'layer': {
+			if (!LAYER_IDS.includes(r.id)) return null;
+			if ((r.page ?? null) === null) return `#layer/${r.id}`;
+			const page = typeof r.page === 'string' && r.page !== '' && r.page.length <= 160 && !urlLike(r.page) ? encode(r.page) : undefined;
+			return page === undefined ? null : `#layer/${r.id}?page=${page}`;
+		}
 		case 'report': case 'evidence': break;
 		default: return null;
 	}
