@@ -1,0 +1,22 @@
+<script setup>
+// The notes of an item of Finished run and Run review: the cause when known, the standing known difference that explains
+// it (R9.15) and the capture warnings of its cell (R5.11). Report data is untrusted: only text nodes.
+import { computed } from 'vue';
+import { causeLines, cellWarnings, standingNotes } from '../state/card-model.js';
+
+const props = defineProps({ report: { type: Object, required: true }, item: { type: Object, required: true } });
+const causes = computed(() => causeLines(props.report, props.item));
+const standing = computed(() => standingNotes(props.report, props.item).notes);
+const warnings = computed(() => cellWarnings(props.report, props.item));
+</script>
+
+<template>
+	<div v-if="causes || standing.length || warnings" class="tk-notes tk-muted" data-item-notes>
+		<p v-for="(line, i) in causes ?? []" :key="i" data-cause>{{ line }}</p>
+		<template v-for="note in standing" :key="note.id">
+			<p data-standing>{{ note.line }} · {{ note.cause }}<template v-if="note.due"> · <strong>review due</strong></template></p>
+			<p data-standing-reason>{{ note.reason }} · Owner: {{ note.owner }} · Record: {{ note.ref }}</p>
+		</template>
+		<p v-if="warnings" data-cell-warnings>Capture warnings: <span class="tk-record">{{ warnings }}</span></p>
+	</div>
+</template>

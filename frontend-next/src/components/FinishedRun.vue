@@ -15,9 +15,13 @@ import KeyHelp from './KeyHelp.vue';
 import DecisionGroup from './DecisionGroup.vue';
 import DecisionSheet from './DecisionSheet.vue';
 import CollectedTray from './CollectedTray.vue';
+import CardThumb from './CardThumb.vue';
+import ItemNotes from './ItemNotes.vue';
+import { cardThumb, standingNotes } from '../state/card-model.js';
 import { collectedText, decisionGroup, linesText } from '../state/commands.js';
 import { slowerSentence, slowerView } from '../state/slower-model.js';
 import { clockTime } from '../state/time.js';
+import { titleOf } from '../state/title.js';
 import { layerLinks } from '../state/layer-model.js';
 
 const props = defineProps({ route: { type: Object, required: true }, entry: { type: Object, default: null }, adjacent: { type: Boolean, default: false }, newest: { type: Boolean, default: false }, testsKnown: { type: Boolean, default: true }, index: { type: Object, default: null }, history: { type: Object, default: null }, source: { type: String, default: null }, embedded: { type: Boolean, default: false } });
@@ -49,7 +53,7 @@ const title = computed(() => report.value?.meta?.title ?? 'Finished run');
 // R10.21: the 1.x report header line (scope, noFixture, capture warnings) is the run sentence area of Finished run.
 const scopeText = computed(() => (report.value ? headerLine(report.value) : null));
 const sinceIso = computed(() => (typeof report.value?.delta?.since?.generated === 'string' ? report.value.delta.since.generated : undefined));
-const titleOf = (targetId) => report.value?.entries?.find((target) => target.id === targetId)?.title ?? targetId;
+const targetTitle = (targetId) => titleOf(report.value?.entries?.find((target) => target.id === targetId)) || targetId;
 const evidence = (item) => buildRoute(evidenceRoute(item, props.route.reportId), { adjacent: props.adjacent }) ?? null;
 const keyOf = (item) => `${item.targetId}\u0000${item.viewportId ?? ''}\u0000${item.artifact}`;
 
@@ -57,6 +61,10 @@ const keyOf = (item) => `${item.targetId}\u0000${item.viewportId ?? ''}\u0000${i
 const groups = computed(() => (items.value ? items.value.toDecide.map((item) => decisionGroup(report.value, item, {
 	source: props.source, page: window.location.href, reportId: props.route.reportId, adjacent: props.adjacent,
 })) : []));
+// DESIGN.md "Decision card": the thumbnail of each card, next to its report.
+const thumbs = computed(() => (items.value ? items.value.toDecide.map((item) => cardThumb(report.value, item, props.source)) : []));
+// R9.15: an item that standing known differences explain has its own word.
+const explainedWord = (item) => (standingNotes(report.value, item).all ? 'explained (standing)' : 'explained');
 const open = ref({});
 const status = ref({});
 const copyText = async (text) => {
@@ -160,9 +168,10 @@ const openSheet = (index, part, returnTo) => {
 // earlier report, so they close. The item in focus stays when the new report has it, and the page says what changed
 // (docs/viewer-workflow.md, "Rules for every path").
 const root = ref(null);
-const changed = ref(null);
-// Run review keeps the item in focus here while the run has no report, because this component is gone then.
+// Run review keeps the item in focus here while the run has no report, because this component is gone then. It also
+// shows the notice, in a live region that is on the page before the text comes.
 const memory = inject('runResult', {});
+const changed = memory.notice ?? ref(null);
 const itemNow = () => items.value?.toDecide[current.value] ?? null;
 const snapshot = (sheetOpen) => ({ report: report.value, reportId: props.route.reportId, item: itemNow(), sheetOpen });
 let shown = report.value ? snapshot(false) : null;
@@ -214,7 +223,6 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onKey));
 
 <template>
 	<section ref="root" class="tk-finished" :tabindex="embedded ? -1 : undefined" :data-screen="embedded ? undefined : 'report'" data-run-result>
-		<div v-if="embedded" role="status"><p v-if="changed" class="tk-notice" data-report-changed>{{ changed }}</p></div>
 		<div v-if="!entry || entry.status === 'loading'" class="tk-state" aria-busy="true" data-state="loading">
 			<span class="sr-only">Loading</span>
 			<div v-for="n in 3" :key="n" class="tk-skeleton" aria-hidden="true"></div>
@@ -237,10 +245,12 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onKey));
 				<ol ref="list" class="tk-cards" aria-labelledby="tk-to-decide" data-to-decide>
 					<li v-for="(item, i) in items.toDecide" :key="keyOf(item)">
 						<article class="tk-card" tabindex="0" :aria-current="i === current ? 'true' : undefined" :aria-label="`${item.title}, ${placeText(item)}, unexplained`" data-card @focusin="focused(i)">
+							<CardThumb v-if="thumbs[i]" :thumb="thumbs[i]" />
 							<h3>{{ item.title }}</h3>
 							<p class="tk-record">{{ placeText(item) }}</p>
 							<span class="tk-verdict" data-status="unexplained"><span class="tk-dot" aria-hidden="true"></span>unexplained</span>
 							<p v-if="item.change || changeWord(report.delta, item)" class="tk-muted" data-change>{{ [item.change, changeWord(report.delta, item)].filter(Boolean).join(' · ') }}</p>
+							<ItemNotes :report="report" :item="item" />
 							<div class="tk-card-decide tk-mobile-only">
 								<button type="button" class="tk-filter tk-button" aria-haspopup="dialog" :aria-label="`OK…, ${item.title}, ${placeText(item)}`" data-sheet-ok @click="openSheet(i, 'ok', $event.currentTarget)">OK…</button>
 								<button type="button" class="tk-filter tk-button" aria-haspopup="dialog" :aria-label="`Not OK…, ${item.title}, ${placeText(item)}`" data-sheet-not-ok @click="openSheet(i, 'not-ok', $event.currentTarget)">Not OK…</button>
@@ -258,9 +268,10 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onKey));
 				<ul class="tk-list" data-explained>
 					<li v-for="item in items.explained" :key="keyOf(item)">
 						<span>{{ item.title }} · <span class="tk-record">{{ placeText(item) }}</span></span>
-						<span class="tk-verdict" data-status="explained"><span class="tk-dot" aria-hidden="true"></span>explained</span>
+						<span class="tk-verdict" data-status="explained"><span class="tk-dot" aria-hidden="true"></span>{{ explainedWord(item) }}</span>
 						<span v-if="item.change" class="tk-muted">{{ item.change }}</span>
 						<a v-if="evidence(item)" :href="evidence(item)">Open evidence</a>
+						<ItemNotes :report="report" :item="item" />
 					</li>
 				</ul>
 			</template>
@@ -272,6 +283,7 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onKey));
 						<span>{{ item.title }} · <span class="tk-record">{{ placeText(item) }}</span></span>
 						<span class="tk-muted">{{ item.word }}</span>
 						<a v-if="evidence(item)" :href="evidence(item)">Open evidence</a>
+						<ItemNotes :report="report" :item="item" />
 					</li>
 				</ul>
 			</template>
@@ -280,7 +292,7 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onKey));
 			<p v-if="items.matchCells" class="tk-muted" data-folded>{{ items.matchCells }} match {{ items.matchCells === 1 ? 'cell is' : 'cells are' }} not listed.<template v-if="!adjacent && newest">{{ " " }}<a href="#tests" data-folded-tests>Open Tests</a> to see them by component.</template><template v-else-if="!adjacent && !testsKnown"></template><template v-else-if="!adjacent">{{ " " }}Tests shows the last finished run only; the viewport row of an item on its Evidence shows them.</template><template v-else>{{ " " }}This report has no Tests list; the viewport row of an item on its Evidence shows them.</template></p>
 			<p v-if="foldedOther" class="tk-muted" data-folded-other>{{ foldedOther }}<template v-if="!adjacent && newest">{{ " " }}<a href="#tests">Open Tests</a> to see them by component.</template><template v-else>{{ " " }}The viewport row and the types of an item on its Evidence show them.</template></p>
 
-			<p class="tk-muted" data-later>Not built yet on this screen: the thumbnail and the cause of each card, the note line of an "Explained (standing)" class, the capture warning line of a cell, Run details and Exceptions. They arrive in the next steps of the 2.0 viewer.</p>
+			<p class="tk-muted" data-later>Not built yet on this screen: the capture warnings of a cell that is not listed, Run details and Exceptions. They arrive in the next steps of the 2.0 viewer.</p>
 			</div>
 			<!-- DESIGN.md Layout: the context column (22rem at the right; under the main column below 1024px). -->
 			<aside class="tk-context" aria-label="Run context" data-context>
@@ -294,7 +306,7 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onKey));
 				<h2>Fixed since</h2>
 				<ul class="tk-list" data-fixed>
 					<li v-for="item in fixed.items" :key="keyOf(item)">
-						<span>{{ titleOf(item.targetId) }} · <span class="tk-record">{{ placeText(item) }}</span></span>
+						<span>{{ targetTitle(item.targetId) }} · <span class="tk-record">{{ placeText(item) }}</span></span>
 						<span v-if="item.baselineChanged" class="tk-muted">the baseline changed: run A is new</span>
 						<a v-if="evidence(item)" :href="evidence(item)" data-fixed-evidence>Open evidence</a>
 					</li>

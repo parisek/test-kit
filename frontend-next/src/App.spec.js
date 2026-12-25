@@ -435,6 +435,41 @@ describe('Finished run and keys (R10.43, R10.29)', () => {
 		expect(wrapper.find('[data-decide-item]').text()).toContain('desktop · Visual');
 		wrapper.unmount();
 	});
+	it('shows the thumbnail, the cause and the capture warnings of a card, and the record of a standing difference (R10.43, R9.15)', async () => {
+		const report = structuredClone(V4);
+		const [home] = report.entries;
+		home.viewports[0].warnings = { a: [], b: [{ code: 'LAZY_IMAGES_NOT_SWEPT', count: 2 }] };
+		home.viewports[0].artifacts.html = { state: 'failed', diagnostic: 'No HTML.' };
+		report.causes = [{ id: 'font', title: 'New <b>font</b>', known: false }];
+		report.findings[0].causeId = 'font';
+		serve(files(report));
+		const wrapper = await open('#r-rep2');
+		const [visual, content] = wrapper.findAll('[data-card]');
+		expect(visual.find('[data-card-thumb] img').attributes('src')).toMatch(/\/reports\/rep2\/diff\/home\/desktop\.png$/);
+		expect(visual.find('[data-cause]').text(), 'report text stays text').toBe('Possible cause: New <b>font</b>');
+		expect(visual.find('[data-cell-warnings]').text()).toBe('Capture warnings: A: none · B: LAZY_IMAGES_NOT_SWEPT (2)');
+		expect(content.find('[data-cause]').exists()).toBe(false);
+		// A cell with an item that is not measured shows its warnings there too.
+		expect(wrapper.find('[data-not-measured] [data-cell-warnings]').text()).toContain('LAZY_IMAGES_NOT_SWEPT (2)');
+		// An image that does not load leaves no space.
+		await visual.find('[data-card-thumb] img').trigger('error');
+		expect(visual.find('[data-card-thumb]').exists()).toBe(false);
+		wrapper.unmount();
+		// The same difference with a standing record that explains it moves to the explained items, with its record.
+		const standing = structuredClone(V4);
+		const cell = standing.entries[0].viewports[0].artifacts.screenshot;
+		cell.diff.size = { a: { width: 100, height: 100 }, b: { width: 100, height: 100 } };
+		const side = (id) => standing.runs.find((run) => run.id === id).side;
+		standing.standing = [{ id: 's1', kind: standing.pair.kind, sideA: side(standing.pair.aRunId), sideB: side(standing.pair.bRunId), targetId: 'home', viewportId: 'desktop', artifact: 'screenshot',
+			maxRatio: 4, cause: 'fluid-type', reason: 'Decided on purpose', ref: 'ADR 7', owner: 'team', status: 'active', ratio: cell.diff.ratio }];
+		serve(files(standing));
+		const next = await open('#r-rep2');
+		const row = next.find('[data-explained] li');
+		expect(row.find('[data-status=explained]').text()).toBe('explained (standing)');
+		expect(row.find('[data-standing]').text()).toBe('ratio 0.5 % of max 4 % · fluid-type');
+		expect(row.find('[data-standing-reason]').text()).toBe('Decided on purpose · Owner: team · Record: ADR 7');
+		next.unmount();
+	});
 	it('opens the decision group of a card in a sheet with "OK…" and "Not OK…" (R10.45)', async () => {
 		const writes = [];
 		vi.stubGlobal('navigator', { ...navigator, clipboard: { writeText: async (text) => { writes.push(text); } } });
@@ -519,6 +554,29 @@ describe('Finished run and keys (R10.43, R10.29)', () => {
 		await flushPromises();
 		expect(document.activeElement?.hasAttribute('data-card')).toBe(true);
 		again.unmount();
+	});
+});
+
+describe('a report with titles that are not text (R9.1 does not check them)', () => {
+	// The history walk of Tests reads only an id with the form of a capture run ID (R10.60).
+	const ID = '2026-12-18T10-00-09-000Z-1-abcdef0';
+	it.each([`#r-${ID}`, `#r-${ID}/evidence`, '#tests', '#page'])('shows the ID in place of the title on %s', async (hash) => {
+		const report = JSON.parse(JSON.stringify(V4));
+		for (const row of [...report.entries, ...report.causes, ...report.findings]) row.title = { toString: null };
+		serve({ 'index.json': { ...INDEX, reports: [{ ...INDEX.reports[0], id: ID, path: `reports/${ID}/report.json` }] }, [`reports/${ID}/report.json`]: report });
+		const failed = vi.spyOn(console, 'error');
+		const wrapper = await open(hash === '#page' ? `#page/${report.entries[0].id}` : hash);
+		await flushPromises();
+		if (hash === `#r-${ID}/evidence`) {
+			window.location.hash = `#r-${ID}/evidence/${report.entries[0].id}/${report.entries[0].viewports[0].id}/screenshot`;
+			window.dispatchEvent(new Event('hashchange'));
+			await flushPromises();
+		}
+		expect(wrapper.find('main').text()).not.toMatch(/toString|\[object/);
+		expect(wrapper.find('main').text()).toContain(report.entries[0].id);
+		expect(failed).not.toHaveBeenCalled();
+		failed.mockRestore();
+		wrapper.unmount();
 	});
 });
 

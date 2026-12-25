@@ -27,9 +27,13 @@ const stopCell = computed(() => {
 	return last && progress.value && last.done === progress.value.cells.done ? cellText(last.cell) : null;
 });
 // The report shown before is no longer the result of the run (R10.24): the page says so, and the next result keeps the item in focus.
-provide('runResult', {});
+const notice = ref(null);
+provide('runResult', { notice });
 const gone = ref(false);
-watch(() => props.reportId, (id, before) => { gone.value = id === null && before !== null; });
+watch(() => props.reportId, (id, before) => {
+	gone.value = id === null && before !== null;
+	if (gone.value) notice.value = null;
+});
 // A change of the report can remove the part in focus (a link, the result, a dialog of the result). When nothing else
 // took the focus, the heading of the run takes it, never the page.
 const root = ref(null);
@@ -91,6 +95,7 @@ watch(() => [props.reportId, props.reportInvalid], async () => {
 				<p v-else-if="ended" class="tk-muted" data-report-wait="waiting"><template v-if="gone">The report shown before is no longer available for this run. </template>Waiting for the report of this run. It shows here when the comparison ends. <a href="#runs">Runs</a></p>
 				<p v-else class="tk-muted" data-report-wait="running">Results arrive when the comparison ends.</p>
 			</div>
+			<div role="status"><p v-if="notice" class="tk-notice" data-report-changed>{{ notice }}</p></div>
 			<slot v-if="reportId && view !== 'failed'"></slot>
 		</template>
 	</section>

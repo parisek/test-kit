@@ -7,6 +7,7 @@ import { liveLinkOf } from '../state/live-link.js';
 import { EVIDENCE_NOTICES, EVIDENCE_TYPES, availabilityText, cellFacts, allowlistRows, evidenceTabsWithClass, checkList, resolveItem, sideNames, viewportRow } from '../state/evidence-model.js';
 import { MODE_LIST } from '../state/compare-model.js';
 import { buildRoute } from '../state/route.js';
+import { titleOf } from '../state/title.js';
 import AllowlistRows from './AllowlistRows.vue';
 import ScreenshotComparison from './evidence/ScreenshotComparison.vue';
 
@@ -31,7 +32,7 @@ const allowed = computed(() => (item.value?.target ? allowlistRows(report.value,
 const link = (viewportId, artifact, mode = null) => buildRoute({ screen: 'evidence', reportId: props.route.reportId, targetId: item.value.target.id, viewportId, artifact, mode }, { adjacent: props.adjacent }) ?? '#';
 // R10.31: each mode is a link, so the hash holds it (R10.26) and a shared link opens the same mode.
 const modes = computed(() => (item.value?.artifact === 'screenshot' ? MODE_LIST.map((mode) => ({ ...mode, href: link(item.value.viewportId, 'screenshot', mode.id === 'side-by-side' ? null : mode.id) })) : []));
-const title = computed(() => item.value?.target?.title ?? item.value?.target?.id ?? '');
+const title = computed(() => titleOf(item.value?.target));
 // R10.60: next to an adjacent report.json, which has no Tests, the Component or the Page of the item opens from here.
 const itemHref = computed(() => (props.adjacent && ['component', 'page'].includes(item.value?.target?.kind) ? buildRoute({ screen: item.value.target.kind, id: item.value.target.id }) : null));
 const selected = computed(() => (item.value?.artifact ? artifactIndex(item.value.target, item.value.viewportId, item.value.artifact) : null));

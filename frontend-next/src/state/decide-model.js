@@ -6,6 +6,7 @@ import { TARGET_SCOPE_ARTIFACTS } from '../../../src/report/catalog.js';
 import { ARTIFACT_LABELS } from './header-path.js';
 import { ARTIFACTS } from './route.js';
 import { formatRatio } from './runs-model.js';
+import { titleOf } from './title.js';
 
 // The words of a scope that has no class because it is not complete (R10.27, principle 1).
 const STATE_WORDS = { failed: 'capture failed', missing: 'missing', incompatible: 'not comparable' };
@@ -70,7 +71,8 @@ function changeOf(report, target, scope) {
  * The scopes of a report by class: `toDecide` (unexplained), `explained`, `notMeasured` (a scope that is not
  * complete: never "fixed" and never "match", principle 1) and the counts of the scopes that are not listed
  * (`match`, `oracle`, `unclassified`), `matchCells`, the cells of class match, and `matchOther`, the matching scopes
- * outside those cells. Report order inside each list.
+ * outside those cells. Report order inside each list. An item to decide or explained holds the `findings` that give it
+ * its class.
  */
 export function runItems(report) {
 	const result = { toDecide: [], explained: [], notMeasured: [], match: 0, oracle: 0, unclassified: 0, matchCells: 0, matchOther: 0 };
@@ -83,7 +85,7 @@ export function runItems(report) {
 		const matching = new Set((target.viewports ?? []).filter((row) => cellClass(report, target, row.id) === 'match').map((row) => row.id));
 		result.matchCells += matching.size;
 		const scopes = scopesOf(target);
-		const notMeasured = (viewportId, state) => result.notMeasured.push({ targetId: target.id, title: target.title ?? target.id, viewportId, artifact: null, state, cls: null, word: STATE_WORDS[state] ?? 'not measured' });
+		const notMeasured = (viewportId, state) => result.notMeasured.push({ targetId: target.id, title: titleOf(target), viewportId, artifact: null, state, cls: null, word: STATE_WORDS[state] ?? 'not measured' });
 		// R8.7, principle 1: a cell can fail while each of its artifacts is complete. The cell itself is then not measured,
 		// and no artifact of it counts as a match. A target without any scope is missing (`targetState`).
 		const failed = new Set();
@@ -96,7 +98,7 @@ export function runItems(report) {
 		if (!scopes.length) notMeasured(null, 'missing');
 		for (const scope of scopes) {
 			const state = artifactState(target, scope.viewportId, scope.artifact);
-			const item = { targetId: target.id, title: target.title ?? target.id, viewportId: scope.viewportId, artifact: scope.artifact, state };
+			const item = { targetId: target.id, title: titleOf(target), viewportId: scope.viewportId, artifact: scope.artifact, state };
 			const word = STATE_WORDS[state] ?? 'not measured';
 			if (state !== 'complete') result.notMeasured.push({ ...item, cls: null, word });
 			const cls = artifactClass(report, target, scope.viewportId, scope.artifact);
@@ -106,12 +108,13 @@ export function runItems(report) {
 				.filter((finding) => (scope.viewportId !== null || finding.viewportId == null) && counted(report, target, finding, state)) : [];
 			const measured = looseClass(report, target, findings);
 			if (measured) {
-				addLoose({ ...item, cls: measured, change: `${countFindings(findings)}, the other checks are ${state === 'complete' ? 'not measured' : word}` });
+				addLoose({ ...item, cls: measured, findings, change: `${countFindings(findings)}, the other checks are ${state === 'complete' ? 'not measured' : word}` });
 				continue;
 			}
 			if (state !== 'complete') continue;
-			if (cls === 'unexplained') result.toDecide.push({ ...item, cls, change: changeOf(report, target, scope) });
-			else if (cls === 'explained') result.explained.push({ ...item, cls, change: changeOf(report, target, scope) });
+			const scoped = () => findingsFor(report, target.id, { viewportId: scope.viewportId, artifact: scope.artifact });
+			if (cls === 'unexplained') result.toDecide.push({ ...item, cls, findings: scoped(), change: changeOf(report, target, scope) });
+			else if (cls === 'explained') result.explained.push({ ...item, cls, findings: scoped(), change: changeOf(report, target, scope) });
 			else if (cls === 'match' && failed.has(scope.viewportId)) continue;
 			else if (cls === 'match' || cls === 'oracle') result[cls] += 1;
 			else result.unclassified += 1;
@@ -121,9 +124,9 @@ export function runItems(report) {
 			const { findings: all, ...place } = scope;
 			const findings = all.filter((finding) => counted(report, target, finding, 'missing'));
 			const cls = looseClass(report, target, findings);
-			const item = { targetId: target.id, title: target.title ?? target.id, ...place, state: 'missing', cls };
+			const item = { targetId: target.id, title: titleOf(target), ...place, state: 'missing', cls };
 			if (cls === null) result.notMeasured.push({ ...item, word: STATE_WORDS.missing });
-			else addLoose({ ...item, change: countFindings(findings) });
+			else addLoose({ ...item, findings, change: countFindings(findings) });
 		}
 	}
 	return result;
