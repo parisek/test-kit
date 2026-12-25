@@ -13,7 +13,7 @@ function job(file, id) {
 	const text = read(file);
 	const start = text.indexOf(`\n  ${id}:\n`);
 	const rest = text.slice(start + 1);
-	const next = rest.slice(1).search(/^ {2}[a-z0-9-]+:$/m);
+	const next = rest.slice(1).search(/^ {2}[A-Za-z0-9_-]+:$/m);
 	return next < 0 ? rest : rest.slice(0, next + 1);
 }
 const JOBS = { 'owner-paths': job('owner-paths.yml', 'owner-paths'), 'tier-3-gate': job('pr-fields.yml', 'tier-3-gate') };
@@ -23,12 +23,15 @@ const envOf = (text, name) => new RegExp(`^ {10}${name}: (.+)$`, 'm').exec(text)
 const missing = ['bash', 'git', 'jq'].filter((tool) => spawnSync(tool, ['--version']).status !== 0);
 const options = { skip: missing.length ? `needs ${missing.join(', ')}` : false };
 
+// git in `cwd`, without the environment of the caller: GIT_DIR of a hook or a rebase would lead git to the real repository.
+const gitIn = (cwd) => (...args) => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.com', ...args], { cwd, encoding: 'utf8', env: { PATH: process.env.PATH, HOME: cwd, GIT_CONFIG_NOSYSTEM: '1' } }).trim();
+
 // A repository with the commits base and head (touches `file`). With `layered`, a commit between them touches an owner path.
 function repository(t, { file = 'src/a.js', drop, layered }) {
 	const dir = mkdtempSync(join(tmpdir(), 'owner-status-'));
 	t.after(() => rmSync(dir, { recursive: true, force: true }));
 	const repo = join(dir, 'repo');
-	const git = (...args) => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.com', '-c', 'commit.gpgsign=false', ...args], { cwd: repo, encoding: 'utf8' }).trim();
+	const git = gitIn(repo);
 	const commit = (path, text) => {
 		mkdirSync(dirname(join(repo, path)), { recursive: true });
 		writeFileSync(join(repo, path), text);
@@ -47,14 +50,14 @@ function repository(t, { file = 'src/a.js', drop, layered }) {
 
 // A commit on top of the base that only the remote of the repository holds.
 function moveBase(dir, repo) {
-	const git = (cwd, ...args) => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.com', '-c', 'commit.gpgsign=false', ...args], { cwd, encoding: 'utf8' }).trim();
 	const remote = join(dir, 'remote');
-	git(dir, 'clone', '-q', repo, remote);
-	git(remote, 'checkout', '-q', '-b', 'moved', 'HEAD~1');
-	git(remote, 'commit', '-q', '--allow-empty', '-m', 'moved');
-	git(remote, 'config', 'uploadpack.allowAnySHA1InWant', 'true');
-	git(repo, 'remote', 'add', 'origin', remote);
-	return git(remote, 'rev-parse', 'HEAD');
+	gitIn(dir)('clone', '-q', repo, remote);
+	const git = gitIn(remote);
+	git('checkout', '-q', '-b', 'moved', 'HEAD~1');
+	git('commit', '-q', '--allow-empty', '-m', 'moved');
+	git('config', 'uploadpack.allowAnySHA1InWant', 'true');
+	gitIn(repo)('remote', 'add', 'origin', remote);
+	return git('rev-parse', 'HEAD');
 }
 
 // pulls: the answers of the pull request API, one for each read. The last one repeats. onLayer: the base is the layer.
