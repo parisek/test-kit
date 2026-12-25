@@ -17,9 +17,14 @@ const finding = (extra = {}) => ({ id: 'f1', targetId: 'home', viewportId: 'desk
 const item = (findings = [finding()], extra = {}) => ({ targetId: 'home', title: 'Home', viewportId: 'desktop', artifact: 'screenshot', findings, ...extra });
 
 describe('card thumbnail (DESIGN.md, Decision card)', () => {
-	it('is the difference image at its largest change, else the compared side of the cell', () => {
+	it('is the difference image at its change, else the compared side of the cell', () => {
 		expect(cardThumb(report(), item(), SOURCE)).toEqual({ src: 'http://127.0.0.1:4173/reports/rep1/diff/home.png', position: '50% 75%', alt: 'Difference of Home at desktop' });
 		expect(cardThumb(report(), item([], { artifact: 'content' }), SOURCE)).toEqual({ src: 'http://127.0.0.1:4173/reports/rep1/runs/b/home.png', position: '0% 0%', alt: 'Compared side of Home at desktop' });
+	});
+	it('is placed at the topmost notable change and not at the shifted rest of the page (R10.13, #563)', () => {
+		const value = report();
+		value.entries[0].viewports[0].artifacts.screenshot.diff.regions = [{ x: 0, y: 120, width: 100, height: 80, pixels: 1000 }, { x: 0, y: 0, width: 100, height: 10, pixels: 99 }, { x: 0, y: 40, width: 100, height: 20, pixels: 100 }];
+		expect(cardThumb(value, item(), SOURCE).position).toBe('50% 25%');
 	});
 	it('gives none for a path that is not a plain relative PNG path, and without a complete screenshot', () => {
 		for (const src of ['../x.png', '//evil.example/x.png', 'https://evil.example/x.png', 'javascript:alert(1)', 'a%2f..%2fx.png', 'x.svg', undefined]) {
@@ -49,6 +54,9 @@ describe('cause of an item', () => {
 		const absolute = report({ causes, checks: { lint: { basis: 'absolute', layer: 'package', title: 'Lint' } } });
 		expect(causeLines(absolute, item([finding({ causeId: 'c1', checkId: 'lint', artifact: 'content', runId: 'b' })]))).toEqual(['The recorded cause New font does not explain this difference']);
 		expect(causeLines(report({ causes }), item([finding({ causeId: 'c1', artifact: 'layout' })]))).toEqual(['The recorded cause New font does not explain this difference']);
+	});
+	it.each([[{ toString: null }], [''], [' '], [7], [null], [['x']]])('names the cause by its ID when its title is %j (R9.1 does not check titles)', (title) => {
+		expect(causeLines(report({ causes: [{ id: 'c1', title, known: true }] }), item([finding({ causeId: 'c1' })]))).toEqual(['Cause: c1']);
 	});
 	it('counts the findings that name a cause, and says nothing without one', () => {
 		expect(causeLines(report({ causes }), item([finding({ causeId: 'c2' }), finding({ id: 'f2' })]))).toEqual(['Possible cause: c2 (1 of 2 findings)']);
