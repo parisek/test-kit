@@ -46,6 +46,8 @@ export function exceptionRows(report) {
 	const items = runItems(report);
 	const byScope = new Map(items.toDecide.map((item) => [itemKey(item), item]));
 	const known = deltaScopes(report.delta);
+	const numbers = new Map(report.findings.map((finding, index) => [finding, index]));
+	const inCell = (key, finding) => `${key} ${numbers.get(finding)}`;
 	const isOpen = (finding) => !findingIsExplained(report, finding);
 	const catalog = [...CHECKLESS, ...Object.keys(report.checks ?? {})];
 	const checks = [...new Set([...catalog, ...items.toDecide.flatMap((item) => item.findings.filter(isOpen).map(checkOf))])];
@@ -57,7 +59,8 @@ export function exceptionRows(report) {
 		const counts = countCells(cells);
 		if (counts.explained) explained.add(check);
 		const failing = cells.filter((cell) => cell.group === 'failing');
-		const covered = new Set(failing.flatMap((cell) => cell.open));
+		// By item and finding: a finding without a viewport belongs to each viewport, and one of them can be not measured.
+		const covered = new Set(failing.flatMap((cell) => cell.open.map((finding) => inCell(scopeKey(cell.entry.id, cell.viewportId, finding.artifact), finding))));
 		const places = [];
 		const fresh = { new: 0, changed: 0, unknown: 0 };
 		for (const cell of failing) {
@@ -73,7 +76,7 @@ export function exceptionRows(report) {
 			if (word) fresh[word] += 1;
 		}
 		// Rule 2: an unexplained finding of an item to decide that is in no failing cell, whatever the reason.
-		const loose = byCheck.get(check).filter(({ finding }) => !covered.has(finding));
+		const loose = byCheck.get(check).filter(({ item, finding }) => !covered.has(inCell(itemKey(item), finding)));
 		for (const { item, finding } of loose) {
 			const last = places.at(-1);
 			if (last?.outside && last.item === item) last.findings.push(finding);
@@ -115,19 +118,21 @@ const STATUS_TEXT = { new: 'new', changed: 'changed', open: 'still open' };
 /** The words of a place: its findings, the state of its artifact (rule 2) or its change, and the findings of other checks (rule 6). */
 export function placeView(report, row, place) {
 	const { item, findings } = place;
-	const others = (item.findings ?? []).filter((finding) => !findingIsExplained(report, finding) && checkOf(finding) !== row.check).length;
+	const others = (item.findings ?? []).filter((finding) => checkOf(finding) !== row.check);
+	const open = others.filter((finding) => !findingIsExplained(report, finding)).length;
 	const messages = findings.map((finding) => finding.message ?? finding.title).filter((text) => typeof text === 'string' && text !== '');
 	return {
 		message: messages[0]?.slice(0, 500) ?? null,
 		findings: count(findings.length, 'finding', 'findings'),
 		note: place.outside ? `outside the measured cells: ${STATE_TEXT[item.state] ?? 'not measured'}` : place.status ? STATUS_TEXT[place.status] : report.delta?.state === 'complete' ? 'no known change' : null,
-		others: others ? `This item also holds ${count(others, 'unexplained finding', 'unexplained findings')} of other checks. A decision covers the whole item.` : null,
+		others: others.length ? `This item also holds findings of other checks: ${[open ? `${open} unexplained` : null, others.length - open ? `${others.length - open} explained` : null].filter(Boolean).join(', ')}. A decision covers every unexplained finding of the item.` : null,
 	};
 }
 
 const FACT_LABEL = { viewportId: 'Viewport', viewportWidth: 'Viewport width', kind: 'Kind', group: 'Group', pathPrefix: 'Path', availabilityB: 'Compared side answers', components: 'Component on the page', steps: 'Behavior step' };
 /** The facts of `exceptionFacts` in words (R9.24). A cell that does not hold a fact counts under "not recorded". */
-export function factsView({ facts, hidden }, counts) {
+export function factsView({ facts, hidden, empty }, counts) {
+	const labels = (names) => (names.length ? names.map((name) => FACT_LABEL[name]).join(', ') : null);
 	const valueText = (name, value) => (value === null ? 'not recorded' : name === 'viewportWidth' ? `${value} px` : String(value));
 	return {
 		facts: facts.map((fact) => ({
@@ -135,7 +140,9 @@ export function factsView({ facts, hidden }, counts) {
 			values: fact.values.map((item) => ({ text: valueText(fact.name, item.value), recorded: item.value !== null, counts: `${item.failing} of ${counts.failing} failing · ${item.matching} of ${counts.matching} matching` })),
 			omitted: fact.valuesOmitted ? `${count(fact.valuesOmitted, 'more value is', 'more values are')} not listed.` : null,
 		})),
-		same: hidden.length ? hidden.map((name) => FACT_LABEL[name]).join(', ') : null,
+		same: labels(hidden.filter((name) => !empty.includes(name))),
+		// A fact that no compared cell holds says nothing about the two groups (principle 1).
+		empty: labels(empty),
 	};
 }
 

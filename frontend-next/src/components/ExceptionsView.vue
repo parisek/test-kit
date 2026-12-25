@@ -169,6 +169,7 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onKey));
 											</dl>
 											<p v-else class="tk-muted" data-facts-none>No fact of the report differs between the failing and the matching cells.</p>
 											<p v-if="facts.same" class="tk-muted" data-facts-same>The same in both groups: {{ facts.same }}.</p>
+											<p v-if="facts.empty" class="tk-muted" data-facts-empty>No value in the compared cells, so nothing to say: {{ facts.empty }}.</p>
 										</template>
 										<p v-else class="tk-muted" data-nothing-to-compare>There is nothing to compare: the check needs a cell that fails and a cell that matches.</p>
 									</div>

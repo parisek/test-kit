@@ -145,7 +145,8 @@ export async function readSteps(cells, check, read) {
 
 /**
  * R9.24, R9.25: the facts that differ between the failing and the matching cells, the one that separates them best first,
- * each with at most 20 values. `hidden` names the facts whose values have the same share in both groups. `steps` is the
+ * each with at most 20 values. `hidden` names the facts whose values have the same share in both groups, and `empty` the
+ * facts for which no compared cell holds a value. `steps` is the
  * `values` of `readSteps`, or null for a check that has no steps.
  */
 export function exceptionFacts(report, cells, steps = null) {
@@ -156,6 +157,7 @@ export function exceptionFacts(report, cells, steps = null) {
 	const { failing: F, matching: M } = countCells(compared);
 	const comparable = F > 0 && M > 0;
 	const hidden = [], shown = [];
+	const empty = names.filter((name) => [...tallied.get(name).values()].every((item) => item.value === null));
 	for (const name of names) {
 		const values = [...tallied.get(name).values()];
 		if (comparable && values.every((item) => item.failing * M === item.matching * F)) { hidden.push(name); continue; }
@@ -166,5 +168,5 @@ export function exceptionFacts(report, cells, steps = null) {
 	}
 	// The fact that most separates the groups comes first; equal facts keep their fixed order.
 	if (comparable) shown.sort((x, y) => y.spread - x.spread);
-	return { facts: shown.map((item) => item.fact), hidden, comparable };
+	return { facts: shown.map((item) => item.fact), hidden, empty, comparable };
 }

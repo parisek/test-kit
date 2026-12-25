@@ -68,6 +68,26 @@ describe('Exceptions model (R10.44)', () => {
 		expect(placeView(value, row, row.places[0]).note).toBe('outside the measured cells: capture failed');
 		expect(model.notMeasured).toBeGreaterThan(0);
 	});
+	it('keeps the item of a viewport that was not measured when its finding names no viewport (rule 2)', () => {
+		const wide = page('a');
+		const mobile = structuredClone(wide.viewports[0]);
+		mobile.id = 'mobile';
+		mobile.artifacts = { content: { ...mobile.artifacts.content, state: 'failed' } };
+		wide.viewports.push(mobile);
+		const value = { ...report(pages(['b']), []), findings: [outline('a', { viewportId: null })] };
+		value.entries = [wide, ...value.entries];
+		const model = exceptionRows(value);
+		expect(model.toDecide).toBe(2);
+		expect(model.rows[0].places.map((place) => [place.item.viewportId, place.outside])).toEqual([['desktop', false], ['mobile', true]]);
+		expect(model.rows[0].outside).toBe(1);
+	});
+	it('puts the check with more failing cells first when share and change are equal (rule 4)', () => {
+		const value = report(pages(['a', 'b', 'c', 'd']), [pixels('a'), outline('b'), outline('c')]);
+		// The screenshot of two pages was not measured, so both checks fail in half of their cells.
+		for (const entry of value.entries.slice(2)) entry.viewports[0].artifacts.screenshot.state = 'failed';
+		const model = exceptionRows(value);
+		expect(model.rows.map((row) => [row.check, row.counts.failing, row.counts.matching])).toEqual([['heading-outline', 2, 2], ['screenshot', 1, 1]]);
+	});
 	it('puts each item to decide in at least one row, also a finding without a check of the catalog', () => {
 		const value = { ...report(pages(['a']), []), findings: [{ id: 'x', targetId: 'a', viewportId: 'desktop', artifact: 'layout', message: 'A part differs.' }] };
 		const model = exceptionRows(value);
@@ -84,7 +104,11 @@ describe('Exceptions model (R10.44)', () => {
 		const base = report(pages(['a', 'b']), [outline('a')]);
 		const value = { ...base, findings: [outline('a'), other] };
 		const [row] = exceptionRows(value).rows;
-		expect(placeView(value, row, row.places[0])).toMatchObject({ message: 'No h1 on a.', findings: '1 finding', others: 'This item also holds 1 unexplained finding of other checks. A decision covers the whole item.' });
+		expect(placeView(value, row, row.places[0])).toMatchObject({ message: 'No h1 on a.', findings: '1 finding', others: 'This item also holds findings of other checks: 1 unexplained. A decision covers every unexplained finding of the item.' });
+		const cause = { id: 'known', title: 'Known', known: true };
+		const explained = { ...base, causes: [...base.causes, cause], findings: [outline('a'), { ...other, causeId: 'known' }] };
+		const [only] = exceptionRows(explained).rows;
+		expect(placeView(explained, only, only.places[0]).others).toContain('other checks: 1 explained.');
 	});
 	it('names a fact that a cell does not hold as not recorded, and the facts that are the same', () => {
 		const value = report([page('a', { path: '/blog/a' }), page('b', { path: '/shop/b' })], [outline('a')]);
@@ -93,8 +117,9 @@ describe('Exceptions model (R10.44)', () => {
 		expect(view.facts.map((fact) => fact.label)).toEqual(['Path']);
 		expect(view.facts[0].values).toEqual([{ text: '/blog', recorded: true, counts: '1 of 1 failing · 0 of 1 matching' }, { text: '/shop', recorded: true, counts: '0 of 1 failing · 1 of 1 matching' }]);
 		expect(view.same).toContain('Viewport');
-		expect(factsView({ facts: [{ name: 'components', values: [{ value: null, failing: 1, matching: 0 }], valuesOmitted: 2 }], hidden: [] }, row.counts)).toEqual({
-			facts: [{ name: 'components', label: 'Component on the page', values: [{ text: 'not recorded', recorded: false, counts: '1 of 1 failing · 0 of 1 matching' }], omitted: '2 more values are not listed.' }], same: null });
+		expect(factsView({ facts: [{ name: 'components', values: [{ value: null, failing: 1, matching: 0 }], valuesOmitted: 2 }], hidden: [], empty: [] }, row.counts)).toEqual({
+			facts: [{ name: 'components', label: 'Component on the page', values: [{ text: 'not recorded', recorded: false, counts: '1 of 1 failing · 0 of 1 matching' }], omitted: '2 more values are not listed.' }], same: null, empty: null });
+		expect(factsView({ facts: [], hidden: ['kind', 'steps'], empty: ['steps'] }, row.counts), 'a fact without a value is not "the same"').toEqual({ facts: [], same: 'Kind', empty: 'Behavior step' });
 	});
 	it('stops at the file limit and counts the rest as not read (rule 8)', async () => {
 		let asked = 0;

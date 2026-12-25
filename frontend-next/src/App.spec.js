@@ -3,6 +3,8 @@ import { flushPromises, mount } from '@vue/test-utils';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import App from './App.vue';
+import ExceptionsView from './components/ExceptionsView.vue';
+import { adaptReport } from '../../src/report/model.js';
 
 const V4 = JSON.parse(readFileSync(resolve(process.cwd(), '../tests/fixtures/reports/v4.json'), 'utf8'));
 
@@ -286,6 +288,44 @@ describe('Exceptions (R10.44)', () => {
 		await wrapper.find('[data-check="behavior.menu"] [data-exception]').trigger('click');
 		await settle();
 		expect(wrapper.find('[data-steps=unread]').text()).toContain('The steps of 2 cells were not read');
+		expect(wrapper.find('[data-facts-same]').text(), 'steps that nobody read are not "the same"').not.toContain('Behavior step');
+		expect(wrapper.find('[data-facts-empty]').text()).toContain('Behavior step');
+		wrapper.unmount();
+	});
+	it('reads the steps of at most 200 cells (rule 8)', async () => {
+		const report = reportOf();
+		const shop = report.entries.at(-1);
+		for (let i = 0; i < 205; i++) report.entries.push({ ...structuredClone(shop), id: `shop-${i}` });
+		serveFiles(files({ 'reports/rep2/report.json': report }));
+		const wrapper = await open('#r-rep2/exceptions');
+		await settle();
+		await wrapper.find('[data-check="behavior.menu"] [data-exception]').trigger('click');
+		await vi.waitFor(() => expect(wrapper.find('[data-steps=unread]').exists()).toBe(true));
+		expect(fetch.mock.calls.filter(([path]) => String(path).includes('diff/behavior')).length).toBe(200);
+		wrapper.unmount();
+	});
+	it('drops the steps and the near misses that it read for an earlier report', async () => {
+		const waiting = [];
+		vi.stubGlobal('fetch', vi.fn(() => new Promise((done) => waiting.push(done))));
+		const answer = (state) => new Response(JSON.stringify({ state: 'complete', changed: state !== 'same', steps: [step('open', state)] }));
+		const entry = () => ({ status: 'ready', report: adaptReport(reportOf()) });
+		const wrapper = mount(ExceptionsView, { attachTo: document.body, props: { route: { reportId: 'rep2' }, entry: entry(), source: 'http://localhost/reports/rep2/report.json' } });
+		await wrapper.find('[data-check="behavior.menu"] [data-exception]').trigger('click');
+		await settle();
+		expect(waiting.length).toBe(1);
+		await wrapper.setProps({ entry: entry() });
+		await settle();
+		expect(waiting.length, 'the new report reads its own steps').toBe(2);
+		waiting[0](answer('changed'));
+		await settle();
+		waiting[2](answer('changed'));
+		await settle();
+		expect(wrapper.find('[data-steps=loading]').exists(), 'the answer for the earlier report shows nothing').toBe(true);
+		waiting[1](answer('changed'));
+		await settle();
+		waiting[3](answer('same'));
+		await settle();
+		expect(wrapper.find('[data-fact=steps] + dd').text()).toContain('open 1 of 1 failing · 0 of 1 matching');
 		wrapper.unmount();
 	});
 	it('moves with j and k, and keys 1 to 4 act only on the item in focus (R10.29, R10.40)', async () => {
