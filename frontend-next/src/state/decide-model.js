@@ -61,18 +61,6 @@ function looseScopes(report, target, scopes) {
 	return [...loose.values()];
 }
 
-/**
- * The class of one scope as `runItems` gives it: the class of its artifact, else the class of the findings that count
- * although the artifact has no class (R8.12). Null when neither exists.
- */
-export function scopeClass(report, target, viewportId, artifact) {
-	const cls = artifactClass(report, target, viewportId, artifact);
-	if (cls !== null) return cls;
-	const state = artifactState(target, viewportId, artifact);
-	return looseClass(report, target, findingsFor(report, target.id, { viewportId, artifact })
-		.filter((finding) => (viewportId !== null || finding.viewportId == null) && counted(report, target, finding, state)));
-}
-
 const countFindings = (findings) => `${findings.length} ${findings.length === 1 ? 'finding' : 'findings'}`;
 // R9.13: the producer stops the findings of a layout artifact at a limit and counts the differences without a finding.
 export function findingsOmitted(target, viewportId, artifact) {

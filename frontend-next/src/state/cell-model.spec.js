@@ -53,6 +53,18 @@ describe('Results of a cell (R10.30, R10.40)', () => {
 			}
 		}
 	});
+	it('lists a finding at a viewport without a cell, and tells two findings with one ID apart (R10.40, R10.14)', () => {
+		const odd = reportOf([page('home', [cell('desktop', { screenshot: shot(), a11y: a11y() }), cell('mobile', { a11y: a11y() })])], [
+			finding('s1', 'home', 'desktop', 'screenshot'), finding('dup', 'home', 'desktop', 'a11y', 'heading'), finding('dup', 'home', 'mobile', 'a11y', 'heading'),
+			finding('t1', 'home', 'tablet', 'content'), finding('t2', 'home', 'tablet', 'a11y', 'heading')]);
+		const all = runItems(odd);
+		expect(all.toDecide).toHaveLength(5);
+		for (const item of all.toDecide) {
+			const link = parseRoute(evidenceHref(item, 'r1'));
+			const { rows: list, start } = cellResults(odd, place(odd, link), all, link);
+			expect(list[start].key).toBe(itemKey(item));
+		}
+	});
 	it('says "explained (standing)" on the tab only when a standing record explains the whole result (R9.15)', () => {
 		const entry = { id: 's1', kind: 'update', sideA: 'local', sideB: 'stage', targetId: 'home', viewportId: 'desktop', artifact: 'screenshot', maxRatio: 4, cause: 'fluid-type', reason: 'Decided', ref: 'ADR 7', owner: 'team', status: 'active', ratio: 3.1 };
 		const word = (standing) => {
@@ -91,14 +103,15 @@ describe('Run strip of a result (R10.66)', () => {
 		expect(strip.sentence).toBe('not in this run × 1, then capture failed × 1, then not read × 1, then unexplained in this run (last mark)');
 		expect(strip.note).toBeNull();
 	});
-	it('gives the class of a counted finding where the artifact has no class (R8.12), and opens that result (R10.26)', () => {
+	it('names the state of an artifact that is not complete, never a class of its findings (R8.12), and links that result', () => {
 		const scan = { targetId: 'home', viewportId: 'desktop', artifact: 'a11y' };
 		const found = [finding('a1', 'home', 'desktop', 'a11y', 'heading')];
 		const failed = reportOf([page('home', [cell('desktop', { a11y: a11y('failed') })])], found);
 		const loose = reportOf([page('home', [cell('desktop', { screenshot: shot() })])], found);
 		const strip = cellStrip([{ reportId: 'r2', report: loose }, { reportId: 'r1', report: failed }], 'r2', loose, scan);
-		expect(strip.marks.map((mark) => mark.word)).toEqual(['unexplained', 'unexplained']);
-		expect(strip.marks[1].href).toMatch(/\/a1$/);
+		expect(strip.marks.map((mark) => mark.word)).toEqual(['capture failed', 'not in this run']);
+		expect(strip.marks[0].href).toMatch(/\/a1$/);
+		expect(cellStrip([{ reportId: 'r1', report: failed }], 'r1', failed, { ...scan, cls: 'unexplained' }).note).toMatch(/not complete, so its mark names no class/);
 	});
 	it('reads the shown report from the page and places it when it is not the newest', () => {
 		const strip = cellStrip(history, 'r2', make('complete'), item);

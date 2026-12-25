@@ -133,6 +133,12 @@ export function evidenceTabs(target, viewportId) {
 	return EVIDENCE_TYPES.filter((type) => artifactIndex(target, viewportId, type.id));
 }
 
+// The finding that a link names, or null. Two findings can have one ID, so the one at the place of the link comes first.
+export function linkedFinding(report, { findingId = null, targetId = null, viewportId = null }) {
+	const named = findingId ? (report?.findings ?? []).filter((item) => item?.id === findingId) : [];
+	return named.find((item) => item.targetId === targetId && (item.viewportId ?? null) === viewportId) ?? named[0] ?? null;
+}
+
 /**
  * Resolves the item of a route against the report (R10.26): the target, the viewport (the route's when the item has
  * it, else the first of the row) and the tab (the route's when indexed, else the first). `notice` names a part of
@@ -143,7 +149,7 @@ export function resolveItem(report, linked) {
 	let findingNotice = null;
 	// R10.14: the finding id of a link picks the finding; it wins with a notice when it names another place.
 	if (route.findingId) {
-		const finding = report?.findings?.find((item) => item?.id === route.findingId);
+		const finding = linkedFinding(report, route);
 		if (!finding) findingNotice = 'finding';
 		else {
 			// A finding of a check that is not an evidence type (a11y, lint) belongs to the check list of the item.
