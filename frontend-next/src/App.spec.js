@@ -752,7 +752,7 @@ describe('running run (R10.24, R10.27)', () => {
 	});
 	it('links the report of a finished after run once it is listed', async () => {
 		const done = { ...index, reports: [{ ...INDEX.reports[0], id: 'rep9', path: 'reports/rep9/report.json', createdAt: new Date(Date.now() + 1000).toISOString() }] };
-		serve({ 'index.json': done, 'runs/run9/progress.json': progress({ state: 'complete', current: null }), 'reports/rep9/report.json': { pair: { bRunId: 'run9' } } });
+		serve({ 'index.json': done, 'runs/run9/progress.json': progress({ state: 'complete', current: null }), 'reports/rep9/report.json': { schemaVersion: 4, pair: { bRunId: 'run9' } } });
 		const wrapper = await open('#run/run9');
 		expect(wrapper.find('[data-report-wait="found"] a').attributes('href')).toBe('#r-rep9');
 		wrapper.unmount();
@@ -794,6 +794,11 @@ describe('running run (R10.24, R10.27)', () => {
 		else expect(wrapper.find('[data-slower-rest]').text()).toMatch(/not measured|no median yet/);
 		wrapper.unmount();
 	});
+	const followEvidence = async (wrapper) => {
+		window.location.hash = wrapper.find('[data-screen=run] [data-open-evidence]').attributes('href');
+		window.dispatchEvent(new Event('hashchange'));
+		await vi.waitFor(() => expect(wrapper.find('[data-screen=evidence]').exists()).toBe(true));
+	};
 	it.each([
 		['names another run', (text) => ({ status: 200, text: async () => text })],
 		['fails', () => ({ status: 500, text: async () => '' })],
@@ -813,6 +818,47 @@ describe('running run (R10.24, R10.27)', () => {
 		await flushPromises();
 		expect(wrapper.find('[data-screen=run] .tk-result-title').text()).toBe('The run');
 		expect(wrapper.find('[data-run-result] [data-state=error]').exists()).toBe(false);
+		// The card opens the evidence of the content that it showed (principle 1).
+		await followEvidence(wrapper);
+		expect(wrapper.findComponent({ name: 'EvidenceView' }).props('entry').report.pair.bRunId).toBe('run9');
+		wrapper.unmount();
+	});
+	it.each(['ready', 'late'])('opens the evidence of the content that Run review shows, with a %s read of another run under the same report id (R10.24)', async (first) => {
+		const row = { ...INDEX.reports[0], id: 'rep9', path: 'reports/rep9/report.json', createdAt: new Date(Date.now() + 1000).toISOString() };
+		const named = (runId) => JSON.parse(JSON.stringify(V4).replaceAll(`"${V4.pair.bRunId}"`, `"${runId}"`));
+		const served = { 'index.json': { ...index, runs: [], reports: [row] }, 'runs/run9/progress.json': progress({ state: 'complete', current: null }), 'reports/rep9/report.json': named('run8') };
+		serve(served);
+		const read = globalThis.fetch;
+		let endFirst = null;
+		if (first === 'late') vi.stubGlobal('fetch', vi.fn((path, ...rest) => (path === 'reports/rep9/report.json' && !endFirst ? new Promise((resolve) => { endFirst = resolve; }) : read(path, ...rest))));
+		const wrapper = await open('#r-rep9');
+		if (first === 'ready') await vi.waitFor(() => expect(wrapper.find('[data-card]').exists()).toBe(true));
+		else await vi.waitFor(() => expect(endFirst).not.toBeNull());
+		served['reports/rep9/report.json'] = named('run9');
+		window.location.hash = '#run/run9';
+		window.dispatchEvent(new Event('hashchange'));
+		await vi.waitFor(() => expect(wrapper.find('[data-screen=run] [data-card]').exists()).toBe(true));
+		await followEvidence(wrapper);
+		endFirst?.({ status: 200, text: async () => JSON.stringify(named('run8')) });
+		await flushPromises();
+		expect(wrapper.find('[data-screen=evidence]').exists()).toBe(true);
+		expect(wrapper.findComponent({ name: 'EvidenceView' }).props('entry').report.pair.bRunId).toBe('run9');
+		wrapper.unmount();
+	});
+	it('opens no cards of another run from the link of a report that cannot be read (R10.24)', async () => {
+		const row = { ...INDEX.reports[0], id: 'rep9', path: 'reports/rep9/report.json', createdAt: new Date(Date.now() + 1000).toISOString() };
+		const served = { 'index.json': { ...index, runs: [], reports: [row] }, 'runs/run9/progress.json': progress({ state: 'complete', current: null }), 'reports/rep9/report.json': JSON.parse(JSON.stringify(V4).replaceAll(`"${V4.pair.bRunId}"`, '"run8"')) };
+		serve(served);
+		const wrapper = await open('#r-rep9');
+		await vi.waitFor(() => expect(wrapper.find('[data-card]').exists()).toBe(true));
+		served['reports/rep9/report.json'] = { schemaVersion: 4, pair: { bRunId: 'run9' } };
+		window.location.hash = '#run/run9';
+		window.dispatchEvent(new Event('hashchange'));
+		await vi.waitFor(() => expect(wrapper.find('[data-report-wait] a').exists()).toBe(true));
+		window.location.hash = wrapper.find('[data-report-wait] a').attributes('href');
+		window.dispatchEvent(new Event('hashchange'));
+		await vi.waitFor(() => expect(wrapper.find('[data-screen=report] [data-state=error]').exists()).toBe(true));
+		expect(wrapper.find('[data-card]').exists()).toBe(false);
 		wrapper.unmount();
 	});
 	it('reads an invalid report of the run again with the next index read (R10.24)', async () => {
@@ -835,7 +881,11 @@ describe('running run (R10.24, R10.27)', () => {
 		timers.mockRestore();
 		wrapper.unmount();
 	});
-	it('leaves a report that the index no longer lists and shows the next report of the run (R10.24)', async () => {
+	it.each([
+		['the index no longer lists', (first) => ({ ...first, path: null })],
+		['has no time any more', (first) => ({ ...first, createdAt: null })],
+		['is not later than the start of the run', (first) => ({ ...first, createdAt: '2026-01-01T00:00:00.000Z' })],
+	])('leaves a report that %s and shows the next report of the run (R10.24)', async (_, gone) => {
 		const row = (id, seconds) => ({ ...INDEX.reports[0], id, path: `reports/${id}/report.json`, createdAt: new Date(Date.now() + seconds * 1000).toISOString() });
 		const report = JSON.parse(JSON.stringify(V4).replaceAll(`"${V4.pair.bRunId}"`, '"run9"'));
 		const [first, next] = [row('rep9', 1), row('rep10', 2)];
@@ -846,13 +896,13 @@ describe('running run (R10.24, R10.27)', () => {
 		const refresh = timers.mock.calls.find(([, ms]) => ms === 30000)[0];
 		await vi.waitFor(() => expect(wrapper.find('[data-open-evidence]').attributes('href')).toMatch(/^#r-rep9\//));
 		// Without another report the page waits again, and shows no result of the report that is gone.
-		served['index.json'] = { ...index, reports: [{ ...first, path: null }] };
+		served['index.json'] = { ...index, reports: [gone(first)] };
 		await refresh();
 		await flushPromises();
 		expect(wrapper.find('[data-report-wait="waiting"]').exists()).toBe(true);
 		expect(wrapper.find('[data-run-result]').exists()).toBe(false);
 		expect(wrapper.find('[data-screen=run]').exists()).toBe(true);
-		served['index.json'] = { ...index, reports: [next, { ...first, path: null }] };
+		served['index.json'] = { ...index, reports: [next, gone(first)] };
 		await refresh();
 		document.dispatchEvent(new Event('visibilitychange'));
 		await vi.waitFor(() => expect(wrapper.find('[data-open-evidence]').attributes('href')).toMatch(/^#r-rep10\//));
