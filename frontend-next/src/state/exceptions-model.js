@@ -52,7 +52,8 @@ export function exceptionRows(report) {
 	const isOpen = (finding) => !findingIsExplained(report, finding);
 	const catalog = [...CHECKLESS, ...Object.keys(report.checks ?? {})];
 	const checks = [...new Set([...catalog, ...items.toDecide.flatMap((item) => item.findings.filter(isOpen).map(checkOf))])];
-	const rows = [], explained = new Set(items.explained.flatMap((item) => item.findings.map(checkOf)));
+	// Rule 3: also the explained findings of an item that is still to decide.
+	const rows = [], explained = new Set([...items.explained.flatMap((item) => item.findings), ...items.toDecide.flatMap((item) => item.findings.filter((finding) => !isOpen(finding)))].map(checkOf));
 	const byCheck = new Map(checks.map((check) => [check, []]));
 	for (const item of items.toDecide) for (const finding of item.findings) if (isOpen(finding)) byCheck.get(checkOf(finding)).push({ item, finding });
 	for (const [order, check] of checks.entries()) {
@@ -197,7 +198,7 @@ export function nearView(report, result, { served = true } = {}) {
 			kind: NEAR_LABEL[item.kind], title: targetTitle(item.targetId), targetId: item.targetId, viewportId: item.viewportId, artifact: NEAR_ARTIFACT[item.kind],
 			subject: item.subject === null ? null : item.kind === 'speed' ? metricLabel(item.subject) : item.subject, text: nearText(item),
 		})),
-		itemsOmitted: omitted > 0 ? `${count(omitted, 'more near miss is', 'more near misses are')} not listed: the list holds the ${MAX_NEAR_ITEMS} with the smallest margin, as query --near does. Its option --max-lines lists up to 100.` : null,
+		itemsOmitted: omitted > 0 ? `${count(omitted, 'more near miss is', 'more near misses are')} not listed: the list holds the ${MAX_NEAR_ITEMS} with the smallest margin.` : null,
 		kinds: NEAR_KINDS.map((kind) => {
 			const state = result.states[kind], unmeasured = result.unmeasured[kind];
 			const noneRead = kind === 'contrast' && state.unread > 0 && state.state === 'none';

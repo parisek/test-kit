@@ -2,15 +2,17 @@
 // fails against the cells where it matches, and the facts of the report that differ between them. The model is pure and
 // shared with the 2.0 viewer (`src/report/exceptions.js`); this file adds the files and the bounds. The report is
 // untrusted; `adaptReport` validates it, and every list of the answer is bounded (R11.2). The query writes nothing.
-import { dirname, basename, resolve } from 'node:path';
+import { constants } from 'node:fs';
+import { lstat, open } from 'node:fs/promises';
+import { dirname, basename, resolve, join } from 'node:path';
 import { adaptReport } from '../report/model.js';
 import { readSidecar } from '../artifacts/compare.js';
 import { LAYER_ARTIFACTS } from '../report/catalog.js';
-import { CHECKLESS, EXCEPTIONS_NOTE, countCells, exceptionCells, exceptionFacts, hasSteps, readSteps } from '../report/exceptions.js';
-import { readPlainJson } from './plain-file.js';
+import { relativePath } from '../report/safe.js';
+import { CHECKLESS, EXCEPTIONS_NOTE, MAX_SIDECAR_BYTES, MAX_SIDECARS_BYTES, countCells, exceptionCells, exceptionFacts, hasSteps, readSteps } from '../report/exceptions.js';
 import { markCut, wasCut, fitLists } from './bound.js';
 
-export { MAX_SIDECAR_BYTES, MAX_SIDECARS_BYTES } from '../report/exceptions.js';
+export { MAX_SIDECAR_BYTES, MAX_SIDECARS_BYTES };
 
 // R9.25: keys listed in a message.
 const MAX_KEYS = 50;
@@ -18,6 +20,7 @@ const MAX_KEYS = 50;
 const PLAIN_ID = /^[A-Za-z0-9@][A-Za-z0-9@._-]{0,199}$/;
 // The artifacts that `query --artifact` reads (R11.5: `next` names only a command that works).
 const QUERY_ARTIFACTS = ['html', 'status', 'content', 'behavior', 'layout', 'lighthouse', ...LAYER_ARTIFACTS, 'lint', 'a11y'];
+const READ_FLAGS = constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0) | (constants.O_NONBLOCK ?? 0);
 
 const named = (targetId, viewportId) => ({ targetId: markCut(targetId), viewportId: viewportId === null ? null : markCut(viewportId), ...(wasCut(targetId) || wasCut(viewportId) ? { idTruncated: true } : {}) });
 
@@ -29,6 +32,36 @@ export function nextCommand(targetId, viewportId, artifact, fallback = 'Open the
 		return `query REPORT --target ${targetId}${viewportId === null ? '' : ` --viewport ${viewportId}`} --artifact ${artifact}`;
 	}
 	return fallback;
+}
+
+// Reads one behavior comparison sidecar: a plain relative path inside the folder of the report, no symbolic link in the
+// path, a regular file of at most 2 MiB. `budget` counts the bytes of all sidecars. Throws on any failed check.
+async function readBehaviorSidecar(folder, path, budget) {
+	if (!relativePath(path)) throw new Error('unsafe path');
+	let current = folder;
+	const parts = path.split('/');
+	for (const [index, part] of parts.entries()) {
+		current = join(current, part);
+		const entry = await lstat(current);
+		if (entry.isSymbolicLink()) throw new Error('symbolic link');
+		if (index < parts.length - 1 ? !entry.isDirectory() : !entry.isFile()) throw new Error('not a regular file');
+	}
+	const handle = await open(current, READ_FLAGS);
+	try {
+		const info = await handle.stat();
+		if (!info.isFile() || info.size > MAX_SIDECAR_BYTES) throw new Error('size');
+		if (budget.read + info.size > MAX_SIDECARS_BYTES) { budget.over = true; throw new Error('bound'); }
+		budget.read += info.size;
+		const bytes = Buffer.alloc(info.size + 1);
+		let count = 0;
+		while (count < bytes.length) {
+			const { bytesRead } = await handle.read(bytes, count, bytes.length - count, null);
+			if (!bytesRead) break;
+			count += bytesRead;
+		}
+		if (count !== info.size) throw new Error('changed');
+		return JSON.parse(bytes.subarray(0, count).toString('utf8'));
+	} finally { await handle.close(); }
 }
 
 export async function queryExceptions(reportPath, { check, maxTargets = 50 } = {}) {
@@ -46,7 +79,7 @@ export async function queryExceptions(reportPath, { check, maxTargets = 50 } = {
 	const cells = exceptionCells(report, check);
 	const behavior = hasSteps(check);
 	const folder = dirname(path);
-	const steps = behavior ? await readSteps(cells, check, (src, options) => readPlainJson(folder, src, options)) : null;
+	const steps = behavior ? await readSteps(cells, check, (src, { budget }) => readBehaviorSidecar(folder, src, budget)) : null;
 	const { facts, hidden, comparable } = exceptionFacts(report, cells, steps?.values ?? null);
 
 	const list = (group) => cells.filter((cell) => cell.group === group).map((cell) => ({ ...named(cell.entry.id, cell.viewportId), findings: cell.findings }));

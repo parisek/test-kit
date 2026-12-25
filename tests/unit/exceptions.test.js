@@ -5,6 +5,7 @@ import { mkdtemp, mkdir, writeFile, rm, symlink } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { queryExceptions, nextCommand, MAX_SIDECAR_BYTES, MAX_SIDECARS_BYTES } from '../../src/query/exceptions.js';
+import { exceptionFacts } from '../../src/report/exceptions.js';
 import { parseCommand, dispatch } from '../../src/cli/run.js';
 import { validateReport } from '../../src/report/model.js';
 
@@ -223,6 +224,14 @@ test('R9.24: a behavior check reads the steps of each cell from its sidecar, wit
 		await writeFile(join(dir, 'diff/behavior/t2.json'), 'x'.repeat(MAX_SIDECAR_BYTES + 1));
 		assert.equal((await queryExceptions(path, { check: 'behavior.menu' })).stepsUnread, 3, 'a sidecar over 2 MiB is not read');
 	} finally { await rm(dir, { recursive: true, force: true }); }
+});
+
+test('R9.24: the facts hold more values than a call takes arguments', () => {
+	const cell = (group) => ({ group, entry: { id: group }, row: null, viewportId: null });
+	const cells = [cell('failing'), cell('matching')];
+	const steps = new Map([[cells[0], Array.from({ length: 200000 }, (_, i) => `step-${i}`)], [cells[1], []]]);
+	const { facts } = exceptionFacts({ meta: {} }, cells, steps);
+	assert.deepEqual([facts[0].name, facts[0].values.length, facts[0].valuesOmitted], ['steps', 20, 199980]);
 });
 
 test('R9.25, R11.2: the lists are bounded and the answer stays under the byte limit', async () => {

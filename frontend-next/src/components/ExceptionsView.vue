@@ -55,8 +55,15 @@ async function loadSteps(check) {
 	if (!at || !at.comparable || !hasSteps(check) || steps.has(check)) return;
 	const from = report.value;
 	steps.set(check, { status: 'loading' });
-	const result = await readSteps(at.cells, check, limitFiles(sidecarReader(props.source), MAX_STEP_FILES));
-	if (report.value === from) steps.set(check, { status: 'ready', unread: result.unread, facts: exceptionFacts(from, at.cells, result.values) });
+	let state;
+	try {
+		const result = await readSteps(at.cells, check, limitFiles(sidecarReader(props.source), MAX_STEP_FILES));
+		state = { status: 'ready', unread: result.unread, facts: exceptionFacts(from, at.cells, result.values) };
+	} catch {
+		// The facts of the report stay on the page, and no step of a compared cell counts as read.
+		state = { status: 'ready', unread: at.counts.failing + at.counts.matching };
+	}
+	if (report.value === from) steps.set(check, state);
 }
 const stepState = computed(() => (row.value ? steps.get(row.value.check) ?? null : null));
 const facts = computed(() => (row.value?.comparable ? factsView(stepState.value?.facts ?? exceptionFacts(report.value, row.value.cells), row.value.counts) : null));
@@ -123,12 +130,12 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onKey));
 					<template v-else>This report has no unexplained exception.</template>
 					{{ ' ' }}<span class="tk-count" data-status="incomplete" :data-zero="model.notMeasured === 0 ? 'true' : undefined">{{ model.notMeasured }}</span> {{ model.notMeasured === 1 ? 'result was' : 'results were' }} not measured. <a :href="runHref" class="tk-text-link" data-finished-run>{{ model.notMeasured ? 'Finished run lists them' : 'Open Finished run' }}</a>.
 				</p>
+				<!-- Rule 5: what the report says of the previous run, also without a row. -->
+				<p v-if="newness.state === 'complete' && model.rows.length" class="tk-muted" data-newness="complete">New and changed come from the previous run: the result of the cell is new or changed, and the report does not say which check did it.</p>
+				<p v-else-if="newness.state === 'incompatible'" class="tk-muted" data-newness="incompatible">What is new is not known: {{ newness.text }}</p>
+				<p v-else-if="newness.state === 'none'" class="tk-muted" data-newness="none">What is new is not in this report. <code>after --delta</code> or <code>diff --since</code> adds the change against the previous run.</p>
 				<template v-if="model.rows.length">
 					<p class="tk-muted" data-order>Order: the narrowest first (the smallest part of the cells that fail or match), <template v-if="newness.state === 'complete'">then a check with a new result, then one with a changed result, </template>then the most failing cells, then screenshot, html, status and the order of the checks in the report. A check with nothing to compare comes after the others.</p>
-					<p v-if="newness.state === 'complete'" class="tk-muted" data-newness="complete">New and changed come from the previous run: the result of the cell is new or changed, and the report does not say which check did it.</p>
-					<p v-else-if="newness.state === 'incompatible'" class="tk-muted" data-newness="incompatible">What is new is not known: {{ newness.text }}</p>
-					<p v-else class="tk-muted" data-newness="none">What is new is not in this report. <code>after --delta</code> or <code>diff --since</code> adds the change against the previous run.</p>
-
 					<div class="tk-position"><p class="tk-muted" role="status" data-position>{{ current + 1 }} of {{ model.rows.length }} {{ model.rows.length === 1 ? 'exception' : 'exceptions' }}<template v-if="shortcuts"> · keys j and k move between the checks, 1 to 4 act when the focus is on an item under Where it fails or in Decide</template></p><KeyHelp /></div>
 					<div ref="list">
 						<PartList ref="rowList" :items="model.rows" data-exceptions>
@@ -160,7 +167,7 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onKey));
 										<template v-if="facts">
 											<p class="tk-muted" data-correlation>{{ EXCEPTIONS_NOTE }}</p>
 											<p v-if="stepState?.status === 'loading'" class="tk-muted" role="status" data-steps="loading">Reading the behavior steps.</p>
-											<p v-else-if="stepState?.unread" class="tk-notice" role="status" data-steps="unread">The steps of {{ stepState.unread }} {{ stepState.unread === 1 ? 'cell' : 'cells' }} were not read, so these facts can differ from the answer of <code>query --exceptions</code>.</p>
+											<p v-else-if="stepState?.unread" class="tk-notice" role="status" data-steps="unread">The steps of {{ stepState.unread }} {{ stepState.unread === 1 ? 'cell' : 'cells' }} were not read, so these facts can differ from the answer of the query for this check.</p>
 											<dl v-if="facts.facts.length" class="tk-facts" data-facts>
 												<template v-for="fact in facts.facts" :key="fact.name">
 													<dt :data-fact="fact.name">{{ fact.label }}</dt>

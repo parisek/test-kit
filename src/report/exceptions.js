@@ -161,7 +161,8 @@ export function exceptionFacts(report, cells, steps = null) {
 	for (const name of names) {
 		const values = [...tallied.get(name).values()];
 		if (comparable && values.every((item) => item.failing * M === item.matching * F)) { hidden.push(name); continue; }
-		const spread = comparable ? Math.max(...values.map((item) => Math.abs(item.failing / F - item.matching / M))) : 0;
+		// One value at a time: the list can hold more values than a call takes arguments.
+		const spread = comparable ? values.reduce((most, item) => Math.max(most, Math.abs(item.failing / F - item.matching / M)), 0) : 0;
 		values.sort((x, y) => y.failing - x.failing || y.matching - x.matching);
 		const listed = values.slice(0, MAX_VALUES).map((item) => ({ value: typeof item.value === 'string' ? markCut(item.value) : item.value, failing: item.failing, matching: item.matching }));
 		shown.push({ name, spread, fact: { name, values: listed, ...(values.length > MAX_VALUES ? { valuesOmitted: values.length - MAX_VALUES } : {}) } });

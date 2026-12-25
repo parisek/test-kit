@@ -100,6 +100,14 @@ describe('Exceptions model (R10.44)', () => {
 		const model = exceptionRows({ ...report(pages(['a', 'b']), []), causes, findings: [pixels('a', { causeId: known.id })] });
 		expect([model.rows, model.toDecide, model.folded]).toEqual([[], 0, 1]);
 	});
+	it('counts an explained check of an item that is still to decide, complete or not (rule 3)', () => {
+		const cause = { id: 'known', title: 'Known', known: true };
+		for (const content of ['complete', 'failed']) {
+			const base = report([page('a', { content }), page('b')], [outline('a')]);
+			const model = exceptionRows({ ...base, causes: [...base.causes, cause], findings: [outline('a'), { ...outline('a'), id: 'text-a', checkId: 'text-difference', causeId: 'known' }] });
+			expect([content, names(model), model.toDecide, model.folded]).toEqual([content, ['heading-outline'], 1, 1]);
+		}
+	});
 	it('shows the first three different messages of a place and counts the rest', () => {
 		const texts = ['One', 'Two', 'One', ' ', 'Three', 'Four', 'Five'];
 		const value = report(pages(['a', 'b']), texts.map((message, i) => outline('a', { id: `f${i}`, message })));

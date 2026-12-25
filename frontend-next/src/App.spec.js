@@ -402,6 +402,16 @@ describe('Exceptions (R10.44)', () => {
 		expect(wrapper.find('[data-near]').exists()).toBe(true);
 		wrapper.unmount();
 	});
+	it.each([['none', undefined, /^What is new is not in this report\./], ['incompatible', 'The group differs.', /^What is new is not known: The group differs\.$/]])('says that the delta is %s also without a row (rule 5)', async (state, diagnostic, text) => {
+		const report = { ...reportOf(), findings: [] };
+		if (diagnostic) report.delta = { ...structuredClone(V4.delta), state: 'incompatible', diagnostic, counts: null, items: [], itemsOmitted: 0 };
+		serveFiles(files({ 'reports/rep2/report.json': report }));
+		const wrapper = await open('#r-rep2/exceptions');
+		await settle();
+		expect(wrapper.find('[data-exceptions]').exists()).toBe(false);
+		expect(wrapper.find(`[data-newness=${state}]`).text()).toMatch(text);
+		wrapper.unmount();
+	});
 	it('opens next to an adjacent report.json with #exceptions, and asks for no contrast data (R10.14, R10.81)', async () => {
 		const report = reportOf();
 		report.entries[0].viewports[0].artifacts.a11y = { state: 'complete', evidence: { src: 'runs/b/a11y/home.json', tool: 'test-kit', version: '1', settingsHash: hash }, result: { violations: false, checks: 1 } };
