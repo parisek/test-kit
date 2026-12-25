@@ -1,5 +1,6 @@
 // The setup script of the cloud environment links the pinned browser revision to the present one (issue #490).
-// Runs the script with --browsers-only on a temporary copy: no npm, no network, no browser.
+// Runs the script on a temporary copy: no network, no browser. All tests but one use --browsers-only, so no npm runs.
+// The test of the installs runs the full script with a fake npm.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
@@ -83,6 +84,24 @@ test('a link or a non-numeric folder is not taken as the present revision', { sk
 		symlinkSync(join(browsers, 'chromium-1243'), join(browsers, 'chromium-5000'));
 		run();
 		assert.equal(readlinkSync(join(browsers, 'chromium-1254')), join(browsers, 'chromium-1243'));
+	} finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('installs the same packages as `setup` in .agent/project.conf, without install scripts', { skip: !hasBash && 'no bash' }, () => {
+	const { dir, browsers } = setup();
+	try {
+		// A fake npm writes its arguments, one call for each line.
+		const bin = join(dir, 'bin');
+		const calls = join(dir, 'calls');
+		mkdirSync(bin);
+		writeFileSync(join(bin, 'npm'), '#!/bin/sh\necho "$@" >> "$NPM_CALLS"\n', { mode: 0o755 });
+		execFileSync('bash', [join(dir, 'scripts/process/cloud-setup.sh')], { env: { ...process.env, PATH: `${bin}:${process.env.PATH}`, NPM_CALLS: calls, PLAYWRIGHT_BROWSERS_PATH: browsers }, encoding: 'utf8' });
+		const ran = readFileSync(calls, 'utf8').trim().split('\n');
+		for (const call of ran) assert.match(call, /(?:^|\s)ci(?:\s.*)?\s--ignore-scripts(?:\s|$)/);
+		// The package folder of an npm call. The root has none.
+		const folder = (call) => /--prefix (\S+)/.exec(call)?.[1] ?? '.';
+		const conf = /^setup = (.+)$/m.exec(readFileSync(join(root, '.agent/project.conf'), 'utf8'))[1];
+		assert.deepEqual(ran.map(folder), conf.split(' && ').map(folder));
 	} finally { rmSync(dir, { recursive: true, force: true }); }
 });
 

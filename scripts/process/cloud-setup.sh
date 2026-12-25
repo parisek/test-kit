@@ -16,6 +16,7 @@ if [ "${1:-}" != "--browsers-only" ]; then
 	# --ignore-scripts as in `setup` of .agent/project.conf: no install script of a dependency runs.
 	npm ci --ignore-scripts --no-audit --no-fund
 	npm --prefix frontend ci --ignore-scripts --no-audit --no-fund
+	npm --prefix frontend-next ci --ignore-scripts --no-audit --no-fund
 fi
 
 browsers=${PLAYWRIGHT_BROWSERS_PATH:-}
