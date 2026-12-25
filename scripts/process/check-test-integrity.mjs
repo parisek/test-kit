@@ -136,7 +136,8 @@ function main(argv) {
 	const labels = String(value('--labels') ?? '').split(',').map((label) => label.trim()).filter(Boolean);
 	const mergeBase = git('merge-base', base, head).trim();
 	const deletedFiles = removedTestFilesZ(git('diff', '-z', '--name-status', '-M', '--diff-filter=DR', mergeBase, head));
-	const addedLines = addedTestLines(git('diff', '-U0', '--no-color', mergeBase, head, '--', ...TEST_ROOTS));
+	// --text: without it a .gitattributes file with `-diff` turns the diff into "Binary files differ" and hides the added lines.
+	const addedLines = addedTestLines(git('diff', '-U0', '--no-color', '--text', '--no-ext-diff', '--no-textconv', mergeBase, head, '--', ...TEST_ROOTS));
 	const result = evaluate({ deletedFiles, addedLines, baseCount: countAt(mergeBase), headCount: countAt(head), labels });
 	for (const finding of result.findings) console.log(`- ${finding}`);
 	if (!result.findings.length) console.log('The tests are not weaker.');

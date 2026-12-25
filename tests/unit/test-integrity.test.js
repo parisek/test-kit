@@ -1,8 +1,12 @@
 // The test-integrity check fails a pull request that weakens the tests (issue #486, roadmap #5 milestone 1.7).
-// Pure functions, and the text of the workflow. No git.
+// Pure functions, the text of the workflow, and one run of the script in a small git repository.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { execFileSync, spawnSync } from 'node:child_process';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { isTestFile, findWeakening, countTests, addedTestLines, removedTestFiles, removedTestFilesZ, evaluate, APPROVAL_LABEL } from '../../scripts/process/check-test-integrity.mjs';
 
 test('isTestFile knows unit tests and integration checks', () => {
@@ -163,4 +167,30 @@ test('the workflow checks the head commit itself and runs again for a new base',
 	assert.match(workflow, /^ {10}git cat-file -e "\$BASE_SHA\^\{commit\}" 2>\/dev\/null \|\| git fetch --quiet origin "\$BASE_SHA"\n[^]*git show "\$BASE_SHA:/m);
 	const types = /^ {4}types: \[(.+)\]$/m.exec(workflow)[1].split(', ');
 	assert.deepEqual(types.sort(), ['edited', 'labeled', 'opened', 'reopened', 'synchronize', 'unlabeled']);
+});
+
+const hasGit = spawnSync('git', ['--version']).status === 0;
+test('a .gitattributes file cannot hide an added skip', { skip: hasGit ? false : 'needs git' }, (t) => {
+	const dir = mkdtempSync(join(tmpdir(), 'test-integrity-'));
+	t.after(() => rmSync(dir, { recursive: true, force: true }));
+	const git = (...args) => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.com', '-c', 'commit.gpgsign=false', ...args], { cwd: dir, encoding: 'utf8' }).trim();
+	const commit = (files) => {
+		for (const [path, text] of Object.entries(files)) {
+			mkdirSync(dirname(join(dir, path)), { recursive: true });
+			writeFileSync(join(dir, path), text);
+		}
+		git('add', '-A');
+		git('commit', '-q', '-m', 'x');
+		return git('rev-parse', 'HEAD');
+	};
+	const script = fileURLToPath(new URL('../../scripts/process/check-test-integrity.mjs', import.meta.url));
+	const check = (base, head) => spawnSync(process.execPath, [script, '--base', base, '--head', head], { cwd: dir, encoding: 'utf8' });
+	git('init', '-q');
+	const base = commit({ 'tests/unit/a.test.js': "test('a', () => {});\n" });
+	const same = commit({ '.gitattributes': '*.test.js -diff\n' });
+	assert.equal(check(base, same).status, 0);
+	const head = commit({ 'tests/unit/a.test.js': "test.skip('a', () => {});\n" });
+	const { status, stdout } = check(base, head);
+	assert.equal(status, 1);
+	assert.match(stdout, /a\.test\.js:1 adds skip/);
 });
