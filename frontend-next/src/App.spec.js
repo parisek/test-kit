@@ -1391,6 +1391,59 @@ describe('Evidence (R10.30, R10.31)', () => {
 		expect(wrapper.find('[data-state=not-built]').text()).toContain('Content evidence');
 		wrapper.unmount();
 	});
+	const RUN = (n) => `2026-12-18T10-00-0${n}-000Z-1-abcdef0`;
+	const store = (count, change = () => {}) => {
+		const rows = Array.from({ length: count }, (_, i) => RUN(count - i));
+		const report = structuredClone(V4);
+		change(report);
+		return { 'index.json': { ...INDEX, reports: rows.map((id) => ({ ...INDEX.reports[0], id, path: `reports/${id}/report.json` })) }, ...Object.fromEntries(rows.map((id) => [`reports/${id}/report.json`, report])) };
+	};
+	it('shows the decision group, the run strip and where the check fails for an unexplained result (R10.33, R10.40, R10.66)', async () => {
+		serve(store(2));
+		const wrapper = await open(`#r-${RUN(1)}/evidence/home/desktop/screenshot`);
+		await new Promise((done) => setTimeout(done, 0));
+		await flushPromises();
+		expect(wrapper.find('[data-decide-item]').text()).toBe('Home · desktop · Visual');
+		expect(wrapper.findAll('[data-cell-history] [data-mark]').map((mark) => mark.attributes('data-current'))).toEqual(['true', undefined]);
+		expect(wrapper.find('[data-strip-note]').text()).toBe('This report is mark 1 of 2.');
+		expect(wrapper.find('[data-where-row=home]').attributes('aria-current')).toBe('true');
+		expect(wrapper.find('[data-where] [data-nothing-to-compare], [data-where] [data-facts], [data-where] [data-facts-none]').exists()).toBe(true);
+		vi.stubGlobal('navigator', { clipboard: { writeText: vi.fn(async () => {}) } });
+		const press = () => document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: '2', bubbles: true, cancelable: true }));
+		wrapper.find('[data-tab=screenshot]').element.focus();
+		press();
+		await flushPromises();
+		expect(wrapper.find('[data-collected-empty]').exists(), 'a key outside Decide does nothing (R10.29)').toBe(true);
+		wrapper.find('[data-decisions]').element.focus();
+		press();
+		await flushPromises();
+		expect(wrapper.find('[data-collected-count]').text()).toBe('1 link');
+		wrapper.unmount();
+	});
+	it('puts a result without a tab in focus, and starts again at another cell (R10.30)', async () => {
+		serve(store(1, (report) => {
+			// The content result has no finding here, so it needs no decision.
+			report.findings = report.findings.filter((finding) => finding.artifact !== 'content');
+			report.findings.push({ id: 'home-a11y', targetId: 'home', viewportId: 'desktop', artifact: 'a11y', checkId: 'heading-outline', runId: report.runs[1].id, layer: 'package', severity: 'warning', message: 'No label' });
+		}));
+		const wrapper = await open(`#r-${RUN(1)}/evidence/home/desktop/screenshot`);
+		expect(wrapper.findAll('[data-result]').map((el) => el.attributes('aria-pressed'))).toEqual(['true', 'false']);
+		await wrapper.find('[data-result=a11y]').trigger('click');
+		expect(wrapper.find('[data-decide-item]').text()).toContain('a11y');
+		expect(wrapper.find('[data-where-sentence]').text()).toContain('heading-outline');
+		window.location.hash = `#r-${RUN(1)}/evidence/home/desktop/content`;
+		await new Promise((done) => setTimeout(done, 0));
+		await flushPromises();
+		expect(wrapper.find('[data-result=content]').attributes('aria-pressed')).toBe('true');
+		expect(wrapper.find('[data-no-decision]').text()).toContain('Only an unexplained result needs a decision.');
+		wrapper.unmount();
+	});
+	it('says that the run strip needs the store next to an adjacent report.json (R10.60)', async () => {
+		serve({ 'report.json': V4 });
+		const wrapper = await open('#evidence/home/desktop');
+		expect(wrapper.find('[data-needs-store]').exists()).toBe(true);
+		wrapper.unmount();
+	});
 	it('names a viewport the item does not have and opens its first viewport', async () => {
 		serve(files());
 		const wrapper = await open('#r-rep2/evidence/home/mobile');

@@ -302,6 +302,27 @@ try {
 		assert.deepEqual(await page.evaluate(() => window.__violations), [], `no CSP violation on Evidence at ${width} px`);
 		await page.close();
 	}
+	// R10.33, R10.40, R10.66: a result to decide on Evidence, with its run strip, where it fails and the decision group.
+	for (const width of [390, 1440]) {
+		const page = await browser.newPage({ viewport: { width, height: 900 } });
+		await page.addInitScript(() => {
+			window.__violations = [];
+			document.addEventListener('securitypolicyviolation', (e) => window.__violations.push(`${e.violatedDirective} ${e.blockedURI}`));
+		});
+		await page.goto(`${url}atlas/#r-${ATLAS_IDS[1]}/evidence/home/desktop/screenshot`);
+		await page.waitForSelector('[data-cell-history] [data-strip]');
+		assert.equal(await page.locator('[data-cell-history] [data-mark]').count(), 3, 'one mark for each report of the history (R10.66)');
+		assert.equal(await page.locator('[data-where-row=home]').getAttribute('aria-current'), 'true', 'the shown item is in the grid (R10.33)');
+		await page.locator('[data-decisions]').focus();
+		await page.keyboard.press('2');
+		await page.waitForSelector('[data-collected-count]');
+		assert.equal(await page.locator('[data-collected-count]').textContent(), '1 link', 'key 2 copies a link and collects it (R10.42)');
+		const scroll = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+		assert.ok(scroll <= 0, `no horizontal page scroll on Evidence with a decision at ${width} px, got ${scroll}`);
+		assert.deepEqual(await page.evaluate(() => window.__violations), [], `no CSP violation on Evidence with a decision at ${width} px`);
+		if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/evidence-decide-${width}.png`, fullPage: true });
+		await page.close();
+	}
 	// R10.43, R10.29: the Finished run with its cards, the keys j and k, and the key help that turns them off.
 	for (const width of [390, 1440]) {
 		const page = await browser.newPage({ viewport: { width, height: 800 } });

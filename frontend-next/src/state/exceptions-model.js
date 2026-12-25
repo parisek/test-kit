@@ -17,7 +17,7 @@ const count = (n, one, many) => `${n} ${n === 1 ? one : many}`;
 const scopeKey = (targetId, viewportId, artifact) => JSON.stringify([targetId, viewportId ?? null, artifact ?? null]);
 export const itemKey = (item) => scopeKey(item.targetId, item.viewportId, item.artifact);
 // R8.11: a finding without a `checkId` belongs to the check with the name of its artifact.
-const checkOf = (finding) => finding.checkId ?? finding.artifact;
+export const checkOf = (finding) => finding.checkId ?? finding.artifact;
 
 export function checkName(report, check) {
 	const title = Object.hasOwn(report.checks ?? {}, check) ? report.checks[check].title : null;
@@ -32,7 +32,8 @@ function deltaScopes(delta) {
 	return new Map((delta.items ?? []).filter((item) => KNOWN.includes(item?.status)).map((item) => [scopeKey(item.targetId, item.viewportId, item.artifact), item.status]));
 }
 
-function sentence(row) {
+// The part of the cells in which a check fails, in words: `row` holds `counts` of `countCells`.
+export function sentence(row) {
 	const { failing, matching } = row.counts;
 	if (failing && matching) return `Fails in ${failing} of ${failing + matching} cells that fail or match`;
 	return failing ? `Fails in ${count(failing, 'cell', 'cells')}. Nothing to compare: no cell matches` : 'Nothing to compare: no measured cell fails';

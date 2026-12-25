@@ -9,7 +9,6 @@ import { sameOriginUrl } from '../../../../src/report/safe.js';
 import { sizeMismatchText } from '../../../../src/report/size.js';
 import { BLINK_MS, ZOOMS, canvasOf, isSyncKey, regionBox, regionText, regionsLeftOut, regionsOf, sameSize, syncedScroll, zoomWidth } from '../../state/compare-model.js';
 import { heightChange, reportSizes, sizeText } from '../../state/evidence-model.js';
-import KeyHelp from '../KeyHelp.vue';
 import { formatRatio } from '../../state/runs-model.js';
 
 // The key help can turn the single-key shortcuts off (PRODUCT.md, WCAG 2.1.4). Without a provider they are on.
@@ -141,7 +140,6 @@ const scrolled = (id) => {
 			</div>
 			<label v-if="regions.length" class="tk-toggle" data-mark><input v-model="marking" type="checkbox"> Mark changed areas</label>
 			<label v-if="view === 'side-by-side'" class="tk-toggle" data-sync><input v-model="sync" type="checkbox" :aria-keyshortcuts="shortcuts ? 's' : undefined"> Sync scroll <kbd v-if="shortcuts" class="tk-record">s</kbd></label>
-			<KeyHelp v-if="view === 'side-by-side'" />
 		</div>
 		<p v-if="!sizes" class="tk-muted" data-zoom-note>Zoom 100 % and 200 % need the image size, and this report does not record it. Fit shows the images.</p>
 		<p v-if="fallback" class="tk-notice" role="status" data-mode-fallback>{{ fallback }}</p>

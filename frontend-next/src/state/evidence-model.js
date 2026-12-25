@@ -85,6 +85,8 @@ export function checkRow(report, finding, index) {
 	const entry = typeof finding.checkId === 'string' && isPlain(report.checks) && isPlain(report.checks[finding.checkId]) ? report.checks[finding.checkId] : null;
 	const explained = findingIsExplained(report, finding);
 	const absolute = findingBasis(report, finding) === 'absolute';
+	// A target that a named oracle judges has the class oracle, never explained or unexplained (R11.6).
+	const oracle = targetOf(report, finding.targetId)?.judge === 'oracle';
 	return {
 		key: `${typeof finding.id === 'string' ? finding.id : 'finding'}\u0000${index}`,
 		message: cap(finding.message ?? finding.title, 500) ?? `${cap(finding.artifact, 40) ?? 'A check'} reports a finding.`,
@@ -92,7 +94,8 @@ export function checkRow(report, finding, index) {
 		where: finding.viewportId == null ? 'whole item' : cap(finding.viewportId, 40),
 		place: placeOf(finding.location),
 		explained,
-		word: explained ? (absolute ? 'explained · allowlist entry' : 'explained') : 'unexplained',
+		status: oracle ? 'oracle' : explained ? 'explained' : 'unexplained',
+		word: oracle ? 'oracle' : explained ? (absolute ? 'explained · allowlist entry' : 'explained') : 'unexplained',
 	};
 }
 
@@ -108,6 +111,17 @@ export function checkList(report, targetId, viewportId = null) {
 	return (report?.findings ?? []).filter((finding) => isPlain(finding) && finding.targetId === targetId && !types.includes(finding.artifact)
 		&& (finding.viewportId == null || finding.viewportId === viewportId))
 		.map((finding, index) => checkRow(report, finding, index));
+}
+
+/**
+ * The findings of the check list that belong to another viewport of the item: `{ count, viewports }`, or null. The list
+ * shows one viewport, so the page names what it leaves out (principle 1).
+ */
+export function checksElsewhere(report, targetId, viewportId) {
+	const types = EVIDENCE_TYPES.map((type) => type.id);
+	const others = (report?.findings ?? []).filter((finding) => isPlain(finding) && finding.targetId === targetId && !types.includes(finding.artifact)
+		&& finding.viewportId != null && finding.viewportId !== viewportId);
+	return others.length ? { count: others.length, viewports: [...new Set(others.map((finding) => cap(finding.viewportId, 40)))] } : null;
 }
 
 // The tabs of a cell: only the evidence types the report indexes for it (R10.30, R10.4).

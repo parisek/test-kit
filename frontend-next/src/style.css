@@ -350,11 +350,19 @@ button.tk-tab[aria-selected=true] { color: var(--ui-text); border-bottom-color: 
 .tk-exceptions .tk-exception h2 { margin: 0; font-size: 0.9375rem; }
 .tk-exception-button { position: relative; min-height: 2rem; padding: 0; border: 0; background: none; color: var(--ui-text); font: inherit; font-weight: 600; text-align: left; text-decoration: underline; overflow-wrap: anywhere; cursor: pointer; }
 .tk-exception-detail { flex-basis: 100%; min-width: 0; padding-left: 16px; }
-.tk-exceptions h3 { margin: 16px 0 8px; font-size: 0.9375rem; font-weight: 600; }
+.tk-exceptions h3, .tk-where h3 { margin: 16px 0 8px; font-size: 0.9375rem; font-weight: 600; }
 .tk-place[aria-current=true] > span:first-child { font-weight: 600; }
 /* The line of a term and of its value keep one baseline. */
-.tk-exceptions .tk-facts { align-items: baseline; margin: 8px 0; }
-.tk-exceptions .tk-facts dd p { margin: 0 0 4px; }
+.tk-exceptions .tk-facts, .tk-where .tk-facts { align-items: baseline; margin: 8px 0; }
+.tk-exceptions .tk-facts dd p, .tk-where .tk-facts dd p { margin: 0 0 4px; }
 .tk-exceptions [data-newness] { margin-bottom: 16px; }
+/* Evidence (R10.30, R10.33): the parts under the evidence, and the mark of the shown report in the run strip. */
+.tk-evidence section > h2 { margin: 24px 0 8px; font-size: 1.125rem; font-weight: 600; line-height: 1.3; }
+.tk-evidence .tk-context > section:first-child > h2 { margin-top: 0; }
+.tk-where .tk-table-box { margin: 8px 0; }
+/* A cell link has the height of a control, so the item name centers on it. */
+.tk-where .tk-atlas th, .tk-where .tk-atlas td { vertical-align: middle; }
+.tk-where tr[aria-current=true] th { font-weight: 600; }
+.tk-strip-mark[data-current=true] { outline: 2px solid var(--ui-text); outline-offset: 1px; }
 .tk-near { margin: 24px 0 0; }
 .tk-near summary { min-height: 2.75rem; padding: 8px 0; font-weight: 600; cursor: pointer; }

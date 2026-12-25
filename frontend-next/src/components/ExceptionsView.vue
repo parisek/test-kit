@@ -4,19 +4,20 @@
 // opens them. The context column holds the decision group of the item in focus and Collected. Keys j and k move between
 // the exceptions (R10.29); keys 1 to 4 act on the item in focus (R10.40). Report and sidecar data is untrusted: only text
 // nodes, and links built by buildRoute.
-import { computed, inject, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue';
-import { EXCEPTIONS_NOTE, exceptionFacts, hasSteps, readSteps } from '../../../src/report/exceptions.js';
+import { computed, inject, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { NEAR_NOTE, nearMisses } from '../../../src/report/near.js';
 import CollectedTray from './CollectedTray.vue';
 import CountParts from './CountParts.vue';
 import DecidePanel from './DecidePanel.vue';
+import DifferentFacts from './DifferentFacts.vue';
 import KeyHelp from './KeyHelp.vue';
 import PartList from './layers/PartList.vue';
 import { evidenceRoute, placeText } from '../state/decide-model.js';
-import { MAX_STEP_FILES, changeText, countParts, exceptionRows, factsView, itemKey, limitFiles, nearView, newnessNote, placeView } from '../state/exceptions-model.js';
+import { changeText, countParts, exceptionRows, itemKey, nearView, newnessNote, placeView } from '../state/exceptions-model.js';
 import { singleKey } from '../state/keys.js';
 import { buildRoute } from '../state/route.js';
 import { sidecarReader } from '../state/sidecar.js';
+import { useSteps } from './use-steps.js';
 
 const props = defineProps({ route: { type: Object, required: true }, entry: { type: Object, default: null }, source: { type: String, default: null }, adjacent: { type: Boolean, default: false } });
 const shortcuts = inject('shortcuts', ref(true));
@@ -49,24 +50,7 @@ const toGroup = async (index) => {
 };
 
 // R10.44 rule 8: the steps of a behavior check come from its sidecars, read once for a check when it comes into focus.
-const steps = reactive(new Map());
-async function loadSteps(check) {
-	const at = model.value?.rows.find((item) => item.check === check);
-	if (!at || !at.comparable || !hasSteps(check) || steps.has(check)) return;
-	const from = report.value;
-	steps.set(check, { status: 'loading' });
-	let state;
-	try {
-		const result = await readSteps(at.cells, check, limitFiles(sidecarReader(props.source), MAX_STEP_FILES));
-		state = { status: 'ready', unread: result.unread, facts: exceptionFacts(from, at.cells, result.values) };
-	} catch {
-		// The facts of the report stay on the page, and no step of a compared cell counts as read.
-		state = { status: 'ready', unread: at.counts.failing + at.counts.matching };
-	}
-	if (report.value === from) steps.set(check, state);
-}
-const stepState = computed(() => (row.value ? steps.get(row.value.check) ?? null : null));
-const facts = computed(() => (row.value?.comparable ? factsView(stepState.value?.facts ?? exceptionFacts(report.value, row.value.cells), row.value.counts, { stepsUnread: stepState.value?.unread ?? 0 }) : null));
+const { facts, steps: stepState } = useSteps(report, row, () => props.source);
 
 // Rule 7: the near misses are read when a person opens their part.
 const near = ref(null);
@@ -82,9 +66,8 @@ async function loadNear() {
 	if (report.value === from) near.value = { status: 'ready', view: nearView(from, result, { served: !props.adjacent }) };
 }
 // Another read of the report drops what was read for the earlier one.
-watch(report, () => { steps.clear(); near.value = null; }, { flush: 'sync' });
+watch(report, () => { near.value = null; }, { flush: 'sync' });
 watch([report, nearOpen], loadNear);
-watch([report, () => row.value?.check], ([, check]) => { if (check) loadSteps(check); }, { immediate: true });
 
 const buttons = () => [...(list.value?.querySelectorAll('[data-exception]') ?? [])];
 async function move(step) {
@@ -164,24 +147,7 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onKey));
 										<p v-if="item.counts.explained" class="tk-muted" data-explained-cells><span class="tk-count" data-status="explained">{{ item.counts.explained }}</span> {{ item.counts.explained === 1 ? 'cell is' : 'cells are' }} explained. <a :href="runHref" class="tk-text-link">Finished run</a> lists their items: under Explained, or under To decide when the item also has an unexplained result.</p>
 
 										<h3>What is different where it fails</h3>
-										<template v-if="facts">
-											<p class="tk-muted" data-correlation>{{ EXCEPTIONS_NOTE }}</p>
-											<p v-if="stepState?.status === 'loading'" class="tk-muted" role="status" data-steps="loading">Reading the behavior steps.</p>
-											<p v-else-if="stepState?.unread" class="tk-notice" role="status" data-steps="unread">The steps of {{ stepState.unread }} {{ stepState.unread === 1 ? 'cell' : 'cells' }} were not read, so these facts can differ from the answer of the query for this check.</p>
-											<dl v-if="facts.facts.length" class="tk-facts" data-facts>
-												<template v-for="fact in facts.facts" :key="fact.name">
-													<dt :data-fact="fact.name">{{ fact.label }}</dt>
-													<dd>
-														<p v-for="(value, i) in fact.values" :key="i"><span :class="value.recorded ? 'tk-record' : 'tk-muted'">{{ value.text }}</span> <span class="tk-muted"><CountParts :parts="value.counts" /></span></p>
-														<p v-if="fact.omitted" class="tk-muted">{{ fact.omitted }}</p>
-													</dd>
-												</template>
-											</dl>
-											<p v-else class="tk-muted" data-facts-none>No fact of the report differs between the failing and the matching cells.</p>
-											<p v-if="facts.same" class="tk-muted" data-facts-same>The same in both groups: {{ facts.same }}.</p>
-											<p v-if="facts.empty" class="tk-muted" data-facts-empty>No value in the compared cells, so nothing to say: {{ facts.empty }}.</p>
-										</template>
-										<p v-else class="tk-muted" data-nothing-to-compare>There is nothing to compare: the check needs a cell that fails and a cell that matches.</p>
+										<DifferentFacts :facts="facts" :steps="stepState" />
 									</div>
 								</div>
 							</template>
