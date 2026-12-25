@@ -28,7 +28,7 @@ const bytesOf = (text) => new TextEncoder().encode(text).length;
 
 // R10.60: the history walk of the viewer. `get(path)` resolves { status, text }. `cache` keeps each read report in the
 // memory of the page, by report id. Each read is the report of its validated id (R10.13), never a path of the file.
-export function readHistory(index, get, cache = new Map()) {
+export function readHistory(index, get, cache = new Map(), onReport = () => {}) {
 	// The cache keeps only the reports of the current walk (at most 10).
 	const keep = new Set(historyIds(historyItems(index)).map((item) => item.id));
 	for (const id of [...cache.keys()]) if (!keep.has(id)) cache.delete(id);
@@ -45,7 +45,7 @@ export function readHistory(index, get, cache = new Map()) {
 		cache.set(id, value);
 		return value;
 	};
-	return walkHistory(historyItems(index), read);
+	return walkHistory(historyItems(index), read, { onReport });
 }
 
 // R10.60: the newer reports of index.json than the last finished run that are gaps, with their time.

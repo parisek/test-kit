@@ -112,6 +112,42 @@ describe('App frame (R10.22, R10.28)', () => {
 		timers.mockRestore();
 		wrapper.unmount();
 	});
+	it('names the comparison before the walk of the older reports ends, and the newer report that it could not read (R10.60, R10.73)', async () => {
+		const [broken, id, old] = ['12', '11', '10'].map((hour) => `2026-12-16T${hour}-00-00-000Z-1-abcdef0`);
+		const files = { 'index.json': { ...INDEX, reports: [broken, id, old].map((name) => ({ ...INDEX.reports[0], id: name, path: `reports/${name}/report.json` })) }, [`reports/${id}/report.json`]: V4, [`reports/${old}/report.json`]: V4 };
+		serveLive(files, LIVE);
+		const base = fetch;
+		let answer;
+		vi.stubGlobal('fetch', vi.fn((path, options) => (String(path).includes(old) ? new Promise((done) => { answer = () => done(base(path, options)); }) : base(path, options))));
+		const wrapper = await open('#live');
+		expect(answer).toBeTypeOf('function');
+		const seen = () => [wrapper.find('[data-live-comparison] a').attributes('href'), wrapper.find('[data-live-gaps]').text()];
+		expect(seen()).toEqual([expect.stringContaining(`#r-${id}`), '1 newer report could not be read.']);
+		answer();
+		await flushPromises();
+		expect(seen()).toEqual([expect.stringContaining(`#r-${id}`), '1 newer report could not be read.']);
+		wrapper.unmount();
+	});
+	it('reads no history on the next visit of Live before /live.json answers again (R10.60)', async () => {
+		const [id, next] = ['10', '11'].map((hour) => `2026-12-16T${hour}-00-00-000Z-1-abcdef0`);
+		const listed = (name) => ({ ...INDEX.reports[0], id: name, path: `reports/${name}/report.json` });
+		const files = { 'index.json': { ...INDEX, reports: [listed(id)] }, [`reports/${id}/report.json`]: V4, [`reports/${next}/report.json`]: V4 };
+		serveLive(files, LIVE);
+		const timers = vi.spyOn(window, 'setInterval');
+		const wrapper = await open('#live');
+		expect(asked()).toHaveLength(1);
+		const go = async (hash) => { window.history.replaceState(null, '', hash); window.dispatchEvent(new HashChangeEvent('hashchange')); await flushPromises(); };
+		await go('#nothing');
+		files['index.json'] = { ...INDEX, reports: [listed(next), listed(id)] };
+		const base = fetch;
+		vi.stubGlobal('fetch', vi.fn((path, options) => (String(path).endsWith('/live.json') ? new Promise(() => {}) : base(path, options))));
+		await go('#live');
+		await timers.mock.calls.find(([, ms]) => ms === 30000)[0]();
+		await flushPromises();
+		expect(asked().filter((path) => path.includes(next))).toEqual([]);
+		timers.mockRestore();
+		wrapper.unmount();
+	});
 	it('takes the adjacent report.json as the comparison of Live (R10.73)', async () => {
 		serveLive({ 'report.json': V4 }, LIVE);
 		const wrapper = await open('#live');
@@ -1711,6 +1747,25 @@ describe('Site layers (R10.80 to R10.86)', () => {
 		expect(store.find('[data-run-result] h1').exists()).toBe(true);
 		expect(store.find('[data-run-layers]').exists()).toBe(false);
 		store.unmount();
+	});
+	it('reads a sidecar that failed again when the person opens the layer again (R10.81)', async () => {
+		const sidecars = {};
+		const calls = serveAll({ 'index.json': index, [`reports/${ONE}/report.json`]: withContrast() }, sidecars);
+		const wrapper = await open('#layer/contrast');
+		const go = async (hash) => { window.location.hash = hash; await new Promise((ok) => setTimeout(ok, 20)); await settle(wrapper); };
+		const reads = () => calls.filter((path) => String(path).endsWith(SRC)).length;
+		await settle(wrapper);
+		expect(wrapper.find('[data-not-read]').text()).toContain('1 contrast sidecar not read');
+		sidecars[SRC] = sidecar;
+		await go('#tests');
+		expect(reads()).toBe(1);
+		await go('#layer/contrast');
+		expect(wrapper.find('[data-not-read]').exists()).toBe(false);
+		expect(wrapper.find('[data-by-page]').text()).toContain('1 node below the limit');
+		await go('#tests');
+		await go('#layer/contrast');
+		expect(reads(), 'a sidecar that was read stays in the memory').toBe(2);
+		wrapper.unmount();
 	});
 	it('says what turns on a layer that the run did not select, and names an unknown page', async () => {
 		serveAll({ 'index.json': index, [`reports/${ONE}/report.json`]: withContrast() }, { [SRC]: sidecar });

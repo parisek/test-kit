@@ -147,6 +147,9 @@ describe('layerView: readability, health and speed (R10.82 to R10.84)', () => {
 		const report = reportOf([page('slow', [row('desktop', { lighthouse: speed('slow') })]), page('fast', [row('desktop', { lighthouse: speed('fast') })]), page('two', [row('desktop', { lighthouse: speed('two', 'incompatible') })])], findings, strip(LIGHTHOUSE_CHECKS));
 		// R6.9: a pair with other settings does not compare either, in one environment too.
 		const other = { ...sidecar('production', '.two'), reason: 'Performance settings or tool versions differ.' };
+		// The findings are in the report, so a sidecar that was not read makes no count a lower bound.
+		const unread = layerView(report, { id: 'speed', link });
+		expect([unread.atLeast, unread.notRead]).toEqual([false, expect.stringMatching(/^3 speed sidecars not read: .+ Their values do not show\. The counts come from the report\.$/)]);
 		const mixed = layerView(report, { id: 'speed', sidecars: sidecarsOf({ 'slow desktop': slow, 'fast desktop': fast, 'two desktop': other }), link });
 		expect(mixed.byPage.map((item) => item.apart)).toEqual([null, null, expect.stringMatching(/^The two sides do not compare: /)]);
 		const view = layerView(report, { id: 'speed', sidecars: sidecarsOf({ 'slow desktop': slow, 'fast desktop': fast, 'two desktop': sidecar('production', '.two') }), link });

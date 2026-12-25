@@ -5,12 +5,16 @@ export const SHORTCUTS_KEY = 'test-kit-shortcuts';
 // The elements where a typed key belongs to the element: form fields (R10.29) and frames. A button or a link takes
 // Enter and Space only, so a letter or a digit on it stays a shortcut (R10.29, PRODUCT.md "Keyboard operation").
 const OWN_KEYS = ['INPUT', 'SELECT', 'TEXTAREA', 'IFRAME'];
+// A keyboard layout can need AltGr or Option to type this key (AltGr+F on a Czech keyboard, Option+5 on a German Mac).
+// AltGr arrives as Ctrl and Alt together on Windows. Ctrl alone and Meta stay shortcuts of the browser.
+const TYPED_WITH_ALT = '[';
 
 // The lower-case key of a single-key shortcut, or null. Caps Lock gives the same key; Shift, Ctrl, Alt, Meta and a
-// held key do not. A key typed in a form control, a frame or editable text is never a shortcut.
+// held key do not, except for TYPED_WITH_ALT. A key typed in a form control, a frame or editable text is never a shortcut.
 export function singleKey(event) {
 	if (!event || typeof event.key !== 'string' || event.key.length !== 1) return null;
-	if (event.repeat || event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return null;
+	const typed = event.key === TYPED_WITH_ALT && event.altKey;
+	if (event.repeat || event.metaKey || event.shiftKey || (!typed && (event.ctrlKey || event.altKey))) return null;
 	const target = event.target;
 	if (target?.isContentEditable || OWN_KEYS.includes(target?.tagName)) return null;
 	return event.key.toLowerCase();

@@ -48,7 +48,7 @@ export function historyIds(items) {
 // an adapted report, or rejects. A rejection with `overBudget: true` means the file is larger than `bytesLeft`: the walk
 // stops there and counts the reports it did not read. Any other rejection is a gap, and its `bytes` count. The walk is
 // pure: the caller gives the reader (the file system in the CLI, `fetch` in the viewer).
-export async function walkHistory(items, read, { maxBytes = HISTORY_BYTES } = {}) {
+export async function walkHistory(items, read, { maxBytes = HISTORY_BYTES, onReport = () => {} } = {}) {
 	const ids = historyIds(items);
 	const history = [];
 	let bytes = 0;
@@ -59,6 +59,7 @@ export async function walkHistory(items, read, { maxBytes = HISTORY_BYTES } = {}
 			if (!result?.report || !(Number.isFinite(result.bytes) && result.bytes >= 0) || result.bytes > maxBytes - bytes) throw Object.assign(new Error('over budget'), { overBudget: result?.bytes > maxBytes - bytes });
 			bytes += result.bytes;
 			history.push({ reportId: id, report: result.report });
+			onReport([...history]);
 		} catch (error) {
 			if (error?.overBudget) return { history, reportsOmitted: ids.length - index, bytes };
 			if (Number.isFinite(error?.bytes) && error.bytes > 0) bytes += error.bytes;

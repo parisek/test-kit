@@ -162,7 +162,7 @@ watch(() => [needsHistory.value, historyKey.value], async ([needed, key]) => {
 	if (!needed || !state.index || state.adjacent || key === null) return;
 	if (state.history?.key === key) return;
 	dispatch('history-loading', key);
-	const result = await readHistory(state.index, get, historyCache);
+	const result = await readHistory(state.index, get, historyCache, (history) => dispatch('history-part', { key, history }));
 	dispatch('history-read', { key, history: result.history, reportsOmitted: result.reportsOmitted });
 }, { immediate: true });
 // R10.60: the report of the site layers: the last finished run, or the adjacent report.json. '' is the adjacent one.
@@ -181,15 +181,26 @@ async function readLayer(layer) {
 	const source = layerReport.value;
 	if (!source || !SIDECAR_LAYERS.includes(layer)) return;
 	const { reportId, report } = source;
-	if (state.layers?.reportId === reportId && state.layers[layer]) return;
+	const last = state.layers?.reportId === reportId ? state.layers[layer] : null;
+	// A read that failed is read again when the person opens the layer again. A sidecar past the bound is not a failed read.
+	if (last && !(last.status === 'ready' && last.failed)) return;
 	dispatch('layer-loading', { reportId, layer });
 	// R10.81: a contrast sidecar is read only from a report that the index of the store viewer passed. Nothing checked an
 	// adjacent report.json, so the page asks for none and says that the data is not served.
 	if (state.adjacent && layer === 'contrast') { dispatch('layer-read', { reportId, layer, values: new Map() }); return; }
 	const base = new URL(reportId === '' ? 'report.json' : `reports/${reportId}/report.json`, window.location.href).href;
-	dispatch('layer-read', { reportId, layer, values: await readLayerSidecars(report, layer, sidecarReader(base)) });
+	const reader = sidecarReader(base);
+	let failed = false;
+	const values = await readLayerSidecars(report, layer, async (src, limits) => {
+		try { return await reader(src, limits); } catch (problem) {
+			if (!limits.budget.over) failed = true;
+			throw problem;
+		}
+	});
+	dispatch('layer-read', { reportId, layer, values, failed });
 }
-watch(() => [state.route.screen, state.route.id, layerReport.value?.reportId], ([screen, id]) => { if (screen === 'layer') readLayer(id); }, { immediate: true });
+// One getter for each value: a new array on each check of the index would read a failed sidecar again and again.
+watch([() => state.route.screen, () => state.route.id, () => layerReport.value?.reportId], ([screen, id]) => { if (screen === 'layer') readLayer(id); }, { immediate: true });
 // R10.7: a screen that changes its own address asks here. pushState and replaceState fire no hashchange, so the action
 // `hash` follows each of them.
 // R10.63: a change of filter, viewport or search replaces the history entry. R10.17 item 5: a change on Live adds one.
@@ -207,7 +218,14 @@ const adjacentReport = computed(() => {
 // While a new index.json is read, it keeps the last walk: the line names the time of its report, and the panel keeps the focus.
 const lastWalk = shallowRef(null);
 watch(() => state.history, (history) => { if (history?.status === 'ready') lastWalk.value = history; }, { immediate: true });
-const liveHistory = computed(() => (state.history?.status === 'ready' ? state.history : lastWalk.value));
+// The walk reads the newest report first, so the first report with the shown cell is the answer before the walk ends (R10.73).
+const liveHistory = computed(() => {
+	if (state.history?.status === 'ready') return state.history;
+	const part = state.history?.history ?? [];
+	if (!part.length) return lastWalk.value;
+	const read = new Set(part.map((item) => item.reportId));
+	return { status: 'ready', history: [...part, ...(lastWalk.value?.history ?? []).filter((item) => !read.has(item.reportId))], reportsOmitted: 0 };
+});
 const liveLoading = computed(() => state.source === 'loading' || Boolean(state.index && !state.adjacent && state.history?.status !== 'ready'));
 const loadedReport = computed(() => state.reports[reportKey.value]?.report ?? null);
 // R10.22: the header path of the current item, from the loaded data. Labels are text; links come from buildRoute.

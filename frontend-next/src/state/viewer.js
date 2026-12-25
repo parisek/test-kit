@@ -112,6 +112,9 @@ export function createViewer({ storage, hash = '', adjacent = false, narrow = fa
 			}
 		} else if (action === 'history-loading') {
 			if (state.history?.key !== value) state.history = { status: 'loading', key: value, history: [], reportsOmitted: 0 };
+		} else if (action === 'history-part') {
+			// R10.73: the newest reports of a walk that still runs. Only Live reads them, so every other screen waits for the walk.
+			if (state.history?.key === value.key && state.history.status === 'loading') state.history.history = markRaw(value.history);
 		} else if (action === 'history-read') {
 			// Reads may finish out of order: only the walk of the current key is applied. Reports are untrusted and stay raw.
 			if (state.history?.key === value.key) state.history = { status: 'ready', key: value.key, history: markRaw(value.history), reportsOmitted: value.reportsOmitted };
@@ -122,8 +125,8 @@ export function createViewer({ storage, hash = '', adjacent = false, narrow = fa
 			state.layers[layer] = { status: 'loading', values: markRaw(new Map()) };
 		} else if (action === 'layer-read') {
 			// Reads may finish out of order: a read of an older report is dropped. The values are untrusted and stay raw.
-			const { reportId, layer, values } = value;
-			if (state.layers?.reportId === reportId) state.layers[layer] = { status: 'ready', values: markRaw(values) };
+			const { reportId, layer, values, failed = false } = value;
+			if (state.layers?.reportId === reportId) state.layers[layer] = { status: 'ready', values: markRaw(values), failed };
 		} else if (action === 'report-loading') {
 			state.reports[value.key] = { status: 'loading', report: null, error: null, read: value.read };
 		} else if (action === 'report-read') {

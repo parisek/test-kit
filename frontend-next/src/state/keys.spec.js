@@ -12,6 +12,12 @@ describe('Single-key shortcuts (R10.29, WCAG 2.1.4)', () => {
 		expect(singleKey({ key: 'Enter', target: div })).toBeNull();
 		expect(singleKey(null)).toBeNull();
 	});
+	it('reads "[" also when the keyboard layout types it with AltGr or Option (R10.72)', () => {
+		expect(singleKey({ key: '[', target: div, ctrlKey: true, altKey: true }), 'AltGr on Windows').toBe('[');
+		expect(singleKey({ key: '[', target: div, altKey: true }), 'Option on a Mac').toBe('[');
+		for (const mods of [{ ctrlKey: true }, { metaKey: true }, { metaKey: true, altKey: true }, { altKey: true, repeat: true }]) expect(singleKey({ key: '[', target: div, ...mods })).toBeNull();
+		expect(singleKey({ key: 'j', target: div, ctrlKey: true, altKey: true })).toBeNull();
+	});
 	it('never reads a key in a form field, a frame or editable text, and reads it on a button or a link (R10.29)', () => {
 		for (const tagName of ['INPUT', 'SELECT', 'TEXTAREA', 'IFRAME']) expect(singleKey({ key: 'j', target: { tagName } })).toBeNull();
 		for (const tagName of ['BUTTON', 'A']) expect(singleKey({ key: 'j', target: { tagName } })).toBe('j');

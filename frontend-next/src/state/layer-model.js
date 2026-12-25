@@ -194,10 +194,11 @@ export function layerView(report, { id, page = null, sidecars = new Map(), link 
 		// A layer with data of components or of the project only measured no page: never "no problem" (principle 1).
 		noPage: ['complete', 'partial'].includes(model.state) && model.cells.length === 0,
 		notServed,
-		notRead: model.notRead && !notServed ? `${count(model.notRead, unit[0], unit[1])} not read: missing, not valid, or past the bound of 200 files and 64 MiB. Each count is a lower bound.${noneRead ? ' A published history does not serve the contrast data. The store viewer does.' : ''}` : null,
+		notRead: model.notRead && !notServed ? `${count(model.notRead, unit[0], unit[1])} not read: missing, not valid, or past the bound of 200 files and 64 MiB. ${id === 'speed' ? 'Their values do not show. The counts come from the report.' : 'Each count is a lower bound.'}${noneRead ? ' A published history does not serve the contrast data. The store viewer does.' : ''}` : null,
 		notRecorded: model.state !== 'not-recorded' && model.notRecorded ? `${count(model.notRecorded, 'cell', 'cells')} without recorded data of this layer. ${model.notRecorded === 1 ? 'It counts' : 'They count'} in no list.` : null,
 		omitted: omitted ? `${count(omitted, 'node', 'nodes')} not read: past the bound of the capture (500 nodes and 2 MiB for each cell) or not valid. Each count is a lower bound.` : null,
-		atLeast: model.notRead > 0 || omitted > 0,
+		// The speed findings are in the report, so a sidecar that was not read makes no count of the speed layer a lower bound.
+		atLeast: id === 'contrast' && (model.notRead > 0 || omitted > 0),
 		byPage: model.byPage.map((item) => pageRow(report, id, item, link, model)),
 		byCause: model.byCause.map((item) => causeRow(report, id, item, lcp)),
 		uncomputed: model.uncomputed.map((item) => ({ ...item, href: evidenceHref(id, item, link) })),
