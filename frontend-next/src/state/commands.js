@@ -99,6 +99,7 @@ export function decisionGroup(report, item, { source = null, page = '', reportId
 	if (layout) {
 		const design = atViewport.filter((finding) => isHash(finding.designFingerprint));
 		const open = design.filter((finding) => measured(finding) && !hasDecision(report, finding));
+		const cut = omittedText(findingsOmitted(entry, item.viewportId, item.artifact));
 		if (open.length) {
 			const lines = (decision) => (target && viewport ? open.map((finding) => {
 				const part = quoted(finding.part, PART);
@@ -107,13 +108,12 @@ export function decisionGroup(report, item, { source = null, page = '', reportId
 			}).filter(Boolean) : []);
 			const reason = target && viewport ? 'No layout difference of this item has a part and a property that a command can name.' : unsafe;
 			const scope = coverage('Record decision', lines('report-only').length, 'a difference with a design value and no decision (R9.14)');
-			const cut = omittedText(findingsOmitted(entry, item.viewportId, item.artifact));
 			for (const note of [scope, cut ? `${cut}, so Record decision does not cover them.` : null].filter(Boolean)) { okNotes.push(note); notOkNotes.push(note); }
 			ok.push(action('decision-ok', 'Record decision… report-only', 'record-decision', lines('report-only'), reason, true));
 			notOk.push(action('decision-fix', 'Record decision… implement', 'record-decision', lines('implement'), reason, true));
 		} else {
 			const note = !design.length ? 'A decision needs a pair with a design run: this difference has no design value (R9.14).'
-				: design.some(measured) ? 'Each difference of this item already has a decision. Edit test-kit.decisions.json to change it (R9.14).' : incomplete;
+				: design.some(measured) ? `${cut ? `Each finding of this item already has a decision, and ${cut}` : 'Each difference of this item already has a decision'}. Edit test-kit.decisions.json to change a decision (R9.14).` : incomplete;
 			okNotes.push(note);
 			notOkNotes.push(note);
 		}

@@ -52,12 +52,15 @@ describe('Decision group (R10.40, R10.41)', () => {
 	});
 	it('says that Record decision leaves out the differences without a finding (R9.13)', () => {
 		const diff = (extra) => ({ state: 'complete', diff: { kind: 'layout', ...extra } });
-		const of = (extra) => decisionGroup({ ...report, findings: [{ id: 'l1', targetId: 'home', viewportId: 'desktop', artifact: 'layout', part: 'hero', property: 'layout.width', designFingerprint: HASH, message: 'x' }],
+		const of = (extra, more = {}) => decisionGroup({ ...report, ...more, findings: [{ id: 'l1', targetId: 'home', viewportId: 'desktop', artifact: 'layout', part: 'hero', property: 'layout.width', designFingerprint: HASH, message: 'x' }],
 			entries: report.entries.map((e) => ({ ...e, viewports: e.viewports.map((v) => ({ ...v, artifacts: { ...v.artifacts, layout: diff(extra) } })) })) }, { targetId: 'home', viewportId: 'desktop', artifact: 'layout' }, opts);
 		const cut = of({ findingsOmitted: 150 });
 		expect(cut.groups.slice(0, 2).map((g) => g.note)).toEqual(Array(2).fill('150 more differences have no finding in this report, so Record decision does not cover them.'));
 		expect(action(cut, 'decision-ok').lines.length).toBe(1);
 		expect(of({}).groups[0].note).toBeNull();
+		const decisions = [{ targetId: 'home', viewportId: 'desktop', part: 'hero', property: 'layout.width', fingerprint: HASH }];
+		expect(of({ findingsOmitted: 150 }, { decisions }).groups[0].note).toBe('Each finding of this item already has a decision, and 150 more differences have no finding in this report. Edit test-kit.decisions.json to change a decision (R9.14).');
+		expect(of({}, { decisions }).groups[0].note).toMatch(/^Each difference of this item already has a decision\. /);
 		expect(of({ findingsOmitted: 'many' }).groups[0].note).toBeNull();
 	});
 	it('copies no allowlist line for a budget finding (R9.12: never explained)', () => {
