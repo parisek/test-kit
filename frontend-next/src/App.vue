@@ -21,7 +21,7 @@ import { SIDECAR_LAYERS } from './state/layer-model.js';
 import { sidecarReader } from './state/sidecar.js';
 import { holdsComponent } from './state/component-model.js';
 import { headerPath } from './state/header-path.js';
-import { chipText, runningRunId } from './state/progress.js';
+import { chipText, reportCandidates, runningRunId } from './state/progress.js';
 import { createRunWatch } from './state/run-watch.js';
 import { clockTime } from './state/time.js';
 import { classifySource, loadSource } from './state/source.js';
@@ -121,9 +121,11 @@ watch(() => [state.route.screen, shownReportId.value, state.index], async ([, , 
 	if (state.adjacent || !['report', 'evidence', 'run'].includes(state.route.screen) || !state.index) return;
 	const id = shownReportId.value;
 	if (state.route.screen === 'run' && id === null) return;
-	if (!state.index.reports.some((row) => row.id === id && row.available)) {
-		// R10.24: a report that the index no longer lists is not the result of the run. The run watch forgets it and tries
-		// the next report of the run.
+	const { reports } = state.index;
+	const rows = state.route.screen === 'run' ? reportCandidates(reports, state.progress[state.route.runId]?.progress?.startedAt) : reports.filter((row) => row.available);
+	if (!rows.some((row) => row.id === id)) {
+		// R10.24: a report that the index no longer lists, or lists without a time after the start of the run, is not the
+		// result of the run. The run watch forgets it and tries the next report of the run.
 		if (state.route.screen === 'run') runWatch.reportGone(state.route.runId);
 		else dispatch('report-gone', id);
 		return;
