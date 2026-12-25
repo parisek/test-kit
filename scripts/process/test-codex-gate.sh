@@ -4,7 +4,9 @@
 set -euo pipefail
 
 HERE=$(cd "$(dirname "$0")" && pwd)
-T=$(cd "$(mktemp -d)" && pwd -P)
+# Two steps: with a failed mktemp, `cd ""` stays here, and the trap would delete this folder.
+T=$(mktemp -d)
+T=$(cd "$T" && pwd -P)
 trap 'rm -rf "$T"' EXIT
 # The gate refuses a folder of its own under TMPDIR or /tmp, and $T is there. So the gate runs of this script name
 # their own sandbox folder ($T/tmp). One refusal test below uses the default list.
@@ -72,10 +74,11 @@ case "$1 $2" in
 				jq -nr --arg ref "${GH_BASE:-main}" '{base: {ref: $ref, repo: {default_branch: "main"}}}' | jq -r "$filter" ;;
 			*"/commits/"*"/statuses?"*) while [ $# -gt 0 ]; do [ "$1" = --jq ] && filter=$2; shift; done; jq -r "$filter" "$GH_T/commit-statuses.json" ;;
 			*"-X DELETE "*)
+				[ "${GH_BREAK:-}" != delete ] || { echo 'gh: Server Error (HTTP 502)' >&2; exit 1; }
 				name=$(printf '%s' "$4" | sed 's|.*/labels/||; s|%2F|/|')
 				{ grep -vx "$name" "$GH_T/labels" || true; } > "$GH_T/labels.tmp"; mv "$GH_T/labels.tmp" "$GH_T/labels" ;;
 			*"/labels -f "*) echo "${4#labels[]=}" >> "$GH_T/labels" ;;
-			*"/labels?"*) cat "$GH_T/labels" 2>/dev/null || true ;;
+			*"/labels?"*) [ -z "${GH_NO_LABELS:-}" ] || exit 1; cat "$GH_T/labels" 2>/dev/null || true ;;
 			*"issues?labels=gate/codex-pending"*) cat "$GH_T/pending" 2>/dev/null || true ;;
 			*"issues?labels=gate/codex-approved"*) cat "$GH_T/approved" 2>/dev/null || true ;;
 			*"--jq .default_branch"*) echo "${GH_DEFAULT:-main}" ;;
@@ -403,6 +406,16 @@ rc=0; "$HERE/gate-label.sh" 7 merged >/dev/null 2>&1 || rc=$?
 reset; echo gate/codex-changes > "$T/labels"
 "$HERE/gate-label.sh" 7 codex-pending >/dev/null && [ "$(cat "$T/labels")" = gate/codex-pending ] \
 	&& pass "label: one gate label replaces the other" || bad "label: replace"
+# from <labels on the PR> <arguments after the PR number...>: the labels after the call, on one line
+from() { printf '%s\n' $1 > "$T/labels"; shift; rc=0; "$HERE/gate-label.sh" 7 "$@" >/dev/null 2>&1 || rc=$?; got=$(sort "$T/labels" | paste -sd ' ' -); }
+from "gate/codex-changes gate/codex-pending lane:viewer" codex-approved --from codex-changes
+[ "$rc $got" = "0 gate/codex-approved gate/codex-pending lane:viewer" ] && pass "label: --from keeps a label that is not in the list" || bad "label: --from (exit $rc, $got)"
+from gate/codex-pending owner --from
+[ "$rc $got" = "0 gate/codex-pending gate/owner" ] && pass "label: --from without a state only adds the label" || bad "label: empty --from (exit $rc, $got)"
+GH_BREAK=delete from gate/codex-approved owner --from codex-approved
+[ "$rc $got" = "1 gate/codex-approved gate/owner" ] && pass "label: --from reports a label of the list that GitHub did not remove" || bad "label: failed delete (exit $rc, $got)"
+from gate/codex-pending owner codex-pending
+[ "$rc $got" = "64 gate/codex-pending" ] && pass "label: an unknown option is a usage error" || bad "label: option (exit $rc, $got)"
 
 echo 7 > "$T/pending"
 printf '1\tNode 22\t1\tsuccess\n2\tlint\t1\tskipped\n' > "$T/checks"
@@ -441,6 +454,51 @@ out=$(cd "$T/wt" && GH_BASE=layer-one "$HERE/codex-queue.sh" --dry-run 2>&1) || 
 grep -q 'nothing to review' <<<"$out" && pass "queue: an approved layer of a stack is not reviewed again" || bad "queue: approved layer ($out)"
 out=$(cd "$T/wt" && "$HERE/codex-queue.sh" --dry-run 2>&1) || true
 grep -q "would review #7" <<<"$out" && pass "queue: a layer approval does not count once the base is the default branch" || bad "queue: retargeted layer ($out)"
+# The script stops here: main of this repository does not hold it.
+grep -q '^carry-record: ' <<<"$out" && pass "queue: it runs carry-record.mjs when nothing else is set" || bad "queue: default carry ($out)"
+# The carry decides about an approved head without a status. It is not asked about a layer.
+cat > "$T/bin/fake-carry" <<'FAKE'
+#!/usr/bin/env bash
+echo "$*" >> "$GH_T/carry-args"; exit "$CARRY_RC"
+FAKE
+printf '#!/usr/bin/env bash\necho "gate $1" >> "$GH_T/gated"\n' > "$T/bin/log-gate"
+chmod +x "$T/bin/fake-carry" "$T/bin/log-gate"
+echo gate/codex-approved > "$T/labels"
+# approved <exit code of the carry> [<option>]: one run of the queue over the approved PR
+approved() { rm -f "$T/carry-args" "$T/gated"; rc_queue=0; out=$(cd "$T/wt" && CARRY_RC=$1 CODEX_CARRY="$T/bin/fake-carry" CODEX_GATE="$T/bin/log-gate" CODEX_QUEUE_SETUP=${SETUP:-true} GATE_LABEL=true "$HERE/codex-queue.sh" ${2:-} 2>&1) || rc_queue=$?; }
+approved 0 --dry-run
+[ "$(cat "$T/carry-args")" = 7 ] && grep -q '#7 .* the Codex record still counts' <<<"$out" && ! grep -q 'would review' <<<"$out" \
+	&& pass "queue: a dry run only asks the carry and lists no review" || bad "queue: carry, dry run ($out)"
+approved 0
+[ "$(cat "$T/carry-args")" = '7 --post' ] && [ ! -f "$T/gated" ] && pass "queue: an approved head with a carried record gets its status and no review" || bad "queue: carry ($out)"
+for option in --dry-run ""; do
+	approved 3 "$option"
+	[ ! -f "$T/gated" ] && grep -q '#7 .* needs the owner, no new review' <<<"$out" && ! grep -q 'would review' <<<"$out" && pass "queue: a needs-owner record gets no new review (${option:-real run})" || bad "queue: carry exit 3 ($out)"
+done
+for code in 1 2; do
+	approved "$code"
+	[ "$(cat "$T/gated" 2>/dev/null)" = 'gate 7' ] && pass "queue: Codex reviews when the carry exits $code" || bad "queue: carry exit $code ($out)"
+done
+# Somebody sets a label beside the approval. Nobody asked for a review.
+echo '[]' > "$T/commit-statuses.json"
+for label in codex-changes owner; do for base in main layer-one; do for option in --dry-run ""; do
+	printf 'gate/codex-approved\ngate/%s\n' "$label" > "$T/labels"; GH_BASE=$base approved 1 "$option"
+	[ ! -f "$T/gated" ] && grep -q "the label gate/$label waits for a person" <<<"$out" && ! grep -q 'would review' <<<"$out" \
+		&& pass "queue: gate/$label beside the approval stops the review (base $base, ${option:-real run})" || bad "queue: gate/$label, $base ($out)"
+done; done; done
+echo gate/codex-approved > "$T/labels"; GH_NO_LABELS=1 approved 1
+[ "$rc_queue" -eq 1 ] && [ ! -f "$T/gated" ] && grep -q 'cannot read the labels of #7' <<<"$out" && pass "queue: no review and exit 1 when the labels cannot be read" || bad "queue: labels ($out)"
+SETUP='echo gate/owner >> "$GH_T/labels"' approved 1
+[ ! -f "$T/gated" ] && grep -q "the label gate/owner waits for a person" <<<"$out" && pass "queue: a label that somebody sets during the setup stops the review" || bad "queue: label during the setup ($out)"
+echo gate/codex-pending >> "$T/labels"; approved 1
+[ "$(cat "$T/gated" 2>/dev/null)" = 'gate 7' ] && pass "queue: a request for a review counts more than gate/owner" || bad "queue: three labels ($out)"
+echo gate/codex-approved > "$T/labels"
+echo 7 > "$T/pending"; approved 0
+[ ! -f "$T/carry-args" ] && [ "$(cat "$T/gated" 2>/dev/null)" = 'gate 7' ] && pass "queue: gate/codex-pending beside gate/codex-approved gets its review" || bad "queue: both labels ($out)"
+: > "$T/pending"
+echo '[]' > "$T/commit-statuses.json"; GH_BASE=layer-one approved 0 --dry-run
+[ ! -f "$T/carry-args" ] && grep -q 'would review #7' <<<"$out" && pass "queue: a layer without a status is reviewed again" || bad "queue: layer without a status ($out)"
+g worktree remove --force .claude/worktrees/codex-queue
 echo 7 > "$T/pending"; rm "$T/approved"
 rc=0; (cd "$T/wt" && "$HERE/codex-queue.sh" --now >/dev/null 2>&1) || rc=$?
 [ "$rc" -eq 64 ] && pass "queue: unknown option is a usage error" || bad "queue: usage (exit $rc)"

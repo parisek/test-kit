@@ -15,7 +15,8 @@ const all = (name) => args.flatMap((value, at) => (value === name && at + 1 < ar
 const file = args.find((value, at) => !value.startsWith('--') && !valueOptions.includes(args[at - 1]));
 if (!file) { console.error('Usage: check-record.mjs <file> [--sha <head SHA>] [--spec <file>]... [--pattern <regex>] [--tier3-named] [--layer]'); process.exit(2); }
 
-const parsed = parseRecord(readFileSync(file, 'utf8'));
+const text = readFileSync(file, 'utf8');
+const parsed = parseRecord(text);
 if (!parsed.ok) { console.error(parsed.errors.join('\n')); process.exit(1); }
 const specs = all('--spec');
 const custom = all('--pattern')[0];
@@ -25,3 +26,5 @@ const result = validateRecord(parsed.record, { headSha: all('--sha')[0], require
 if (!result.ok) { console.error(result.errors.join('\n')); process.exit(1); }
 const blockers = approvalBlockers(parsed.record, { tier3Named: args.includes('--tier3-named'), layer: args.includes('--layer') });
 console.log(blockers.length ? `Valid record. Not an approval: ${blockers.join(' ')}` : 'Valid record. Counts as an approval.');
+// A carried comment can stand without a status, and this script does not see the pull request (docs/codex-gate.md, "Carry a record").
+if (/^_Carried to .* by `scripts\/process\/carry-record\.mjs`\._\s*$/m.test(text)) console.log('This is a carried record. Run carry-record.mjs <PR> on the head before the merge: it checks the record against the pull request.');
