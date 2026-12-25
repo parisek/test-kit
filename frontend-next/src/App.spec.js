@@ -759,6 +759,22 @@ describe('running run (R10.24, R10.27)', () => {
 		expect(wrapper.findComponent({ name: 'EvidenceView' }).props('entry').report.pair.bRunId).toBe('run9');
 		wrapper.unmount();
 	});
+	it('opens no cards of another run from the link of a report that cannot be read (R10.24)', async () => {
+		const row = { ...INDEX.reports[0], id: 'rep9', path: 'reports/rep9/report.json', createdAt: new Date(Date.now() + 1000).toISOString() };
+		const served = { 'index.json': { ...index, runs: [], reports: [row] }, 'runs/run9/progress.json': progress({ state: 'complete', current: null }), 'reports/rep9/report.json': JSON.parse(JSON.stringify(V4).replaceAll(`"${V4.pair.bRunId}"`, '"run8"')) };
+		serve(served);
+		const wrapper = await open('#r-rep9');
+		await vi.waitFor(() => expect(wrapper.find('[data-card]').exists()).toBe(true));
+		served['reports/rep9/report.json'] = { schemaVersion: 4, pair: { bRunId: 'run9' } };
+		window.location.hash = '#run/run9';
+		window.dispatchEvent(new Event('hashchange'));
+		await vi.waitFor(() => expect(wrapper.find('[data-report-wait] a').exists()).toBe(true));
+		window.location.hash = wrapper.find('[data-report-wait] a').attributes('href');
+		window.dispatchEvent(new Event('hashchange'));
+		await vi.waitFor(() => expect(wrapper.find('[data-screen=report] [data-state=error]').exists()).toBe(true));
+		expect(wrapper.find('[data-card]').exists()).toBe(false);
+		wrapper.unmount();
+	});
 	it('reads an invalid report of the run again with the next index read (R10.24)', async () => {
 		const row = { ...INDEX.reports[0], id: 'rep9', path: 'reports/rep9/report.json', createdAt: new Date(Date.now() + 1000).toISOString() };
 		const served = { 'index.json': { ...index, reports: [row] }, 'runs/run9/progress.json': progress({ state: 'complete', current: null }), 'reports/rep9/report.json': { schemaVersion: 4, pair: { bRunId: 'run9' } } };

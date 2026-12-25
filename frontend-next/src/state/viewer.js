@@ -45,9 +45,9 @@ export function createViewer({ storage, hash = '', adjacent = false, narrow = fa
 		state.hash = value;
 		state.route = parseRoute(value, { adjacent: state.adjacent });
 		// R10.24, principle 1: a link of Run review opens the content that Run review showed. The file can have changed, and an
-		// earlier read under the report id can hold another run, so the checked content replaces it.
+		// earlier read under the report id can hold another run, so the checked content replaces it, an unreadable one too.
 		const checked = from.screen === 'run' ? state.reports[runReportKey(from.runId)] : null;
-		if (checked?.status === 'ready' && ['report', 'evidence'].includes(state.route.screen) && state.route.reportId === state.runReport[from.runId]) state.reports[state.route.reportId] = checked;
+		if (checked && ['report', 'evidence'].includes(state.route.screen) && state.route.reportId === state.runReport[from.runId]) state.reports[state.route.reportId] = checked;
 		state.screen = NAV_OF[state.route.screen] ?? null;
 		if (state.route.screen !== 'live') state.liveUsable = false;
 	};
