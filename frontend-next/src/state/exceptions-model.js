@@ -9,6 +9,7 @@ import { LENGTH } from '../../../src/layout/compare.js';
 import { runItems, typeLabel } from './decide-model.js';
 import { formatMeasure, metricLabel } from './layer-model.js';
 import { formatRatio } from './runs-model.js';
+import { titleOf } from './title.js';
 
 // R10.44 rule 8: the `steps` fact of one check reads at most 200 files.
 export const MAX_STEP_FILES = 200;
@@ -70,7 +71,7 @@ export function exceptionRows(report) {
 				const status = known?.get(key) ?? null;
 				statuses.push(status);
 				places.push({ outside: false, status, findings: cell.open.filter((finding) => finding.artifact === artifact),
-					item: byScope.get(key) ?? { targetId: cell.entry.id, title: cell.entry.title ?? cell.entry.id, viewportId: cell.viewportId, artifact, state: 'complete', findings: cell.open } });
+					item: byScope.get(key) ?? { targetId: cell.entry.id, title: titleOf(cell.entry), viewportId: cell.viewportId, artifact, state: 'complete', findings: cell.open } });
 			}
 			const word = ['new', 'changed'].find((status) => statuses.includes(status)) ?? (statuses.includes(null) ? 'unknown' : null);
 			if (word) fresh[word] += 1;
@@ -182,10 +183,10 @@ function nearText(item) {
  * the page asked for none.
  */
 export function nearView(report, result, { served = true } = {}) {
-	const titleOf = (id) => report.entries.find((entry) => entry.id === id)?.title ?? id;
+	const targetTitle = (id) => titleOf(report.entries.find((entry) => entry.id === id)) || id;
 	return {
 		items: result.items.map((item) => ({
-			kind: NEAR_LABEL[item.kind], title: titleOf(item.targetId), targetId: item.targetId, viewportId: item.viewportId, artifact: NEAR_ARTIFACT[item.kind],
+			kind: NEAR_LABEL[item.kind], title: targetTitle(item.targetId), targetId: item.targetId, viewportId: item.viewportId, artifact: NEAR_ARTIFACT[item.kind],
 			subject: item.subject === null ? null : item.kind === 'speed' ? metricLabel(item.subject) : item.subject, text: nearText(item),
 		})),
 		kinds: NEAR_KINDS.map((kind) => {

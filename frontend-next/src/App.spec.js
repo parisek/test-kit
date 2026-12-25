@@ -754,7 +754,7 @@ describe('Finished run and keys (R10.43, R10.29)', () => {
 describe('a report with titles that are not text (R9.1 does not check them)', () => {
 	// The history walk of Tests reads only an id with the form of a capture run ID (R10.60).
 	const ID = '2026-12-18T10-00-09-000Z-1-abcdef0';
-	it.each([`#r-${ID}`, `#r-${ID}/evidence`, '#tests', '#page'])('shows the ID in place of the title on %s', async (hash) => {
+	it.each([`#r-${ID}`, `#r-${ID}/exceptions`, `#r-${ID}/evidence`, '#tests', '#page'])('shows the ID in place of the title on %s', async (hash) => {
 		const report = JSON.parse(JSON.stringify(V4));
 		for (const row of [...report.entries, ...report.causes, ...report.findings]) row.title = { toString: null };
 		serve({ 'index.json': { ...INDEX, reports: [{ ...INDEX.reports[0], id: ID, path: `reports/${ID}/report.json` }] }, [`reports/${ID}/report.json`]: report });
