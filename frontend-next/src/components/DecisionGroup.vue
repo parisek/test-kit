@@ -13,7 +13,7 @@ const box = computed(() => props.group.groups.flatMap((g) => g.actions).find((a)
 
 <template>
 	<div class="tk-decide" data-decision-group>
-		<div v-for="g in group.groups" :key="g.id" class="tk-decide-group" role="group" :aria-label="g.label" :data-group="g.id">
+		<div v-for="g in group.groups" :key="g.id" class="tk-decide-group" role="group" tabindex="-1" :aria-label="g.label" :data-group="g.id">
 			<p class="tk-decide-label">{{ g.label }}</p>
 			<div class="tk-decide-actions">
 				<template v-for="a in g.actions" :key="a.id">

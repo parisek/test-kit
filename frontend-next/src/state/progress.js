@@ -2,6 +2,7 @@
 // are the ones of the capture code, so the writer and the reader keep one rule. The file checks of R6.46 (regular
 // file, no symbolic link) belong to the index writer (R10.13).
 import { acceptProgress, derivedState, MAX_PROGRESS_BYTES } from '../../../src/capture/progress.js';
+import { adaptToCurrent } from '../../../src/report/model.js';
 import { progressPath } from './index-list.js';
 import { validId } from './route.js';
 import { formatDuration } from './runs-model.js';
@@ -56,10 +57,15 @@ export function reportCandidates(reports, startedAt, skip = new Set()) {
 		.sort((a, b) => (a.createdAt < b.createdAt ? 1 : a.createdAt > b.createdAt ? -1 : 0));
 }
 
-// R10.24: a report.json is the result of the run only when `pair.bRunId` or `subject.runId` names the run.
+const namesRun = (report, runId) => report.pair?.bRunId === runId || report.subject?.runId === runId;
+/**
+ * R10.24: a report.json is the result of the run only when `pair.bRunId` or `subject.runId` names the run. The screens
+ * show the adapted report, and the adapter of a legacy report sets its own pair (R9.1), so the adapted pair must name the
+ * run too. A report that cannot be adapted counts by its own fields: the screen then says why it is not valid.
+ */
 export function reportNamesRun(report, runId) {
-	if (!report || typeof report !== 'object' || !validId(runId)) return false;
-	return report.pair?.bRunId === runId || report.subject?.runId === runId;
+	if (!report || typeof report !== 'object' || !validId(runId) || !namesRun(report, runId)) return false;
+	try { return namesRun(adaptToCurrent(report), runId); } catch { return true; }
 }
 
 // The share of the cells that ended, in whole percent, rounded down so 100 % means every cell ended.

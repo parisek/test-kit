@@ -67,6 +67,18 @@ const ATLAS_REPORT = (() => {
 	cell.artifacts.lighthouse = { state: 'incompatible', a: provenance('runs/a/lh.json'), b: provenance('runs/b/lh.json'), diff: { ...provenance('diff/lh.json'), changed: false } };
 	return JSON.stringify(report);
 })();
+const ENDED = (() => {
+	const pair = JSON.parse(REPORT).pair;
+	const at = '2026-12-19T10:00:00.000Z';
+	const report = JSON.parse(REPORT.replaceAll(`"${pair.bRunId}"`, '"run14"'));
+	// R10.8: a title without a place to break never makes the page scroll at 390 px.
+	const long = 'example-site-'.repeat(12).replaceAll('-', '_');
+	return {
+		'index.json': JSON.stringify({ schemaVersion: 1, reports: [{ id: 'rep14', path: 'reports/rep14/report.json', createdAt: '2026-12-19T10:05:00.000Z', kind: 'update', targets: 1, viewports: 1, summary: null }], runs: [{ id: 'run14', createdAt: at, path: 'runs/run14/run.json', progress: 'runs/run14/progress.json' }] }),
+		'runs/run14/progress.json': JSON.stringify({ ...JSON.parse(progressFile()), runId: 'run14', state: 'complete', startedAt: at, updatedAt: '2026-12-19T10:04:00.000Z', current: null, cells: { total: 8, done: 8, failed: 0 } }),
+		'reports/rep14/report.json': JSON.stringify({ ...report, meta: { ...report.meta, title: long }, entries: report.entries.map((entry) => ({ ...entry, title: long })) }),
+	};
+})();
 // R10.70: /live/ serves the build with a live.json of two side servers, as `serve --live` does. Each side page sends
 // the ready messages of the scroll script (R10.18 item 6), so no side reads as not answering.
 const sidePage = (name) => `<!doctype html><title>${name}</title><body style="margin:0"><div style="height:3000px">${name}</div><script>const say = (more) => parent.postMessage({ type: 'test-kit/live-ready', ...more }, '*'); addEventListener('message', (event) => { if (event.data?.type === 'test-kit/live-load') say({ load: event.data.load }); }); say();</script>`;
@@ -111,6 +123,12 @@ const server = createServer(async (req, res) => {
 		return res.end(ATLAS_SIDECARS[sidecar]);
 	}
 	if (path.startsWith('/atlas/')) path = path.slice('/atlas'.length);
+	// R10.24: /ended/ is a store with one ended run and its report.
+	if (path === '/ended/index.json' || path === '/ended/runs/run14/progress.json' || path === '/ended/reports/rep14/report.json') {
+		res.writeHead(200, { 'Content-Type': 'application/json', 'Content-Security-Policy': CSP });
+		return res.end(ENDED[path.slice('/ended/'.length)]);
+	}
+	if (path.startsWith('/ended/')) path = path.slice('/ended'.length);
 	// R10.72, R10.73: the Live store holds the atlas index and reports, so the page has a comparison report.
 	if (path === '/live/index.json') {
 		res.writeHead(200, { 'Content-Type': 'application/json', 'Content-Security-Policy': LIVE_CSP });
@@ -195,7 +213,7 @@ try {
 		await tablet.waitForSelector(hash ? '[data-path] a' : '[data-screen=runs]');
 		await tablet.waitForSelector('[data-run-chip]');
 		// The visible size stays (DESIGN.md, touch size of 1.x); the hit area reaches 22 px from the centre in each direction.
-		const missed = await tablet.evaluate(() => [...document.querySelectorAll('nav a, button, main a, header a')].filter((el) => {
+		const missed = await tablet.evaluate(() => [...document.querySelectorAll('nav a, button, main a, header a')].filter((el) => el.checkVisibility()).filter((el) => {
 			// elementFromPoint sees only the viewport: bring each control into it first.
 			el.scrollIntoView({ block: 'center' });
 			const r = el.getBoundingClientRect();
@@ -298,10 +316,32 @@ try {
 		assert.equal(await page.locator('[data-collected-count]').textContent(), '1 re-capture', 'key 4 adds the re-capture command to Collected');
 		// DESIGN.md "Layout": the decision group of the card in focus sits in the context column; j moves it to the next card.
 		assert.equal(await page.locator('[data-context] [data-decisions]').count(), 1, 'the context column holds the decision group of the card in focus');
-		// PRODUCT.md: "Decide" on the first card moves the focus to its group, and the next Tab reaches an action of it.
-		await page.locator('[data-to-group]').first().press('Enter');
-		await page.keyboard.press('Tab');
-		assert.equal(await page.evaluate(() => Boolean(document.activeElement?.closest('[data-decisions]'))), true, 'Tab after "Decide" reaches the decision group');
+		if (width === 390) {
+			// R10.45: the sheet replaces the group of the context column. Key 4 opened it; "OK…" opens it for its card.
+			await page.locator('[data-sheet-close]').click();
+			assert.equal(await page.locator('[data-decisions]').isVisible(), false, 'the context column shows no second decision group at 390 px');
+			assert.deepEqual(await page.locator('[data-card]').first().locator('button:visible, a:visible').allInnerTexts(), ['OK…', 'Not OK…', 'Evidence'], 'a card has three controls at 390 px (R10.45)');
+			await page.locator('[data-sheet-not-ok]').first().click();
+			await page.waitForSelector('[data-decision-sheet]');
+			assert.equal(await page.evaluate(() => document.activeElement?.dataset.group), 'not-ok', '"Not OK…" starts on its group');
+			const sheet = await page.locator('[data-decision-sheet]').evaluate((el) => { const r = el.getBoundingClientRect(); return [r.left, r.right, r.bottom, el.scrollWidth - el.clientWidth]; });
+			assert.deepEqual(sheet, [0, 390, 800, 0], 'the sheet lies on the bottom edge and does not scroll sideways');
+			const missed = await page.locator('[data-decision-sheet]').evaluate((el) => [...el.querySelectorAll('button')].filter((b) => {
+				b.scrollIntoView({ block: 'center' });
+				const r = b.getBoundingClientRect();
+				return !b.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2));
+			}).map((b) => b.textContent.trim()));
+			assert.deepEqual(missed, [], 'the bottom bar covers no control of the sheet');
+			await page.keyboard.press('Escape');
+			await page.waitForSelector('[data-decision-sheet]', { state: 'detached' });
+			assert.equal(await page.evaluate(() => document.activeElement?.hasAttribute('data-sheet-not-ok')), true, 'Escape returns the focus to the button of the card');
+		} else {
+			// PRODUCT.md: "Decide" on the first card moves the focus to its group, and the next Tab reaches an action of it.
+			assert.equal(await page.locator('[data-sheet-ok]').first().isVisible(), false, 'the sheet buttons show at 390 px only');
+			await page.locator('[data-to-group]').first().press('Enter');
+			await page.keyboard.press('Tab');
+			assert.equal(await page.evaluate(() => Boolean(document.activeElement?.closest('[data-decisions]'))), true, 'Tab after "Decide" reaches the decision group');
+		}
 		await page.locator('[data-card]').first().focus();
 		const firstItem = await page.locator('[data-decide-item]').textContent();
 		await page.keyboard.press('j');
@@ -319,6 +359,46 @@ try {
 		const scroll = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
 		assert.ok(scroll <= 0, `no horizontal page scroll on Finished run at ${width} px, got ${scroll}`);
 		assert.deepEqual(await page.evaluate(() => window.__violations), [], `no CSP violation on Finished run and the key help at ${width} px`);
+		await page.close();
+	}
+	// R10.24, R10.43, R10.45: Run review of an ended run shows the decision cards of its report, with the sheet at 390 px.
+	for (const width of [390, 1440]) {
+		const page = await browser.newPage({ viewport: { width, height: 800 } });
+		await page.addInitScript(() => { window.__violations = []; document.addEventListener('securitypolicyviolation', (event) => window.__violations.push(event.violatedDirective)); });
+		// The index read of every 30 seconds, called at once below.
+		await page.addInitScript(() => { const set = window.setInterval; window.setInterval = (fn, ms, ...rest) => { if (ms === 30000) window.__refresh = fn; return set(fn, ms, ...rest); }; });
+		await page.goto(`${url}ended/#run/run14`);
+		await page.waitForSelector('[data-screen=run] [data-card]');
+		if (width === 390) {
+			await page.locator('[data-screen=run] [data-sheet-ok]').first().click();
+			await page.waitForSelector('[data-decision-sheet]');
+			assert.equal(await page.evaluate(() => document.activeElement?.dataset.group), 'ok', '"OK…" starts on its group');
+			const over = await page.locator('[data-decision-sheet]').evaluate((el) => el.scrollWidth - el.clientWidth);
+			assert.ok(over <= 0, `a long target title wraps in the sheet, got ${over}`);
+			await page.keyboard.press('Shift+Tab');
+			assert.equal(await page.evaluate(() => document.activeElement?.hasAttribute('data-sheet-close')), true, 'Shift+Tab from the start group wraps to Close');
+			await page.keyboard.press('Tab');
+			assert.equal(await page.evaluate(() => Boolean(document.activeElement?.closest('[data-decision-sheet]'))), true, 'the focus stays in the sheet');
+			await page.keyboard.press('Escape');
+			await page.waitForSelector('[data-decision-sheet]', { state: 'detached' });
+			// A key without an action opens the sheet too: its group says why the action is absent.
+			await page.locator('[data-card]').first().focus();
+			await page.keyboard.press('1');
+			assert.ok(await page.locator('[data-decision-sheet] [data-note=ok]').isVisible(), 'key 1 without an action shows the reason');
+			await page.keyboard.press('Escape');
+		} else assert.equal(await page.locator('[data-screen=run] [data-context] [data-decisions]').isVisible(), true, 'the context column holds the decision group');
+		const scroll = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+		assert.ok(scroll <= 0, `no horizontal page scroll on an ended Run review at ${width} px, got ${scroll}`);
+		// Another report of the run, with nothing to decide: the notice names the long title and wraps too.
+		const before = JSON.parse(ENDED['index.json']);
+		const empty = { ...JSON.parse(ENDED['reports/rep14/report.json']), entries: [], findings: [] };
+		await page.route('**/ended/index.json', (route) => route.fulfill({ json: { ...before, reports: [{ ...before.reports[0], id: 'rep15', path: 'reports/rep15/report.json', createdAt: '2026-12-19T10:06:00.000Z' }, ...before.reports] } }));
+		await page.route('**/ended/reports/rep15/report.json', (route) => route.fulfill({ json: empty }));
+		await page.evaluate(() => window.__refresh());
+		await page.waitForSelector('[data-report-changed]', { timeout: 5000 });
+		const notice = await page.locator('[data-report-changed]').evaluate((el) => Math.max(el.scrollWidth - el.clientWidth, document.documentElement.scrollWidth - document.documentElement.clientWidth));
+		assert.ok(notice <= 0, `the notice of another report wraps a long title at ${width} px, got ${notice}`);
+		assert.deepEqual(await page.evaluate(() => window.__violations), [], `no CSP violation on an ended Run review at ${width} px`);
 		await page.close();
 	}
 	// R10.60, R10.63: the Tests atlas of the last finished run, under the CSP, without sideways scroll; its filter
@@ -356,12 +436,18 @@ try {
 		await page.goto(`${url}atlas/#r-${ATLAS_IDS[1]}`);
 		await page.waitForSelector('[data-slower-rest]');
 		assert.equal(await page.locator('[data-folded] a').getAttribute('href'), '#tests', 'the folded line links Tests');
-		const missed = await page.evaluate(() => [...document.querySelectorAll('main a, main button')].filter((el) => {
+		const missedIn = (selector) => page.evaluate((sel) => [...document.querySelectorAll(sel)].filter((el) => el.checkVisibility()).filter((el) => {
 			el.scrollIntoView({ block: 'center' });
 			const r = el.getBoundingClientRect();
 			const cx = r.left + r.width / 2, cy = r.top + r.height / 2;
 			return [[cx, cy - 21], [cx, cy + 21]].map(([x, y]) => document.elementFromPoint(x, y)).some((hit) => !el.contains(hit));
-		}).map((el) => el.textContent.trim().slice(0, 30)));
+		}).map((el) => el.textContent.trim().slice(0, 30)), selector);
+		await page.locator('[data-sheet-ok]').first().click();
+		await page.waitForSelector('[data-decision-sheet]');
+		assert.deepEqual(await missedIn('[data-decision-sheet] button:enabled'), [], 'every control of the decision sheet has a 44 px hit area on a coarse pointer (R10.28)');
+		await page.locator('[data-sheet-close]').click();
+		await page.waitForSelector('[data-decision-sheet]', { state: 'detached' });
+		const missed = await missedIn('main a, main button');
 		assert.deepEqual(missed, [], 'every control of Finished run has a 44 px hit area on a coarse pointer at 390 px (R10.28)');
 		const scroll = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
 		assert.ok(scroll <= 0, `no horizontal page scroll on Finished run with a folded line, got ${scroll}`);

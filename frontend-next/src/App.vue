@@ -21,11 +21,11 @@ import { SIDECAR_LAYERS } from './state/layer-model.js';
 import { sidecarReader } from './state/sidecar.js';
 import { holdsComponent } from './state/component-model.js';
 import { headerPath } from './state/header-path.js';
-import { chipText, runningRunId } from './state/progress.js';
+import { chipText, reportCandidates, runningRunId } from './state/progress.js';
 import { createRunWatch } from './state/run-watch.js';
 import { clockTime } from './state/time.js';
 import { classifySource, loadSource } from './state/source.js';
-import { createViewer } from './state/viewer.js';
+import { createViewer, runReportKey } from './state/viewer.js';
 import { adaptReport } from '../../src/report/model.js';
 import { inHistory } from './state/slower-model.js';
 import { historyKey as historyKeyOf, readHistory } from './state/tests-model.js';
@@ -110,22 +110,42 @@ const nav = computed(() => [
 	{ id: 'live', label: 'Live' },
 ].filter((item) => !state.adjacent || item.id === 'live'));
 // R10.30: the report of a report link, read once and validated. Its key is the report id, or '' next to an
-// adjacent report.json. The URL is built from the validated id (R10.13), never from `path`.
-const reportKey = computed(() => (state.adjacent ? '' : state.route.reportId));
-const reportSource = computed(() => new URL(state.adjacent ? 'report.json' : `reports/${state.route.reportId}/report.json`, window.location.href).href);
-watch(() => [state.route.screen, state.route.reportId, state.index], async () => {
-	if (state.adjacent || !['report', 'evidence'].includes(state.route.screen) || !state.index) return;
-	const id = state.route.reportId;
-	if (!state.index.reports.some((row) => row.id === id && row.available)) { dispatch('report-gone', id); return; }
+// adjacent report.json. The URL is built from the validated id (R10.13), never from `path`. Run review shows the report
+// of its run once the run watch found it (R10.24).
+const shownReportId = computed(() => (state.route.screen === 'run' ? state.runReport[state.route.runId] ?? null : state.route.reportId));
+// Run review has its own entry: the content that the run watch checked, which no read of another screen can replace.
+const reportKey = computed(() => (state.adjacent ? '' : state.route.screen === 'run' ? runReportKey(state.route.runId) : shownReportId.value));
+const reportSource = computed(() => new URL(state.adjacent ? 'report.json' : `reports/${shownReportId.value}/report.json`, window.location.href).href);
+let reportReads = 0;
+watch(() => [state.route.screen, shownReportId.value, state.index], async ([, , index], [, , lastIndex] = []) => {
+	if (state.adjacent || !['report', 'evidence', 'run'].includes(state.route.screen) || !state.index) return;
+	const id = shownReportId.value;
+	if (state.route.screen === 'run' && id === null) return;
+	const { reports } = state.index;
+	const rows = state.route.screen === 'run' ? reportCandidates(reports, state.progress[state.route.runId]?.progress?.startedAt) : reports.filter((row) => row.available);
+	if (!rows.some((row) => row.id === id)) {
+		// R10.24: a report that the index no longer lists, or lists without a time after the start of the run, is not the
+		// result of the run. The run watch forgets it and tries the next report of the run.
+		if (state.route.screen === 'run') runWatch.reportGone(state.route.runId);
+		else dispatch('report-gone', id);
+		return;
+	}
+	// The run watch read and checked the report of the run (R10.24), so Run review never reads it here. A report that names
+	// the run but is not valid is read and checked again with the next index read.
+	if (state.route.screen === 'run') {
+		if (index !== lastIndex) runWatch[state.reports[reportKey.value]?.status === 'error' ? 'reportInvalid' : 'indexRead'](state.route.runId);
+		return;
+	}
 	// A failed read is read again with the next index read (every 30 seconds while visible).
 	if (state.reports[id] && state.reports[id].status !== 'error') return;
-	dispatch('report-loading', id);
+	const read = ++reportReads;
+	dispatch('report-loading', { key: id, read });
 	try {
 		const response = await get(`reports/${id}/report.json`);
 		const result = classifySource(response.status, response.text);
-		dispatch('report-read', result.kind === 'data' ? { key: id, data: result.data } : { key: id, error: result.kind === 'missing' ? 'The report.json of this run is missing.' : result.message });
+		dispatch('report-read', result.kind === 'data' ? { key: id, read, data: result.data } : { key: id, read, error: result.kind === 'missing' ? 'The report.json of this run is missing.' : result.message });
 	} catch (problem) {
-		dispatch('report-read', { key: id, error: problem.message });
+		dispatch('report-read', { key: id, read, error: problem.message });
 	}
 }, { immediate: true });
 // R10.60: the history walk of the test screens. It reads at most 10 report files, only while a test screen shows,
@@ -133,9 +153,9 @@ watch(() => [state.route.screen, state.route.reportId, state.index], async () =>
 const historyCache = new Map();
 const HISTORY_SCREENS = ['tests', 'component', 'page', 'layer'];
 // R10.60, R10.73: the Live page shows its comparison only with a usable /live.json, so it reads no history before that.
-// R10.62: Finished run needs the history for "slower than usual", and only for a report that the walk holds.
+// R10.62: Finished run and Run review need the history for "slower than usual", and only for a report that the walk holds.
 const needsHistory = computed(() => HISTORY_SCREENS.includes(state.route.screen) || (state.route.screen === 'live' && state.liveUsable)
-	|| (state.route.screen === 'report' && Boolean(state.index) && inHistory(state.index, state.route.reportId)));
+	|| (['report', 'run'].includes(state.route.screen) && Boolean(state.index) && inHistory(state.index, shownReportId.value)));
 const historyKey = computed(() => (state.index ? historyKeyOf(state.index) : null));
 watch(() => [needsHistory.value, historyKey.value], async ([needed, key]) => {
 	if (!needed || !state.index || state.adjacent || key === null) return;
@@ -279,7 +299,10 @@ const view = computed(() => {
 		<EvidenceView v-else-if="view === 'evidence'" :route="state.route" :entry="state.reports[reportKey] ?? null" :source="reportSource" :adjacent="state.adjacent" @gone="(notice) => dispatch('evidence-gone', notice)" />
 		<LiveView v-else-if="view === 'live'" :history="state.history" :adjacent="state.adjacent" :adjacent-report="adjacentReport" :loading="liveLoading" :sidebar="state.sidebar" @navigate="writeHash" @usable="dispatch('live-usable')" @sidebar="dispatch('sidebar')" />
 		<FinishedRun v-else-if="view === 'report'" :key="reportKey" :route="state.route" :entry="state.reports[reportKey] ?? null" :adjacent="state.adjacent" :newest="newestReport === state.route.reportId" :tests-known="!needsHistory || state.history?.status === 'ready'" :index="state.index" :history="state.history" :source="reportSource" />
-		<RunReview v-else-if="view === 'run'" :key="state.route.runId" :run-id="state.route.runId" :entry="state.progress[state.route.runId] ?? null" :report-id="state.runReport[state.route.runId] ?? null" />
+		<RunReview v-else-if="view === 'run'" :key="state.route.runId" :run-id="state.route.runId" :entry="state.progress[state.route.runId] ?? null" :report-id="shownReportId" :report-invalid="state.reports[reportKey]?.status === 'error'">
+			<!-- R10.24, R10.43: the decision cards, the delta and "fixed since" show once the report of the run is listed. -->
+			<FinishedRun v-if="shownReportId" :key="reportKey" embedded :route="{ ...state.route, reportId: shownReportId }" :entry="state.reports[reportKey] ?? null" :newest="newestReport === shownReportId" :tests-known="!needsHistory || state.history?.status === 'ready'" :index="state.index" :history="state.history" :source="reportSource" />
+		</RunReview>
 		<section v-else class="tk-state" data-state="not-built">
 			<h1>Not built yet</h1>
 			<p>This is the viewer of test-kit 2.0 under construction. Its screens arrive wave by wave. The viewer of this release is the 1.x viewer.</p>

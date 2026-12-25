@@ -39,30 +39,44 @@ export function createRunWatch({ state, dispatch, get, readReport, reloadIndex, 
 		if (delay !== null) schedule(watch, () => readOnce(id), delay);
 		else if ((view === 'complete' || view === 'partial') && writesReport(entry.progress)) waitForReport(id);
 	}
-	async function waitForReport(id) {
+	// `again` checks although a report was found, which stays until another one is found: 'newer' reads only the reports
+	// newer than the found one, 'all' reads the found one too.
+	async function waitForReport(id, again = null) {
 		const watch = runs.get(id);
-		if (!watch || !visible() || state.runReport[id]) return;
+		if (!watch || !visible() || (state.runReport[id] && !again)) return;
 		watch.waitStart ??= now();
 		const token = ++watch.token;
 		const { startedAt } = state.progress[id]?.progress ?? {};
 		const check = async () => {
 			for (const row of reportCandidates(state.index?.reports, startedAt, watch.rejected)) {
+				if (again === 'newer' && row.id === state.runReport[id]) return true;
 				let report = null;
 				try { report = await readReport(row.id); } catch { report = null; }
 				if (runs.get(id) !== watch || token !== watch.token) return true;
-				if (reportNamesRun(report, id)) { dispatch('run-report', { runId: id, reportId: row.id }); return true; }
+				if (reportNamesRun(report, id)) { dispatch('run-report', { runId: id, reportId: row.id, report }); return true; }
 				// A report that was read and names another run is never the result; an unread one is tried again.
 				if (report) watch.rejected.add(row.id);
 			}
 			return false;
 		};
 		if (await check()) return;
+		// The found report was read again and names another run now: it is not the result of this run.
+		if (watch.rejected.has(state.runReport[id])) dispatch('run-report', { runId: id, reportId: null });
 		const delay = reportWaitDelay(now() - watch.waitStart);
 		schedule(watch, async () => {
 			if (runs.get(id) !== watch) return;
 			await reloadIndex();
 			waitForReport(id);
 		}, delay);
+	}
+
+	// Each index read asks again. A check that still reads goes on, so a report that reads slower than the time between two
+	// index reads arrives too.
+	async function checkAgain(id, again) {
+		const watch = runs.get(id);
+		if (!watch || !state.runReport[id] || watch.again) return;
+		watch.again = true;
+		try { await waitForReport(id, again); } finally { watch.again = false; }
 	}
 
 	return {
@@ -77,9 +91,25 @@ export function createRunWatch({ state, dispatch, get, readReport, reloadIndex, 
 			}
 			for (const id of wanted) {
 				if (runs.has(id)) continue;
-				runs.set(id, { timer: null, token: 0, waitStart: null, rejected: new Set() });
+				runs.set(id, { timer: null, token: 0, waitStart: null, rejected: new Set(), again: false });
 				readOnce(id);
 			}
+		},
+		// R10.24: the index no longer lists the report found for the run: forget it and wait for the next one.
+		reportGone(id) {
+			const watch = runs.get(id);
+			if (!watch || !state.runReport[id]) return;
+			dispatch('run-report', { runId: id, reportId: null });
+			watch.waitStart = null;
+			waitForReport(id);
+		},
+		// The report names the run but is not valid: read and check it again.
+		reportInvalid(id) {
+			checkAgain(id, 'all');
+		},
+		// The index was read again: a newer report of the run, or one that could not be read before, is the result (R10.24).
+		indexRead(id) {
+			checkAgain(id, 'newer');
 		},
 		// R10.24: the reads stop while the page is hidden and start again when it is visible.
 		visibility() {
