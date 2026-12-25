@@ -8,6 +8,7 @@
 - The pull request merges only as a squash merge. This is the rule "squash-merged" in `AGENTS.md`.
 - These checks must pass on the head of the pull request: `Node 22`, `Node 24` and `Local screenshot pipeline` (workflow `CI`), `conventional-pr-title` (workflow `Lint PR Title`), `test-integrity` (workflow `Test integrity`), `owner-paths` (workflow `Owner paths`), and `pr-fields-check` and `tier-3-gate` (workflow `PR fields`). A pull request that touches a rule file or says Tier 3 merges only after the owner label `owner-approved`. `pr-fields-check` skips a Dependabot pull request; GitHub counts a skipped job as passed.
 - Each check must come from GitHub Actions (`integration_id` 15368). A commit status with the same name from another source does not count.
+- `owner-paths` and `tier-3-gate` are each a job and a commit status of the same name. GitHub wants both to pass. The status is `pending` while the pull request waits for the label (`.github/workflows/owner-paths.yml`).
 - No force push and no deletion of `main`.
 - The list of bypass actors is empty. The rule applies to the owner too.
 
@@ -44,10 +45,10 @@ The output lists `deletion`, `non_fast_forward`, `pull_request` and `required_st
 The acceptance of issue #485:
 
 - A direct push to `main` is refused. GitHub answers the push with "push declined due to repository rule violations".
-- A pull request with a red required check cannot merge. The merge box shows the failing check as required.
+- A pull request with a red or pending required check cannot merge. The merge box shows the check as required.
 
 ## Effect on automation
 
-- `dependabot-merge` merges through the API with `merge_method=squash` and only after the checks are green. The ruleset blocks it only through a required check. An action pin touches `.github/workflows/`, so `owner-paths` fails on it until the owner sets `owner-approved`. The script reads only the newest run of each check name, so the older failed run does not block the merge after the label. The label does not start `dependabot-merge`; the next daily sweep (or a manual run) merges. Do not re-run the old failed job of `owner-paths` or `tier-3-gate`: the re-run is the newest run and fails again. Remove and set the label again instead.
+- `dependabot-merge` merges through the API with `merge_method=squash` and only after the checks are green. The ruleset blocks it only through a required check. An action pin touches `.github/workflows/`, so `owner-paths` stays pending on it until the owner sets `owner-approved`, and the script skips it. The label does not start `dependabot-merge`; the next daily sweep (or a manual run) merges.
 - The `Release` workflow runs on a tag and does not push to `main`.
 - The test `tests/unit/ruleset-main.test.js` fails when a required check name no longer matches a job name in `.github/workflows/`.

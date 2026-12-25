@@ -1,21 +1,34 @@
 name: Owner paths
-# Fails a pull request that touches a path of scripts/process/owner-paths.txt without the owner label `owner-approved`
+# Holds a pull request that touches a path of scripts/process/owner-paths.txt until the owner sets the label `owner-approved`
 # (roadmap #5, milestone 1.7, issue #487). Agents act under the owner login, so the label shows the rule; it does not prove who set it.
+# The result has two parts with the same name, and GitHub wants both to pass:
+# - the commit status `owner-paths`: `pending` while the label is missing, else `success`. `error` means that a run did
+#   not finish: re-run the failed job;
+# - the job `owner-paths`: it fails only when the check cannot run or cannot set the status. For a head in a fork it also
+#   fails while the label is missing, because the token of a fork cannot write a status.
+# So a missing label blocks the merge, but it is no failed run: it is no defect, GitHub sends no failure mail,
+# and the Codex queue can review the head before the owner decides.
 # The check runs the script and the list of the base branch, so a pull request cannot switch it off by editing them.
 on:
   pull_request:
-    types: [opened, synchronize, reopened, labeled, unlabeled]
+    types: [opened, edited, synchronize, reopened, labeled, unlabeled]
 
 permissions:
   contents: read
+  pull-requests: read
+  statuses: write
 
 jobs:
   owner-paths:
     name: owner-paths
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
+      # The head by its SHA: the default (the merge commit) lacks it when a label changes after the merge.
+      # The code of the pull request never runs here.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: ${{ github.event.pull_request.head.sha }}
           fetch-depth: 0
           persist-credentials: false
 
@@ -23,18 +36,50 @@ jobs:
         with:
           node-version: '22.19'
 
-      - name: Load the check from the base branch
+      - name: Set the status owner-paths
+        shell: bash
         env:
-          BASE_SHA: ${{ github.event.pull_request.base.sha }}
-        run: |
-          # The base branch must hold each file. A missing file fails the job; the pull request never supplies its own copy (issue #553).
-          for file in check-owner-paths.mjs owner-paths.txt; do
-            git show "$BASE_SHA:scripts/process/$file" > "$RUNNER_TEMP/$file" || { echo "::error::The base branch has no scripts/process/$file."; exit 1; }
-          done
-
-      - name: No owner path without the owner label
-        env:
-          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          CONTEXT: owner-paths
+          CHECK: check-owner-paths.mjs
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          NUMBER: ${{ github.event.pull_request.number }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
-          LABELS: ${{ join(github.event.pull_request.labels.*.name, ',') }}
-        run: node "$RUNNER_TEMP/check-owner-paths.mjs" --base "$BASE_SHA" --head "$HEAD_SHA" --labels "$LABELS"
+          FORK: ${{ github.event.pull_request.head.repo.full_name != github.repository }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          # Read the pull request from the API, not from the event: events can overlap, and a re-run has an old event.
+          # Read it again after the write. So the run that writes last has checked the newest base, body and labels.
+          # A run that fails tries to set `error`, so its old result does not stay over a newer one.
+          post() { gh api "repos/$REPO/statuses/$HEAD_SHA" -f context="$CONTEXT" -f state="$1" -f description="$2" -f target_url="$RUN_URL" > /dev/null; }
+          trap '[ "$?" -eq 0 ] || [ "$FORK" = true ] || post error "The check did not finish. Re-run the job $CONTEXT." || true' EXIT
+          seen=
+          while :; do
+            now=$(gh api "repos/$REPO/pulls/$NUMBER" --jq '{ base: .base.sha, body: (.body // ""), labels: [.labels[].name] }')
+            [ -n "$now" ] || { echo "::error::The API gave no pull request."; exit 1; }
+            [ "$now" != "$seen" ] || break
+            seen=$now
+            BASE_SHA=$(jq -r '.base' <<<"$now")
+            git cat-file -e "$BASE_SHA^{commit}" 2>/dev/null || git fetch --quiet origin "$BASE_SHA"
+            # The base branch must hold each file. A missing file fails the job; the pull request never supplies its own copy (issue #553).
+            mkdir -p "$RUNNER_TEMP/scripts/process"
+            for file in tier3-gate.mjs pr-fields.mjs records.mjs check-owner-paths.mjs owner-paths.txt; do
+              git show "$BASE_SHA:scripts/process/$file" > "$RUNNER_TEMP/scripts/process/$file" || { echo "::error::The base branch has no scripts/process/$file."; exit 1; }
+            done
+            jq -j '.body' <<<"$now" > "$RUNNER_TEMP/body.md"
+            labels=$(jq -r '.labels | join(",")' <<<"$now")
+            code=0
+            output=$(env -u GH_TOKEN node "$RUNNER_TEMP/scripts/process/$CHECK" --body "$RUNNER_TEMP/body.md" --base "$BASE_SHA" --head "$HEAD_SHA" --labels "$labels") || code=$?
+            printf '%s\n' "$output"
+            if [ "$code" -eq 0 ]; then
+              state=success text='The owner approved this change, or it needs no approval.'
+            elif [ "$code" -eq 1 ] && grep -qF 'The owner can allow it with the label owner-approved.' <<<"$output"; then
+              state=pending text='Waits for the owner: label owner-approved.'
+            else
+              echo "::error::$CHECK did not finish (exit $code)."
+              exit 1
+            fi
+            # The token of a fork cannot write a status. The job alone decides there, so a missing label fails it.
+            [ "$FORK" != true ] || exit "$code"
+            post "$state" "$text"
+          done

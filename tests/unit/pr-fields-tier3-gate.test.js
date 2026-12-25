@@ -158,11 +158,12 @@ test('a "+" item or an ordered item counts as a field line, and tier-3-gate sees
 	assert.match(checkFields(twice, { principles, requirementIds }).errors.join(' '), /More than one "Tier" line/);
 });
 
-test('the gate workflows read the body from the event and load their scripts only from the base (issue #561)', () => {
+test('the gate workflows keep the body out of the environment and load their scripts only from the base (issue #561)', () => {
 	const prFields = read('.github/workflows/pr-fields.yml');
-	// Two jobs read the body from the event payload with jq. No job puts the body in an environment variable.
-	assert.equal(prFields.match(/jq -j '\.pull_request\.body \/\/ ""' "\$GITHUB_EVENT_PATH" > "\$RUNNER_TEMP\/body\.md"/g)?.length, 2);
-	assert.doesNotMatch(prFields, /BODY:|github\.event\.pull_request\.body/);
+	// The job pr-fields-check reads the body from the event payload with jq. No job puts the body in an environment variable.
+	// The jobs owner-paths and tier-3-gate read it from the API (tests/unit/owner-status-step.test.js).
+	assert.equal(prFields.match(/jq -j '\.pull_request\.body \/\/ ""' "\$GITHUB_EVENT_PATH" > "\$RUNNER_TEMP\/body\.md"/g)?.length, 1);
+	for (const text of [prFields, read('.github/workflows/owner-paths.yml')]) assert.doesNotMatch(text, /BODY:|github\.event\.pull_request\.body/);
 	for (const file of ['pr-fields.yml', 'owner-paths.yml', 'test-integrity.yml']) {
 		const text = read(`.github/workflows/${file}`);
 		const loads = text.match(/git show "\$BASE_SHA:[^\n]*/g) ?? [];

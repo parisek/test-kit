@@ -2,7 +2,7 @@ name: PR fields
 # pr-fields-check: the body names a tier, a principle and a requirement.
 # tier-3-gate: a Tier 3 body or an owner path needs the owner label `owner-approved` (roadmap #5, milestone 1.7, issue #491).
 # Both run the scripts, the vision, the specification and the path list of the base branch, so a pull request cannot switch them off by editing them.
-# The body goes to a file straight from the event payload, so its size has no environment limit. It is data and never reaches a shell as code.
+# The body goes to a file, from the event payload or the API, so its size has no environment limit. It is data and never reaches a shell as code.
 # The base branch must hold each file. A missing file fails the job; the pull request never supplies its own copy (issue #553).
 on:
   pull_request:
@@ -41,12 +41,22 @@ jobs:
           jq -j '.pull_request.body // ""' "$GITHUB_EVENT_PATH" > "$RUNNER_TEMP/body.md"
           node "$RUNNER_TEMP/scripts/process/pr-fields.mjs" --body "$RUNNER_TEMP/body.md" --vision "$RUNNER_TEMP/docs/vision.md" --spec "$RUNNER_TEMP/docs/specification.md"
 
+  # The commit status `tier-3-gate` is `pending` while the label is missing. The job of the same name fails only when the check
+  # cannot run. GitHub wants both to pass. The reasons are in owner-paths.yml. The last step is the same in both files.
   tier-3-gate:
     name: tier-3-gate
     runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      pull-requests: read
+      statuses: write
     steps:
+      # The head by its SHA: the default (the merge commit) lacks it when a label changes after the merge.
+      # The code of the pull request never runs here.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: ${{ github.event.pull_request.head.sha }}
           fetch-depth: 0
           persist-credentials: false
 
@@ -54,20 +64,50 @@ jobs:
         with:
           node-version: '22.19'
 
-      - name: Load the check from the base branch
+      - name: Set the status tier-3-gate
+        shell: bash
         env:
-          BASE_SHA: ${{ github.event.pull_request.base.sha }}
-        run: |
-          mkdir -p "$RUNNER_TEMP/scripts/process"
-          for file in tier3-gate.mjs pr-fields.mjs records.mjs check-owner-paths.mjs owner-paths.txt; do
-            git show "$BASE_SHA:scripts/process/$file" > "$RUNNER_TEMP/scripts/process/$file" || { echo "::error::The base branch has no scripts/process/$file."; exit 1; }
-          done
-
-      - name: No Tier 3 item without the owner label
-        env:
-          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          CONTEXT: tier-3-gate
+          CHECK: tier3-gate.mjs
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          NUMBER: ${{ github.event.pull_request.number }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
-          LABELS: ${{ join(github.event.pull_request.labels.*.name, ',') }}
+          FORK: ${{ github.event.pull_request.head.repo.full_name != github.repository }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
-          jq -j '.pull_request.body // ""' "$GITHUB_EVENT_PATH" > "$RUNNER_TEMP/body.md"
-          node "$RUNNER_TEMP/scripts/process/tier3-gate.mjs" --body "$RUNNER_TEMP/body.md" --base "$BASE_SHA" --head "$HEAD_SHA" --labels "$LABELS"
+          # Read the pull request from the API, not from the event: events can overlap, and a re-run has an old event.
+          # Read it again after the write. So the run that writes last has checked the newest base, body and labels.
+          # A run that fails tries to set `error`, so its old result does not stay over a newer one.
+          post() { gh api "repos/$REPO/statuses/$HEAD_SHA" -f context="$CONTEXT" -f state="$1" -f description="$2" -f target_url="$RUN_URL" > /dev/null; }
+          trap '[ "$?" -eq 0 ] || [ "$FORK" = true ] || post error "The check did not finish. Re-run the job $CONTEXT." || true' EXIT
+          seen=
+          while :; do
+            now=$(gh api "repos/$REPO/pulls/$NUMBER" --jq '{ base: .base.sha, body: (.body // ""), labels: [.labels[].name] }')
+            [ -n "$now" ] || { echo "::error::The API gave no pull request."; exit 1; }
+            [ "$now" != "$seen" ] || break
+            seen=$now
+            BASE_SHA=$(jq -r '.base' <<<"$now")
+            git cat-file -e "$BASE_SHA^{commit}" 2>/dev/null || git fetch --quiet origin "$BASE_SHA"
+            # The base branch must hold each file. A missing file fails the job; the pull request never supplies its own copy (issue #553).
+            mkdir -p "$RUNNER_TEMP/scripts/process"
+            for file in tier3-gate.mjs pr-fields.mjs records.mjs check-owner-paths.mjs owner-paths.txt; do
+              git show "$BASE_SHA:scripts/process/$file" > "$RUNNER_TEMP/scripts/process/$file" || { echo "::error::The base branch has no scripts/process/$file."; exit 1; }
+            done
+            jq -j '.body' <<<"$now" > "$RUNNER_TEMP/body.md"
+            labels=$(jq -r '.labels | join(",")' <<<"$now")
+            code=0
+            output=$(env -u GH_TOKEN node "$RUNNER_TEMP/scripts/process/$CHECK" --body "$RUNNER_TEMP/body.md" --base "$BASE_SHA" --head "$HEAD_SHA" --labels "$labels") || code=$?
+            printf '%s\n' "$output"
+            if [ "$code" -eq 0 ]; then
+              state=success text='The owner approved this change, or it needs no approval.'
+            elif [ "$code" -eq 1 ] && grep -qF 'The owner can allow it with the label owner-approved.' <<<"$output"; then
+              state=pending text='Waits for the owner: label owner-approved.'
+            else
+              echo "::error::$CHECK did not finish (exit $code)."
+              exit 1
+            fi
+            # The token of a fork cannot write a status. The job alone decides there, so a missing label fails it.
+            [ "$FORK" != true ] || exit "$code"
+            post "$state" "$text"
+          done
