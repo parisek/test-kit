@@ -86,6 +86,24 @@ test('a link or a non-numeric folder is not taken as the present revision', { sk
 	} finally { rmSync(dir, { recursive: true, force: true }); }
 });
 
+test('installs the same packages as `setup` in .agent/project.conf, without install scripts', { skip: !hasBash && 'no bash' }, () => {
+	const { dir, browsers } = setup();
+	try {
+		// A fake npm writes its arguments, one call for each line.
+		const bin = join(dir, 'bin');
+		const calls = join(dir, 'calls');
+		mkdirSync(bin);
+		writeFileSync(join(bin, 'npm'), '#!/bin/sh\necho "$@" >> "$NPM_CALLS"\n', { mode: 0o755 });
+		execFileSync('bash', [join(dir, 'scripts/process/cloud-setup.sh')], { env: { ...process.env, PATH: `${bin}:${process.env.PATH}`, NPM_CALLS: calls, PLAYWRIGHT_BROWSERS_PATH: browsers }, encoding: 'utf8' });
+		const ran = readFileSync(calls, 'utf8').trim().split('\n');
+		for (const call of ran) assert.match(call, /(?:^|\s)ci(?:\s.*)?\s--ignore-scripts(?:\s|$)/);
+		// The package folder of an npm call. The root has none.
+		const folder = (call) => /--prefix (\S+)/.exec(call)?.[1] ?? '.';
+		const conf = /^setup = (.+)$/m.exec(readFileSync(join(root, '.agent/project.conf'), 'utf8'))[1];
+		assert.deepEqual(ran.map(folder), conf.split(' && ').map(folder));
+	} finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
 test('the script calls no find and no sort -V (GNU-only options; the owner machine is macOS)', () => {
 	const script = readFileSync(join(root, 'scripts/process/cloud-setup.sh'), 'utf8').replace(/^\s*#.*$/gm, '');
 	assert.doesNotMatch(script, /(?:^|[\s;|&(])find\s/m);
