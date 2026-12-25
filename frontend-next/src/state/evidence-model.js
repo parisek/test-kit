@@ -78,6 +78,25 @@ const placeOf = (location) => {
 };
 
 /**
+ * One row of a check list (R10.30): the message, the check, the place and the class in words of one finding. The
+ * Evidence and the Page screen (R10.65) use it.
+ */
+export function checkRow(report, finding, index) {
+	const entry = typeof finding.checkId === 'string' && isPlain(report.checks) && isPlain(report.checks[finding.checkId]) ? report.checks[finding.checkId] : null;
+	const explained = findingIsExplained(report, finding);
+	const absolute = findingBasis(report, finding) === 'absolute';
+	return {
+		key: `${typeof finding.id === 'string' ? finding.id : 'finding'}\u0000${index}`,
+		message: cap(finding.message ?? finding.title, 500) ?? `${cap(finding.artifact, 40) ?? 'A check'} reports a finding.`,
+		check: typeof finding.checkId === 'string' ? cap(typeof entry?.title === 'string' ? `${entry.title} (${finding.checkId})` : finding.checkId, 120) : null,
+		where: finding.viewportId == null ? 'whole item' : cap(finding.viewportId, 40),
+		place: placeOf(finding.location),
+		explained,
+		word: explained ? (absolute ? 'explained · allowlist entry' : 'explained') : 'unexplained',
+	};
+}
+
+/**
  * The check list of an item (R10.30): the findings outside the evidence types (for example `lint`), of the whole item
  * or of the viewport in view, as 1.x lists them under "Checks". An absolute finding is
  * explained only through an allowlist entry (R9.12), so the word says so. Text only: the viewer writes each value as
@@ -88,20 +107,7 @@ export function checkList(report, targetId, viewportId = null) {
 	const types = EVIDENCE_TYPES.map((type) => type.id);
 	return (report?.findings ?? []).filter((finding) => isPlain(finding) && finding.targetId === targetId && !types.includes(finding.artifact)
 		&& (finding.viewportId == null || finding.viewportId === viewportId))
-		.map((finding, index) => {
-			const entry = typeof finding.checkId === 'string' && isPlain(report.checks) && isPlain(report.checks[finding.checkId]) ? report.checks[finding.checkId] : null;
-			const explained = findingIsExplained(report, finding);
-			const absolute = findingBasis(report, finding) === 'absolute';
-			return {
-				key: `${typeof finding.id === 'string' ? finding.id : 'finding'}\u0000${index}`,
-				message: cap(finding.message ?? finding.title, 500) ?? `${cap(finding.artifact, 40) ?? 'A check'} reports a finding.`,
-				check: typeof finding.checkId === 'string' ? cap(typeof entry?.title === 'string' ? `${entry.title} (${finding.checkId})` : finding.checkId, 120) : null,
-				where: finding.viewportId == null ? 'whole item' : cap(finding.viewportId, 40),
-				place: placeOf(finding.location),
-				explained,
-				word: explained ? (absolute ? 'explained · allowlist entry' : 'explained') : 'unexplained',
-			};
-		});
+		.map((finding, index) => checkRow(report, finding, index));
 }
 
 // The tabs of a cell: only the evidence types the report indexes for it (R10.30, R10.4).

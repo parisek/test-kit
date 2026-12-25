@@ -6,6 +6,7 @@ import { artifactIndex } from '../../../src/report/classify.js';
 import { EVIDENCE_NOTICES, EVIDENCE_TYPES, availabilityText, cellFacts, allowlistRows, evidenceTabsWithClass, checkList, resolveItem, sideNames, viewportRow } from '../state/evidence-model.js';
 import { MODE_LIST } from '../state/compare-model.js';
 import { buildRoute } from '../state/route.js';
+import AllowlistRows from './AllowlistRows.vue';
 import ScreenshotComparison from './evidence/ScreenshotComparison.vue';
 
 // `entry` is the read of the report (state.reports), `source` the URL of its report.json.
@@ -28,6 +29,8 @@ const link = (viewportId, artifact, mode = null) => buildRoute({ screen: 'eviden
 // R10.31: each mode is a link, so the hash holds it (R10.26) and a shared link opens the same mode.
 const modes = computed(() => (item.value?.artifact === 'screenshot' ? MODE_LIST.map((mode) => ({ ...mode, href: link(item.value.viewportId, 'screenshot', mode.id === 'side-by-side' ? null : mode.id) })) : []));
 const title = computed(() => item.value?.target?.title ?? item.value?.target?.id ?? '');
+// R10.60: next to an adjacent report.json, which has no Tests, the Component or the Page of the item opens from here.
+const itemHref = computed(() => (props.adjacent && ['component', 'page'].includes(item.value?.target?.kind) ? buildRoute({ screen: item.value.target.kind, id: item.value.target.id }) : null));
 const selected = computed(() => (item.value?.artifact ? artifactIndex(item.value.target, item.value.viewportId, item.value.artifact) : null));
 const label = (id) => EVIDENCE_TYPES.find((type) => type.id === id)?.label ?? id;
 </script>
@@ -46,6 +49,7 @@ const label = (id) => EVIDENCE_TYPES.find((type) => type.id === id)?.label ?? id
 			<p v-for="notice in item.notices" :key="notice" class="tk-notice" role="status" data-notice>{{ EVIDENCE_NOTICES[notice] }}</p>
 			<h1>{{ title }}</h1>
 			<p v-if="item.target.path" class="tk-record tk-muted">{{ item.target.path }}</p>
+			<p v-if="itemHref"><a :href="itemHref" class="tk-layer-link" data-item-link>Open the {{ item.target.kind }}</a></p>
 			<nav class="tk-viewports" aria-label="Viewports" data-viewports>
 				<template v-for="cell in row" :key="cell.id">
 					<a v-if="cell.present" :href="link(cell.id, item.artifact)" class="tk-filter" :aria-current="cell.id === item.viewportId ? 'true' : undefined" :data-viewport="cell.id">
@@ -70,18 +74,7 @@ const label = (id) => EVIDENCE_TYPES.find((type) => type.id === id)?.label ?? id
 						<span class="tk-verdict" :data-status="finding.explained ? 'explained' : 'unexplained'"><span class="tk-dot" aria-hidden="true"></span>{{ finding.word }}</span>
 					</li>
 				</ul>
-				<template v-if="allowed.length">
-					<h3 class="tk-checks-label">Allowlist · {{ allowed.length }}</h3>
-					<ul class="tk-check-rows" aria-label="Allowlist" data-allowlist>
-						<li v-for="entry in allowed" :key="entry.key" data-allowlist-entry>
-							<span>{{ entry.title }} <span class="tk-record tk-muted">{{ entry.checkId }}</span></span>
-							<span class="tk-record tk-muted">{{ entry.status }}</span>
-							<span class="tk-muted">Reason: {{ entry.reason }} Owner: {{ entry.owner }}.<template v-if="entry.expires"> Expires: {{ entry.expires }}.</template></span>
-							<span v-if="entry.diagnostic" class="tk-muted">{{ entry.diagnostic }}</span>
-							<span class="tk-record tk-muted" :title="entry.fingerprint">{{ entry.print }}</span>
-						</li>
-					</ul>
-				</template>
+				<AllowlistRows v-if="allowed.length" :items="allowed" />
 			</section>
 			<p v-if="tabs.length" class="tk-muted" data-checks-note>Only the checks set up in the config run. Nothing runs by default.</p>
 			<p class="tk-muted" data-later>Not built yet on this screen: the Accessibility and Design tabs, the cell warning line, the note line of an "Explained (standing)" class, the short count of a tab, the parts of the check list besides the findings and the allowlist (the state line of each lint or accessibility result, the "no finding" sentence, the overrides and the other checks of the catalog), the run strip and the decision group. They arrive in later steps of the 2.0 viewer; the 1.x viewer shows the whole check list today.</p>

@@ -374,6 +374,33 @@ try {
 		assert.match(await page.locator('[data-notice]').textContent(), /no component “nav-unknown”/, 'an unknown id opens Tests with a notice (R10.67)');
 		await page.close();
 	}
+	// R10.65: Page with its three tabs, under the CSP, without sideways scroll, with 44 px hit areas at 390 px.
+	for (const width of [390, 1440]) {
+		const page = await browser.newPage({ viewport: { width, height: 800 }, hasTouch: width === 390, isMobile: width === 390 });
+		await page.addInitScript(() => {
+			window.__violations = [];
+			document.addEventListener('securitypolicyviolation', (e) => window.__violations.push(`${e.violatedDirective} ${e.blockedURI}`));
+		});
+		await page.goto(`${url}atlas/#page/home`);
+		await page.waitForSelector('[data-screen=page] [data-tabs]');
+		assert.equal(await page.locator('[data-unread]').count(), 1, 'Page names the newer report that it could not read (R10.60)');
+		for (const name of ['structure', 'tests', 'history']) {
+			await page.click(`[data-tab=${name}]`);
+			const scroll = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+			assert.ok(scroll <= 0, `no horizontal page scroll on Page ${name} at ${width} px, got ${scroll}`);
+			if (width === 390) {
+				const missed = await page.evaluate(() => [...document.querySelectorAll('nav a, button, main a, header a')].filter((el) => {
+					el.scrollIntoView({ block: 'center', inline: 'center' });
+					const r = el.getBoundingClientRect();
+					const cx = r.left + r.width / 2, cy = r.top + r.height / 2;
+					return [[cx, cy - 21], [cx, cy + 21], [cx - 21, cy], [cx + 21, cy]].map(([x, y]) => document.elementFromPoint(x, y)).some((hit) => !el.contains(hit));
+				}).map((el) => el.textContent.trim().slice(0, 30) || el.getAttribute('title') || el.tagName));
+				assert.deepEqual(missed, [], `every control of Page ${name} has a 44 px hit area on a coarse pointer at 390 px (R10.28)`);
+			}
+		}
+		assert.deepEqual(await page.evaluate(() => window.__violations), [], `no CSP violation on Page at ${width} px`);
+		await page.close();
+	}
 	// R10.80 to R10.86: the contrast and speed layers with their scales, under the CSP, without sideways scroll, with
 	// 44 px hit areas on a coarse pointer at 390 px. A layer column of Tests reads its sidecars on a click (R10.85).
 	for (const width of [390, 1440]) {
@@ -422,7 +449,7 @@ try {
 	await linked.waitForSelector('[data-notice]', { state: 'detached' });
 	assert.equal(await linked.locator('nav a[aria-current=page]').textContent(), 'Tests', 'a page link marks Tests (R10.22)');
 	await linked.close();
-	console.log('viewer-next: CSP clean, tooltip and theme work, bottom bar at 390 px, 44 px touch targets at 768, 390 and 360 px, hash router notice, Runs from index.json, run chip, header path and Run review, thumbnails, Evidence with screenshots, modes, zoom, marks and sync scroll, Tests atlas with its filter, Component with its run strip and tabs, Finished run with keys, decision group, Collected and key help, site layers with their scales, no horizontal scroll');
+	console.log('viewer-next: CSP clean, tooltip and theme work, bottom bar at 390 px, 44 px touch targets at 768, 390 and 360 px, hash router notice, Runs from index.json, run chip, header path and Run review, thumbnails, Evidence with screenshots, modes, zoom, marks and sync scroll, Tests atlas with its filter, Component with its run strip and tabs, Page with its tabs, Finished run with keys, decision group, Collected and key help, site layers with their scales, no horizontal scroll');
 } finally {
 	await browser.close();
 	server.close();

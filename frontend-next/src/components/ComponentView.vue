@@ -8,12 +8,15 @@ import { SORTS, componentView } from '../state/component-model.js';
 import { unreadNewer } from '../state/tests-model.js';
 import RunStrip from './RunStrip.vue';
 
-// `history` is the state of the walk (state/viewer.js). `running` says that a run is running now (R10.24).
+// `history` is the state of the walk (state/viewer.js). Next to an adjacent report.json it holds that report only, and a
+// part that needs history says so (R10.60). `error` says why that report cannot be read. `running` says that a run is running now (R10.24).
 const props = defineProps({
-	index: { type: Object, required: true },
+	index: { type: Object, default: null },
 	history: { type: Object, default: null },
 	id: { type: String, required: true },
 	running: { type: Boolean, default: false },
+	adjacent: { type: Boolean, default: false },
+	error: { type: String, default: null },
 });
 
 const TABS = [['overview', 'Overview'], ['tests', 'Tests'], ['where', 'Where used']];
@@ -37,7 +40,7 @@ function tabKey(event) {
 	event.currentTarget.querySelector(`[data-tab=${tab.value}]`)?.focus();
 }
 const timeOf = (reportId) => {
-	const at = props.index.reports.find((row) => row.id === reportId)?.createdAt;
+	const at = props.index?.reports.find((row) => row.id === reportId)?.createdAt;
 	return at ? clockTime(at) : null;
 };
 </script>
@@ -45,7 +48,11 @@ const timeOf = (reportId) => {
 <template>
 	<section class="tk-component" data-screen="component">
 		<h1><span class="tk-record">{{ id }}</span></h1>
-		<section v-if="!ready" class="tk-state" data-state="loading" aria-busy="true">
+		<section v-if="error" class="tk-state" data-state="error">
+			<h2>The report cannot be read</h2>
+			<p>{{ error }}</p>
+		</section>
+		<section v-else-if="!ready" class="tk-state" data-state="loading" aria-busy="true">
 			<span class="sr-only">Loading</span>
 			<div v-for="n in 4" :key="n" class="tk-skeleton" aria-hidden="true"></div>
 		</section>
@@ -56,7 +63,7 @@ const timeOf = (reportId) => {
 		</section>
 		<section v-else-if="view.missing" class="tk-state" data-state="loading" aria-busy="true"><span class="sr-only">Loading</span></section>
 		<template v-else>
-			<p class="tk-muted tk-lead" data-last-finished>Results of the last finished run (<span class="tk-record" :title="view.generated">{{ clockTime(view.generated) }}</span>).<template v-if="running"> A run is running now: this shows the last finished run.</template></p>
+			<p class="tk-muted tk-lead" data-last-finished>Results of {{ adjacent ? 'this report' : 'the last finished run' }} (<span class="tk-record" :title="view.generated">{{ clockTime(view.generated) }}</span>).<template v-if="running"> A run is running now: this shows the last finished run.</template></p>
 			<p v-for="item in unread" :key="item.id" class="tk-notice" role="status" data-unread>The report of <span v-if="item.createdAt" class="tk-record" :title="item.createdAt">{{ clockTime(item.createdAt) }}</span><span v-else class="tk-record">{{ item.id }}</span> could not be read. This shows an older run.</p>
 			<p v-if="history.reportsOmitted" class="tk-notice" role="status" data-omitted>{{ history.reportsOmitted }} older {{ history.reportsOmitted === 1 ? 'report was' : 'reports were' }} not read: the history reads at most 64 MiB of reports.</p>
 			<p class="tk-muted" data-source-note>From the reports; the configuration is not loaded.</p>
@@ -66,7 +73,7 @@ const timeOf = (reportId) => {
 			<div id="component-panel" role="tabpanel" :aria-labelledby="`component-tab-${tab}`">
 
 			<template v-if="tab === 'overview'">
-				<p v-if="!view.targets.length" class="tk-muted" data-no-target>The last finished run has no target of this component. The component map of the run lists it: see Where used.</p>
+				<p v-if="!view.targets.length" class="tk-muted" data-no-target>{{ adjacent ? 'This report' : 'The last finished run' }} has no target of this component. The component map of the run lists it: see Where used.</p>
 				<ul v-else class="tk-targets" data-targets>
 					<li v-for="target in view.targets" :key="target.targetId" :data-target="target.targetId">
 						<div class="tk-target-line">
@@ -78,10 +85,11 @@ const timeOf = (reportId) => {
 							<span class="tk-record tk-muted" :title="target.time.ms === null ? undefined : 'measured on the machine of each run'" data-time>{{ target.timeText }}</span>
 							<span v-if="target.time.slower" class="tk-slower">slower than usual</span>
 						</div>
-						<RunStrip :strip="target.strip" :time-of="timeOf" :label="`Run strip of ${target.targetId}`" />
+						<RunStrip v-if="!adjacent" :strip="target.strip" :time-of="timeOf" :label="`Run strip of ${target.targetId}`" />
 					</li>
 				</ul>
-				<p v-if="view.targets.length" class="tk-muted" data-gap-note>A report of the history that could not be read is a gap mark ("not read"); <code>tests --component</code> skips such a report in its results.</p>
+				<p v-if="adjacent && view.targets.length" class="tk-muted" data-needs-store>The run strip needs the store of the project.</p>
+				<p v-if="!adjacent && view.targets.length" class="tk-muted" data-gap-note>A report of the history that could not be read is a gap mark ("not read"); <code>tests --component</code> skips such a report in its results.</p>
 				<p v-if="view.targets.length" class="tk-muted" data-time-note>Time is measured on the machine of each run. Slower than usual is a change of time, never a verdict.</p>
 				<h2>What is set up</h2>
 				<dl class="tk-facts" data-set-up>
@@ -93,12 +101,13 @@ const timeOf = (reportId) => {
 			</template>
 
 			<template v-else-if="tab === 'tests'">
-				<p v-if="!view.tests.length" class="tk-muted" data-no-tests>The last finished run has no test of this component.</p>
+				<p v-if="!view.tests.length" class="tk-muted" data-no-tests>{{ adjacent ? 'This report' : 'The last finished run' }} has no test of this component.</p>
 				<template v-else>
 					<ul v-if="view.targets.length" class="tk-plain-list" data-target-times>
 						<li v-for="target in view.targets" :key="target.targetId"><span class="tk-record">{{ target.targetId }}</span> <span class="tk-record tk-muted">{{ target.timeText }}</span><span v-if="target.time.slower" class="tk-slower"> slower than usual</span></li>
 					</ul>
-					<div class="tk-filters" role="group" aria-label="Sort">
+					<!-- Least stable compares the runs of the history, so an adjacent report has no sort. -->
+					<div v-if="!adjacent" class="tk-filters" role="group" aria-label="Sort">
 						<button v-for="[key, label] in SORTS" :key="key" type="button" class="tk-filter" :aria-pressed="sort === key ? 'true' : 'false'" :data-sort="key" @click="sort = key">{{ label }}</button>
 					</div>
 					<div class="tk-table-box">
@@ -116,7 +125,7 @@ const timeOf = (reportId) => {
 										<span v-if="row.view.coverage" class="tk-muted"> {{ row.view.coverage }}</span>
 									<span v-if="row.view.incomplete" class="tk-incomplete" :title="row.view.incomplete"> incomplete</span>
 									</td>
-									<td><RunStrip :strip="row.strip" :time-of="timeOf" :label="`Run strip of ${row.label}`" /></td>
+									<td><span v-if="adjacent" class="tk-muted" data-needs-store>needs the store of the project</span><RunStrip v-else :strip="row.strip" :time-of="timeOf" :label="`Run strip of ${row.label}`" /></td>
 								</tr>
 							</tbody>
 						</table>

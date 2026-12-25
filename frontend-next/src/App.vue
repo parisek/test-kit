@@ -10,6 +10,7 @@ import RunReview from './components/RunReview.vue';
 import RunsView from './components/RunsView.vue';
 import TestsView from './components/TestsView.vue';
 import ComponentView from './components/ComponentView.vue';
+import PageView from './components/PageView.vue';
 import LayerView from './components/LayerView.vue';
 import { readLayerSidecars } from '../../src/report/site-layers.js';
 import { lastFinished } from '../../src/report/atlas.js';
@@ -17,6 +18,7 @@ import { artifactIndex } from '../../src/report/classify.js';
 import { resolveItem, targetOf } from './state/evidence-model.js';
 import { SIDECAR_LAYERS } from './state/layer-model.js';
 import { sidecarReader } from './state/sidecar.js';
+import { holdsComponent } from './state/component-model.js';
 import { headerPath } from './state/header-path.js';
 import { chipText, runningRunId } from './state/progress.js';
 import { createRunWatch } from './state/run-watch.js';
@@ -127,7 +129,7 @@ watch(() => [state.route.screen, state.route.reportId, state.index], async () =>
 // R10.60: the history walk of the test screens. It reads at most 10 report files, only while a test screen shows,
 // and keeps each read report in the memory of the page. A new index.json reads it again.
 const historyCache = new Map();
-const HISTORY_SCREENS = ['tests', 'component', 'layer'];
+const HISTORY_SCREENS = ['tests', 'component', 'page', 'layer'];
 // R10.62: Finished run needs the history for "slower than usual", and only for a report that the walk holds.
 const needsHistory = computed(() => HISTORY_SCREENS.includes(state.route.screen)
 	|| (state.route.screen === 'report' && Boolean(state.index) && inHistory(state.index, state.route.reportId)));
@@ -144,6 +146,11 @@ const layerReport = computed(() => {
 	if (state.adjacent) return state.reports['']?.report ? { reportId: '', report: state.reports[''].report } : null;
 	const at = state.history?.status === 'ready' ? lastFinished(state.history.history) : -1;
 	return at < 0 ? null : state.history.history[at];
+});
+// R10.60: Component and Page use the adjacent report.json as the last finished run. It has no history.
+const itemHistory = computed(() => {
+	if (!state.adjacent) return state.history;
+	return layerReport.value ? { status: 'ready', history: [layerReport.value], reportsOmitted: 0 } : null;
 });
 // R10.81, R10.82: the sidecars of a layer, read once for a report, when the person opens the layer or its column.
 async function readLayer(layer) {
@@ -175,6 +182,11 @@ const pathRoute = computed(() => {
 const path = computed(() => headerPath(pathRoute.value, {
 	index: state.index, report: state.report, adjacent: state.adjacent, time: clockTime,
 	hasItem: (targetId, viewportId) => Boolean(targetOf(loadedReport.value, targetId)?.viewports.some((row) => row.id === viewportId)),
+	// The report of Component and Page: the last finished run, or the adjacent report (R10.60).
+	knows: (screen, id) => {
+		const report = layerReport.value?.report;
+		return Boolean(report && (screen === 'page' ? targetOf(report, id)?.kind === 'page' : holdsComponent(report, id)));
+	},
 	hasArtifact: (targetId, viewportId, artifact) => {
 		const target = targetOf(loadedReport.value, targetId);
 		return Boolean(target && artifact && artifactIndex(target, viewportId, artifact));
@@ -194,7 +206,8 @@ const view = computed(() => {
 	if (state.route.screen === 'evidence' && (state.index || state.adjacent)) return 'evidence';
 	if (state.route.screen === 'report' && (state.index || state.adjacent)) return 'report';
 	if (state.route.screen === 'tests' && state.index) return 'tests';
-	if (state.route.screen === 'component' && state.index && state.route.id) return 'component';
+	if (state.route.screen === 'component' && (state.index || state.adjacent) && state.route.id) return 'component';
+	if (state.route.screen === 'page' && (state.index || state.adjacent) && state.route.id) return 'page';
 	if (state.route.screen === 'layer' && (state.index || state.adjacent)) return 'layer';
 	if (state.route.screen === 'runs' && state.index) {
 		return state.index.reports.length || state.index.runs.length || state.index.skipped ? 'runs' : 'empty';
@@ -245,7 +258,8 @@ const view = computed(() => {
 		</section>
 		<RunsView v-else-if="view === 'runs'" :index="state.index" :read-report="readReport" :running="running" />
 		<TestsView v-else-if="view === 'tests'" :index="state.index" :history="state.history" :route="state.route" :running="Boolean(chip)" :layers="state.layers" @query="replaceHash" @read-layer="readLayer" />
-		<ComponentView v-else-if="view === 'component'" :key="state.route.id" :index="state.index" :history="state.history" :id="state.route.id" :running="Boolean(chip)" @missing="(id) => dispatch('item-gone', id)" />
+		<ComponentView v-else-if="view === 'component'" :key="state.route.id" :index="state.index" :history="itemHistory" :id="state.route.id" :running="Boolean(chip)" :adjacent="state.adjacent" :error="state.adjacent ? state.reports['']?.error ?? null : null" @missing="(id) => dispatch('item-gone', id)" />
+		<PageView v-else-if="view === 'page'" :key="state.route.id" :index="state.index" :history="itemHistory" :id="state.route.id" :running="Boolean(chip)" :adjacent="state.adjacent" :error="state.adjacent ? state.reports['']?.error ?? null : null" @missing="(id) => dispatch('item-gone', id)" />
 		<LayerView v-else-if="view === 'layer'" :key="`${state.route.id}?${state.route.page}`" :index="state.index" :history="state.history" :route="state.route" :source="layerReport" :layers="state.layers" :adjacent="state.adjacent" :error="state.adjacent ? state.reports['']?.error ?? null : null" :running="Boolean(chip)" />
 		<EvidenceView v-else-if="view === 'evidence'" :route="state.route" :entry="state.reports[reportKey] ?? null" :source="reportSource" :adjacent="state.adjacent" @gone="(notice) => dispatch('evidence-gone', notice)" />
 		<FinishedRun v-else-if="view === 'report'" :key="reportKey" :route="state.route" :entry="state.reports[reportKey] ?? null" :adjacent="state.adjacent" :newest="newestReport === state.route.reportId" :tests-known="!needsHistory || state.history?.status === 'ready'" :index="state.index" :history="state.history" :source="reportSource" />

@@ -8,7 +8,7 @@ import {
 	runStrip, stripChanges, stripSentence, usedOn,
 } from '../../../src/report/component.js';
 import { buildRoute } from './route.js';
-import { TYPE_LABEL, cellView, timeText } from './tests-model.js';
+import { ADJACENT, TYPE_LABEL, cellView, timeText } from './tests-model.js';
 
 // The evidence types that have a value in the hash of R10.14 (R10.26).
 const HASH_ARTIFACTS = new Set(['screenshot', 'html', 'status', 'content', 'behavior', 'lighthouse']);
@@ -16,16 +16,15 @@ export const SORTS = [['type', 'Type'], ['unstable', 'Least stable']];
 export const SIDE_LABEL = { a: 'Side A', b: 'Side B' };
 
 // R10.66: the Evidence link of one mark: the first target of the scope in that report, its first viewport row that
-// indexes the type (or its first row), and the type when the hash has a value for it.
-function evidenceHref(reportId, entry, kind = null) {
+// indexes the type (or its first row, or no viewport for a target without rows), and the type when the hash has a value for it.
+export function evidenceHref(reportId, entry, kind = null) {
 	const row = (kind && entry.viewports.find((item) => item.artifacts?.[kind])) || entry.viewports[0];
-	if (!row) return null;
-	return buildRoute({ screen: 'evidence', reportId, targetId: entry.id, viewportId: row.id, artifact: kind && HASH_ARTIFACTS.has(kind) ? kind : null });
+	return buildRoute({ screen: 'evidence', reportId, targetId: entry.id, viewportId: row?.id ?? null, artifact: kind && HASH_ARTIFACTS.has(kind) ? kind : null }, { adjacent: reportId === ADJACENT });
 }
 
 // R10.66: a strip with a link on each mark of a report that holds the scope, and its sentence. `entryOf(report)` gives
 // the entry that the link opens.
-function strip(history, markOf, entryOf, kind = null) {
+export function strip(history, markOf, entryOf, kind = null) {
 	const marks = runStrip(history, markOf).map((mark) => {
 		if (mark.mark !== 'class') return { ...mark, href: null };
 		const report = history.find((item) => item.reportId === mark.reportId)?.report;
@@ -54,6 +53,9 @@ function checksOf(report, entries, kind) {
 	});
 }
 
+// R10.64, R10.67: says that the report holds the component, as a target or in its map.
+export const holdsComponent = (report, component) => (COMPONENT_ID.test(component) && componentEntries(report, component).length > 0) || (MAP_COMPONENT_ID.test(component) && inMap(report, component));
+
 /**
  * The Component screen for `#component/<id>`. Returns null while no report of the history loads, `{ missing: true }`
  * when the last finished run holds no target of the component and its map lists no such component (R10.67).
@@ -65,14 +67,14 @@ export function componentView(history, component, { sort = 'type' } = {}) {
 	// R10.64: the targets need a safe ID, as `tests --component` takes it (R11.30); a component of the map has the ID
 	// form of R6.51, as `query --components --component` takes it.
 	const found = COMPONENT_ID.test(component) ? componentEntries(report, component) : [];
-	if (!found.length && !(MAP_COMPONENT_ID.test(component) && inMap(report, component))) return { missing: true, reportId };
+	if (!holdsComponent(report, component)) return { missing: true, reportId };
 	const entries = found.map(({ entry }) => entry);
 	const targets = found.map(({ entry, match }) => {
 		const time = timeFacts(history, at, entry.id);
 		const value = targetClass(report, entry);
 		return {
 			targetId: entry.id, byPrefix: Boolean(match.byPrefix), view: cellView({ class: value, state: targetState(entry) }),
-			href: evidenceHref(reportId, entry), time, timeText: timeText(time),
+			href: evidenceHref(reportId, entry), time, timeText: timeText(time, { adjacent: reportId === ADJACENT }),
 			strip: strip(history, (other) => {
 				const item = other.entries.find((candidate) => candidate.id === entry.id);
 				return item ? targetClass(other, item) : undefined;

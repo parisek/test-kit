@@ -121,3 +121,40 @@ test('componentTests orders states as R10.61, counts coverage over targets, and 
 	assert.deepEqual(rows.find((row) => row.id === 'screenshot').coverage, { count: 2, of: 3 });
 	assert.deepEqual(rows.find((row) => row.id === 'lint'), { id: 'lint', kind: 'lint', label: 'Lint', viewports: [], targetScope: true, class: 'match', coverage: { count: 1, of: 1 }, state: 'complete' });
 });
+
+test('absoluteCoverage tells a measured absolute check from one that is not measured, not recorded or not selected (R8.6, R8.7)', async () => {
+	const { absoluteCoverage } = await import('../../src/report/page.js');
+	const checks = { lang: { basis: 'absolute', layer: 'package', title: 'Declared page language' }, 'text-difference': { basis: 'relative', layer: 'package', title: 'Stored text difference' } };
+	const content = (state, scope, ran = 1) => ({ state, diff: { checks: ran }, ...(scope ? { scope: { checks: scope } } : {}) });
+	const page = (desktop, artifacts) => ({ id: 'home', kind: 'page', title: 'Home', viewports: [{ id: 'desktop', artifacts: { screenshot: { state: 'failed' }, ...desktop } }], ...(artifacts ? { artifacts } : {}) });
+	const of = (entry) => absoluteCoverage(report({ entries: [entry], checks }), entry);
+	assert.deepEqual(of(page({})), { ran: 0, unmeasured: [], unrecorded: [] });
+	assert.deepEqual(of(page({ content: content('failed', ['text-difference']) })), { ran: 0, unmeasured: [], unrecorded: [] });
+	assert.deepEqual(of(page({ content: content('complete', ['lang']) }, { lint: { state: 'failed' } })), { ran: 1, unmeasured: [{ kind: 'lint', viewportId: null, state: 'failed' }], unrecorded: [] });
+	assert.deepEqual(of(page({ content: content('failed') })).unmeasured, [{ kind: 'content', viewportId: 'desktop', state: 'failed' }]);
+	assert.deepEqual(of(page({ content: content('complete') })).unrecorded, [{ kind: 'content', viewportId: 'desktop' }]);
+	const none = { ran: 0, unmeasured: [{ kind: 'content', viewportId: 'desktop', state: 'without an executed check' }], unrecorded: [] };
+	assert.deepEqual(of(page({ content: content('complete', ['lang'], 0) })), none, 'a selected check that did not run is not measured (R8.7)');
+	assert.deepEqual(of(page({ content: { state: 'complete', scope: { checks: ['lang'] } } })), none, 'a result without a count proves nothing, as the classifier says');
+	assert.deepEqual(of(page({ behavior: content('complete'), layout: content('failed') })), { ran: 0, unmeasured: [], unrecorded: [] }, 'behavior and layout hold no absolute check');
+});
+
+test('the Page facts: styleguide result, contract on the page, absolute findings, whole IDs in the viewer map (R10.65)', async () => {
+	const { styleguideResult, pageContract, absoluteFindings, pageMap } = await import('../../src/report/page.js');
+	const pageEntry = { id: 'home', kind: 'page', title: 'Home', viewports: [{ id: 'desktop', artifacts: { screenshot: complete, behavior: { state: 'complete', result: { checks: 1 }, scope: { checks: ['behavior.card'] } } }, components: { a: map(['card']), b: map(['card', 'hero']) } }] };
+	const value = report({ entries: [card(), wide, pageEntry], findings: [finding('card--wide', 'desktop', 'screenshot'), finding('home', 'desktop', 'content', 'lang'), finding('home', 'desktop', 'screenshot')],
+		checks: { lang: { basis: 'absolute', layer: 'package', title: 'Declared page language' }, screenshot: { basis: 'relative', layer: 'package', title: 'Screenshot difference' } } });
+	assert.deepEqual(styleguideResult(value, 'card'), { class: 'unexplained', state: 'complete', byPrefix: true });
+	const failed = { ...card(), id: 'card--failed', viewports: [{ id: 'desktop', artifacts: { screenshot: { state: 'failed' } } }] };
+	assert.equal(styleguideResult({ ...value, entries: [...value.entries, failed] }, 'card').state, 'failed', 'a failed target never hides behind the class (R10.61 item 2)');
+	assert.equal(styleguideResult(value, 'hero'), undefined);
+	assert.equal(styleguideResult(value, '_x'), undefined);
+	assert.equal(pageContract(value, pageEntry, 'card').class, 'match');
+	assert.equal(pageContract(value, pageEntry, 'hero'), undefined);
+	assert.deepEqual(absoluteFindings(value, pageEntry).map((item) => item.checkId), ['lang']);
+	const long = { ...pageEntry, viewports: [{ ...pageEntry.viewports[0], id: 'v'.repeat(250) }] };
+	assert.equal(pageMap(value, long, { cut: (id) => id })[0].viewportId.length, 250);
+	assert.equal(pageMap(value, long)[0].viewportId.length, 200);
+	const many = { ...pageEntry, viewports: [{ ...pageEntry.viewports[0], components: { a: map([]), b: { ...map(Array.from({ length: 151 }, (_, i) => `c${i}`)), omitted: 3 } } }] };
+	assert.deepEqual(pageMap(value, many, { limit: Infinity }).map((side) => [side.items.length, side.omitted]), [[0, 0], [151, 3]], 'the viewer lists each item of the report (R6.51)');
+});
