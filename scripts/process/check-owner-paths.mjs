@@ -6,8 +6,8 @@
 // Limit: agents act under the owner login, so GitHub cannot tell who set the label. The check makes the rule visible.
 // Exit: 0 pass, 1 an owner path without the label, 2 usage.
 import { execFileSync } from 'node:child_process';
-import { readFileSync } from 'node:fs';
-import { fileURLToPath, pathToFileURL } from 'node:url';
+import { readFileSync, realpathSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 
 export const APPROVAL_LABEL = 'owner-approved';
 
@@ -41,8 +41,9 @@ export function isOwnerPath(path, patterns) {
 	});
 }
 
-// The git arguments that list the changed paths. --no-renames lists a rename with both names.
-export const DIFF_ARGS = ['diff', '-z', '--name-only', '--no-renames'];
+// The git arguments that list the changed paths. --no-renames lists a rename with both names, and
+// --ignore-submodules=none lists a submodule that .gitmodules hides.
+export const DIFF_ARGS = ['diff', '-z', '--name-only', '--no-renames', '--ignore-submodules=none'];
 
 // The changed paths of `git diff -z --name-only --no-renames`: a rename gives both names.
 export function changedPathsZ(output) {
@@ -83,4 +84,5 @@ function main(argv) {
 	return result.ok ? 0 : 1;
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) process.exit(main(process.argv.slice(2)));
+// The real path of both sides, so a call through a symbolic link also checks. Without it the script did nothing and passed.
+if (process.argv[1] && realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url))) process.exit(main(process.argv.slice(2)));

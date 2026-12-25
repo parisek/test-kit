@@ -1,8 +1,12 @@
 // The owner-path check fails a pull request that changes a rule file without the owner label (issue #487, roadmap #5 milestone 1.7).
-// Pure functions, plus one read of the committed list.
+// Pure functions, plus one read of the committed list and one run of each gate script through a symbolic link.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+import { mkdtempSync, readFileSync, rmSync, symlinkSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { parseList, isOwnerPath, changedPathsZ, evaluate, APPROVAL_LABEL, DIFF_ARGS } from '../../scripts/process/check-owner-paths.mjs';
 
 const list = parseList(readFileSync(new URL('../../scripts/process/owner-paths.txt', import.meta.url), 'utf8'));
@@ -75,6 +79,8 @@ test('AGENTS.md and CLAUDE.md count in any folder, and other assistants are cove
 test('the git call lists a rename with both names', () => {
 	assert.ok(DIFF_ARGS.includes('--no-renames'));
 	assert.ok(DIFF_ARGS.includes('-z'));
+	// Without it, `ignore = all` in .gitmodules hides a submodule on an owner path.
+	assert.ok(DIFF_ARGS.includes('--ignore-submodules=none'));
 });
 
 test('a folder pattern also matches the folder name, so a symlink or a submodule counts', () => {
@@ -92,4 +98,16 @@ test('more agent files count, in any folder and in any case', () => {
 test('package.json is not an owner path', () => {
 	// A dependency update changes it, so the label would block every such pull request (issue #495).
 	assert.equal(isOwnerPath('package.json', list), false);
+});
+
+test('a gate script checks also when its path holds a symbolic link', (t) => {
+	// The temporary folder of macOS is such a path. The scripts did nothing there and passed.
+	const dir = mkdtempSync(join(tmpdir(), 'gate-link-'));
+	t.after(() => rmSync(dir, { recursive: true, force: true }));
+	symlinkSync(fileURLToPath(new URL('../../scripts/process', import.meta.url)), join(dir, 'link'));
+	for (const name of ['check-owner-paths.mjs', 'tier3-gate.mjs', 'pr-fields.mjs']) {
+		const { status, stderr } = spawnSync(process.execPath, [join(dir, 'link', name)], { encoding: 'utf8' });
+		assert.equal(status, 2, name);
+		assert.match(stderr, /^Usage: /, name);
+	}
 });
