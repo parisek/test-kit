@@ -5,7 +5,7 @@ import { lastFinished, timeFacts } from '../../../src/report/atlas.js';
 import { targetClass, targetState } from '../../../src/report/classify.js';
 import {
 	COMPONENT_ID, MAP_COMPONENT_ID, componentEntries, componentSetUp, componentTests, componentTypeClass, contractClass, inMap, mapRows, mapSides,
-	runStrip, stripChanges, stripSentence, usedOn,
+	runStrip, sideMeasured, stripChanges, stripSentence, usedOn,
 } from '../../../src/report/component.js';
 import { buildRoute } from './route.js';
 import { ADJACENT, TYPE_LABEL, cellView, timeText } from './tests-model.js';
@@ -106,6 +106,9 @@ export function componentView(history, component, { sort = 'type' } = {}) {
 			key, label: SIDE_LABEL[key], targets: new Set(used.map((item) => item.targetId)).size,
 			used: used.map((item) => ({ ...item, href: buildRoute({ screen: 'page', id: item.targetId }) })),
 			unmeasured: result.unmeasured,
+			// The count is a count of pages, so only page cells make it a lower bound. The list names every target (R10.64).
+			pagesUnmeasured: result.unmeasured.filter((item) => kinds.get(item.targetId) === 'page').length,
+			pagesMeasured: rows.filter((row) => kinds.get(row.targetId) === 'page' && sideMeasured(row.components[key])).length,
 		};
 	}) : null;
 	return {

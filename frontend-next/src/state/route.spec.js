@@ -13,6 +13,7 @@ describe('parseRoute: store viewer (R10.26)', () => {
 	it('parses the new forms', () => {
 		expect(pick(parseRoute('#run/run-2026_01'))).toEqual({ screen: 'run', runId: 'run-2026_01' });
 		expect(pick(parseRoute('#tests'))).toEqual({ screen: 'tests' });
+		expect(parseRoute('#tests/x')).toMatchObject({ screen: 'tests', notice: NOTICES.testsPart });
 		expect(pick(parseRoute('#component/card'))).toEqual({ screen: 'component', id: 'card' });
 		expect(pick(parseRoute('#page/%40project'))).toEqual({ screen: 'page', id: '@project' });
 		expect(pick(parseRoute('#layer/contrast'))).toEqual({ screen: 'layer', id: 'contrast' });

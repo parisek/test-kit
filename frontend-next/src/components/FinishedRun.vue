@@ -18,6 +18,7 @@ import CollectedTray from './CollectedTray.vue';
 import { collectedText, decisionGroup, linesText } from '../state/commands.js';
 import { slowerSentence, slowerView } from '../state/slower-model.js';
 import { clockTime } from '../state/time.js';
+import { layerLinks } from '../state/layer-model.js';
 
 const props = defineProps({ route: { type: Object, required: true }, entry: { type: Object, default: null }, adjacent: { type: Boolean, default: false }, newest: { type: Boolean, default: false }, testsKnown: { type: Boolean, default: true }, index: { type: Object, default: null }, history: { type: Object, default: null }, source: { type: String, default: null }, embedded: { type: Boolean, default: false } });
 // Run review shows the same parts under its own heading once the report of the run is listed (R10.24, R10.43).
@@ -34,6 +35,8 @@ const delta = computed(() => deltaLine(report.value?.delta, clockTime));
 const fixed = computed(() => fixedSince(report.value?.delta));
 // R10.62: the times against the median, from the history walk that Tests uses.
 const slower = computed(() => slowerView({ index: props.index, history: props.history, reportId: props.route.reportId, report: report.value, adjacent: props.adjacent }));
+// R10.60: next to an adjacent report.json there is no Tests screen, so its layers open from here.
+const layers = computed(() => (props.adjacent && report.value ? layerLinks(report.value, { adjacent: true }) : []));
 const slowerText = computed(() => slowerSentence(slower.value));
 // DESIGN.md "Folded line": every list that hides results says how many. A result of an oracle target, of no class,
 // or a match outside a matching cell is in no list and not in the count of cells, so it has its own count.
@@ -305,6 +308,13 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onKey));
 					<h2>Fixed since</h2>
 					<p class="tk-muted" data-no-delta>Not in this report. <code>after --delta</code> or <code>diff --since</code> adds the change against the previous run.</p>
 				</template>
+				<section v-if="adjacent" aria-labelledby="tk-run-layers" data-run-layers>
+					<h2 id="tk-run-layers">Site layers</h2>
+					<ul v-if="layers.length" class="tk-list">
+						<li v-for="layer in layers" :key="layer.id"><a :href="layer.href" :data-run-layer="layer.id">{{ layer.label }}</a></li>
+					</ul>
+					<p v-else class="tk-muted" data-run-layers-none>Not selected in this run.</p>
+				</section>
 				<section aria-labelledby="tk-slower" data-slower>
 					<h2 id="tk-slower">Slower than usual</h2>
 					<p v-if="slower.loading" class="tk-muted" aria-busy="true">Reading the older reports</p>

@@ -83,6 +83,8 @@ describe('Tests atlas model (R10.60 to R10.63)', () => {
 		expect(view.total).toBe(3);
 		expect(view.notSelected).toContain('Speed');
 		expect(testsView(history, { filter: 'differences' }).rows.map((r) => r.targetId)).toEqual(['card']);
+		// A search of a typed link can hold spaces at its ends.
+		expect(testsView(history, { q: ' CARD ' }).rows.map((r) => r.targetId)).toEqual(['card']);
 		expect(testsView(history, { filter: 'not-selected' }).rows.map((r) => r.targetId)).toEqual(['card']);
 		expect(testsView(history, { filter: 'no-design' }).rows.map((r) => r.targetId)).toEqual(['card']);
 		expect(testsView(history, { filter: 'differences' }).cannotRun).toEqual([]);

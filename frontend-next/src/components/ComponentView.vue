@@ -31,6 +31,8 @@ watch(() => view.value?.missing, (missing) => { if (missing) emit('missing', pro
 const unread = computed(() => (ready.value ? unreadNewer(props.index, props.history.history) : []));
 // The 1.x tabs component (DESIGN.md): arrow keys, Home and End move between the tabs.
 function tabKey(event) {
+	// A key with a modifier belongs to the browser: Alt and the left arrow go back.
+	if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
 	const keys = TABS.map(([key]) => key);
 	const at = keys.indexOf(tab.value);
 	const next = { ArrowRight: at + 1, ArrowLeft: at - 1, Home: 0, End: keys.length - 1 }[event.key];
@@ -79,7 +81,7 @@ const timeOf = (reportId) => {
 						<div class="tk-target-line">
 							<a v-if="target.href" :href="target.href" class="tk-record">{{ target.targetId }}</a>
 							<span v-else class="tk-record">{{ target.targetId }}</span>
-							<span v-if="target.byPrefix" class="tk-muted" title="matched by the prefix ID--; it can be a variant or another component"> by prefix</span>
+							<span v-if="target.byPrefix" class="tk-muted" :title="`matched by the prefix ${id}--; it can be a variant or another component`"> by prefix</span>
 							<span class="tk-verdict" :data-status="target.view.status"><span class="tk-dot" aria-hidden="true"></span>{{ target.view.word }}</span>
 							<span v-if="target.view.incomplete" class="tk-incomplete" :title="target.view.incomplete">incomplete</span>
 							<span class="tk-record tk-muted" :title="target.time.ms === null ? undefined : 'measured on the machine of each run'" data-time>{{ target.timeText }}</span>
@@ -139,7 +141,7 @@ const timeOf = (reportId) => {
 				<template v-else>
 					<p class="tk-muted">Measured in the server HTML. A component that only script adds after the load is not listed.</p>
 					<section v-for="side in view.where" :key="side.key" :data-side="side.key">
-						<h2>{{ side.label }}: <template v-if="side.unmeasured.length && !side.targets">not measured</template><template v-else>{{ side.unmeasured.length ? 'at least ' : '' }}{{ side.targets }} {{ side.targets === 1 ? 'page' : 'pages' }}</template></h2>
+						<h2>{{ side.label }}: <template v-if="side.pagesUnmeasured && !side.pagesMeasured && !side.targets">not measured</template><template v-else>{{ side.pagesUnmeasured ? 'at least ' : '' }}{{ side.targets }} {{ side.targets === 1 ? 'page' : 'pages' }}</template></h2>
 						<ul v-if="side.used.length" class="tk-plain-list">
 							<li v-for="item in side.used" :key="`${item.targetId}-${item.viewportId}`">
 								<a v-if="item.href" :href="item.href" class="tk-record">{{ item.targetId }}</a>
@@ -147,7 +149,7 @@ const timeOf = (reportId) => {
 								<span class="tk-muted"> · {{ item.viewportId }} · {{ item.count }}×</span>
 							</li>
 						</ul>
-						<p v-else class="tk-muted" data-none-used>{{ side.unmeasured.length ? 'No measured page of this side lists the component. The pages that are not measured can use it.' : 'No page of this side lists the component.' }}</p>
+						<p v-else class="tk-muted" data-none-used>{{ side.pagesUnmeasured ? 'No measured page of this side lists the component. The pages that are not measured can use it.' : 'No page of this side lists the component.' }}</p>
 						<p v-if="side.unmeasured.length" class="tk-muted" data-unmeasured>Not measured ({{ side.unmeasured.length }}): <template v-for="(item, i) in side.unmeasured" :key="`${item.targetId}-${item.viewportId}`"><span class="tk-record">{{ item.targetId }} · {{ item.viewportId }}</span> ({{ item.state ?? 'no map' }}{{ item.omitted ? `, ${item.omitted} cut` : '' }}){{ i < side.unmeasured.length - 1 ? ', ' : '' }}</template></p>
 					</section>
 				</template>

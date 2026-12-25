@@ -82,6 +82,34 @@ describe('App frame (R10.22, R10.28)', () => {
 		expect(wrapper.find('[data-live-comparison] a').attributes('href')).toContain(`#r-${id}`);
 		wrapper.unmount();
 	});
+	it('keeps the panel, the comparison and the focus of Live while a new report is read (R10.73)', async () => {
+		const id = '2026-12-16T10-00-00-000Z-1-abcdef0', next = '2026-12-16T11-00-00-000Z-1-abcdef0';
+		const listed = (name) => ({ ...INDEX.reports[0], id: name, path: `reports/${name}/report.json` });
+		const files = { 'index.json': { ...INDEX, reports: [listed(id)] }, [`reports/${id}/report.json`]: V4, [`reports/${next}/report.json`]: V4 };
+		serveLive(files, LIVE);
+		const base = fetch;
+		let answer;
+		vi.stubGlobal('fetch', vi.fn((path, options) => (String(path).includes(next) ? new Promise((done) => { answer = () => done(base(path, options)); }) : base(path, options))));
+		const timers = vi.spyOn(window, 'setInterval');
+		const wrapper = await open('#live');
+		const link = wrapper.find('[data-live-panel] a.tk-record').element;
+		link.focus();
+		files['index.json'] = { ...INDEX, reports: [listed(next), listed(id)] };
+		await timers.mock.calls.find(([, ms]) => ms === 30000)[0]();
+		await flushPromises();
+		expect(answer).toBeTypeOf('function');
+		// A cell without a comparison in the last walk says that the page reads, never "no comparison" (R10.27).
+		const live = wrapper.findComponent({ name: 'LiveView' });
+		expect(live.props()).toMatchObject({ loading: true, history: { status: 'ready' } });
+		expect(wrapper.find('[data-live-comparison] a').attributes('href')).toContain(`#r-${id}`);
+		expect(document.activeElement).toBe(link);
+		answer();
+		await flushPromises();
+		expect(wrapper.find('[data-live-comparison] a').attributes('href')).toContain(`#r-${next}`);
+		expect(document.activeElement).toBe(link);
+		timers.mockRestore();
+		wrapper.unmount();
+	});
 	it('takes the adjacent report.json as the comparison of Live (R10.73)', async () => {
 		serveLive({ 'report.json': V4 }, LIVE);
 		const wrapper = await open('#live');
@@ -1251,6 +1279,32 @@ describe('Tests atlas (R10.60, R10.63)', () => {
 		expect(wrapper.find('[data-filter=differences]').attributes('aria-current')).toBe('true');
 		wrapper.unmount();
 	});
+	it('names an unknown viewport as text and leaves it out of the next link, and trims the search (R10.63, R10.67)', async () => {
+		serve({ 'index.json': index, [`reports/${NEW}/report.json`]: V4 });
+		const wrapper = await open('#tests?viewport=ghost');
+		expect(wrapper.find('[data-viewport-unknown]').text()).toContain('no viewport ghost.');
+		expect(wrapper.find('[data-filter=differences]').attributes('href')).toBe('#tests?filter=differences');
+		await wrapper.find('[data-search]').setValue(' a:b');
+		await wrapper.find('form.tk-search').trigger('submit');
+		expect(wrapper.find('[data-search-dropped]').exists()).toBe(true);
+		expect(wrapper.find('[data-search]').element.value).toBe('');
+		// A click from the field fires `change` first, so the first click keeps the notice of that search.
+		await wrapper.find('[data-filter=all]').trigger('click');
+		expect(wrapper.find('[data-search-dropped]').exists()).toBe(true);
+		await wrapper.find('[data-filter=all]').trigger('click');
+		expect(wrapper.find('[data-search-dropped]').exists()).toBe(false);
+		await wrapper.find('[data-search]').setValue(' home ');
+		await wrapper.find('form.tk-search').trigger('submit');
+		expect(window.location.hash).toBe('#tests?q=home');
+		expect(wrapper.find('[data-row=home]').exists()).toBe(true);
+		// Enter fires `change` and then `submit`: the notice stays also when an earlier search was in use.
+		await wrapper.find('[data-search]').setValue('a:b');
+		await wrapper.find('[data-search]').trigger('change');
+		await wrapper.find('form.tk-search').trigger('submit');
+		expect(window.location.hash).toBe('#tests');
+		expect(wrapper.find('[data-search-dropped]').exists()).toBe(true);
+		wrapper.unmount();
+	});
 	it('drops a typed search with a colon and keeps the filter and the viewport (R10.14, R10.63)', async () => {
 		serve({ 'index.json': index, [`reports/${NEW}/report.json`]: V4 });
 		const wrapper = await open('#tests?filter=differences');
@@ -1357,6 +1411,18 @@ describe('Site layers (R10.80 to R10.86)', () => {
 		expect(wrapper.find('[data-folded]').exists()).toBe(false);
 		expect(wrapper.findAll('[data-path] a').map((part) => part.text())).toEqual([expect.stringMatching(/^Run /), 'Contrast']);
 		wrapper.unmount();
+	});
+	it('opens from the Finished run of an adjacent report, which has no Tests (R10.60)', async () => {
+		serveAll({ 'report.json': withContrast() });
+		const wrapper = await open('');
+		expect(wrapper.findAll('[data-run-layer]').map((link) => [link.text(), link.attributes('href')])).toEqual(expect.arrayContaining([['Contrast', '#layer/contrast']]));
+		expect(wrapper.find('[data-run-layer=health]').exists()).toBe(false);
+		wrapper.unmount();
+		serveAll({ 'index.json': index, [`reports/${ONE}/report.json`]: withContrast() });
+		const store = await open(`#r-${ONE}`);
+		expect(store.find('[data-run-result] h1').exists()).toBe(true);
+		expect(store.find('[data-run-layers]').exists()).toBe(false);
+		store.unmount();
 	});
 	it('says what turns on a layer that the run did not select, and names an unknown page', async () => {
 		serveAll({ 'index.json': index, [`reports/${ONE}/report.json`]: withContrast() }, { [SRC]: sidecar });

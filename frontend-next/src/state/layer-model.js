@@ -103,6 +103,10 @@ export function layerColumns(report, { viewportId = null, sidecars = {} } = {}) 
 	};
 }
 
+// R10.60: the layers that the run selected, as links.
+export const layerLinks = (report, { adjacent = false } = {}) => LAYER_IDS.filter((id) => layerSelected(report, id))
+	.map((id) => ({ id, label: LAYER_LABEL[id], href: buildRoute({ screen: 'layer', id }, { adjacent }) }));
+
 // R6.9, R6.10, R10.82: two sides that do not compare stay apart, each on its own scale, and the row says why.
 function apartOf(cell, facts) {
 	if (facts.environments === 'two') return 'Two environments: no speed comparison. Each side has its own scale.';

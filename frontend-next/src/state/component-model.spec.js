@@ -84,6 +84,14 @@ describe('Component model (R10.64, R10.66, R10.67)', () => {
 		const view = componentView([item(1, report({ entries: [home({ a: failed, b: map(['_x']) })] }))], '_x');
 		expect(view.where.find((side) => side.key === 'a')).toMatchObject({ targets: 0, used: [], unmeasured: [{ targetId: 'home', state: 'failed' }] });
 	});
+	it('counts only page cells for "at least" and "not measured", and lists every target that is not measured (R10.64 item 3)', () => {
+		const failed = { state: 'failed', items: [] };
+		const styleguide = { ...card(), viewports: [row('desktop', { screenshot: complete }, 1000, { a: failed, b: failed })] };
+		const view = componentView([item(1, report({ entries: [styleguide, home({ a: map(['card']), b: failed })] }))], 'card');
+		const [a, b] = view.where;
+		expect(a).toMatchObject({ targets: 1, pagesMeasured: 1, pagesUnmeasured: 0, unmeasured: [{ targetId: 'card' }] });
+		expect(b).toMatchObject({ targets: 0, pagesMeasured: 0, pagesUnmeasured: 1 });
+	});
 	it('says that a report has no component map (R10.64 item 3)', () => {
 		expect(componentView([item(1, report())], 'card').where).toBeNull();
 	});

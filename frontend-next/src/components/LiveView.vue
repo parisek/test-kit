@@ -53,8 +53,9 @@ function togglePanel() {
 	if (props.sidebar && panelBox.value?.contains(document.activeElement)) panelToggle.value?.focus();
 	emit('sidebar');
 }
-const historyLoading = computed(() => props.loading);
 const comparison = computed(() => comparisonOf({ adjacentReport: props.adjacent ? props.adjacentReport : null, history: props.history?.status === 'ready' ? props.history.history : [] }, choice.targetId, choice.viewportId));
+// The comparison of the last walk stays while a new report is read. Without one, the page says that it reads (R10.27).
+const historyLoading = computed(() => props.loading && !comparison.value);
 const line = computed(() => comparisonLine(comparison.value, { adjacent: props.adjacent }));
 const panel = computed(() => componentsPanel(comparison.value, [{ label: 'Side A', id: choice.sideA }, { label: 'Side B', id: choice.sideB }]));
 const timers = {};
