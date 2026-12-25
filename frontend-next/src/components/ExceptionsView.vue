@@ -66,7 +66,7 @@ async function loadSteps(check) {
 	if (report.value === from) steps.set(check, state);
 }
 const stepState = computed(() => (row.value ? steps.get(row.value.check) ?? null : null));
-const facts = computed(() => (row.value?.comparable ? factsView(stepState.value?.facts ?? exceptionFacts(report.value, row.value.cells), row.value.counts) : null));
+const facts = computed(() => (row.value?.comparable ? factsView(stepState.value?.facts ?? exceptionFacts(report.value, row.value.cells), row.value.counts, { stepsUnread: stepState.value?.unread ?? 0 }) : null));
 
 // Rule 7: the near misses are read when a person opens their part.
 const near = ref(null);
@@ -136,7 +136,7 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onKey));
 				<p v-else-if="newness.state === 'none'" class="tk-muted" data-newness="none">What is new is not in this report. <code>after --delta</code> or <code>diff --since</code> adds the change against the previous run.</p>
 				<template v-if="model.rows.length">
 					<p class="tk-muted" data-order>Order: the narrowest first (the smallest part of the cells that fail or match), <template v-if="newness.state === 'complete'">then a check with a new result, then one with a changed result, </template>then the most failing cells, then screenshot, html, status and the order of the checks in the report. A check with nothing to compare comes after the others.</p>
-					<div class="tk-position"><p class="tk-muted" role="status" data-position>{{ current + 1 }} of {{ model.rows.length }} {{ model.rows.length === 1 ? 'exception' : 'exceptions' }}<template v-if="shortcuts"> · keys j and k move between the checks, 1 to 4 act when the focus is on an item under Where it fails or in Decide</template></p><KeyHelp /></div>
+					<div class="tk-position"><p class="tk-muted" role="status" data-position>{{ current + 1 }} of {{ model.rows.length }} {{ model.rows.length === 1 ? 'check' : 'checks' }} to decide<template v-if="shortcuts"> · keys j and k move between the checks, 1 to 4 act when the focus is on an item under Where it fails or in Decide</template></p><KeyHelp /></div>
 					<div ref="list">
 						<PartList ref="rowList" :items="model.rows" data-exceptions>
 							<template #default="{ item }">

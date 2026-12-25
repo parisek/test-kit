@@ -125,23 +125,28 @@ const STATUS_TEXT = { new: 'new', changed: 'changed', open: 'still open' };
 export function placeView(report, row, place) {
 	const { item, findings } = place;
 	const others = (item.findings ?? []).filter((finding) => checkOf(finding) !== row.check);
+	// The query and Finished run count every finding of the check, so the place names its explained ones too.
+	const settled = (item.findings ?? []).filter((finding) => checkOf(finding) === row.check && findingIsExplained(report, finding)).length;
 	const open = others.filter((finding) => !findingIsExplained(report, finding)).length;
 	const messages = [...new Set(findings.map((finding) => finding.message ?? finding.title).filter((text) => typeof text === 'string' && text.trim() !== '').map((text) => text.slice(0, 500)))];
 	const more = messages.length - MAX_MESSAGES;
 	return {
 		messages: messages.slice(0, MAX_MESSAGES),
 		more: more > 0 ? `${count(more, 'more message', 'more messages')} of this check that the row does not show.` : null,
-		findings: [count(findings.length, 'finding', 'findings'), omittedText(findingsOmitted(report.entries.find((entry) => entry.id === item.targetId), item.viewportId, item.artifact))].filter(Boolean).join(', '),
+		findings: [settled ? `${findings.length} unexplained and ${count(settled, 'explained finding', 'explained findings')} of this check` : count(findings.length, 'finding', 'findings'), omittedText(findingsOmitted(report.entries.find((entry) => entry.id === item.targetId), item.viewportId, item.artifact))].filter(Boolean).join(', '),
 		note: place.outside ? `outside the measured cells: ${STATE_TEXT[item.state] ?? 'not measured'}` : place.status ? STATUS_TEXT[place.status] : report.delta?.state === 'complete' ? 'no known change' : null,
 		others: others.length ? `This item also holds findings of other checks: ${[open ? `${open} unexplained` : null, others.length - open ? `${others.length - open} explained` : null].filter(Boolean).join(', ')}. The decision is for the whole item. A record action that covers only a part of its unexplained findings says so.` : null,
 	};
 }
 
 const FACT_LABEL = { viewportId: 'Viewport', viewportWidth: 'Viewport width', kind: 'Kind', group: 'Group', pathPrefix: 'Path', availabilityB: 'Compared side answers', components: 'Component on the page', steps: 'Behavior step' };
-/** The facts of `exceptionFacts` in words (R9.24). A cell that does not hold a fact counts under "not recorded". */
-export function factsView({ facts, hidden, empty }, counts) {
+/**
+ * The facts of `exceptionFacts` in words (R9.24). A cell that does not hold a fact counts under "not recorded". The `steps`
+ * of a cell are null only when nobody read its file (R10.44 rule 8), so that value is "not read".
+ */
+export function factsView({ facts, hidden, empty }, counts, { stepsUnread = 0 } = {}) {
 	const labels = (names) => (names.length ? names.map((name) => FACT_LABEL[name]).join(', ') : null);
-	const valueText = (name, value) => (value === null ? 'not recorded' : name === 'viewportWidth' ? `${value} px` : String(value));
+	const valueText = (name, value) => (value === null ? (name === 'steps' ? 'not read' : 'not recorded') : name === 'viewportWidth' ? `${value} px` : String(value));
 	return {
 		facts: facts.map((fact) => ({
 			name: fact.name, label: FACT_LABEL[fact.name],
@@ -151,7 +156,8 @@ export function factsView({ facts, hidden, empty }, counts) {
 		})),
 		same: labels(hidden.filter((name) => !empty.includes(name))),
 		// A fact that no compared cell holds says nothing about the two groups (principle 1).
-		empty: labels(empty),
+		// The notice of the unread files says it for the steps.
+		empty: labels(empty.filter((name) => name !== 'steps' || !stepsUnread)),
 	};
 }
 

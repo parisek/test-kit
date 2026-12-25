@@ -7,6 +7,7 @@ import { LENGTH, RATIO, LENGTH_TOLERANCE, RATIO_TOLERANCE, MAX_COMPARISON_BYTES,
 import { MAX_REPEAT } from '../layout/declaration.js';
 import { readContrast, MAX_SIDECAR_BYTES as MAX_A11Y_BYTES } from '../packs/a11y/contrast.js';
 import { standingFor, cellMeasure } from '../standing/model.js';
+import { artifactState } from './classify.js';
 import { markCut } from './cut.js';
 
 export const NEAR_KINDS = Object.freeze(['speed', 'layout', 'contrast', 'pixel', 'standing']);
@@ -25,6 +26,9 @@ function candidate(limit, margin) {
 	if (!(limit > 0) || !(margin >= -EPSILON)) return null;
 	return { limit, margin: Math.max(0, margin), share: Math.max(0, margin) / limit };
 }
+
+// The state as the shared classifier reads it (R11.6): an index of an older report can hold no state of its own.
+const isComplete = (kind, cell) => artifactState(cell.entry, cell.row.id, NEAR_ARTIFACT[kind]) === 'complete';
 
 // The cells of one kind in report order, each with its target, viewport and artifact index.
 function cellsOf(report, kind, target) {
@@ -149,12 +153,12 @@ export async function nearMisses(report, read, { target, kinds = NEAR_KINDS, wit
 		if (name === 'pixel' && typeof report.meta?.noiseFloor !== 'number') {
 			// R8.3: without a measured floor a ratio above 0 is a finding, so no screenshot passes near a limit.
 			states[name] = { state: 'none', items: 0, reason: 'no measured noise floor' };
-			unmeasured[name] = cells.filter((cell) => cell.index.state !== 'complete').length;
+			unmeasured[name] = cells.filter((cell) => !isComplete(name, cell)).length;
 			continue;
 		}
 		for (const [position, cell] of cells.entries()) {
 			if (position >= maxTargets || budget.over) { cellsOmitted += cells.length - position; break; }
-			if (cell.index.state !== 'complete') { unmeasured[name] += 1; continue; }
+			if (!isComplete(name, cell)) { unmeasured[name] += 1; continue; }
 			let result;
 			try { result = await READERS[name](report, cell, bounded); }
 			catch {

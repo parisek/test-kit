@@ -114,6 +114,15 @@ describe('Exceptions model (R10.44)', () => {
 		const [row] = exceptionRows(value).rows;
 		expect(placeView(value, row, row.places[0])).toMatchObject({ findings: '7 findings', messages: ['One', 'Two', 'Three'], more: '2 more messages of this check that the row does not show.' });
 	});
+	it('names the explained findings of the same check at a place (rule 6)', () => {
+		const cause = { id: 'known', title: 'Known', known: true };
+		const base = report(pages(['a', 'b']), [outline('a')]);
+		const known = ['x', 'y'].map((id) => ({ ...outline('a'), id, checkId: 'text-difference', causeId: 'known' }));
+		const value = { ...base, causes: [...base.causes, cause], findings: [{ ...outline('a'), id: 'open', checkId: 'text-difference' }, ...known] };
+		const [row] = exceptionRows(value).rows;
+		expect(placeView(value, row, row.places[0])).toMatchObject({ findings: '1 unexplained and 2 explained findings of this check', others: null });
+		expect(row.cells.find((cell) => cell.group === 'failing').findings, 'the count of query --exceptions').toBe(3);
+	});
 	it('says how many layout differences have no finding (R9.13)', () => {
 		const value = { ...report(pages(['a', 'b']), []), findings: [{ id: 'l', targetId: 'a', viewportId: 'desktop', artifact: 'layout', message: 'A part differs.' }] };
 		value.entries[0].viewports[0].artifacts.layout = { state: 'complete', scope: { checks: ['layout'] }, diff: { kind: 'layout', findingsOmitted: 150 } };
@@ -143,6 +152,11 @@ describe('Exceptions model (R10.44)', () => {
 		expect(factsView({ facts: [{ name: 'components', values: [{ value: null, failing: 1, matching: 0 }], valuesOmitted: 2 }], hidden: [], empty: [] }, row.counts)).toEqual({
 			facts: [{ name: 'components', label: 'Component on the page', values: [{ text: 'not recorded', recorded: false, counts: both(1, 0) }], omitted: '2 more values are not listed.' }], same: null, empty: null });
 		expect(factsView({ facts: [], hidden: ['kind', 'steps'], empty: ['steps'] }, row.counts), 'a fact without a value is not "the same"').toEqual({ facts: [], same: 'Kind', empty: 'Behavior step' });
+	});
+	it('says "not read" for the steps of a file that nobody read (rule 8)', () => {
+		const result = { facts: [{ name: 'steps', values: [{ value: null, failing: 1, matching: 0 }, { value: 'open', failing: 0, matching: 1 }] }], hidden: [], empty: [] };
+		expect(factsView(result, { failing: 1, matching: 1 }, { stepsUnread: 1 }).facts[0].values.map((value) => value.text)).toEqual(['not read', 'open']);
+		expect(factsView({ facts: [], hidden: ['steps'], empty: ['steps', 'group'] }, { failing: 1, matching: 1 }, { stepsUnread: 2 })).toMatchObject({ same: null, empty: 'Group' });
 	});
 	it('stops at the file limit and counts the rest as not read (rule 8)', async () => {
 		let asked = 0;

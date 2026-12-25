@@ -81,6 +81,11 @@ test('R9.26, R9.27: pixel near misses use the noise floor; without a floor the k
 	} finally { await rm(dir, { recursive: true, force: true }); }
 });
 
+test('R9.27, R8.7: a cell of a version 1 report is measured when the shared classifier reads it as complete', async () => {
+	const { unmeasured, kinds } = await queryNear(new URL('../fixtures/reports/v1.json', import.meta.url).pathname);
+	assert.deepEqual([unmeasured.pixel, unmeasured.standing, kinds.pixel.reason, kinds.standing.state], [0, 0, 'no measured noise floor', 'measured']);
+});
+
 test('R9.26: speed near misses read the budgets that the comparison sidecar records', async () => {
 	const lighthouse = (src) => ({ state: 'complete', a: provenance('runs/a/l.json', 'lighthouse'), b: provenance('runs/b/l.json', 'lighthouse'), diff: { ...provenance(src, 'test-kit-performance-compare'), compatible: true, changed: true } });
 	const entries = [entry('fast', [row('desktop', { lighthouse: lighthouse('diff/lighthouse/fast.json') })]), entry('old', [row('desktop', { lighthouse: lighthouse('diff/lighthouse/old.json') })])];

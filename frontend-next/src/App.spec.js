@@ -257,7 +257,7 @@ describe('Exceptions (R10.44)', () => {
 		expect(wrapper.find('[data-exceptions-sentence]').text()).toMatch(/^3 checks have an unexplained result\.\s+3 results were not measured\. Finished run lists them\.$/);
 		expect(wrapper.find('[data-finished-run]').attributes('href')).toBe('#r-rep2');
 		expect(wrapper.find('[data-newness=none]').text()).toContain('after --delta');
-		expect(wrapper.find('[data-position]').text()).toBe('1 of 3 exceptions · keys j and k move between the checks, 1 to 4 act when the focus is on an item under Where it fails or in Decide');
+		expect(wrapper.find('[data-position]').text()).toBe('1 of 3 checks to decide · keys j and k move between the checks, 1 to 4 act when the focus is on an item under Where it fails or in Decide');
 		// DESIGN.md "Color": a count above zero has its verdict color, a count of zero is muted.
 		expect(wrapper.find('[data-counts]').findAll('.tk-count').map((count) => [count.attributes('data-status'), /^0 /.test(count.text()) === (count.attributes('data-zero') === 'true')]))
 			.toEqual([['unexplained', true], ['explained', true], ['match', true], ['incomplete', true]]);
@@ -289,7 +289,7 @@ describe('Exceptions (R10.44)', () => {
 		await wrapper.findAll('[data-exception]').at(-1).trigger('click');
 		document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: 'j', bubbles: true }));
 		await settle();
-		expect(wrapper.find('[data-position]').text()).toContain(`51 of ${total} exceptions`);
+		expect(wrapper.find('[data-position]').text()).toContain(`51 of ${total} checks to decide`);
 		expect(document.activeElement).toBe(wrapper.findAll('[data-exception]')[50].element);
 		wrapper.unmount();
 	});
@@ -313,7 +313,7 @@ describe('Exceptions (R10.44)', () => {
 		await settle();
 		expect(wrapper.find('[data-steps=unread]').text()).toContain('The steps of 2 cells were not read');
 		expect(wrapper.find('[data-facts-same]').text(), 'steps that nobody read are not "the same"').not.toContain('Behavior step');
-		expect(wrapper.find('[data-facts-empty]').text()).toContain('Behavior step');
+		expect(wrapper.find('[data-facts-empty]').text(), 'nor missing in the report').not.toContain('Behavior step');
 		wrapper.unmount();
 	});
 	it('reads the steps of at most 200 cells (rule 8)', async () => {
