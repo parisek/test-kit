@@ -98,6 +98,9 @@ describe('App frame (R10.22, R10.28)', () => {
 		await timers.mock.calls.find(([, ms]) => ms === 30000)[0]();
 		await flushPromises();
 		expect(answer).toBeTypeOf('function');
+		// A cell without a comparison in the last walk says that the page reads, never "no comparison" (R10.27).
+		const live = wrapper.findComponent({ name: 'LiveView' });
+		expect(live.props()).toMatchObject({ loading: true, history: { status: 'ready' } });
 		expect(wrapper.find('[data-live-comparison] a').attributes('href')).toContain(`#r-${id}`);
 		expect(document.activeElement).toBe(link);
 		answer();
@@ -1234,13 +1237,22 @@ describe('Tests atlas (R10.60, R10.63)', () => {
 		await wrapper.find('[data-search]').setValue(' a:b');
 		await wrapper.find('form.tk-search').trigger('submit');
 		expect(wrapper.find('[data-search-dropped]').exists()).toBe(true);
+		expect(wrapper.find('[data-search]').element.value).toBe('');
+		// A click from the field fires `change` first, so the first click keeps the notice of that search.
+		await wrapper.find('[data-filter=all]').trigger('click');
+		expect(wrapper.find('[data-search-dropped]').exists()).toBe(true);
 		await wrapper.find('[data-filter=all]').trigger('click');
 		expect(wrapper.find('[data-search-dropped]').exists()).toBe(false);
-		expect(wrapper.find('[data-search]').element.value).toBe('');
 		await wrapper.find('[data-search]').setValue(' home ');
 		await wrapper.find('form.tk-search').trigger('submit');
 		expect(window.location.hash).toBe('#tests?q=home');
 		expect(wrapper.find('[data-row=home]').exists()).toBe(true);
+		// Enter fires `change` and then `submit`: the notice stays also when an earlier search was in use.
+		await wrapper.find('[data-search]').setValue('a:b');
+		await wrapper.find('[data-search]').trigger('change');
+		await wrapper.find('form.tk-search').trigger('submit');
+		expect(window.location.hash).toBe('#tests');
+		expect(wrapper.find('[data-search-dropped]').exists()).toBe(true);
 		wrapper.unmount();
 	});
 	it('drops a typed search with a colon and keeps the filter and the viewport (R10.14, R10.63)', async () => {

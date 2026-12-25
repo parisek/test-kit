@@ -203,7 +203,7 @@ const adjacentReport = computed(() => {
 const lastWalk = shallowRef(null);
 watch(() => state.history, (history) => { if (history?.status === 'ready') lastWalk.value = history; }, { immediate: true });
 const liveHistory = computed(() => (state.history?.status === 'ready' ? state.history : lastWalk.value));
-const liveLoading = computed(() => state.source === 'loading' || Boolean(state.index && !state.adjacent && liveHistory.value === null));
+const liveLoading = computed(() => state.source === 'loading' || Boolean(state.index && !state.adjacent && state.history?.status !== 'ready'));
 const loadedReport = computed(() => state.reports[reportKey.value]?.report ?? null);
 // R10.22: the header path of the current item, from the loaded data. Labels are text; links come from buildRoute.
 // The header path names the item that the Evidence screen opened, after the rules of R10.14 (R10.22).
