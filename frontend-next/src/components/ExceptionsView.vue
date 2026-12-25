@@ -12,7 +12,7 @@ import DecidePanel from './DecidePanel.vue';
 import DifferentFacts from './DifferentFacts.vue';
 import KeyHelp from './KeyHelp.vue';
 import PartList from './layers/PartList.vue';
-import { evidenceRoute, placeText } from '../state/decide-model.js';
+import { evidenceHref, placeText } from '../state/decide-model.js';
 import { changeText, countParts, exceptionRows, itemKey, nearView, newnessNote, placeView } from '../state/exceptions-model.js';
 import { singleKey } from '../state/keys.js';
 import { buildRoute } from '../state/route.js';
@@ -26,7 +26,7 @@ const report = computed(() => (props.entry?.status === 'ready' ? props.entry.rep
 const model = computed(() => (report.value ? exceptionRows(report.value) : null));
 const newness = computed(() => newnessNote(report.value?.delta));
 const runHref = computed(() => buildRoute({ screen: 'report', reportId: props.route.reportId, view: 'overview' }, { adjacent: props.adjacent }) || '#');
-const evidence = (item) => buildRoute(evidenceRoute(item, props.route.reportId), { adjacent: props.adjacent });
+const evidence = (item) => evidenceHref(item, props.route.reportId, { adjacent: props.adjacent });
 
 // The check in focus and its item in focus. The focus is not part of the hash (R10.44, rule 6).
 const focusCheck = ref(null);

@@ -60,7 +60,7 @@ const count = (n) => `${n} ${n === 1 ? 'finding' : 'findings'}`;
 					</tbody>
 				</table>
 			</div>
-			<p class="tk-muted" role="status" data-where-order>This item first, then the items with the most failing cells. Showing {{ Math.min(limit, view.rows.length) }} of {{ view.rows.length }}.</p>
+			<p class="tk-muted" role="status" data-where-order>The items with the most failing cells come first<template v-if="view.rows[0].current && view.rows[0].failing">, after this item</template>.<template v-if="!view.rows.some((row) => row.current)"> The report has no cell of this check for this item.</template> Showing {{ Math.min(limit, view.rows.length) }} of {{ view.rows.length }}.</p>
 			<button v-if="view.rows.length > limit" type="button" class="tk-filter tk-button" data-where-more @click="more">Show {{ Math.min(PART, view.rows.length - limit) }} more</button>
 		</template>
 		<p v-else class="tk-muted" data-where-none>The report has no measured cell of this check.</p>

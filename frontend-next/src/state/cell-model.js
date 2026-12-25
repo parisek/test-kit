@@ -6,9 +6,8 @@ import { runStrip, stripSentence } from '../../../src/report/component.js';
 import { countCells, exceptionCells } from '../../../src/report/exceptions.js';
 import { STATE_WORDS, evidenceTabs, targetOf } from './evidence-model.js';
 import { standingNotes } from './card-model.js';
-import { evidenceRoute, scopeClass, typeLabel } from './decide-model.js';
+import { evidenceHref, scopeClass, typeLabel } from './decide-model.js';
 import { checkName, checkOf, itemKey, outsideOf, sentence } from './exceptions-model.js';
-import { buildRoute } from './route.js';
 import { titleOf } from './title.js';
 
 const wordOf = (cls, state) => cls ?? STATE_WORDS[state] ?? state;
@@ -43,20 +42,17 @@ export function cellResults(report, place, items, route = {}) {
 	const rows = [...(artifact ? [resultOf({ viewportId, artifact })] : []), ...others]
 		.map((item) => ({ ...item, key: itemKey(item), decide: item.cls === 'unexplained', label: `${typeLabel(item.artifact ?? 'Result')}${item.viewportId === null && viewportId !== null ? ' · whole item' : ''}` }));
 	const finding = route.findingId ? report.findings.find((item) => item.id === route.findingId) : null;
-	const linked = finding ? rows.findIndex((row) => row.artifact === finding.artifact && row.findings.includes(finding)) : -1;
+	const wanted = finding ? (row) => row.artifact === finding.artifact && (row.viewportId === (finding.viewportId ?? null) || finding.viewportId == null)
+		// The link can name an evidence type that the cell does not index: its findings still count (R8.12).
+		: (row) => Boolean(route.artifact) && row.artifact === route.artifact;
+	const linked = rows.findIndex(wanted);
 	const open = !route.artifact && !finding && rows.length > 1 && !rows[0].decide && rows[1].decide ? 1 : 0;
 	return { rows, start: linked >= 0 ? linked : open };
 }
 
-// The Evidence link of a scope. A type without a value in the hash (R10.14) names a finding of the scope, so the page opens
-// that result and not another one of the cell. `open` holds the unexplained findings of the scope.
-function scopeHref(item, open, reportId, options) {
-	const route = evidenceRoute(item, reportId);
-	const finding = route.artifact === null ? open.find((row) => typeof row.id === 'string') : null;
-	return (finding ? buildRoute({ ...route, findingId: finding.id }, options) : null) ?? buildRoute(route, options);
-}
-const openFindings = (report, { targetId, viewportId, artifact }) => findingsFor(report, targetId, { viewportId, artifact })
-	.filter((row) => (viewportId !== null || row.viewportId == null) && !findingIsExplained(report, row));
+// The findings of a scope: a link names one of them when the type has no value in the hash.
+const scopeFindings = (report, { targetId, viewportId, artifact }) => findingsFor(report, targetId, { viewportId, artifact })
+	.filter((row) => viewportId !== null || row.viewportId == null);
 
 /**
  * The run strip of one result (R10.66): one mark for each report of the history, oldest at the left. The shown report gives
@@ -77,7 +73,7 @@ export function cellStrip(history, reportId, report, item, { adjacent = false } 
 		if (mark.mark !== 'class') return { ...mark, href: null, current: mark.reportId === reportId };
 		const other = reports.get(mark.reportId);
 		const state = artifactState(targetOf(other, item.targetId), item.viewportId, item.artifact);
-		return { ...mark, word: wordOf(mark.class, state), status: mark.class ?? 'unclassified', current: mark.reportId === reportId, href: scopeHref(item, openFindings(other, item), mark.reportId, { adjacent }) };
+		return { ...mark, word: wordOf(mark.class, state), status: mark.class ?? 'unclassified', current: mark.reportId === reportId, href: evidenceHref({ ...item, findings: scopeFindings(other, item) }, mark.reportId, { adjacent }) };
 	});
 	const note = at > 0 ? `This report is mark ${marks.length - at} of ${marks.length}.` : at < 0 && marks.length ? 'This report is not one of these runs.' : null;
 	return { marks, sentence: stripSentence(marks, at === 0 ? undefined : 'in the newest run'), note };
@@ -90,17 +86,25 @@ export function openChecks(report, item) {
 	return [...counts].map(([check, findings]) => ({ check, name: checkName(report, check), findings }));
 }
 
+// The word of an evidence type tab: a standing known difference that explains the whole result is in it (R9.15).
+export function tabWord(report, items, place, tab) {
+	const item = tab.cls === 'explained' ? items.explained.find((row) => row.targetId === place.target.id && row.viewportId === place.viewportId && row.artifact === tab.id) : null;
+	return item && standingNotes(report, item).all ? 'explained (standing)' : tab.word;
+}
+
 const GROUP = { failing: 'unexplained', explained: 'explained', matching: 'match' };
 function cellWord(report, cell) {
 	if (GROUP[cell.group]) return { status: GROUP[cell.group], word: GROUP[cell.group] };
 	const state = artifactState(cell.entry, cell.viewportId, cell.artifact);
-	if (artifactClass(report, cell.entry, cell.viewportId, cell.artifact) === 'oracle') return { status: 'oracle', word: 'oracle' };
+	// The class of an oracle target does not depend on its findings.
+	if (cell.entry.judge === 'oracle' && artifactClass({ ...report, findings: [] }, cell.entry, cell.viewportId, cell.artifact) === 'oracle') return { status: 'oracle', word: 'oracle' };
 	return { status: 'unclassified', word: wordOf(null, state) };
 }
 
 /**
  * Where one check fails (R10.33, DESIGN.md "Where it happens grid"): the cells of `exceptionCells` as items by viewport.
- * The shown item is the first row, then the items with the most failing cells, in report order for equal counts. A
+ * The items with the most failing cells come first, in report order for equal counts. The shown item is the first row while
+ * one of its cells fails. A
  * `outside` counts the unexplained findings of `toDecide` in no measured cell, as Exceptions does (R10.44 rule 2). A
  * viewport column is null for a result of the whole item; `cells` holds null where the report has no instance of the check.
  */
@@ -120,9 +124,10 @@ export function whereView(report, check, { targetId, reportId, toDecide = [], ad
 		failing: [...own.values()].filter((cell) => cell.group === 'failing').length,
 		cells: columns.map((viewportId) => {
 			const cell = own.get(viewportId);
-			return cell ? { ...cellWord(report, cell), href: scopeHref({ targetId: entry.id, viewportId, artifact: cell.artifact }, cell.open, reportId, { adjacent }) } : null;
+			return cell ? { ...cellWord(report, cell), href: evidenceHref({ targetId: entry.id, viewportId, artifact: cell.artifact, findings: cell.own }, reportId, { adjacent }) } : null;
 		}),
 	}));
-	rows.sort((x, y) => Number(y.current) - Number(x.current) || y.failing - x.failing);
+	const first = (row) => Number(row.current && row.failing > 0);
+	rows.sort((x, y) => first(y) - first(x) || y.failing - x.failing || Number(y.current) - Number(x.current));
 	return { check, cells, counts, outside: outsideOf(report, toDecide, check, cells), columns, rows, comparable: counts.failing > 0 && counts.matching > 0, sentence: sentence({ counts }) };
 }

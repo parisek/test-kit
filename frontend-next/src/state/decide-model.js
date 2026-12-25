@@ -5,7 +5,7 @@ import { artifactClass, artifactIndex, artifactState, cellClass, cellState, find
 import { TARGET_SCOPE_ARTIFACTS } from '../../../src/report/catalog.js';
 import { TEST_TYPES } from '../../../src/report/atlas.js';
 import { ARTIFACT_LABELS } from './header-path.js';
-import { ARTIFACTS } from './route.js';
+import { ARTIFACTS, buildRoute } from './route.js';
 import { formatRatio } from './runs-model.js';
 import { titleOf } from './title.js';
 
@@ -238,3 +238,13 @@ export const evidenceRoute = (item, reportId) => ({
 	screen: 'evidence', reportId, targetId: item.targetId, viewportId: item.viewportId ?? null,
 	artifact: item.viewportId && ARTIFACTS.includes(item.artifact) ? item.artifact : null,
 });
+
+/**
+ * The Evidence link of an item, or null. An item whose type has no value in the hash (R10.14) names its first finding, so the
+ * page opens that result and not another one of the cell. A finding ID that no link can hold leaves the link of the cell.
+ */
+export function evidenceHref(item, reportId, options = {}) {
+	const route = evidenceRoute(item, reportId);
+	const finding = route.artifact === null ? (item.findings ?? []).find((row) => typeof row.id === 'string') : null;
+	return (finding ? buildRoute({ ...route, findingId: finding.id }, options) : null) ?? buildRoute(route, options);
+}

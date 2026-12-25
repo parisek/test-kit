@@ -364,6 +364,7 @@ button.tk-tab[aria-selected=true] { color: var(--ui-text); border-bottom-color: 
 /* A cell link has the height of a control, so the item name centers on it. */
 .tk-where .tk-atlas th, .tk-where .tk-atlas td { vertical-align: middle; }
 .tk-where tr[aria-current=true] th { font-weight: 600; }
-.tk-strip-mark[data-current=true] { outline: 2px solid var(--ui-text); outline-offset: 1px; }
+/* A shadow, so the focus outline of the mark stays visible. */
+.tk-strip-mark[data-current=true] { box-shadow: 0 0 0 1px var(--ui-surface), 0 0 0 3px var(--ui-text); }
 .tk-near { margin: 24px 0 0; }
 .tk-near summary { min-height: 2.75rem; padding: 8px 0; font-weight: 600; cursor: pointer; }

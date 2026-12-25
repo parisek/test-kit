@@ -149,7 +149,8 @@ export function resolveItem(report, linked) {
 			// A finding of a check that is not an evidence type (a11y, lint) belongs to the check list of the item.
 			const evidence = EVIDENCE_TYPES.some((type) => type.id === finding.artifact);
 			const place = { targetId: finding.targetId, viewportId: finding.viewportId ?? route.viewportId, artifact: evidence ? finding.artifact : route.artifact };
-			if (!evidence) findingNotice = 'findingCheck';
+			// Without a type in the link, its result opens and the link needs no notice.
+			if (!evidence && route.artifact) findingNotice = 'findingCheck';
 			else if (['targetId', 'viewportId', 'artifact'].some((key) => route[key] && route[key] !== place[key])) findingNotice = 'findingPlace';
 			route = { ...route, ...place };
 		}
@@ -186,7 +187,7 @@ export const EVIDENCE_NOTICES = {
 	empty: 'The report has no item. The run opens instead.',
 	finding: 'The report has no finding of this link. The item opens without it.',
 	findingPlace: 'The finding of this link belongs to another place. Its place opens instead.',
-	findingCheck: 'The finding of this link belongs to no evidence type. It is in the check list of the item, below the tabs, at its own viewport. The item opens.',
+	findingCheck: 'The finding of this link belongs to another type, which has no tab. Its result opens, and the check list names the finding.',
 	viewport: 'The item has no viewport of this link. Its first viewport opens instead.',
 	artifact: 'The cell has no evidence of the type of this link. Its first evidence type opens instead.',
 };

@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { cellResults, cellStrip, openChecks, whereView } from './cell-model.js';
-import { runItems } from './decide-model.js';
+import { cellResults, cellStrip, openChecks, tabWord, whereView } from './cell-model.js';
+import { evidenceHref, runItems } from './decide-model.js';
+import { itemKey } from './exceptions-model.js';
+import { parseRoute } from './route.js';
 import { checkRow, checksElsewhere, resolveItem } from './evidence-model.js';
 
 const shot = (state = 'complete') => ({ state, scope: { checks: [] }, diff: {} });
@@ -37,6 +39,23 @@ describe('Results of a cell (R10.30, R10.40)', () => {
 		const at = (viewportId) => cellResults(failed, place(failed, { targetId: 'home', viewportId }), runItems(failed)).rows;
 		expect(at('desktop')).toMatchObject([{ word: 'capture failed', decide: false }]);
 		expect(at('mobile')).toEqual([]);
+	});
+	it('opens the result that a link names: each item to decide opens itself (R10.26, R10.40)', () => {
+		// The html finding has no index in the cell, and its type has a value in the hash.
+		const loose = reportOf([page('home', [cell('desktop', { screenshot: shot(), a11y: a11y() })], { artifacts: { lint: { state: 'complete', scope: { checks: ['tidy'] }, result: { checks: 1 } } } })], [
+			finding('a1', 'home', 'desktop', 'a11y', 'heading'), finding('h1', 'home', 'desktop', 'html'), finding('l1', 'home', null, 'lint', 'tidy')]);
+		for (const each of [report, loose]) {
+			const all = runItems(each);
+			for (const item of all.toDecide) {
+				const link = parseRoute(evidenceHref(item, 'r1'));
+				const { rows: list, start } = cellResults(each, place(each, link), all, link);
+				expect(list[start].key).toBe(itemKey(item));
+			}
+		}
+	});
+	it('says "explained (standing)" on the tab only when a standing record explains the whole result (R9.15)', () => {
+		const cls = { ...report, standing: undefined };
+		expect(tabWord(cls, { explained: [] }, { target: { id: 'home' }, viewportId: 'desktop' }, { id: 'screenshot', cls: 'explained', word: 'explained' })).toBe('explained');
 	});
 	it('names at most 10 other viewports', () => {
 		const many = { findings: Array.from({ length: 12 }, (_, i) => finding(`f${i}`, 'home', `v${i}`, 'a11y')) };
@@ -103,6 +122,11 @@ describe('Where a check fails (R10.33)', () => {
 		expect(view.rows[1].cells[1].href).toBe('#r-r1/evidence/blog/mobile//b2');
 		expect(view.counts).toEqual({ failing: 3, explained: 0, matching: 1, unmeasured: 2 });
 		expect(view.sentence).toBe('Fails in 3 of 4 cells that fail or match');
+	});
+	it('puts the shown item first only while one of its cells fails', () => {
+		const order = (targetId) => whereView(report, 'heading', { targetId, reportId: 'r1' }).rows.map((row) => row.targetId);
+		expect(order('about')).toEqual(['blog', 'home', 'about', 'judged']);
+		expect(order('elsewhere')).toEqual(['blog', 'home', 'about', 'judged']);
 	});
 	it('counts a failure outside the measured cells, as Exceptions does (R10.44 rule 2)', () => {
 		const failed = reportOf([page('home', [cell('desktop', { a11y: a11y('failed') })])], [finding('a1', 'home', 'desktop', 'a11y', 'heading')]);

@@ -8,7 +8,7 @@ import { PART, PROPERTY } from '../../../src/layout/compare.js';
 import { isHash } from '../../../src/rules/model.js';
 import { relativePath } from '../../../src/report/safe.js';
 import { buildRoute } from './route.js';
-import { evidenceRoute, findingsOmitted, omittedText } from './decide-model.js';
+import { evidenceHref, evidenceRoute, findingsOmitted, omittedText } from './decide-model.js';
 
 // R10.41: 1 to 160 ASCII characters, the first a letter, a digit, `_` or `@`, so a value never reads as a flag.
 const PLAIN_ID = /^[A-Za-z0-9_@][A-Za-z0-9._@-]{0,159}$/;
@@ -39,8 +39,7 @@ const LINK_SAFE = /^https?:\/\/[A-Za-z0-9.:-]+\/[A-Za-z0-9._~/%-]*#[A-Za-z0-9._~
 // The origin and the path of the page (no query, no hash), plus the hash of the evidence of the item. A page that is not
 // http or https, or a link with any other character, gives no link.
 export function itemLink(item, { reportId = null, adjacent = false, page = '' } = {}) {
-	const hash = buildRoute(evidenceRoute(item, reportId), { adjacent });
-	if (hash === null || typeof page !== 'string') return null;
+	if (typeof page !== 'string') return null;
 	let url;
 	try {
 		url = new URL(page);
@@ -48,8 +47,12 @@ export function itemLink(item, { reportId = null, adjacent = false, page = '' } 
 		return null;
 	}
 	if (url.protocol !== 'http:' && url.protocol !== 'https:') return null;
-	const link = `${url.origin}${url.pathname}${hash || '#'}`;
-	return LINK_SAFE.test(link) ? link : null;
+	// The link that names the result, else the link of its cell: a finding ID can hold a character that a shell reads.
+	for (const hash of [evidenceHref(item, reportId, { adjacent }), buildRoute(evidenceRoute(item, reportId), { adjacent })]) {
+		const link = hash === null ? null : `${url.origin}${url.pathname}${hash || '#'}`;
+		if (link !== null && LINK_SAFE.test(link)) return link;
+	}
+	return null;
 }
 
 const action = (id, label, kind, lines, reason, opensBox = false) => ({ id, label, kind, lines, reason: lines.length ? null : reason, opensBox });

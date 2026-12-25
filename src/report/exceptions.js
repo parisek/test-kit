@@ -41,7 +41,7 @@ const ranNoCheck = (kind, index) => (kind === 'content' || index?.result) && !((
 
 const findingOf = (check) => (finding) => CHECKLESS.includes(check) ? finding.artifact === check && finding.checkId == null : finding.checkId === check;
 
-// R9.23: each cell of the check in report order: `group`, `findings` (their count), `open` (its unexplained findings) and
+// R9.23: each cell of the check in report order: `group`, `findings` (their count), `own` (all of them), `open` (its unexplained findings) and
 // `artifact`, the first artifact that selects the check.
 export function exceptionCells(report, check) {
 	const isOfCheck = findingOf(check);
@@ -82,7 +82,7 @@ export function exceptionCells(report, check) {
 			// An index without scope makes no claim of selection: no finding there is not a match (R9.23).
 			// Equal status evidence is not proof of a match (R6.1): a status cell with no finding has no class.
 			else group = scoped && check !== 'status' ? 'matching' : 'unmeasured';
-			cells.push({ entry, row, viewportId, group, findings: own.length, open, artifact: selected[0][0] });
+			cells.push({ entry, row, viewportId, group, findings: own.length, own, open, artifact: selected[0][0] });
 		}
 	}
 	return cells;

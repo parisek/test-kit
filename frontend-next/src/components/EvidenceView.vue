@@ -5,7 +5,7 @@ import { computed, inject, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { artifactIndex } from '../../../src/report/classify.js';
 import { liveLinkOf } from '../state/live-link.js';
 import { EVIDENCE_NOTICES, EVIDENCE_TYPES, availabilityText, cellFacts, allowlistRows, evidenceTabsWithClass, checkList, checksElsewhere, resolveItem, sideNames, viewportRow } from '../state/evidence-model.js';
-import { cellResults, cellStrip } from '../state/cell-model.js';
+import { cellResults, cellStrip, tabWord } from '../state/cell-model.js';
 import { runItems } from '../state/decide-model.js';
 import { singleKey } from '../state/keys.js';
 import { MODE_LIST } from '../state/compare-model.js';
@@ -56,8 +56,6 @@ watch(() => [report.value, props.route.targetId, props.route.viewportId, props.r
 const result = computed(() => results.value.rows.find((row) => row.key === picked.value) ?? results.value.rows[results.value.start] ?? null);
 // The type in view, or the bare cell without one: its notes hold the capture warnings, which show on every cell (R5.11).
 const inView = computed(() => (item.value.artifact ? results.value.rows[0] : { targetId: item.value.target.id, viewportId: item.value.viewportId ?? null, artifact: null, findings: [] }));
-// R9.15: a standing known difference that explains the whole result is in its class word (DESIGN.md "Kept from 1.x").
-const tabWord = (tab) => (tab.id === item.value.artifact ? inView.value.word : tab.word);
 // R10.66: the run strip of the result in focus.
 const strip = computed(() => (result.value && !props.adjacent && props.history?.status === 'ready' ? cellStrip(props.history.history, props.route.reportId, report.value, result.value) : null));
 const times = computed(() => new Map((props.index?.reports ?? []).map((row) => [row.id, row.createdAt])));
@@ -105,7 +103,7 @@ const label = (id) => EVIDENCE_TYPES.find((type) => type.id === id)?.label ?? id
 				<p v-if="availability" class="tk-record tk-muted" data-availability>{{ availability }}</p>
 				<p v-if="facts.error" class="tk-notice" role="status" data-cell-error>{{ facts.error }}</p>
 				<nav v-if="tabs.length" class="tk-tabs" aria-label="Evidence type" data-tabs>
-					<a v-for="tab in tabs" :key="tab.id" :href="link(item.viewportId, tab.id)" class="tk-tab" :aria-current="tab.id === item.artifact ? 'true' : undefined" :data-tab="tab.id">{{ tab.label }}<span v-if="tab.word" class="tk-verdict" :data-status="tab.cls ?? 'none'">&nbsp;·&nbsp;<span class="tk-dot" aria-hidden="true"></span>{{ tabWord(tab) }}</span></a>
+					<a v-for="tab in tabs" :key="tab.id" :href="link(item.viewportId, tab.id)" class="tk-tab" :aria-current="tab.id === item.artifact ? 'true' : undefined" :data-tab="tab.id">{{ tab.label }}<span v-if="tab.word" class="tk-verdict" :data-status="tab.cls ?? 'none'">&nbsp;·&nbsp;<span class="tk-dot" aria-hidden="true"></span>{{ tabWord(report, items, item, tab) }}</span></a>
 				</nav>
 				<p v-else-if="!results.rows.length" class="tk-muted" data-no-evidence>This cell has no evidence in this report.</p>
 				<ItemNotes :report="report" :item="inView" data-cell-notes />
