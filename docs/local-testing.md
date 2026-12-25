@@ -60,6 +60,23 @@ The API accepts `port`, `host`, `variant`, and `assetDelayMs`. Use port `0` in
 parallel tests. Each instance keeps its own variant. Fixture data lives in
 `tests/fixtures/example-site/`. The HTTP harness lives in `tests/integration/`.
 
+## Integration checks
+
+`tests/integration/run.mjs` runs every `tests/integration/check-*.mjs`. A new check
+needs no change of the workflow. The checks need the dependencies, the build of
+`frontend-next/` and a browser (`npx playwright install chromium`).
+
+```sh
+npm ci && npm ci --prefix frontend-next && npm run build:viewer-next
+node tests/integration/run.mjs               # all checks
+node tests/integration/run.mjs --shard 2/4   # one part, as CI runs it
+node tests/integration/run.mjs --list        # only the names
+```
+
+A failed check does not stop the run. The summary at the end lists each check with
+its time. `pass` also covers a check that prints `skipped`, because it finds no browser
+or no optional package. Set `TEST_KIT_CONSUMER_ALLOW_NETWORK=1` when the npm cache lacks a package.
+
 ## Isolated DDEV pilot
 
 Use a separate checkout for the pilot. Do not run database imports, migrations,

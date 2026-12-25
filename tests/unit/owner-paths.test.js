@@ -19,6 +19,8 @@ test('the committed list holds the paths of issue #487 and covers the check itse
 	assert.equal(isOwnerPath('scripts/process/owner-paths.txt', list), true);
 	assert.equal(isOwnerPath('scripts/process/check-owner-paths.mjs', list), true);
 	assert.equal(isOwnerPath('.github/workflows/owner-paths.yml', list), true);
+	assert.equal(isOwnerPath('tests/integration/run.mjs', list), true);
+	assert.equal(isOwnerPath('tests/integration/check-history.mjs', list), false, 'a new check needs no owner label');
 });
 
 test('the list covers the instructions and skills that agents load', () => {

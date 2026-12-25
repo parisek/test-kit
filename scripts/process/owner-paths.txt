@@ -3,6 +3,8 @@
 # One path for each line. A path that ends with / covers the whole folder and the folder name itself.
 # A path that starts with */ names a file or a folder in any folder. The match ignores case. A # starts a comment.
 .github/workflows/
+# It decides which integration checks run in CI and whether a failure counts.
+tests/integration/run.mjs
 scripts/process/
 docs/process.md
 docs/process/
