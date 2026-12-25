@@ -69,11 +69,11 @@ describe('Page screen (R10.65)', () => {
 		expect(view.find('[data-component=card]').text()).toContain('by prefix');
 		expect(view.find('[data-component=card] td:last-child').text()).toBe('match');
 	});
-	it('names "Open in Live" as not built on each tab', async () => {
+	it('links the page in Live on each tab (R10.75)', async () => {
 		const view = show();
 		for (const tab of ['structure', 'tests', 'history']) {
 			await view.find(`[data-tab=${tab}]`).trigger('click');
-			expect(view.find('[data-later]').text()).toContain('Open in Live');
+			expect(view.find('[data-open-live]').attributes('href')).toMatch(/^#live\/home\/local\/stage\/desktop/);
 		}
 	});
 	it('says "slower than usual" on the History tab (R10.62)', async () => {

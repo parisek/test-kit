@@ -7,6 +7,7 @@ import { TARGET_SCOPE_ARTIFACTS } from '../../../src/report/catalog.js';
 import { MAP_COMPONENT_ID } from '../../../src/report/component.js';
 import { absoluteCoverage, absoluteFindings, pageContract, pageMap, styleguideResult } from '../../../src/report/page.js';
 import { allowlistRows, checkRow } from './evidence-model.js';
+import { liveLinkOf } from './live-link.js';
 import { buildRoute } from './route.js';
 import { SIDE_LABEL, strip } from './component-model.js';
 import { ADJACENT, TYPE_LABEL, cellHref, cellView, timeText } from './tests-model.js';
@@ -107,6 +108,8 @@ export function pageView(history, id) {
 	const structure = structureOf(report, entry);
 	const checks = checkList(reportId, report, entry);
 	return {
+		// R10.75: "Open in Live" at the first viewport of the page.
+		liveHref: liveLinkOf(report, entry.id, entry.viewports[0]?.id),
 		reportId, generated: report.meta.generated, id, title: typeof entry.title === 'string' ? entry.title : null,
 		view: cellView({ class: targetClass(report, entry), state: targetState(entry) }),
 		// R10.64 item 3: a report without `components` on any row has no map at all.

@@ -34,12 +34,14 @@ const windowHeight = ref(typeof window === 'undefined' ? 0 : window.innerHeight)
 const frames = { a: null, b: null };
 const setFrame = (side) => (element) => { frames[side] = element; };
 const ratio = reactive({ a: 0, b: 0 });
-// `ready`: a ready message came, and the load of its page did not come yet.
-const ready = { a: false, b: false };
-// `loadedAt`: the time of a load that waits for its ready message.
-const loadedAt = { a: -Infinity, b: -Infinity };
+// `started`: the page of the next load sent its first message. `loads`: the number of the last load of a side.
+const started = { a: false, b: false };
+const loads = { a: 0, b: 0 };
 const blocked = reactive({ a: false, b: false });
-// A page that still loads can miss a scroll message, or be too short for it. So its ratio waits here for the load.
+// R10.74: Retry loads the frame of a side again with the same `src` (a new key makes a new frame).
+const retries = reactive({ a: 0, b: 0 });
+const ANSWER_MS = 10000;
+// A page that still loads can miss a scroll message, or be too short for it. So its ratio waits here for the answer to the load.
 const loading = { a: true, b: true };
 const pending = { a: null, b: null };
 const copied = ref('');
@@ -75,7 +77,6 @@ const factor = computed(() => (viewport.value ? scaleFactor(choice.zoom, pane.va
 const percent = computed(() => Math.round(factor.value * 100));
 const command = computed(() => measureCommand(choice));
 const syncing = computed(() => choice.layout === 'side-by-side' && choice.sync === 'on');
-const scrollBlocked = computed(() => (choice.layout === 'swap' || syncing.value) && (blocked.a || blocked.b));
 // R10.17 item 3 (#469): `window` makes the frame as tall as the window allows at this scale.
 const height = computed(() => (viewport.value ? frameHeight(choice.height, viewport.value.height, windowHeight.value, factor.value) : 0));
 const frameStyle = computed(() => (viewport.value ? { width: `${viewport.value.width}px`, height: `${height.value}px`, transform: `scale(${factor.value})` } : {}));
@@ -131,7 +132,10 @@ function swap() {
 	if (!index.value?.usable || choice.layout !== 'swap') return;
 	const from = choice.show;
 	const to = from === 'a' ? 'b' : 'a';
+	// After Retry the focus is on the pane: it goes to the pane that takes its place.
+	const held = document.activeElement?.matches?.('.tk-live-pane');
 	choice.show = to;
+	if (held) nextTick(() => stage.value?.querySelector('.tk-live-pane:not([hidden])')?.focus());
 	// A side that still waits for its ratio hands on that one, not the top of its page.
 	carry(to, pending[from] ?? ratio[from]);
 	write({ replace: true });
@@ -142,7 +146,7 @@ function onMessage(event) {
 		if (!origins.value[side] || event.origin !== origins.value[side] || event.source !== frames[side]?.contentWindow) continue;
 		const data = event.data;
 		// A new page stands at its top: a swap must not send the position of the page before it.
-		if (data?.type === 'test-kit/live-ready') { ratio[side] = 0; answered(side); }
+		if (data?.type === 'test-kit/live-ready') answered(side, data.load);
 		if (data?.type === 'test-kit/live-scroll' && validRatio(data.ratio)) {
 			ratio[side] = data.ratio;
 			// The person scrolled this page while it loads: the ratio that waits is out of date.
@@ -172,25 +176,43 @@ function scheduleSettle() {
 	}, Math.max(0, Math.min(...ends) - performance.now()) + 1);
 }
 // A page whose policy blocks the scroll script never says it is ready.
-// The script sends one ready message while its page loads, so each load needs its own message: a page that the person
-// opens inside the frame can fail although the page before it answered. The message comes before the load. The browser
-// can deliver it just after the load: it then answers that load, when the load still waits for an answer. Each other
-// message is from the next page, whose load follows (a page can send the person on within a moment of its load).
-const JUST_AFTER_MS = 100;
-function answered(side) {
+// R10.74: a side whose frame fired `load` and gave no answer to that load within 10 seconds shows "Side did not answer".
+// A later answer removes the state.
+function retry(side, event) {
+	// The state and its button go away, so the focus moves to the pane that loads again (PRODUCT.md, Accessibility).
+	event.currentTarget.closest('figure')?.focus();
 	clearTimeout(timers[side]);
+	started[side] = false;
 	blocked[side] = false;
-	ready[side] = !(performance.now() - loadedAt[side] < JUST_AFTER_MS);
-	if (ready[side]) loading[side] = true;
-	loadedAt[side] = -Infinity;
+	loading[side] = true;
+	ratio[side] = 0;
+	retries[side] += 1;
+}
+// Each load asks its page with a number, and the answer carries that number (R10.18 item 6). So an answer of the page
+// before it never counts, and a page that answered never shows the state. The first message of a page has no number: a
+// page that starts takes the place of the page before it, so the wait and the state of that page end.
+function answered(side, load) {
+	if (load !== undefined && load !== loads[side]) return;
+	if (load === undefined) { ratio[side] = 0; started[side] = true; }
+	clearTimeout(timers[side]);
+	// The state goes away with its button: a focus inside it moves to the pane, not to the page (PRODUCT.md, Accessibility).
+	const state = stage.value?.querySelector(`[data-live-unreachable="${side}"]`);
+	if (state?.contains(document.activeElement)) state.closest('figure').focus();
+	blocked[side] = false;
+	if (load === undefined) { loading[side] = true; return; }
+	// The page has loaded and has its listener: it takes the ratio that waits (R10.17 item 2). Its first message can come
+	// just after its load. It then stands for this page, not for the next one.
+	started[side] = false;
+	deliver(side);
 }
 function loaded(side) {
 	clearTimeout(timers[side]);
-	if (ready[side]) { ready[side] = false; loadedAt[side] = -Infinity; deliver(side); return; }
-	ratio[side] = 0;
-	loadedAt[side] = performance.now();
-	timers[side] = setTimeout(() => { blocked[side] = true; }, 2000);
-	deliver(side);
+	// A page without the script tells only by its load that it stands at its top.
+	if (!started[side]) ratio[side] = 0;
+	started[side] = false;
+	loads[side] += 1;
+	timers[side] = setTimeout(() => { blocked[side] = true; }, ANSWER_MS);
+	post(side, { type: 'test-kit/live-load', load: loads[side] });
 }
 // R10.17 item 2: the space bar swaps only outside a form control, a link and a frame.
 function onKey(event) {
@@ -217,11 +239,11 @@ async function copy() {
 		copied.value = 'Copy is not available. Select the text and copy it.';
 	}
 }
-// A side whose frame stays (same src and viewport) keeps its state: only a new frame starts again.
+// A side whose frame stays (same src and viewport) keeps its state: only a new frame starts again (R10.74).
 for (const side of ['a', 'b']) {
 	watch(() => `${sources.value[side]} ${choice.viewportId}`, () => {
 		clearTimeout(timers[side]);
-		ready[side] = false; loadedAt[side] = -Infinity; blocked[side] = false; ratio[side] = 0;
+		started[side] = false; blocked[side] = false; ratio[side] = 0;
 		loading[side] = true; pending[side] = null;
 	});
 }
@@ -326,9 +348,10 @@ watch(stage, (element) => {
 				<button v-if="choice.layout === 'swap'" type="button" class="tk-filter tk-button" @click="swap">Swap sides <kbd v-if="shortcuts">Space</kbd></button>
 				<KeyHelp />
 			</div>
-			<p v-if="scrollBlocked" class="tk-note" data-live-blocked>The page does not answer the scroll script (its policy blocks it, or it left the side), so {{ choice.layout === 'swap' ? 'a swap does not carry the scroll position' : 'the scroll does not sync' }}.</p>
 			<p v-if="choice.height === 'window' && viewport && height > viewport.height" class="tk-note">The frame is {{ height }} px tall, not {{ viewport.height }} px. Elements sized by the viewport height (<code>100vh</code>) grow with it.</p>
 			<p v-if="!targets.length" class="tk-note">No target has a path on both picked sides.</p>
+			<!-- R10.74: with the swap layout the state of the other side is not on the page, so a line names it. -->
+			<p v-if="choice.layout === 'swap' && blocked[choice.show === 'a' ? 'b' : 'a']" class="tk-note" role="status" data-live-other-unreachable>Side {{ choice.show === 'a' ? 'B' : 'A' }} did not answer. Swap sides to see its state.</p>
 			<!-- One toggle that stays in place, as the 1.x side list toggle: the focus stays on it (DESIGN.md "Kept from 1.x"). -->
 			<button ref="panelToggle" type="button" class="tk-filter tk-button tk-live-panel-toggle" aria-controls="live-panel" :aria-expanded="sidebar ? 'true' : 'false'" :aria-keyshortcuts="shortcuts ? '[' : undefined" data-live-panel-toggle @click="togglePanel">{{ sidebar ? 'Hide components' : 'Show components' }} <kbd v-if="shortcuts">[</kbd></button>
 			<div class="tk-live-body" :data-panel="sidebar ? 'shown' : 'hidden'">
@@ -356,10 +379,18 @@ watch(stage, (element) => {
 				</template>
 			</aside>
 			<div ref="stage" class="tk-live-stage" :data-layout="choice.layout">
-				<figure v-for="side in ['a', 'b']" :key="side" class="tk-live-pane" :hidden="choice.layout === 'swap' && choice.show !== side">
+				<figure v-for="side in ['a', 'b']" :key="side" class="tk-live-pane" tabindex="-1" :hidden="choice.layout === 'swap' && choice.show !== side">
 					<figcaption>Side {{ side === 'a' ? 'A' : 'B' }}: {{ side === 'a' ? choice.sideA : choice.sideB }}</figcaption>
+					<div v-if="blocked[side]" class="tk-live-state" role="status" :data-live-unreachable="side">
+						<h2>Side did not answer</h2>
+						<p><span class="tk-record">{{ side === 'a' ? choice.sideA : choice.sideB }}</span> · <span class="tk-record">{{ origins[side] }}</span></p>
+						<p>The side did not answer, or its page blocks the scroll script (a policy, a compressed body or a page that is not HTML).</p>
+						<!-- R10.18 item 6: the page says that the scroll position does not carry over. -->
+						<p v-if="choice.layout === 'swap' || syncing" data-live-scroll-lost>{{ choice.layout === 'swap' ? 'A swap does not carry the scroll position.' : 'The scroll does not sync.' }}</p>
+						<button type="button" class="tk-filter tk-button" @click="retry(side, $event)">Retry</button>
+					</div>
 					<div class="tk-live-box" :style="boxStyle">
-						<iframe v-if="sources[side]" :ref="setFrame(side)" :key="sources[side] + choice.viewportId" class="tk-live-frame" :style="frameStyle" :src="sources[side]" :title="`Side ${side === 'a' ? 'A' : 'B'}: ${side === 'a' ? choice.sideA : choice.sideB}`" sandbox="allow-scripts allow-same-origin allow-popups" referrerpolicy="no-referrer" @load="loaded(side)"></iframe>
+						<iframe v-if="sources[side]" :ref="setFrame(side)" :key="`${sources[side]} ${choice.viewportId} ${retries[side]}`" class="tk-live-frame" :style="frameStyle" :src="sources[side]" :title="`Side ${side === 'a' ? 'A' : 'B'}: ${side === 'a' ? choice.sideA : choice.sideB}`" sandbox="allow-scripts allow-same-origin allow-popups" referrerpolicy="no-referrer" @load="loaded(side)"></iframe>
 					</div>
 				</figure>
 			</div>

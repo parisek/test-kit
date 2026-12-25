@@ -65,6 +65,7 @@ const STATE_WORD = { 'not-recorded': 'not recorded' };
 		<section v-else-if="view.missing" class="tk-state" data-state="loading" aria-busy="true"><span class="sr-only">Loading</span></section>
 		<template v-else>
 			<p v-if="view.title" class="tk-muted" data-title>{{ view.title }}</p>
+			<p v-if="view.liveHref" class="tk-open-live"><a :href="view.liveHref" data-open-live>Open in Live</a></p>
 			<!-- Above the result (R10.60): a reader meets the unread newer report before the class of the older one. -->
 			<p v-for="item in unread" :key="item.id" class="tk-notice" role="status" data-unread>The report of <span v-if="item.createdAt" class="tk-record" :title="item.createdAt">{{ clockTime(item.createdAt) }}</span><span v-else class="tk-record">{{ item.id }}</span> could not be read. This shows an older run.</p>
 			<p class="tk-muted tk-lead" data-last-finished>Results of {{ adjacent ? 'this report' : 'the last finished run' }} (<span class="tk-record" :title="view.generated">{{ clockTime(view.generated) }}</span>): <span class="tk-verdict" :data-status="view.view.status"><span class="tk-dot" aria-hidden="true"></span>{{ view.view.word }}</span><span v-if="view.view.incomplete" class="tk-incomplete" :title="view.view.incomplete"> incomplete</span>.<template v-if="running"> A run is running now: this shows the last finished run.</template></p>
@@ -162,7 +163,6 @@ const STATE_WORD = { 'not-recorded': 'not recorded' };
 					<p class="tk-muted" data-time-note>Time is measured on the machine of each run. Slower than usual is a change of time, never a verdict.</p>
 				</template>
 			</div>
-			<p class="tk-muted" data-later>Not built yet on this screen: "Open in Live". It arrives in a later step of the 2.0 viewer.</p>
 		</template>
 	</section>
 </template>

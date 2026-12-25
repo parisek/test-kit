@@ -3,6 +3,7 @@
 // of the selected type. Report data is untrusted: only text nodes, and links built by buildRoute from the route.
 import { computed, watch } from 'vue';
 import { artifactIndex } from '../../../src/report/classify.js';
+import { liveLinkOf } from '../state/live-link.js';
 import { EVIDENCE_NOTICES, EVIDENCE_TYPES, availabilityText, cellFacts, allowlistRows, evidenceTabsWithClass, checkList, resolveItem, sideNames, viewportRow } from '../state/evidence-model.js';
 import { MODE_LIST } from '../state/compare-model.js';
 import { buildRoute } from '../state/route.js';
@@ -18,6 +19,8 @@ watch(item, (value) => { if (value?.missing) emit('gone', EVIDENCE_NOTICES[value
 const row = computed(() => (item.value?.target ? viewportRow(report.value, item.value.target) : []));
 const tabs = computed(() => (item.value?.target ? evidenceTabsWithClass(report.value, item.value.target, item.value.viewportId) : []));
 const sides = computed(() => sideNames(report.value));
+// R10.75: "Open in Live" for the shown cell, built from ids of the report.
+const liveHref = computed(() => (item.value?.target ? liveLinkOf(report.value, item.value.target.id, item.value.viewportId) : null));
 // R10.27: why a cell has its state: the diagnostic of a failed cell and the availability of A and B.
 const facts = computed(() => (item.value?.target ? cellFacts(item.value.target, item.value.viewportId) : { error: null, availability: null }));
 // A subject report (one run) has no B side to name (as in 1.x).
@@ -50,6 +53,7 @@ const label = (id) => EVIDENCE_TYPES.find((type) => type.id === id)?.label ?? id
 			<h1>{{ title }}</h1>
 			<p v-if="item.target.path" class="tk-record tk-muted">{{ item.target.path }}</p>
 			<p v-if="itemHref"><a :href="itemHref" class="tk-layer-link" data-item-link>Open the {{ item.target.kind }}</a></p>
+			<p v-if="liveHref" class="tk-open-live"><a :href="liveHref" data-open-live>Open in Live</a></p>
 			<nav class="tk-viewports" aria-label="Viewports" data-viewports>
 				<template v-for="cell in row" :key="cell.id">
 					<a v-if="cell.present" :href="link(cell.id, item.artifact)" class="tk-filter" :aria-current="cell.id === item.viewportId ? 'true' : undefined" :data-viewport="cell.id">

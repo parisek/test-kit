@@ -22,6 +22,15 @@ const mountLive = ({ props = {}, ...options }) => mount(LiveView, { ...options, 
 function respond(body, ok = true) {
 	return vi.fn(async () => ({ ok, headers: { get: () => 'application/json' }, json: async () => body }));
 }
+// A page of a side in its frame: `start` sends the first message of the scroll script, and from then on the page answers
+// each load that the viewer asks about, as src/server/live-rules.js does. `silent` is a page without the script.
+function sidePage(frame, port) {
+	const source = frame.element.contentWindow;
+	const say = (data) => window.dispatchEvent(new MessageEvent('message', { origin: `http://127.0.0.1:${port}`, source, data }));
+	let runs = false;
+	vi.spyOn(source, 'postMessage').mockImplementation((data) => { if (runs && data.type === 'test-kit/live-load') say({ type: 'test-kit/live-ready', load: data.load }); });
+	return { say, start() { runs = true; say({ type: 'test-kit/live-ready' }); }, silent() { runs = false; } };
+}
 // The page with the panel setting of the store, as the App gives it.
 function mountStored(props, options) {
 	const { state, dispatch } = createViewer({ storage: window.localStorage, hash: '#live', ...options });
@@ -286,47 +295,90 @@ describe('the Live page (R10.17, R10.70, R10.71, R10.76)', () => {
 		wrapper.unmount();
 	});
 
-	it('says that the scroll does not sync when a frame does not answer the script (#468)', async () => {
-		vi.useFakeTimers();
-		history.replaceState(null, '', '/#live/home/local/production/desktop?layout=side-by-side&zoom=fit&show=a');
-		vi.stubGlobal('fetch', respond(index));
-		const wrapper = mountLive({ attachTo: document.body });
-		await flushPromises();
-		for (const frame of wrapper.findAll('iframe')) await frame.trigger('load');
-		vi.advanceTimersByTime(2100);
-		await flushPromises();
-		expect(wrapper.find('.tk-note').text()).toContain('the scroll does not sync');
-		wrapper.unmount();
-		vi.useRealTimers();
-	});
-
-	it('asks each load of a frame for its own ready message, and keeps the state of a side that stays', async () => {
+	it('shows "Side did not answer" 10 s after load without a ready message, keeps the frame and retries (R10.74)', async () => {
 		vi.useFakeTimers();
 		history.replaceState(null, '', '/#live/home/local/production/desktop?layout=side-by-side&zoom=fit&show=a');
 		vi.stubGlobal('fetch', respond({ ...index, sides: [...index.sides, { id: 'staging', origin: 'http://127.0.0.1:4103' }], targets: [{ id: 'home', paths: { local: '/', production: '/start', staging: '/' } }] }));
 		const wrapper = mountLive({ attachTo: document.body });
 		await flushPromises();
 		const [frameA, frameB] = wrapper.findAll('iframe');
-		const ready = (frame, port) => window.dispatchEvent(new MessageEvent('message', { origin: `http://127.0.0.1:${port}`, source: frame.element.contentWindow, data: { type: 'test-kit/live-ready' } }));
-		const note = async (ms) => { vi.advanceTimersByTime(ms); await flushPromises(); return wrapper.find('[data-live-blocked]').exists(); };
-		// The message comes before the load (side A) or just after it (side B).
-		ready(frameA, 4101);
+		// Side A runs the script: it answers its load.
+		sidePage(frameA, 4101).start();
+		await frameA.trigger('load');
+		await frameB.trigger('load');
+		vi.advanceTimersByTime(9900);
+		await flushPromises();
+		expect(wrapper.find('[data-live-unreachable]').exists()).toBe(false);
+		vi.advanceTimersByTime(200);
+		await flushPromises();
+		expect(wrapper.find('[data-live-unreachable=a]').exists()).toBe(false);
+		const state = wrapper.find('[data-live-unreachable=b]');
+		expect(state.text()).toContain('Side did not answer');
+		expect(state.text()).toContain('production · http://127.0.0.1:4102');
+		expect(state.text()).toContain('The side did not answer, or its page blocks the scroll script (a policy, a compressed body or a page that is not HTML).');
+		// The state says what is lost (R10.18 item 6). It takes the place of the notice of R10.17.
+		expect(state.find('[data-live-scroll-lost]').text()).toBe('The scroll does not sync.');
+		// The frame stays visible beside the state.
+		expect(wrapper.findAll('iframe')).toHaveLength(2);
+		expect(wrapper.text().match(/does not sync/g)).toHaveLength(1);
+		// Retry loads that frame again with the same src: a new frame element, no other request.
+		const calls = fetch.mock.calls.length;
+		await state.find('button').trigger('click');
+		const again = wrapper.findAll('iframe')[1];
+		// The button is gone: the focus is on the pane of that side.
+		expect(document.activeElement).toBe(wrapper.findAll('figure')[1].element);
+		expect(again.element).not.toBe(frameB.element);
+		expect(again.attributes('src')).toBe('http://127.0.0.1:4102/start');
+		expect(fetch.mock.calls.length).toBe(calls);
+		expect(wrapper.find('[data-live-unreachable=b]').exists()).toBe(false);
+		// A later ready message of that frame removes the state.
+		await again.trigger('load');
+		vi.advanceTimersByTime(10100);
+		await flushPromises();
+		expect(wrapper.find('[data-live-unreachable=b]').exists()).toBe(true);
+		sidePage(again, 4102).start();
+		await flushPromises();
+		expect(wrapper.find('[data-live-unreachable=b]').exists()).toBe(false);
+		// A change of side B keeps the ready state of the frame of side A, which stays (a new frame of B starts again).
+		// Side A loads again (a navigation inside its frame) and answers; then side B changes.
+		await frameA.trigger('load');
+		await wrapper.findAll('.tk-live-pickers select')[2].setValue('staging');
+		await flushPromises();
+		vi.advanceTimersByTime(10100);
+		await flushPromises();
+		expect(wrapper.find('[data-live-unreachable=a]').exists()).toBe(false);
+		wrapper.unmount();
+		vi.useRealTimers();
+	});
+
+	it('asks each load of a frame for its own ready message, and keeps the state of a side that stays (R10.74)', async () => {
+		vi.useFakeTimers();
+		history.replaceState(null, '', '/#live/home/local/production/desktop?layout=side-by-side&zoom=fit&show=a');
+		vi.stubGlobal('fetch', respond({ ...index, sides: [...index.sides, { id: 'staging', origin: 'http://127.0.0.1:4103' }], targets: [{ id: 'home', paths: { local: '/', production: '/start', staging: '/' } }] }));
+		const wrapper = mountLive({ attachTo: document.body });
+		await flushPromises();
+		const [frameA, frameB] = wrapper.findAll('iframe');
+		const pageA = sidePage(frameA, 4101), pageB = sidePage(frameB, 4102);
+		const note = async (ms) => { vi.advanceTimersByTime(ms); await flushPromises(); return wrapper.find('[data-live-unreachable]').exists(); };
+		// The first message comes before the load (side A) or just after it (side B).
+		pageA.start();
 		await frameA.trigger('load');
 		await frameB.trigger('load');
 		vi.advanceTimersByTime(50);
-		ready(frameB, 4102);
+		pageB.start();
 		expect(await note(15000)).toBe(false);
 		// The person opens a page inside frame A, and that page does not answer.
+		pageA.silent();
 		await frameA.trigger('load');
 		expect(await note(15000)).toBe(true);
 		// A new side B says nothing about side A, whose frame stays.
 		await wrapper.findAll('.tk-live-pickers select')[2].setValue('staging');
 		await flushPromises();
-		ready(wrapper.findAll('iframe')[1], 4103);
+		sidePage(wrapper.findAll('iframe')[1], 4103).start();
 		await wrapper.findAll('iframe')[1].trigger('load');
 		expect(await note(15000)).toBe(true);
-		// The next page of frame A answers before its load: the note goes away and stays away.
-		ready(frameA, 4101);
+		// The next page of frame A starts: the note goes away and stays away.
+		pageA.start();
 		expect(await note(100)).toBe(false);
 		await frameA.trigger('load');
 		expect(await note(15000)).toBe(false);
@@ -334,24 +386,59 @@ describe('the Live page (R10.17, R10.70, R10.71, R10.76)', () => {
 		vi.useRealTimers();
 	});
 
-	it('counts the ready message of a page that follows within a moment of the load before it', async () => {
+	it('names the side that did not answer when the swap layout hides it (R10.74)', async () => {
+		vi.useFakeTimers();
+		vi.stubGlobal('fetch', respond(index));
+		const wrapper = mountLive({ attachTo: document.body });
+		await flushPromises();
+		await wrapper.findAll('iframe')[1].trigger('load');
+		vi.advanceTimersByTime(10100);
+		await flushPromises();
+		expect(wrapper.find('[data-live-other-unreachable]').text()).toBe('Side B did not answer. Swap sides to see its state.');
+		document.body.dispatchEvent(new KeyboardEvent('keydown', { key: ' ', bubbles: true }));
+		await flushPromises();
+		expect(wrapper.find('[data-live-other-unreachable]').exists()).toBe(false);
+		expect(wrapper.find('[data-live-unreachable=b]').isVisible()).toBe(true);
+		expect(wrapper.find('[data-live-unreachable=b] [data-live-scroll-lost]').text()).toBe('A swap does not carry the scroll position.');
+		// Retry puts the focus on the pane; a swap takes it to the other pane, not to the page.
+		await wrapper.find('[data-live-unreachable=b] button').trigger('click');
+		expect(document.activeElement).toBe(wrapper.findAll('figure')[1].element);
+		document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: ' ', bubbles: true }));
+		await flushPromises();
+		expect(document.activeElement).toBe(wrapper.findAll('figure')[0].element);
+		wrapper.unmount();
+		vi.useRealTimers();
+	});
+
+	it('counts an answer only for the load that asked (R10.74, R10.18 item 6)', async () => {
 		vi.useFakeTimers();
 		vi.stubGlobal('fetch', respond(index));
 		const wrapper = mountLive({ attachTo: document.body });
 		await flushPromises();
 		const frame = wrapper.findAll('iframe')[0];
-		const ready = () => window.dispatchEvent(new MessageEvent('message', { origin: 'http://127.0.0.1:4101', source: frame.element.contentWindow, data: { type: 'test-kit/live-ready' } }));
-		// Each page answers, before its load or just after it, and sends the person on at once.
-		for (const before of [true, false, true, true]) {
-			if (before) ready();
-			await frame.trigger('load');
-			vi.advanceTimersByTime(20);
-			if (!before) ready();
-			vi.advanceTimersByTime(20);
-		}
-		vi.advanceTimersByTime(15000);
-		await flushPromises();
-		expect(wrapper.find('[data-live-blocked]').exists()).toBe(false);
+		const page = sidePage(frame, 4101);
+		const blockedAfter = async (ms) => { vi.advanceTimersByTime(ms); await flushPromises(); return wrapper.find('[data-live-unreachable=a]').exists(); };
+		// A page without the script sends the person on within 10 s: the next page answers, so no state shows.
+		await frame.trigger('load');
+		expect(await blockedAfter(3000)).toBe(false);
+		page.start();
+		expect(await blockedAfter(50)).toBe(false);
+		await frame.trigger('load');
+		expect(await blockedAfter(15000)).toBe(false);
+		// The next page is silent. A late answer or a late first message of the page before it does not count for its load.
+		page.silent();
+		await frame.trigger('load');
+		page.say({ type: 'test-kit/live-ready', load: 2 });
+		expect(await blockedAfter(9900)).toBe(false);
+		expect(await blockedAfter(200)).toBe(true);
+		// The focus on Retry moves to the pane when the state goes away.
+		wrapper.find('[data-live-unreachable=a] button').element.focus();
+		page.say({ type: 'test-kit/live-ready', load: 3 });
+		expect(await blockedAfter(0)).toBe(false);
+		expect(document.activeElement).toBe(wrapper.findAll('figure')[0].element);
+		page.say({ type: 'test-kit/live-ready' });
+		await frame.trigger('load');
+		expect(await blockedAfter(10100)).toBe(true);
 		wrapper.unmount();
 		vi.useRealTimers();
 	});
@@ -377,6 +464,16 @@ describe('the Live page (R10.17, R10.70, R10.71, R10.76)', () => {
 		swap();
 		expect(toB).toHaveBeenLastCalledWith({ type: 'test-kit/live-scroll-to', ratio: 0 }, 'http://127.0.0.1:4102');
 		expect(toA).toHaveBeenCalled();
+		swap();
+		// The first message of a page can come just after its load. It does not stand for the next page.
+		const load = () => toA.mock.calls.map(([data]) => data).findLast((data) => data.type === 'test-kit/live-load').load;
+		await wrapper.findAll('iframe')[0].trigger('load');
+		say({ type: 'test-kit/live-ready' });
+		say({ type: 'test-kit/live-ready', load: load() });
+		say({ type: 'test-kit/live-scroll', ratio: 0.9 });
+		await wrapper.findAll('iframe')[0].trigger('load');
+		swap();
+		expect(toB).toHaveBeenLastCalledWith({ type: 'test-kit/live-scroll-to', ratio: 0 }, 'http://127.0.0.1:4102');
 		wrapper.unmount();
 	});
 
@@ -409,10 +506,11 @@ describe('the Live page (R10.17, R10.70, R10.71, R10.76)', () => {
 		const load = (side) => wrapper.findAll('iframe')[side === 'a' ? 0 : 1].trigger('load');
 		const swap = () => document.body.dispatchEvent(new KeyboardEvent('keydown', { key: ' ', bubbles: true }));
 		const ratios = (side) => to[side].mock.calls.map(([data]) => data).filter((data) => data.type === 'test-kit/live-scroll-to').map((data) => data.ratio);
-		const arrive = async (side) => { say(side, { type: 'test-kit/live-ready' }); await load(side); };
+		const answer = (side) => say(side, { type: 'test-kit/live-ready', load: to[side].mock.calls.map(([data]) => data).findLast((data) => data.type === 'test-kit/live-load').load });
+		const arrive = async (side) => { say(side, { type: 'test-kit/live-ready' }); await load(side); answer(side); };
 		await arrive('a');
 		say('a', { type: 'test-kit/live-scroll', ratio: 0.6 });
-		// Side B has no listener yet, so the first message can be lost. Its load sends the ratio again, once.
+		// Side B has no listener yet, so the first message can be lost. Its answer to the load brings the ratio again, once.
 		swap();
 		expect(ratios('b')).toEqual([0.6]);
 		// A swap back before that keeps the position of side A.
@@ -430,6 +528,7 @@ describe('the Live page (R10.17, R10.70, R10.71, R10.76)', () => {
 		say('b', { type: 'test-kit/live-scroll', ratio: 0.2 });
 		const before = ratios('b').length;
 		await load('b');
+		answer('b');
 		expect(ratios('b')).toHaveLength(before);
 		wrapper.unmount();
 	});
@@ -447,6 +546,7 @@ describe('the Live page (R10.17, R10.70, R10.71, R10.76)', () => {
 		say('http://127.0.0.1:4101', a.contentWindow, { type: 'test-kit/live-scroll', ratio: 0.3 });
 		say('http://127.0.0.1:4102', b.contentWindow, { type: 'test-kit/live-ready' });
 		await wrapper.findAll('iframe')[1].trigger('load');
+		say('http://127.0.0.1:4102', b.contentWindow, { type: 'test-kit/live-ready', load: 1 });
 		expect(ratios(toB)).toEqual([0.3, 0.3]);
 		say('http://127.0.0.1:4102', b.contentWindow, { type: 'test-kit/live-scroll', ratio: 0.3 });
 		expect(ratios(toA)).toEqual([]);

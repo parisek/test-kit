@@ -118,7 +118,13 @@ export function resolveLive(parsed, index) {
 // `height` is the frame height (#469). An omitted value is `viewport`.
 // Two sides without a common target leave the target empty (`#live//a/b/desktop?...`): the link keeps the picked sides, the
 // viewport and the view settings, and the parser reads an empty part as an omitted one (R10.17 item 5).
-export function buildLiveHash({ targetId, sideA, sideB, viewportId, layout, zoom, show, sync = 'on', height = 'viewport' }) {
+// `path: true` builds the path part only, for a link into the Live page (R10.75): side B may be null and is then left
+// out (`#live/<target>/<side A>//<viewport>`), and an id that fails gives null.
+export function buildLiveHash({ targetId, sideA, sideB, viewportId, layout, zoom, show, sync = 'on', height = 'viewport' }, { path = false } = {}) {
+	if (path) {
+		if (![targetId, sideA, viewportId].every(validId) || (sideB !== null && !validId(sideB))) return null;
+		return `#live/${encodeURIComponent(targetId)}/${encodeURIComponent(sideA)}/${sideB === null ? '' : encodeURIComponent(sideB)}/${encodeURIComponent(viewportId)}`;
+	}
 	const ids = [targetId, sideA, sideB, viewportId];
 	if (!(targetId === null || validId(targetId)) || !ids.slice(1).every(validId) || !LAYOUTS.includes(layout) || !ZOOMS.includes(zoom) || !SHOWS.includes(show) || !SYNCS.includes(sync) || !HEIGHTS.includes(height)) return '#live';
 	return `#live/${ids.map((id) => encodeURIComponent(id ?? '')).join('/')}?layout=${layout}&zoom=${zoom}&show=${show}&sync=${sync}&height=${height}`;
@@ -211,4 +217,20 @@ export function syncSettle(guard, ratios, now) {
 		}
 	}
 	return { guard: next, post };
+}
+
+// R10.75: "Open in Live" of Evidence and Page. The Live link of one cell of a report: side A is the side of the run
+// of `pair.aRunId`, side B the side of the run of `pair.bRunId`. When the two are the same side (a pair of `before`
+// and `after`), or the report is a subject report, side B is left out and the Live page takes the first side that is
+// not side A (R10.17 item 5). A design side is not offered (R5.5): the browser side of that pair is then side A, and a
+// pair of two design sides has no link. Returns null when an id fails `validId`.
+export function liveLinkOf(report, targetId, viewportId) {
+	const runOf = (runId) => (typeof runId === 'string' ? report?.runs?.find((run) => run.id === runId) ?? null : null);
+	const isDesign = (run) => run?.settings?.sides?.[run.side]?.kind === 'design';
+	const runs = report?.pair ? [runOf(report.pair.aRunId), runOf(report.pair.bRunId)] : [runOf(report?.subject?.runId)];
+	const sides = runs.filter((run) => !isDesign(run)).map((run) => run?.side ?? null);
+	const [sideA, sideB = null] = sides;
+	// A side that the report does not name in a usable form gives no link: Live must not show another side in its place.
+	if (!sides.length || !sides.every(validId)) return null;
+	return buildLiveHash({ targetId, sideA, sideB: sideB !== sideA ? sideB : null, viewportId }, { path: true });
 }

@@ -286,6 +286,14 @@ button.tk-tab[aria-selected=true] { color: var(--ui-text); border-bottom-color: 
 	/* Above the frames, a long list scrolls in its own box, so the frames stay near. */
 	.tk-live-panel { max-height: 40vh; }
 }
+/* R10.75: "Open in Live" of Evidence and Page, with the underline of the 1.x link. */
+.tk-open-live a { color: var(--ui-text); text-decoration: underline; }
+.tk-open-live { margin: 8px 0; font-size: 0.8125rem; font-weight: 500; }
+@media (pointer: coarse) { .tk-open-live a { display: inline-flex; align-items: center; min-height: 2.75rem; min-width: 2.75rem; } }
+/* R10.74, R10.27 "side not reachable": beside the frame, which stays visible. */
+.tk-live-state { box-sizing: border-box; width: 0; min-width: min(100%, 75ch, calc(100vw - 4rem)); margin: 0 0 8px; padding: 8px 16px; border: 1px solid var(--ui-border); border-radius: 0.25rem; background: var(--ui-surface); overflow-wrap: anywhere; }
+.tk-live-state h2 { font-size: 1.125rem; font-weight: 600; margin: 0 0 4px; }
+.tk-live-state p { font-size: 0.9375rem; margin: 0 0 8px; }
 
 /* Site layers (R10.80 to R10.86): the rows, the measure bar and the ratio scale of DESIGN.md. */
 .tk-layer h2 { margin: 24px 0 8px; }

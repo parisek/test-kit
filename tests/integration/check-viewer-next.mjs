@@ -68,17 +68,18 @@ const ATLAS_REPORT = (() => {
 	return JSON.stringify(report);
 })();
 // R10.70: /live/ serves the build with a live.json of two side servers, as `serve --live` does. Each side page sends
-// the ready message of the scroll script (R10.18 item 6), so no side reads as not answering.
-const sidePage = (name) => `<!doctype html><title>${name}</title><body style="margin:0"><div style="height:3000px">${name}</div><script>parent.postMessage({ type: 'test-kit/live-ready' }, '*');</script>`;
+// the ready messages of the scroll script (R10.18 item 6), so no side reads as not answering.
+const sidePage = (name) => `<!doctype html><title>${name}</title><body style="margin:0"><div style="height:3000px">${name}</div><script>const say = (more) => parent.postMessage({ type: 'test-kit/live-ready', ...more }, '*'); addEventListener('message', (event) => { if (event.data?.type === 'test-kit/live-load') say({ load: event.data.load }); }); say();</script>`;
 // The third side has an id of 150 characters: it must wrap, not scroll the page (R10.22).
-const sides = await Promise.all(['local', 'production', `s${'x'.repeat(149)}`].map(async (name) => {
-	const side = createServer((req, res) => { res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' }); res.end(sidePage(name)); });
+// The side `quiet` sends no ready message: after 10 s the page shows "Side did not answer" (R10.74).
+const sides = await Promise.all(['local', 'production', `s${'x'.repeat(149)}`, 'quiet'].map(async (name) => {
+	const side = createServer((req, res) => { res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' }); res.end(name === 'quiet' ? '<!doctype html><title>quiet</title><p>quiet</p>' : sidePage(name)); });
 	await new Promise((ok) => side.listen(0, '127.0.0.1', ok));
 	return { name, server: side, origin: `http://127.0.0.1:${side.address().port}` };
 }));
 const LIVE = JSON.stringify({
 	sides: sides.map(({ name, origin }) => ({ id: name, origin })),
-	targets: [{ id: 'home', paths: { local: '/', production: '/start', [sides[2].name]: '/' } }],
+	targets: [{ id: 'home', paths: { local: '/', production: '/start', [sides[2].name]: '/', quiet: '/' } }],
 	viewports: [{ id: 'desktop', width: 1440, height: 900 }, { id: 'mobile', width: 390, height: 844 }],
 });
 const LIVE_CSP = `${CSP}; frame-src ${sides.map(({ origin }) => origin).join(' ')}`;
@@ -252,6 +253,7 @@ try {
 		await page.waitForFunction(() => [...document.querySelectorAll('[data-evidence=screenshot] img')].every((img) => img.complete && img.naturalWidth > 0));
 		assert.deepEqual((await page.locator('[data-tab]').allTextContents()).map((text) => text.split(/\s·\s/)[0]), ['Visual', 'Content']);
 		assert.equal(await page.locator('[data-caption]').textContent(), 'A = local (before) · B = local (after) · 1440 × 3000 px', 'the caption names both sides and the size (R10.31)');
+		assert.equal(await page.locator('[data-open-live]').getAttribute('href'), '#live/home/local//desktop', 'Evidence has Open in Live (R10.75)');
 		// Sync scroll: the B frame follows the A frame at the same ratio of its height.
 		await page.locator('[data-side=a] .tk-frame').evaluate((frame) => { frame.scrollTop = (frame.scrollHeight - frame.clientHeight) / 2; });
 		await page.waitForFunction(() => {
@@ -413,6 +415,8 @@ try {
 		});
 		await page.goto(`${url}atlas/#page/home`);
 		await page.waitForSelector('[data-screen=page] [data-tabs]');
+		// R10.75: both runs of the fixture are on side local, so the link leaves out side B.
+		assert.equal(await page.locator('[data-open-live]').getAttribute('href'), '#live/home/local//desktop', 'Page has Open in Live (R10.75)');
 		assert.equal(await page.locator('[data-unread]').count(), 1, 'Page names the newer report that it could not read (R10.60)');
 		for (const name of ['structure', 'tests', 'history']) {
 			await page.click(`[data-tab=${name}]`);
@@ -494,8 +498,15 @@ try {
 		assert.deepEqual(await page.locator('[data-path] a').allTextContents(), ['Live'], 'the path of the Live page is "Live" (R10.70)');
 		assert.deepEqual(await page.locator('iframe').evaluateAll((frames) => frames.map((frame) => frame.getAttribute('src'))), [`${sides[0].origin}/`, `${sides[1].origin}/start`]);
 		await page.frameLocator('iframe >> nth=1').locator('body').waitFor();
-		await page.waitForTimeout(2500);
-		assert.equal(await page.locator('[data-live-blocked]').count(), 0, `both sides answer the scroll script at ${width} px`);
+		// R10.74: the state comes 10 s after the load, so the clock of a page of its own goes past that limit.
+		const timed = await browser.newPage({ viewport: { width, height: 800 } });
+		await timed.clock.install();
+		await timed.goto(`${url}live/#live/home/local/production/desktop?layout=side-by-side`);
+		for (const n of [0, 1]) await timed.frameLocator(`iframe >> nth=${n}`).locator('body').waitFor();
+		await timed.waitForLoadState('load');
+		await timed.clock.runFor(10500);
+		assert.equal(await timed.locator('[data-live-unreachable]').count(), 0, `both sides answer the scroll script at ${width} px`);
+		await timed.close();
 		// A side page that scrolls to its own element moves inside its frame; the frame stays at the corner of its box (R10.17 item 3).
 		await page.frameLocator('iframe >> nth=0').locator('body').evaluate((body) => {
 			const mark = document.createElement('i');
@@ -529,6 +540,26 @@ try {
 		await page.goBack();
 		await page.waitForSelector('[data-live-sentence]');
 		assert.ok((await page.evaluate(() => location.hash)).startsWith('#live/'), `Back returns to Live at ${width} px`);
+		if (width === 1440) {
+			// R10.74: the quiet side shows its state 10 s after its load, beside its frame, with a Retry that keeps the src.
+			await page.goto(`${url}live/#live/home/local/quiet/desktop?layout=side-by-side`);
+			await page.waitForSelector('[data-live-unreachable=b]', { timeout: 15000 });
+			assert.equal(await page.locator('[data-live-unreachable=a]').count(), 0, 'a side that answers shows no state (R10.74)');
+			assert.match(await page.locator('[data-live-unreachable=b]').textContent(), /Side did not answer/);
+			assert.equal(await page.locator('iframe').count(), 2, 'the frame stays visible beside the state (R10.74)');
+			// The state wraps in its pane: the stage does not grow (R10.22, R10.27).
+			for (const narrowWidth of [1440, 390]) {
+				await page.setViewportSize({ width: narrowWidth, height: 800 });
+				// The frames follow the window in the next frames (a ResizeObserver), so wait for that; the assertion then names the width.
+				await page.waitForFunction(() => { const stage = document.querySelector('.tk-live-stage'); return stage.scrollWidth <= stage.clientWidth; }, null, { timeout: 5000 }).catch(() => {});
+				const stateOver = await page.locator('.tk-live-stage').evaluate((stage) => stage.scrollWidth - stage.clientWidth);
+				assert.ok(stateOver <= 0, `the state of a side keeps the stage width at ${narrowWidth} px, got ${stateOver}`);
+			}
+			await page.setViewportSize({ width: 1440, height: 800 });
+			await page.click('[data-live-unreachable=b] button');
+			await page.waitForSelector('[data-live-unreachable=b]', { state: 'detached' });
+			assert.equal(await page.locator('iframe').nth(1).getAttribute('src'), `${sides[3].origin}/`, 'Retry keeps the src (R10.74)');
+		}
 		assert.deepEqual(await page.evaluate(() => window.__violations), [], `no CSP violation on Live at ${width} px`);
 		await page.close();
 	}
