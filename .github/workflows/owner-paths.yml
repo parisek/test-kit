@@ -49,38 +49,49 @@ jobs:
           FORK: ${{ github.event.pull_request.head.repo.full_name != github.repository }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
-          # Read the pull request from the API, not from the event: events can overlap, and a re-run has an old event.
-          # Read it again after the write. So the run that writes last has checked the newest base, body and labels.
-          # A run that fails tries to set `error`, so its old result does not stay over a newer one.
-          post() { gh api "repos/$REPO/statuses/$HEAD_SHA" -f context="$CONTEXT" -f state="$1" -f description="$2" -f target_url="$RUN_URL" > /dev/null; }
-          trap '[ "$?" -eq 0 ] || [ "$FORK" = true ] || post error "The check did not finish. Re-run the job $CONTEXT." || true' EXIT
+          # GitHub keeps one status of a name for a commit, and open pull requests can share a head. So the status answers for
+          # all of them: it is `success` only when none waits. One that is closed or has a newer head does not count.
+          # Read them from the API, not from the event: events can overlap, and a re-run has an old event.
+          # Read them again after the write. So the run that writes last has checked the newest base, body and labels.
+          # A run that fails or is cancelled tries to set `error`, so its old result does not stay over a newer one.
+          post() { gh api "repos/$REPO/statuses/$HEAD_SHA" -f context="$CONTEXT" -f state="$1" -f description="${2:0:140}" -f target_url="$RUN_URL" > /dev/null; }
+          finished=
+          trap '[ -n "$finished" ] || [ "$FORK" = true ] || post error "The check did not finish. Re-run the job $CONTEXT." || true' EXIT
+          fields='{ number, state: (if .head.sha == env.HEAD_SHA then .state else "moved" end), base: .base.sha, body: (.body // ""), labels: [.labels[].name] }'
           seen=
           while :; do
-            now=$(gh api "repos/$REPO/pulls/$NUMBER" --jq '{ base: .base.sha, body: (.body // ""), labels: [.labels[].name] }')
-            [ -n "$now" ] || { echo "::error::The API gave no pull request."; exit 1; }
+            own=$(gh api "repos/$REPO/pulls/$NUMBER" --jq "$fields")
+            others=$(gh api "repos/$REPO/pulls?state=open&per_page=100" --paginate --jq "[.[] | select(.head.sha == env.HEAD_SHA and .number != (env.NUMBER | tonumber)) | $fields]")
+            if [ -z "$own" ] || [ -z "$others" ]; then echo "::error::The API gave no pull request."; exit 1; fi
+            # One line for each open pull request with this head, or for this one when there is none.
+            now=$(jq -cs 'flatten | ((map(select(.state == "open")) | select(. != [])) // .) | sort_by(.number) | .[]' <<<"$own$others")
             [ "$now" != "$seen" ] || break
             seen=$now
-            BASE_SHA=$(jq -r '.base' <<<"$now")
-            git cat-file -e "$BASE_SHA^{commit}" 2>/dev/null || git fetch --quiet origin "$BASE_SHA"
-            # The base branch must hold each file. A missing file fails the job; the pull request never supplies its own copy (issue #553).
-            mkdir -p "$RUNNER_TEMP/scripts/process"
-            for file in tier3-gate.mjs pr-fields.mjs records.mjs check-owner-paths.mjs owner-paths.txt; do
-              git show "$BASE_SHA:scripts/process/$file" > "$RUNNER_TEMP/scripts/process/$file" || { echo "::error::The base branch has no scripts/process/$file."; exit 1; }
-            done
-            jq -j '.body' <<<"$now" > "$RUNNER_TEMP/body.md"
-            labels=$(jq -r '.labels | join(",")' <<<"$now")
-            code=0
-            output=$(env -u GH_TOKEN node "$RUNNER_TEMP/scripts/process/$CHECK" --body "$RUNNER_TEMP/body.md" --base "$BASE_SHA" --head "$HEAD_SHA" --labels "$labels") || code=$?
-            printf '%s\n' "$output"
-            if [ "$code" -eq 0 ]; then
-              state=success text='The owner approved this change, or it needs no approval.'
-            elif [ "$code" -eq 1 ] && grep -qF 'The owner can allow it with the label owner-approved.' <<<"$output"; then
-              state=pending text='Waits for the owner: label owner-approved.'
-            else
-              echo "::error::$CHECK did not finish (exit $code)."
-              exit 1
-            fi
+            waits=
+            while IFS= read -r pull <&3; do
+              number=$(jq -r '.number' <<<"$pull")
+              BASE_SHA=$(jq -r '.base' <<<"$pull")
+              git cat-file -e "$BASE_SHA^{commit}" 2>/dev/null || git fetch --quiet origin "$BASE_SHA"
+              # The base branch must hold each file. A missing file fails the job; the pull request never supplies its own copy (issue #553).
+              mkdir -p "$RUNNER_TEMP/scripts/process"
+              for file in tier3-gate.mjs pr-fields.mjs records.mjs check-owner-paths.mjs owner-paths.txt; do
+                git show "$BASE_SHA:scripts/process/$file" > "$RUNNER_TEMP/scripts/process/$file" || { echo "::error::The base branch has no scripts/process/$file (pull request #$number)."; exit 1; }
+              done
+              jq -j '.body' <<<"$pull" > "$RUNNER_TEMP/body.md"
+              labels=$(jq -r '.labels | join(",")' <<<"$pull")
+              code=0
+              output=$(env -u GH_TOKEN node "$RUNNER_TEMP/scripts/process/$CHECK" --body "$RUNNER_TEMP/body.md" --base "$BASE_SHA" --head "$HEAD_SHA" --labels "$labels") || code=$?
+              printf '#%s: %s\n' "$number" "$output"
+              if [ "$code" -eq 1 ] && grep -qF 'The owner can allow it with the label owner-approved.' <<<"$output"; then
+                waits="$waits #$number"
+              elif [ "$code" -ne 0 ]; then
+                echo "::error::$CHECK did not finish for #$number (exit $code)."
+                exit 1
+              fi
+            done 3<<<"$now"
             # The token of a fork cannot write a status. The job alone decides there, so a missing label fails it.
-            [ "$FORK" != true ] || exit "$code"
-            post "$state" "$text"
+            if [ "$FORK" = true ]; then [ -z "$waits" ] || exit 1; exit 0; fi
+            if [ -z "$waits" ]; then post success 'The owner approved this change, or it needs no approval.'
+            else post pending "Waits for the owner: label owner-approved on$waits."; fi
           done
+          finished=true

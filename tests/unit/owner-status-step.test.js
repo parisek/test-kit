@@ -61,37 +61,50 @@ function moveBase(dir, repo) {
 	return git('rev-parse', 'HEAD');
 }
 
-// pulls: the answers of the pull request API, one for each read. The last one repeats. onLayer: the base is the layer.
-// fail: 'write' fails each write, 'read N' fails the read N, 'empty' answers a read with nothing.
-function run(t, context, { pulls, fail, fork = false, ...setup }) {
-	const { dir, repo, shas } = repository(t, { ...setup, layered: pulls.some((pull) => pull.onLayer) });
+// pulls: the answers of the pull request API for #7, one for each read. The last one repeats. onLayer: the base is the layer.
+// others: the lists of the other open pull requests, one for each read. The list of the API holds #7 too. page2: it is on the second page.
+// fail: 'write' fails each write, 'read N' fails the read N of #7, 'cancel N' stops the step during it, 'list' fails the list, 'empty' and 'empty list' answer with nothing.
+function run(t, context, { pulls, others = [[]], fail = '', fork = false, ...setup }) {
+	const { dir, repo, shas } = repository(t, { ...setup, layered: [...pulls, ...others.flat()].some((pull) => pull.onLayer) });
 	if (pulls.some((pull) => pull.base === 'moved')) shas.moved = moveBase(dir, repo);
-	pulls.forEach((pull, i) => writeFileSync(join(dir, `pull-${i + 1}.json`), JSON.stringify({
-		base: { sha: shas[pull.base] ?? pull.base ?? (pull.onLayer ? shas.layer : shas.base) }, body: pull.body ?? '- Tier (1, 2 or 3): 2', labels: (pull.labels ?? []).map((name) => ({ name })),
-	})));
+	const answer = ({ number = 7, state = 'open', head = shas.head, body = '- Tier (1, 2 or 3): 2', labels = [], base, onLayer }) => ({
+		number, state, head: { sha: head }, base: { sha: shas[base] ?? base ?? (onLayer ? shas.layer : shas.base) }, body, labels: labels.map((name) => ({ name })),
+	});
+	pulls.forEach((pull, i) => writeFileSync(join(dir, `pull-${i + 1}.json`), JSON.stringify(answer(pull))));
+	others.forEach((list, i) => writeFileSync(join(dir, `list-${i + 1}.json`), JSON.stringify([[answer(pulls[0]), ...list.filter((pull) => !pull.page2).map(answer)], list.filter((pull) => pull.page2).map(answer)])));
 	writeFileSync(join(dir, 'bin/gh'), `#!/usr/bin/env bash
 set -euo pipefail
 cd ${JSON.stringify(dir)}
-if [[ $2 == repos/o/r/pulls/7 && ${JSON.stringify(fail ?? '')} == empty ]]; then exit 0; fi
+fail=${JSON.stringify(fail)}
+filter="\${@: -1}"
+if [[ $2 == repos/o/r/pulls/7 && $fail == empty || $2 == *state=open* && $fail == 'empty list' ]]; then exit 0; fi
 n=$(( $(cat reads 2>/dev/null || echo 0) + 1 ))
-if [[ $2 == repos/o/r/pulls/7 && ${JSON.stringify(fail ?? '')} != "read $n" ]]; then
+if [[ $2 == repos/o/r/pulls/7 && $fail != "read $n" ]]; then
 	echo "$n" > reads
+	[[ $fail != "cancel $n" ]] || kill -TERM "$STEP_PID"
 	[ -f "pull-$n.json" ] || n=${pulls.length}
-	jq -c "$4" "pull-$n.json"
-elif [[ $2 == repos/o/r/statuses/${shas.head} && ${JSON.stringify(fail ?? '')} != write ]]; then
+	jq -c "$filter" "pull-$n.json"
+elif [[ $2 == 'repos/o/r/pulls?state=open&per_page=100' && $fail != list ]]; then
+	n=$(cat reads)
+	[ -f "list-$n.json" ] || n=${others.length}
+	pages='.[0]'
+	[[ " $* " != *' --paginate '* ]] || pages='.[]'
+	jq -c "$pages | $filter" "list-$n.json"
+elif [[ $2 == repos/o/r/statuses/${shas.head} && $fail != write ]]; then
 	printf '%s\\n' "$@" | grep -E '^(context|state)=' | cut -d= -f2 | paste -sd ' ' - >> posts
+	printf '%s\\n' "$@" | sed -n 's/^description=//p' >> texts
 else echo "gh: HTTP 502" >&2; exit 1; fi
 `);
 	chmodSync(join(dir, 'bin/gh'), 0o755);
-	const result = spawnSync('bash', ['--noprofile', '--norc', '-eo', 'pipefail', '-c', scriptOf(JOBS[context])], {
+	const result = spawnSync('bash', ['--noprofile', '--norc', '-eo', 'pipefail', '-c', `export STEP_PID=$$\n${scriptOf(JOBS[context])}`], {
 		cwd: repo, encoding: 'utf8',
 		env: {
 			PATH: `${join(dir, 'bin')}:${process.env.PATH}`, HOME: dir, RUNNER_TEMP: join(dir, 'temp'), GH_TOKEN: 'x', REPO: 'o/r', NUMBER: '7', HEAD_SHA: shas.head,
 			RUN_URL: 'https://example.com', FORK: String(fork), CONTEXT: envOf(JOBS[context], 'CONTEXT'), CHECK: envOf(JOBS[context], 'CHECK'),
 		},
 	});
-	const posts = existsSync(join(dir, 'posts')) ? readFileSync(join(dir, 'posts'), 'utf8').trim().split('\n') : [];
-	return { code: result.status, posts, log: result.stdout + result.stderr };
+	const [posts, texts] = ['posts', 'texts'].map((name) => existsSync(join(dir, name)) ? readFileSync(join(dir, name), 'utf8').trim().split('\n') : []);
+	return { code: result.status, posts, texts, log: result.stdout + result.stderr };
 }
 // The states that a run writes, when the job passes.
 function states(t, context, setup) {
@@ -121,10 +134,45 @@ test('the owner label turns both green', options, (t) => {
 test('a label, a body or a base that changes during the run is seen after the write', options, (t) => {
 	for (const context of Object.keys(JOBS)) {
 		assert.deepEqual(states(t, context, { pulls: [{ labels: ['owner-approved'] }, {}], file: 'AGENTS.md' }), ['success', 'pending']);
+		assert.deepEqual(states(t, context, { pulls: [{}, { labels: ['owner-approved'] }], file: 'AGENTS.md' }), ['pending', 'success']);
 		// The base moves from a lower layer to main, so the owner path of the layer now belongs to this pull request.
 		assert.deepEqual(states(t, context, { pulls: [{ onLayer: true }, {}] }), ['success', 'pending']);
 	}
 	assert.deepEqual(states(t, 'tier-3-gate', { pulls: [{}, { body: tier3 }] }), ['success', 'pending']);
+});
+
+test('open pull requests with the same head share the status: it is green only when none waits', options, (t) => {
+	// #7 is on a layer, so only #8 brings the owner path of the layer to main.
+	const own = { onLayer: true };
+	const waiting = { number: 8 };
+	for (const context of Object.keys(JOBS)) {
+		assert.deepEqual(states(t, context, { pulls: [own], others: [[waiting]] }), ['pending']);
+		assert.deepEqual(states(t, context, { pulls: [own], others: [[{ ...waiting, labels: ['owner-approved'] }]] }), ['success']);
+		assert.deepEqual(states(t, context, { pulls: [own], others: [[{ ...waiting, head: 'a'.repeat(40) }]] }), ['success'], 'another head');
+		assert.deepEqual(states(t, context, { pulls: [own], others: [[], [waiting]] }), ['success', 'pending'], 'it arrives during the run');
+		assert.deepEqual(states(t, context, { pulls: [own], others: [[{ ...waiting, page2: true }]] }), ['pending'], 'the second page of the list');
+		const { texts } = run(t, context, { pulls: [{}], others: [[{ number: 9, ...own }, waiting]] });
+		assert.deepEqual(texts, ['Waits for the owner: label owner-approved on #7 #8.']);
+	}
+	assert.deepEqual(states(t, 'tier-3-gate', { pulls: [{}], others: [[{ number: 8, body: tier3 }]] }), ['pending']);
+});
+
+test('the text of the status fits the limit of GitHub', options, (t) => {
+	const { code, texts } = run(t, 'owner-paths', { pulls: [{}], others: [Array.from({ length: 6 }, (_, i) => ({ number: 1e15 + i }))], file: 'AGENTS.md' });
+	assert.equal(code, 0);
+	assert.equal(texts[0].length, 140);
+});
+
+test('a pull request that is closed or has a newer head does not hold an open one', options, (t) => {
+	for (const context of Object.keys(JOBS)) {
+		for (const pull of [{ state: 'closed' }, { head: 'b'.repeat(40) }]) {
+			const gone = { pulls: [pull], file: 'AGENTS.md' };
+			assert.deepEqual(states(t, context, { ...gone, others: [[{ number: 8, labels: ['owner-approved'] }]] }), ['success']);
+			assert.deepEqual(states(t, context, gone), ['pending'], 'no other one has this head');
+			const approved = { ...gone, pulls: [{ ...pull, labels: ['owner-approved'] }] };
+			assert.deepEqual(states(t, context, { ...approved, others: [[{ number: 8, head: 'a'.repeat(40) }]] }), ['success'], 'one with another head does not count');
+		}
+	}
 });
 
 test('a base commit that the checkout lacks is fetched', options, (t) => {
@@ -135,9 +183,11 @@ test('a check that cannot run fails the job, so an older green status does not c
 	for (const context of Object.keys(JOBS)) {
 		const approved = [{ labels: ['owner-approved'] }];
 		for (const [setup, expected] of [
-			[{ fail: 'read 1' }, ['error']], [{ fail: 'write' }, []], [{ fail: 'empty' }, ['error']], [{ drop: 'check-owner-paths.mjs' }, ['error']], [{ drop: 'owner-paths.txt' }, ['error']],
+			[{ fail: 'read 1' }, ['error']], [{ fail: 'write' }, []], [{ fail: 'empty' }, ['error']], [{ fail: 'list' }, ['error']], [{ fail: 'empty list' }, ['error']], [{ drop: 'check-owner-paths.mjs' }, ['error']], [{ drop: 'owner-paths.txt' }, ['error']],
 			// The run wrote `success`. It cannot see if a newer run wrote `pending` before that.
-			[{ fail: 'read 2' }, ['success', 'error']],
+			[{ fail: 'read 2' }, ['success', 'error']], [{ fail: 'cancel 2' }, ['success', 'error']],
+			// The check of another pull request with the same head cannot run.
+			[{ others: [[{ number: 8, base: 'f'.repeat(40), labels: ['owner-approved'] }]] }, ['error']],
 		]) {
 			const { code, posts } = run(t, context, { pulls: approved, ...setup });
 			assert.notEqual(code, 0, JSON.stringify(setup));
@@ -164,10 +214,10 @@ test('a check script that crashes is a failed job, not a missing label', options
 	const { dir } = repository(t, {});
 	const crash = join(dir, 'crash.mjs');
 	writeFileSync(crash, 'throw new Error("broken");');
-	const decide = text.slice(text.indexOf('  code=0')).replace(/"\$RUNNER_TEMP\/scripts\/process\/\$CHECK"[^)]*\)/, '"$CRASH")').replace(/ {2}# The token of a fork[^]*$/, '');
-	const { status, stdout } = spawnSync('bash', ['-eo', 'pipefail', '-c', decide], { encoding: 'utf8', env: { PATH: process.env.PATH, CRASH: crash, CHECK: 'x.mjs' } });
+	const decide = text.slice(text.indexOf('    code=0'), text.indexOf('  done 3<<<')).replace(/"\$RUNNER_TEMP\/scripts\/process\/\$CHECK"[^)]*\)/, '"$CRASH")');
+	const { status, stdout } = spawnSync('bash', ['-eo', 'pipefail', '-c', decide], { encoding: 'utf8', env: { PATH: process.env.PATH, CRASH: crash, CHECK: 'x.mjs', number: '7' } });
 	assert.equal(status, 1);
-	assert.match(stdout, /::error::x\.mjs did not finish \(exit 1\)/);
+	assert.match(stdout, /::error::x\.mjs did not finish for #7 \(exit 1\)/);
 });
 
 test('both jobs run the same step, name their status as themselves and keep the token from the scripts', () => {
@@ -199,14 +249,15 @@ test('dependabot-merge skips a pull request whose commit status waits for the ow
 	const bot = { login: 'dependabot[bot]', type: 'Bot' };
 	const pull = { number: 5, title: 'chore(deps): bump a', user: bot, draft: false, state: 'open', base: { ref: 'main' }, head: { sha: 'abc', repo: { full_name: 'o/r' } } };
 	const commit = { author: bot, committer: { login: 'web-flow' }, commit: { verification: { verified: true }, message: 'update-type: version-update:semver-patch' } };
-	const merge = (state) => {
+	const green = [{ context: 'tier-3-gate', state: 'success' }, { context: 'owner-paths', state: 'success' }];
+	const merge = (statuses) => {
 		writeFileSync(join(dir, 'gh'), `#!/usr/bin/env bash
 case "$2" in
 	*/pulls\\?*) echo '${JSON.stringify([pull])}' ;;
 	*/commits\\?*) echo '${JSON.stringify([commit])}' ;;
 	*/check-runs*) echo '{"check_runs":[]}' ;;
 	*/actions/runs*) echo '{"workflow_runs":[]}' ;;
-	*/commits/abc/status\\?*) echo '{"statuses":[{"context":"tier-3-gate","state":"success"},{"context":"owner-paths","state":"${state}"}]}' ;;
+	*/commits/abc/status\\?*) echo '${JSON.stringify({ statuses })}' ;;
 	*) echo "unexpected: $*" >&2; exit 1 ;;
 esac
 `);
@@ -214,7 +265,11 @@ esac
 		const env = { PATH: `${dir}:${process.env.PATH}`, GITHUB_REPOSITORY: 'o/r', REQUIRED_WORKFLOWS: 'CI', DRY_RUN: '1' };
 		return spawnSync('bash', [join(root, '.github/scripts/dependabot-merge.sh'), 'dependabot/npm_and_yarn/a-1', 'abc'], { encoding: 'utf8', env }).stdout;
 	};
-	for (const state of ['pending', 'failure', 'error']) assert.match(merge(state), /^SKIP: #5 has a commit status that is not green/);
-	assert.match(merge('success'), /^SKIP: #5 has no finished, successful run of the workflow "CI"/, 'the next rule');
+	const waits = /^SKIP: #5 lacks a commit status of the owner gate, or has one that is not green/;
+	for (const state of ['pending', 'failure', 'error']) assert.match(merge([green[0], { context: 'owner-paths', state }]), waits);
+	for (const missing of [[], [green[0]], [green[1]], undefined]) assert.match(merge(missing), waits, 'a check that did not run');
+	assert.match(merge([...green, { context: 'review/codex', state: 'failure' }]), waits, 'another status');
+	assert.match(merge([...green, { context: 'review/codex', state: 'success' }]), /^SKIP: #5 has no finished/);
+	assert.match(merge(green), /^SKIP: #5 has no finished, successful run of the workflow "CI"/, 'the next rule');
 	assert.match(readFileSync(join(root, '.github/workflows/dependabot-merge.yml'), 'utf8'), /^ {6}statuses: read$/m);
 });
