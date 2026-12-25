@@ -116,6 +116,7 @@ const shownReportId = computed(() => (state.route.screen === 'run' ? state.runRe
 // Run review has its own entry: the content that the run watch checked, which no read of another screen can replace.
 const reportKey = computed(() => (state.adjacent ? '' : state.route.screen === 'run' ? runReportKey(state.route.runId) : shownReportId.value));
 const reportSource = computed(() => new URL(state.adjacent ? 'report.json' : `reports/${shownReportId.value}/report.json`, window.location.href).href);
+let reportReads = 0;
 watch(() => [state.route.screen, shownReportId.value, state.index], async ([, , index], [, , lastIndex] = []) => {
 	if (state.adjacent || !['report', 'evidence', 'run'].includes(state.route.screen) || !state.index) return;
 	const id = shownReportId.value;
@@ -135,13 +136,14 @@ watch(() => [state.route.screen, shownReportId.value, state.index], async ([, , 
 	}
 	// A failed read is read again with the next index read (every 30 seconds while visible).
 	if (state.reports[id] && state.reports[id].status !== 'error') return;
-	dispatch('report-loading', id);
+	const read = ++reportReads;
+	dispatch('report-loading', { key: id, read });
 	try {
 		const response = await get(`reports/${id}/report.json`);
 		const result = classifySource(response.status, response.text);
-		dispatch('report-read', result.kind === 'data' ? { key: id, data: result.data } : { key: id, error: result.kind === 'missing' ? 'The report.json of this run is missing.' : result.message });
+		dispatch('report-read', result.kind === 'data' ? { key: id, read, data: result.data } : { key: id, read, error: result.kind === 'missing' ? 'The report.json of this run is missing.' : result.message });
 	} catch (problem) {
-		dispatch('report-read', { key: id, error: problem.message });
+		dispatch('report-read', { key: id, read, error: problem.message });
 	}
 }, { immediate: true });
 // R10.60: the history walk of the test screens. It reads at most 10 report files, only while a test screen shows,
