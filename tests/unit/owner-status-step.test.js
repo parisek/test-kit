@@ -140,14 +140,28 @@ test('the owner label turns both green', options, (t) => {
 	for (const context of Object.keys(JOBS)) assert.deepEqual(states(t, context, { pulls: [{ body: tier3, labels: ['owner-approved'] }], file: 'AGENTS.md' }), ['success']);
 });
 
-test('a label, a body or a base that changes during the run is seen after the write', options, (t) => {
+test('a label, a body or a base that changes during the run counts: before the write only the new state is written, after it a second write follows', options, (t) => {
+	const approved = { labels: ['owner-approved'] };
 	for (const context of Object.keys(JOBS)) {
-		assert.deepEqual(states(t, context, { pulls: [{ labels: ['owner-approved'] }, {}], file: 'AGENTS.md' }), ['success', 'pending']);
-		assert.deepEqual(states(t, context, { pulls: [{}, { labels: ['owner-approved'] }], file: 'AGENTS.md' }), ['pending', 'success']);
-		// The base moves from a lower layer to main, so the owner path of the layer now belongs to this pull request.
-		assert.deepEqual(states(t, context, { pulls: [{ onLayer: true }, {}] }), ['success', 'pending']);
+		for (const [before, after, file] of [
+			[approved, {}, 'AGENTS.md'], [{}, approved, 'AGENTS.md'],
+			// The base moves from a lower layer to main, so the owner path of the layer now belongs to this pull request.
+			[{ onLayer: true }, {}],
+		]) {
+			const [old, now] = before === approved || before.onLayer ? ['success', 'pending'] : ['pending', 'success'];
+			assert.deepEqual(states(t, context, { pulls: [before, after], file }), [now], 'the read before the write');
+			assert.deepEqual(states(t, context, { pulls: [before, before, after], file }), [old, now], 'the read after the write');
+			assert.deepEqual(states(t, context, { pulls: [before, after, before], file }), [old], 'a change that is taken back');
+		}
 	}
-	assert.deepEqual(states(t, 'tier-3-gate', { pulls: [{}, { body: tier3 }] }), ['success', 'pending']);
+	assert.deepEqual(states(t, 'tier-3-gate', { pulls: [{}, { body: tier3 }] }), ['pending']);
+});
+
+test('jobs for one head write one after the other, and no waiting job is cancelled', () => {
+	for (const [context, text] of Object.entries(JOBS)) {
+		assert.ok(text.includes(`\n    concurrency:\n      group: ${context}-\${{ github.event.pull_request.head.sha }}\n      queue: max\n    `), context);
+		assert.doesNotMatch(text, /cancel-in-progress/);
+	}
 });
 
 test('open pull requests with the same head share the status: it is green only when none waits', options, (t) => {
@@ -158,7 +172,8 @@ test('open pull requests with the same head share the status: it is green only w
 		assert.deepEqual(states(t, context, { pulls: [own], others: [[waiting]] }), ['pending']);
 		assert.deepEqual(states(t, context, { pulls: [own], others: [[{ ...waiting, labels: ['owner-approved'] }]] }), ['success']);
 		assert.deepEqual(states(t, context, { pulls: [own], others: [[{ ...waiting, head: 'a'.repeat(40) }]] }), ['success'], 'another head');
-		assert.deepEqual(states(t, context, { pulls: [own], others: [[], [waiting]] }), ['success', 'pending'], 'it arrives during the run');
+		assert.deepEqual(states(t, context, { pulls: [own], others: [[], [waiting]] }), ['pending'], 'it arrives before the write');
+		assert.deepEqual(states(t, context, { pulls: [own], others: [[], [], [waiting]] }), ['success', 'pending'], 'it arrives during the write');
 		assert.deepEqual(states(t, context, { pulls: [own], others: [[{ ...waiting, page2: true }]] }), ['pending'], 'the second page of the list');
 		const { texts } = run(t, context, { pulls: [{}], others: [[{ number: 9, ...own }, waiting]] });
 		assert.deepEqual(texts, ['Waits for the owner: label owner-approved on #7 #8.']);
@@ -198,8 +213,9 @@ test('a check that cannot run fails the job, so an older green status does not c
 		for (const [setup, expected] of [
 			[{ fail: 'read 1' }, ['error']], [{ fail: 'write' }, []], [{ fail: 'empty' }, ['error']], [{ fail: 'list' }, ['error']], [{ fail: 'empty list' }, ['error']], [{ drop: 'check-owner-paths.mjs' }, ['error']], [{ drop: 'owner-paths.txt' }, ['error']],
 			[{ blank: envOf(JOBS[context], 'CHECK') }, ['error']],
-			// The run wrote `success`. It cannot see if a newer run wrote `pending` before that.
-			[{ fail: 'read 2' }, ['success', 'error']], [{ fail: 'cancel 2' }, ['success', 'error']],
+			[{ fail: 'read 2' }, ['error']],
+			// The run wrote `success`. It cannot see if the state changed since then.
+			[{ fail: 'read 3' }, ['success', 'error']], [{ fail: 'cancel 3' }, ['success', 'error']],
 			// The check of another pull request with the same head cannot run.
 			[{ others: [[{ number: 8, base: 'f'.repeat(40), labels: ['owner-approved'] }]] }, ['error']],
 		]) {

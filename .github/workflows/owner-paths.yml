@@ -23,6 +23,11 @@ jobs:
     name: owner-paths
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    # One writer at a time for each head, so an older run never writes over a newer result. `queue: max` keeps each waiting job:
+    # by default GitHub cancels it, and a cancelled check holds the Codex queue.
+    concurrency:
+      group: owner-paths-${{ github.event.pull_request.head.sha }}
+      queue: max
     steps:
       # Before the checkout: setup-node starts package managers, and they read the configuration of the folder.
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
@@ -53,7 +58,8 @@ jobs:
           # GitHub keeps one status of a name for a commit, and open pull requests can share a head. So the status answers for
           # all of them: it is `success` only when none waits. One that is closed or has a newer head does not count.
           # Read them from the API, not from the event: events can overlap, and a re-run has an old event.
-          # Read them again after the write. So the run that writes last has checked the newest base, body and labels.
+          # Read them again before and after each write. So a status is written only for a state that two reads confirm, and a change
+          # during the write is seen.
           # A run that fails or is cancelled tries to set `error`, so its old result does not stay over a newer one.
           post() { gh api "repos/$REPO/statuses/$HEAD_SHA" -f context="$CONTEXT" -f state="$1" -f description="${2:0:140}" -f target_url="$RUN_URL" > /dev/null; }
           finished=
@@ -66,13 +72,22 @@ jobs:
           done
           fields='{ number, state: (if .head.sha == env.HEAD_SHA then .state else "moved" end), base: .base.sha, body: (.body // ""), labels: [.labels[].name] }'
           seen=
+          written=
           while :; do
             own=$(gh api "repos/$REPO/pulls/$NUMBER" --jq "$fields")
             others=$(gh api "repos/$REPO/pulls?state=open&per_page=100" --paginate --jq "[.[] | select(.head.sha == env.HEAD_SHA and .number != (env.NUMBER | tonumber)) | $fields]")
             if [ -z "$own" ] || [ -z "$others" ]; then echo "::error::The API gave no pull request."; exit 1; fi
             # One line for each open pull request with this head, or for this one when there is none.
             now=$(jq -cs 'flatten | ((map(select(.state == "open")) | select(. != [])) // .) | sort_by(.number) | .[]' <<<"$own$others")
-            [ "$now" != "$seen" ] || break
+            if [ "$now" = "$seen" ]; then
+              [ "$now" != "$written" ] || break
+              # The token of a fork cannot write a status. The job alone decides there, so a missing label fails it.
+              if [ "$FORK" = true ]; then [ -z "$waits" ] || exit 1; exit 0; fi
+              if [ -z "$waits" ]; then post success 'The owner approved this change, or it needs no approval.'
+              else post pending "Waits for the owner: label owner-approved on$waits."; fi
+              written=$now
+              continue
+            fi
             seen=$now
             waits=
             while IFS= read -r pull <&3; do
@@ -92,9 +107,5 @@ jobs:
                 exit 1
               fi
             done 3<<<"$now"
-            # The token of a fork cannot write a status. The job alone decides there, so a missing label fails it.
-            if [ "$FORK" = true ]; then [ -z "$waits" ] || exit 1; exit 0; fi
-            if [ -z "$waits" ]; then post success 'The owner approved this change, or it needs no approval.'
-            else post pending "Waits for the owner: label owner-approved on$waits."; fi
           done
           finished=true
