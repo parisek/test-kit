@@ -1702,6 +1702,14 @@ describe('Evidence (R10.30, R10.31)', () => {
 		expect(focus(), 'a new window leaves this page alone').toEqual(['lint']);
 		expect((await click('[data-tab=screenshot]')).defaultPrevented).toBe(true);
 		expect(focus()).toEqual(['screenshot']);
+		// The viewport and the header path also have the link of the page.
+		for (const own of ['[data-viewport=desktop]', '[data-path] a[aria-current]']) {
+			await wrapper.find('[data-result=lint]').trigger('click');
+			await click(own, { metaKey: true });
+			expect(focus(), own).toEqual(['lint']);
+			await click(own);
+			expect(focus(), own).toEqual(['screenshot']);
+		}
 		// The same for each result of the list.
 		await wrapper.find('button[data-result=lint]').trigger('click');
 		expect(focus()).toEqual(['lint']);

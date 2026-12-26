@@ -444,6 +444,9 @@ try {
 		assert.equal(await inFocus(), 'lint');
 		await page.locator('a[data-result=screenshot]').click();
 		assert.equal(await inFocus(), 'screenshot', 'the link of a result puts it in focus again');
+		await page.goBack();
+		await page.locator('[data-path] a[aria-current]').click();
+		assert.equal(await inFocus(), 'screenshot', 'the header path opens the result of its link');
 		await page.locator('[data-decisions]').focus();
 		await page.keyboard.press('2');
 		await page.waitForSelector('[data-collected-count]');
