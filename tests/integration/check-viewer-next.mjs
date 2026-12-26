@@ -395,6 +395,11 @@ try {
 		assert.equal(await inFocus(), 'lint', 'Back opens the result that was in focus');
 		await page.goForward();
 		assert.equal(await inFocus(), 'screenshot');
+		// The same for a result whose link is the link of the page.
+		await page.goBack();
+		assert.equal(await inFocus(), 'lint');
+		await page.locator('a[data-result=screenshot]').click();
+		assert.equal(await inFocus(), 'screenshot', 'the link of a result puts it in focus again');
 		await page.locator('[data-decisions]').focus();
 		await page.keyboard.press('2');
 		await page.waitForSelector('[data-collected-count]');
