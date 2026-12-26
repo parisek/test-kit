@@ -110,13 +110,20 @@ export function tabWord(report, items, place, tab) {
 
 /**
  * The place of a result in the list to decide of the run (R10.29): `index` is -1 for a result that needs no decision.
- * From there, the next item is the first of the list. The ends of the list have no neighbour.
+ * From there, the next item is the first of the list. The ends of the list have no neighbour. `hasLink` says whether a link
+ * can open an item.
  */
-export function decideQueue(items, result) {
+export function decideQueue(items, result, hasLink = () => true) {
 	const list = items?.toDecide ?? [];
 	const key = result ? itemKey(result) : null;
 	const index = list.findIndex((item) => itemKey(item) === key);
-	return { index, total: list.length, previous: index > 0 ? list[index - 1] : null, next: list[index + 1] ?? null };
+	return {
+		index, total: list.length,
+		previous: list.slice(0, Math.max(index, 0)).findLast(hasLink) ?? null,
+		next: list.slice(index + 1).find(hasLink) ?? null,
+		// R10.14: an id with a colon, a slash or a backslash gets no link. The queue passes such an item and names it (principle 1).
+		passed: list.filter((item) => !hasLink(item)),
+	};
 }
 
 const GROUP = { failing: 'unexplained', explained: 'explained', matching: 'match' };

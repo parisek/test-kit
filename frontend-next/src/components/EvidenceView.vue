@@ -7,7 +7,7 @@ import { liveLinkOf } from '../state/live-link.js';
 import { EVIDENCE_NOTICES, EVIDENCE_TYPES, availabilityText, cellFacts, allowlistRows, evidenceTabsWithClass, checkList, checksElsewhere, resolveItem, sideNames, viewportRow } from '../state/evidence-model.js';
 import { absoluteLines, catalogRows } from '../state/check-model.js';
 import { cellResults, cellStrip, decideQueue, tabWord } from '../state/cell-model.js';
-import { evidenceHref, placeText, resultHref, runItems } from '../state/decide-model.js';
+import { evidenceHref, hasAddress, placeText, resultHref, runItems } from '../state/decide-model.js';
 import { itemKey } from '../state/exceptions-model.js';
 import { singleKey } from '../state/keys.js';
 import { MODE_LIST } from '../state/compare-model.js';
@@ -81,7 +81,8 @@ function follow({ key, href }, event) {
 }
 // R10.29: the previous and the next item to decide of the run, as links and with the keys k and j. Not every link can name
 // its result (R10.14), so the page names the item it goes to.
-const queue = computed(() => decideQueue(items.value, result.value));
+const queue = computed(() => decideQueue(items.value, result.value, (row) => hasAddress(row, props.route.reportId, { adjacent: props.adjacent })));
+const runHref = computed(() => buildRoute({ screen: 'report', reportId: props.route.reportId }, { adjacent: props.adjacent }) || '#');
 const queueLine = ref(null);
 const queueHref = (to) => evidenceHref(to, props.route.reportId, { report: report.value, adjacent: props.adjacent });
 // The focus moves with the item, so a key never acts on the item that was in focus before.
@@ -150,6 +151,7 @@ const label = (id) => EVIDENCE_TYPES.find((type) => type.id === id)?.label ?? id
 					<a v-if="queue.previous" :href="queueHref(queue.previous)" :title="`${queue.previous.title} · ${placeText(queue.previous)}`" data-queue-previous @click="goTo(queue.previous, $event)">Previous</a>
 					<a v-if="queue.next" :href="queueHref(queue.next)" :title="`${queue.next.title} · ${placeText(queue.next)}`" data-queue-next @click="goTo(queue.next, $event)">{{ queue.index < 0 ? 'First' : 'Next' }}</a>
 				</nav>
+				<p v-if="queue.passed.length" class="tk-muted" data-queue-passed>Previous and Next pass {{ queue.passed.length === 1 ? 'an item' : `${queue.passed.length} items` }} that no link can open, because an ID holds a colon, a slash or a backslash: {{ queue.passed.slice(0, 5).map((row) => `${row.title} · ${placeText(row)}`).join(', ') }}<template v-if="queue.passed.length > 5"> and {{ queue.passed.length - 5 }} more</template>. <a :href="runHref">The page of the run shows {{ queue.passed.length === 1 ? 'it' : 'them' }}</a>.</p>
 				<h1>{{ title }}</h1>
 				<p v-if="item.target.path" class="tk-record tk-muted">{{ item.target.path }}</p>
 				<p v-if="itemHref"><a :href="itemHref" class="tk-layer-link" data-item-link>Open the {{ item.target.kind }}</a></p>
