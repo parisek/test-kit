@@ -45,6 +45,12 @@ describe('Results of a cell (R10.30, R10.40)', () => {
 		// R8.12: a finding of a result that is not complete gives it no class, and still needs a decision.
 		const missing = reportOf([page('home', [cell('desktop', { screenshot: shot() })], { artifacts: { lint: { state: 'missing', diagnostic: 'No lint.' } } })], [{ id: 'l1', targetId: 'home', artifact: 'lint', checkId: 'tidy', severity: 'warning', message: 'No label' }]);
 		expect(cellResults(missing, place(missing, { targetId: 'home', viewportId: 'desktop', artifact: 'screenshot' }), runItems(missing)).rows[1]).toMatchObject({ artifact: 'lint', cls: null, word: 'missing · 1 finding to decide', decide: true });
+		// Only an unexplained finding waits for a decision.
+		const HASH = `sha256:${'b'.repeat(64)}`;
+		const mixed = { ...missing, checks: { tidy: { basis: 'absolute', layer: 'package', title: 'Tidy' } }, findings: [...missing.findings, { ...missing.findings[0], id: 'l2', evidenceFingerprint: HASH }], allowlist: [{ checkId: 'tidy', targetId: 'home', fingerprint: HASH, reason: 'Known.', owner: 'team', status: 'active' }] };
+		expect(cellResults(mixed, place(mixed, { targetId: 'home', viewportId: 'desktop', artifact: 'screenshot' }), runItems(mixed)).rows[1].word).toBe('missing · 1 finding to decide, 1 explained');
+		// The strip names the state of a scope that holds only findings, never "not in this run".
+		expect(cellStrip([{ reportId: 'r1', report: { ...missing, entries: [{ ...missing.entries[0], artifacts: {} }] } }], 'r1', { ...missing, entries: [{ ...missing.entries[0], artifacts: {} }] }, { targetId: 'home', viewportId: null, artifact: 'lint', decide: true }).marks[0]).toMatchObject({ mark: 'class', word: 'missing' });
 	});
 	it('opens the result that a link names: each item to decide opens itself (R10.26, R10.40)', () => {
 		// The html finding has no index in the cell, and its type has a value in the hash.
@@ -156,7 +162,7 @@ describe('Run strip of a result (R10.66)', () => {
 		const failed = reportOf([page('home', [cell('desktop', { console: a11y('failed') })])], found);
 		const loose = reportOf([page('home', [cell('desktop', { screenshot: shot() })])], found);
 		const strip = cellStrip([{ reportId: 'r2', report: loose }, { reportId: 'r1', report: failed }], 'r2', loose, scan);
-		expect(strip.marks.map((mark) => mark.word)).toEqual(['capture failed', 'not in this run']);
+		expect(strip.marks.map((mark) => mark.word)).toEqual(['capture failed', 'missing']);
 		expect(strip.marks[0].href).toMatch(/\/a1$/);
 		expect(cellStrip([{ reportId: 'r1', report: failed }], 'r1', failed, { ...scan, decide: true }).note).toMatch(/not complete, so its mark names no class/);
 		expect(cellStrip([{ reportId: 'r1', report: failed }], 'r1', failed, { ...scan, decide: false }).note, 'nothing to decide').toBeNull();

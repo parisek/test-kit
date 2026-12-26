@@ -54,16 +54,19 @@ describe('the checks of the catalog without a finding (R8.6, R8.7, R9.10)', () =
 	it('shows a check that an override switches off, with its reason and owner, only in its scope (R8.2)', () => {
 		const home = entry('home');
 		const override = { checkId: 'no-alert', reason: 'Known', owner: 'web' };
-		expect(catalogRows(make([home], { overrides: [override] }), home, 'desktop').other).toEqual([expect.objectContaining({ word: 'switched off', reason: 'Known', owner: 'web' })]);
+		expect(catalogRows(make([home], { overrides: [override] }), home, 'desktop').other).toEqual([expect.objectContaining({ word: 'switched off', overrides: [{ kinds: null, reason: 'Known', owner: 'web' }] })]);
 		expect(words(make([home], { overrides: [{ ...override, scope: { targets: ['about'] } }] }), home)).toEqual([]);
 		// R8.5: each axis limits the override, and an artifact outside of it keeps its state.
 		const failed = entry('home', { lint: lint({ state: 'failed' }) }, { a11y: lint() });
 		const only = (scope, more = {}) => catalogRows(make([failed], { pair: { kind: 'local-remote' }, overrides: [{ ...override, scope }], ...more }), failed, 'desktop').other[0];
-		expect(only({ artifacts: ['a11y'] })).toMatchObject({ word: 'switched off for Accessibility · capture failed', incomplete: true, reason: 'Known' });
+		expect(only({ artifacts: ['a11y'] })).toMatchObject({ word: 'switched off for Accessibility · capture failed', incomplete: true, overrides: [{ kinds: 'Accessibility', reason: 'Known', owner: 'web' }] });
 		expect(only({ artifacts: ['lint'] })).toMatchObject({ word: 'switched off for Lint · no finding', incomplete: false });
 		expect(only({ kinds: ['local-remote'] })).toMatchObject({ word: 'switched off', incomplete: false });
-		for (const scope of [{ kinds: ['single-run'] }, { artifacts: ['console'] }, { targets: 'home' }, { other: ['home'] }]) expect(only(scope)).toMatchObject({ word: 'capture failed', reason: null });
+		for (const scope of [{ kinds: ['single-run'] }, { artifacts: ['console'] }, { targets: 'home' }, { other: ['home'] }]) expect(only(scope)).toMatchObject({ word: 'capture failed', overrides: [] });
 		expect(only({ kinds: ['single-run'] }, { pair: undefined, subject: { kind: 'single-run' } })).toMatchObject({ word: 'switched off' });
+		// Two overrides of one check keep their own reasons and owners.
+		const two = catalogRows(make([failed], { overrides: [{ ...override, scope: { artifacts: ['a11y'] } }, { ...override, reason: 'Generated', owner: 'build', scope: { artifacts: ['lint'] } }] }), failed, 'desktop').other[0];
+		expect(two).toMatchObject({ word: 'switched off for Accessibility, Lint', overrides: [{ kinds: 'Accessibility', reason: 'Known', owner: 'web' }, { kinds: 'Lint', reason: 'Generated', owner: 'build' }] });
 	});
 	it('counts the findings of every kind of artifact, relative ones too (R8.6)', () => {
 		const home = entry('home', {}, { content: lint(), console: lint({ scope: { checks: ['img-alt'] } }) });

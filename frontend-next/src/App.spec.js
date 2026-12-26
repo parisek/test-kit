@@ -1537,6 +1537,22 @@ describe('Evidence (R10.30, R10.31)', () => {
 		change(report);
 		return { 'index.json': { ...INDEX, reports: rows.map((id) => ({ ...INDEX.reports[0], id, path: `reports/${id}/report.json` })) }, ...Object.fromEntries(rows.map((id) => [`reports/${id}/report.json`, report])) };
 	};
+	it('keeps the focus in the page when the link that acted goes away (R10.29)', async () => {
+		serve(store(1, (report) => {
+			const about = structuredClone(report.entries[0]);
+			report.entries.push(Object.assign(about, { id: 'about', title: 'About' }));
+			report.findings = ['home', 'about'].map((targetId) => ({ id: `${targetId}-s`, targetId, viewportId: 'desktop', artifact: 'screenshot', message: 'Different.' }));
+		}));
+		const wrapper = await open(`#r-${RUN(1)}/evidence/home/desktop/screenshot`);
+		const cell = wrapper.find('[data-where-row=about] a').element;
+		cell.focus();
+		cell.click();
+		await flushPromises();
+		expect(wrapper.find('h1').text()).toBe('About');
+		expect(cell.isConnected).toBe(false);
+		expect(document.activeElement).toBe(wrapper.find('[data-queue]').element);
+		wrapper.unmount();
+	});
 	it('shows the decision group, the run strip and where the check fails for an unexplained result (R10.33, R10.40, R10.66)', async () => {
 		serve(store(2));
 		const wrapper = await open(`#r-${RUN(1)}/evidence/home/desktop/screenshot`);
@@ -1610,6 +1626,9 @@ describe('Evidence (R10.30, R10.31)', () => {
 		expect(wrapper.find('[data-decide-item]').text()).toContain('Console');
 		expect(wrapper.find('[data-notice]').exists()).toBe(false);
 		await go(`#r-${RUN(1)}/evidence/home/desktop/screenshot?mode=slider`);
+		// The other result keeps the mode, and here the page needs no word on the evidence that opens.
+		expect(wrapper.findAll('[data-result]')[1].attributes('href')).toMatch(/\?mode=slider$/);
+		expect(wrapper.find('[data-results-note]').text()).not.toContain('opens its item');
 		// This link names Visual, so Visual opens, as in a new window.
 		expect(wrapper.find('[data-decide-item]').text()).toContain('Visual');
 		await go(`#r-${RUN(1)}/evidence/home/desktop/screenshot`);
@@ -1619,6 +1638,7 @@ describe('Evidence (R10.30, R10.31)', () => {
 		await flushPromises();
 		expect(wrapper.find('[data-result=content]').attributes('aria-current')).toBe('true');
 		expect(wrapper.find('[data-no-decision]').text()).toContain('Only an unexplained result needs a decision.');
+		expect(wrapper.find('[data-results-note]').text()).toContain('opens its item with the Visual evidence.');
 		wrapper.unmount();
 	});
 	it('keeps a result that no link can name in focus from a run mark, and in the history (R10.66, R10.26)', async () => {
