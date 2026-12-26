@@ -59,35 +59,38 @@ const RELATIVE_ONLY = ['behavior', 'layout'];
 // nothing, whatever its state and its scope say (R8.7).
 export const noneRan = (kind, artifact) => (kind === 'content' || Boolean(artifact.result)) && !((artifact.diff?.checks ?? artifact.result?.checks) > 0);
 
+// What a result says about absolute checks: 'absolute', 'none', or 'unrecorded' when the report does not say which ran.
+function absoluteKind(report, kind, artifact) {
+	if (!artifact || IMPLICIT_ARTIFACTS.includes(kind)) return 'none';
+	const checks = artifact.scope?.checks;
+	if (ABSOLUTE_ARTIFACTS.includes(kind)) return 'absolute';
+	if (!Array.isArray(checks)) return RELATIVE_ONLY.includes(kind) ? 'none' : 'unrecorded';
+	return checks.some((checkId) => findingBasis(report, { checkId }) === 'absolute') ? 'absolute' : 'none';
+}
+
 // R8.6, R8.7: what an empty list of absolute findings can say. `ran` counts the results that hold an absolute check and
 // are `complete` with an executed check; `unmeasured` lists the ones that are not, so a finding of them can be absent (R8.12, R9.10); `unrecorded` lists the results of a report
 // that does not record its checks (`scope.checks`, R9.10), so nothing is claimed about them.
 export function absoluteCoverage(report, entry) {
 	const coverage = { ran: 0, unmeasured: [], unrecorded: [] };
-	// The viewports with a result that can hold an absolute check.
-	const seen = new Set();
 	const scopes = [...entry.viewports.map((row) => [row.id, row.artifacts]), [null, entry.artifacts]];
 	for (const [viewportId, artifacts] of scopes) {
 		for (const [kind, artifact] of Object.entries(artifacts ?? {})) {
-			if (!artifact || IMPLICIT_ARTIFACTS.includes(kind)) continue;
-			const checks = artifact.scope?.checks;
-			if (RELATIVE_ONLY.includes(kind) && !Array.isArray(checks)) continue;
-			const recorded = ABSOLUTE_ARTIFACTS.includes(kind) || Array.isArray(checks);
-			const absolute = ABSOLUTE_ARTIFACTS.includes(kind) || (recorded && checks.some((checkId) => findingBasis(report, { checkId }) === 'absolute'));
-			if (recorded && !absolute) continue;
-			seen.add(viewportId);
+			const holds = absoluteKind(report, kind, artifact);
+			if (holds === 'none') continue;
 			if (artifact.state !== 'complete') coverage.unmeasured.push({ kind, viewportId, state: artifact.state });
-			else if (recorded && noneRan(kind, artifact)) coverage.unmeasured.push({ kind, viewportId, state: 'without an executed check' });
-			else if (recorded) coverage.ran++;
-			else coverage.unrecorded.push({ kind, viewportId });
+			else if (holds === 'unrecorded') coverage.unrecorded.push({ kind, viewportId });
+			else if (noneRan(kind, artifact)) coverage.unmeasured.push({ kind, viewportId, state: 'without an executed check' });
+			else coverage.ran++;
 		}
 	}
-	// A capture that failed before its checks leaves no artifact at the cell, so the cell itself says what is absent (R8.7).
-	if (coverage.ran || coverage.unmeasured.length) {
-		for (const row of entry.viewports) {
-			const state = row.state ?? (row.error ? 'failed' : 'complete');
-			if (state !== 'complete' && !seen.has(row.id)) coverage.unmeasured.push({ kind: null, viewportId: row.id, state });
-		}
+	// A capture that failed before a check leaves no artifact of it at the cell. The kinds that hold an absolute check at a
+	// viewport anywhere in the report are the ones that can be absent there (R8.7).
+	const lost = entry.viewports.filter((row) => (row.state ?? (row.error ? 'failed' : 'complete')) !== 'complete');
+	if (lost.length) {
+		const kinds = new Set(report.entries.flatMap((item) => item.viewports).flatMap((row) => Object.entries(row.artifacts ?? {}))
+			.filter(([kind, artifact]) => absoluteKind(report, kind, artifact) === 'absolute').map(([kind]) => kind));
+		for (const row of lost) for (const kind of kinds) if (!row.artifacts?.[kind]) coverage.unmeasured.push({ kind, viewportId: row.id, state: row.state ?? 'failed' });
 	}
 	return coverage;
 }

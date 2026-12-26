@@ -137,8 +137,13 @@ test('absoluteCoverage tells a measured absolute check from one that is not meas
 	assert.deepEqual(of(page({ content: content('complete', ['lang'], 0) })), none, 'a selected check that did not run is not measured (R8.7)');
 	assert.deepEqual(of(page({ content: { state: 'complete', scope: { checks: ['lang'] } } })), none, 'a result without a count proves nothing, as the classifier says');
 	assert.deepEqual(of(page({ behavior: content('complete'), layout: content('failed') })), { ran: 0, unmeasured: [], unrecorded: [] }, 'behavior and layout hold no absolute check');
-	const failed = (desktop, state = 'failed') => { const entry = page(desktop); entry.viewports.push({ id: 'mobile', state, artifacts: {} }); return of(entry).unmeasured; };
-	assert.deepEqual(failed({ content: content('complete', ['lang']) }), [{ kind: null, viewportId: 'mobile', state: 'failed' }], 'a capture that failed before its checks leaves no result at the cell');
+	const failed = (desktop, state = 'failed', artifacts = {}) => { const entry = page(desktop); entry.viewports.push({ id: 'mobile', state, artifacts }); return of(entry).unmeasured; };
+	assert.deepEqual(failed({ content: content('complete', ['lang']) }), [{ kind: 'content', viewportId: 'mobile', state: 'failed' }], 'a capture that failed before its checks leaves no result at the cell');
+	const both = { content: content('complete', ['lang']), a11y: { state: 'complete', result: { checks: 1 } } };
+	assert.deepEqual(failed(both, 'failed', { content: both.content }), [{ kind: 'a11y', viewportId: 'mobile', state: 'failed' }], 'a result that stayed does not hide the lost one');
+	const alone = { id: 'home', kind: 'page', title: 'Home', viewports: [{ id: 'desktop', state: 'failed', artifacts: {} }] };
+	const about = { ...page({ a11y: both.a11y }), id: 'about' };
+	assert.deepEqual(absoluteCoverage(report({ entries: [alone, about], checks }), alone).unmeasured, [{ kind: 'a11y', viewportId: 'desktop', state: 'failed' }], 'the other items of the report say which checks are absent');
 	assert.deepEqual(failed({}), [], 'without an absolute check in the run nothing is absent');
 	assert.deepEqual(failed({ content: content('complete', ['lang']) }, 'complete'), []);
 });
