@@ -68,9 +68,9 @@ const FAILURE_WORDS = {
 export function failureText(failure) {
 	if (!failure) return null;
 	const covering = words(failure.covering, 200);
-	const cause = failure.cause === 'intercepted' ? `Another element covered the element of the step${covering ? `: ${covering}` : ''}.` : (FAILURE_WORDS[failure.cause] ?? null);
+	const cause = failure.cause === 'intercepted' ? `Another element covered the element of the step${covering ? `: ${covering}` : ''}.` : (Object.hasOwn(FAILURE_WORDS, failure.cause) ? FAILURE_WORDS[failure.cause] : null);
 	const at = failure.target;
-	const top = at?.top && at.inside === false ? `At its centre the page had ${words(at.top, 200)}.` : null;
+	const top = at?.top && at.inside === false ? `At the centre of the element of the step the page had ${words(at.top, 200)}.` : null;
 	return [cause, top].filter(Boolean).join(' ') || null;
 }
 const STEP_WORDS = { complete: 'finished', failed: 'did not finish', skipped: 'skipped', incompatible: 'cannot run' };
@@ -81,11 +81,14 @@ function stepSide(result) {
 	if (!result) return { word: 'missing', text: 'Step evidence is missing on this side.', error: null, ms: null, image: null, recorded: factRows() };
 	const why = result.state === 'complete' ? null : failureText(result.failure);
 	const message = words(result.error ?? result.reason, 2000);
+	// Only a known cause is the reason. Without one the recorded message is, and the sentence about the page follows it (R10.32).
+	const known = result.failure?.cause === 'intercepted' || Object.hasOwn(FAILURE_WORDS, result.failure?.cause);
+	const [first, second] = known || !message ? [why, message] : [message, why];
 	return {
 		word: STEP_WORDS[result.state],
-		text: result.state === 'complete' ? (valueText(result.result) ?? 'No value recorded.') : (why ?? message ?? 'The run recorded no reason.'),
+		text: result.state === 'complete' ? (valueText(result.result) ?? 'No value recorded.') : (first ?? second ?? 'The run recorded no reason.'),
 		// The message of the tool stays next to the sentence that explains it.
-		error: why ? message : null,
+		error: first ? second : null,
 		ms: result.ms ?? null,
 		image: relativePath(result.evidence?.screenshot),
 		// The whole value, and the console, network and dataLayer events of the step, as the run recorded them.
@@ -211,6 +214,7 @@ export function statusView(data) {
 // Longer than any text that a valid rule holds (src/rules/model.js).
 const MAX_RULE_TEXT = 2000;
 /** One window of an HTML comparison: `raw` is the response before the evidenced rules. Null when the report has none. */
+const plainSpaces = (text) => text.replace(/\s+/g, ' ').trim();
 export function htmlWindow(data, raw) {
 	const from = raw ? data.rawWindow : data;
 	if (!from) return null;
@@ -220,6 +224,8 @@ export function htmlWindow(data, raw) {
 		summary: `The changed part has ${count(from.removedLines, 'line')} of A and ${count(from.addedLines, 'line')} of B`,
 		omitted: from.omittedLines,
 		cut: from.lines.some((line) => line.truncated),
+		// A line of A and a line of B that differ only in white space look the same in the table.
+		spaces: from.lines.some((line) => line.kind === 'removed' && from.lines.some((other) => other.kind === 'added' && other.text !== line.text && plainSpaces(other.text) === plainSpaces(line.text))),
 		empty: from.changed ? 'This window shows none of the changed lines.' : 'No changed line.',
 	};
 }

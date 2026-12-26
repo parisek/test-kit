@@ -36,6 +36,7 @@ const explained = computed(() => !raw.value && props.data.rawChanged && !props.d
 		</table>
 	</div>
 	<p v-else class="tk-muted" data-html-empty>{{ view.empty }}</p>
+	<p v-if="view.spaces" class="tk-muted" data-html-spaces>Some lines of A and B differ only in white space, such as a space, a tab or a line ending. They can look the same here.</p>
 	<p v-if="view.cut" class="tk-muted" data-html-cut>A line is cut after 2000 characters. A difference after that shows only in the stored files.</p>
 	<p v-if="view.omitted" class="tk-muted" data-html-omitted>{{ view.omitted }} more {{ view.omitted === 1 ? 'line is' : 'lines are' }} not in the report. The stored files hold the whole text.</p>
 	<!-- R8.6: the rules that fired show at once, the other rules in scope fold. -->
