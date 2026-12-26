@@ -67,6 +67,8 @@ const results = computed(() => (item.value?.target ? cellResults(report.value, i
 const result = computed(() => results.value.rows.find((row) => row.key === props.picked) ?? results.value.rows[results.value.start] ?? null);
 // The shown place: its evidence file is read again for another cell or type.
 const placeKey = computed(() => JSON.stringify([props.route.reportId, item.value?.target?.id ?? null, item.value?.viewportId ?? null, item.value?.artifact ?? null]));
+// The link of a result without a tab names no type (R10.14), so it opens the first type of the cell.
+const movesTo = computed(() => (item.value.artifact && item.value.artifact !== tabs.value[0]?.id && results.value.rows.some((row) => !isInView(row) && hrefOf(row)) ? label(tabs.value[0].id) : null));
 const isInView = (row) => row.artifact === item.value.artifact && row.viewportId === item.value.viewportId;
 // R10.7: the App changes the address and the result in focus. A link of this page names its result, so the browser does not
 // follow it; a click for another tab or window stays with the browser.
@@ -150,7 +152,7 @@ const label = (id) => EVIDENCE_TYPES.find((type) => type.id === id)?.label ?? id
 					<a v-if="queue.previous" :href="queueHref(queue.previous)" :title="`${queue.previous.title} · ${placeText(queue.previous)}`" data-queue-previous @click="goTo(queue.previous, $event)">Previous</a>
 					<a v-if="queue.next" :href="queueHref(queue.next)" :title="`${queue.next.title} · ${placeText(queue.next)}`" data-queue-next @click="goTo(queue.next, $event)">{{ queue.index < 0 ? 'First' : 'Next' }}</a>
 				</nav>
-				<p v-if="queue.passed.length" class="tk-muted" data-queue-passed>Previous and Next pass {{ queue.passed.length === 1 ? 'an item' : `${queue.passed.length} items` }} that no link can open, because an ID holds a colon, a slash or a backslash: {{ queue.passed.slice(0, 5).map((row) => `${row.title} · ${placeText(row)}`).join(', ') }}<template v-if="queue.passed.length > 5"> and {{ queue.passed.length - 5 }} more</template>. <a :href="runHref">The page of the run shows {{ queue.passed.length === 1 ? 'it' : 'them' }}</a>.</p>
+				<p v-if="queue.passed.length" class="tk-muted" data-queue-passed>Previous and Next pass {{ queue.passed.length === 1 ? 'an item' : `${queue.passed.length} items` }} that no link can open, because an ID holds a character that a link cannot carry: {{ queue.passed.slice(0, 5).map((row) => `${row.title} · ${placeText(row)}`).join(', ') }}<template v-if="queue.passed.length > 5"> and {{ queue.passed.length - 5 }} more</template>. <a :href="runHref">The page of the run shows {{ queue.passed.length === 1 ? 'it' : 'them' }}</a>.</p>
 				<h1>{{ title }}</h1>
 				<p v-if="item.target.path" class="tk-record tk-muted">{{ item.target.path }}</p>
 				<p v-if="itemHref"><a :href="itemHref" class="tk-layer-link" data-item-link>Open the {{ item.target.kind }}</a></p>
@@ -188,11 +190,11 @@ const label = (id) => EVIDENCE_TYPES.find((type) => type.id === id)?.label ?? id
 				<p v-if="tabs.length" class="tk-muted" data-checks-note>Only the checks set up in the config run. Nothing runs by default.</p>
 				<p class="tk-muted" data-later>Not built yet on this screen: the Accessibility and Design tabs. They arrive in later steps of the 2.0 viewer. When the run has accessibility or design results, their findings are in Checks and each result is in the list of results.</p>
 				<div v-if="results.rows.length > (item.artifact ? 1 : 0)" class="tk-filters" role="group" aria-label="Result in focus" data-results>
-					<component :is="hrefOf(row) ? 'a' : 'button'" v-for="row in results.rows" :key="row.key" :href="hrefOf(row) ?? undefined" :type="hrefOf(row) ? undefined : 'button'" class="tk-filter tk-button" :aria-current="hrefOf(row) && row === result ? 'true' : undefined" :aria-pressed="hrefOf(row) ? undefined : row === result ? 'true' : 'false'" :data-result="row.artifact" @click="hrefOf(row) ? follow({ key: row.key, href: hrefOf(row) }, $event) : open(row.key)">
+					<component :is="hrefOf(row, route.mode) ? 'a' : 'button'" v-for="row in results.rows" :key="row.key" :href="hrefOf(row, route.mode) ?? undefined" :type="hrefOf(row, route.mode) ? undefined : 'button'" class="tk-filter tk-button" :aria-current="hrefOf(row, route.mode) && row === result ? 'true' : undefined" :aria-pressed="hrefOf(row, route.mode) ? undefined : row === result ? 'true' : 'false'" :data-result="row.artifact" @click="hrefOf(row, route.mode) ? follow({ key: row.key, href: hrefOf(row, route.mode) }, $event) : open(row.key)">
 						<span class="tk-verdict" :data-status="row.cls ?? 'none'"><span class="tk-dot" aria-hidden="true"></span>{{ row.label }} · {{ row.word }}</span>
 					</component>
 				</div>
-				<p v-if="results.rows.length > (item.artifact ? 1 : 0)" class="tk-muted" data-results-note>This list holds the type in view and each result without a tab. The selected one is the subject of Decide, Where it fails and Runs of this result.</p>
+				<p v-if="results.rows.length > (item.artifact ? 1 : 0)" class="tk-muted" data-results-note>This list holds the type in view and each result without a tab. The selected one is the subject of Decide, Where it fails and Runs of this result.<template v-if="movesTo"> The link of a result without a tab opens its item with the {{ movesTo }} evidence.</template></p>
 				<ScreenshotComparison v-if="item.artifact === 'screenshot'" :screenshot="selected" :source="source" :item="title" :viewport-id="item.viewportId" :sides="sides" :limit="report.meta?.matchBelow ?? null" :mode="route.mode" :modes="modes" @follow="(mode, event) => result && follow({ key: result.key, href: mode.href }, event)" />
 				<EvidenceDetail v-else-if="item.artifact" :key="`${route.reportId} ${placeKey}`" :report="report" :target-id="item.target.id" :kind="item.artifact" :label="label(item.artifact)" :artifact="selected" :source="source" :sides="sides" />
 				<section v-if="result" aria-labelledby="tk-strip-title" data-cell-history>

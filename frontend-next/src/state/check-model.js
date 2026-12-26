@@ -75,11 +75,10 @@ export function catalogRows(report, target, viewportId = null) {
 		const away = elsewhere.get(id) ?? 0;
 		const rules = overrides.get(id) ?? [];
 		const whole = rules.find((rule) => rule.artifacts === null) ?? null;
-		const override = (whole ?? rules[0])?.item ?? null;
 		const off = [...new Set(rules.flatMap((rule) => rule.artifacts ?? []))];
 		const holds = ({ kind, index }) => !whole && !off.includes(kind) && index.scope.checks.includes(id);
 		if (!count && entry?.basis !== 'absolute') continue;
-		if (!count && !override && !onItem.has(id) && !(here.length && inReport.has(id))) continue;
+		if (!count && !rules.length && !onItem.has(id) && !(here.length && inReport.has(id))) continue;
 		const scoped = here.filter(holds);
 		const elsewhereOn = others.filter(holds);
 		const worst = (list) => WORST.find((state) => list.some(({ index }) => index.state === state));
@@ -94,7 +93,7 @@ export function catalogRows(report, target, viewportId = null) {
 			badAway ? `${stateWord(badAway)} at another viewport` : null,
 			// R8.6: a check with an incomplete result never reads as a clean one, so the clean part names its place.
 			!count && !bad && scoped.length ? (badAway ? `no finding at ${viewportId ?? 'the item itself'}` : 'no finding') : null,
-			!count && !scoped.length ? (elsewhereOn.length ? 'no result here' : override ? null : 'not selected on this item') : null,
+			!count && !scoped.length ? (elsewhereOn.length ? 'no result here' : rules.length ? null : 'not selected on this item') : null,
 		].filter(Boolean).join(' · ');
 		(count ? fired : other).push({
 			// The whole ID (CHECK_ID of the catalog limits it), because a cut one could name two checks.
@@ -104,8 +103,12 @@ export function catalogRows(report, target, viewportId = null) {
 			word,
 			// A check that has a result only at another viewport has no evidence here (R8.7).
 			incomplete: Boolean(bad || badAway || (!count && !scoped.length && elsewhereOn.length)),
-			reason: typeof override?.reason === 'string' ? cap(override.reason, 1000) : null,
-			owner: typeof override?.owner === 'string' ? cap(override.owner, 200) : null,
+			// Each override that acts here, with its own reason and owner (R8.2). `kinds` is null for all types.
+			overrides: rules.map(({ item, artifacts }) => ({
+				kinds: artifacts?.map(typeLabel).join(', ') ?? null,
+				reason: typeof item.reason === 'string' ? cap(item.reason, 1000) : null,
+				owner: typeof item.owner === 'string' ? cap(item.owner, 200) : null,
+			})),
 		});
 	}
 	return { fired, other };
