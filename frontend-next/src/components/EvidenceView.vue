@@ -88,7 +88,16 @@ const runHref = computed(() => buildRoute({ screen: 'report', reportId: props.ro
 const queueLine = ref(null);
 const queueHref = (to) => evidenceHref(to, props.route.reportId, { report: report.value, adjacent: props.adjacent });
 // The focus moves with the item, so a key never acts on the item that was in focus before.
-const focusLine = (always) => nextTick(() => { if (always || !document.activeElement || document.activeElement === document.body) queueLine.value?.focus(); });
+const heading = ref(null);
+let waiting = false;
+const focusLine = (always) => nextTick(() => {
+	if (!always && document.activeElement && document.activeElement !== document.body) return;
+	// The page of another report has no line and no title until the report is read. A run without an item to decide has no line.
+	const place = queueLine.value ?? heading.value;
+	waiting = !place;
+	place?.focus();
+});
+watch(() => props.entry?.status, (status) => { if (waiting && status === 'ready') focusLine(false); });
 // Without an event a key acted. A click that opens another tab or window leaves this page alone.
 function goTo(to, event = null) {
 	const href = queueHref(to);
@@ -153,8 +162,8 @@ const label = (id) => EVIDENCE_TYPES.find((type) => type.id === id)?.label ?? id
 					<a v-if="queue.previous" :href="queueHref(queue.previous)" :title="`${queue.previous.title} · ${placeText(queue.previous)}`" data-queue-previous @click="goTo(queue.previous, $event)">Previous</a>
 					<a v-if="queue.next" :href="queueHref(queue.next)" :title="`${queue.next.title} · ${placeText(queue.next)}`" data-queue-next @click="goTo(queue.next, $event)">{{ queue.index < 0 ? 'First' : 'Next' }}</a>
 				</nav>
-				<p v-if="queue.passed.length" class="tk-muted" data-queue-passed>Previous and Next pass {{ queue.passed.length === 1 ? 'an item' : `${queue.passed.length} items` }} that no link can open, because an ID holds a character that a link cannot carry: {{ queue.passed.slice(0, 5).map((row) => `${row.title} · ${placeText(row)}`).join(', ') }}<template v-if="queue.passed.length > 5"> and {{ queue.passed.length - 5 }} more</template>. <a :href="runHref">The page of the run shows {{ queue.passed.length === 1 ? 'it' : 'them' }}</a>.</p>
-				<h1>{{ title }}</h1>
+				<p v-if="queue.passed.length" class="tk-muted" data-queue-passed>Previous and Next pass {{ queue.passed.length === 1 ? 'an item' : `${queue.passed.length} items` }} that no link can open, because an ID holds a character that a link cannot carry: <template v-for="(row, i) in queue.passed.slice(0, 5)" :key="i">{{ i ? ', ' : '' }}{{ row.title }} · <span class="tk-record">{{ placeText(row) }}</span></template><template v-if="queue.passed.length > 5"> and {{ queue.passed.length - 5 }} more</template>. <a :href="runHref">The page of the run shows {{ queue.passed.length === 1 ? 'it' : 'them' }}</a>.</p>
+				<h1 ref="heading" tabindex="-1">{{ title }}</h1>
 				<p v-if="item.target.path" class="tk-record tk-muted">{{ item.target.path }}</p>
 				<p v-if="itemHref"><a :href="itemHref" class="tk-layer-link" data-item-link>Open the {{ item.target.kind }}</a></p>
 				<p v-if="liveHref" class="tk-open-live"><a :href="liveHref" data-open-live>Open in Live</a></p>
