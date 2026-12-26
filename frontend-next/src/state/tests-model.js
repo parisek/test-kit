@@ -166,17 +166,19 @@ export function testsView(history, { filter = null, viewport = null, q = null } 
 }
 
 /**
- * R10.60, R10.73: the history that Live shows while a walk of `index` runs: the steps that this walk has taken (`part`), then
- * the rest of its reports as the last walk read them. A report that left the 10 newest is not in this walk, so it gives no
- * comparison. A row without a file is a gap at once. A report that no walk has read is left out.
+ * R10.60, R10.73: the history that Live shows while a walk runs. `walk` has the `key` of `historyKey`, the steps that it has
+ * taken (`history`), and `last` ({ key, history }): what Live showed before it, also of a walk that did not end. The answer
+ * has the steps, then the rest of the reports of this walk as they were known. A report that left the 10 newest is not in
+ * this walk, so it gives no comparison. A row without a file is a gap at once. A report that no walk has read is left out.
  */
-export function runningHistory(index, part, last) {
+export function runningHistory(walk) {
+	const part = walk?.history ?? [];
 	const taken = new Set(part.map((item) => item.reportId));
-	// A row that had no file at the last walk and has one now was never read.
-	const before = new Set((last?.key ?? '').split(','));
-	const known = new Map((last?.history ?? []).filter((item) => !before.has(`${item.reportId}:0`)).map((item) => [item.reportId, item]));
-	const rest = historyIds(historyItems(index)).filter((item) => !taken.has(item.id))
-		.map((item) => (item.gap ? { reportId: item.id, gap: true } : known.get(item.id))).filter(Boolean);
+	const rows = (key) => (key ? key.split(',').map((row) => ({ id: row.slice(0, -2), gap: row.endsWith(':0') })) : []);
+	// A row that had no file before and has one now was never read.
+	const unread = new Set(rows(walk?.last?.key).filter((row) => row.gap).map((row) => row.id));
+	const known = new Map((walk?.last?.history ?? []).filter((item) => !unread.has(item.reportId)).map((item) => [item.reportId, item]));
+	const rest = rows(walk?.key).filter((row) => !taken.has(row.id)).map((row) => (row.gap ? { reportId: row.id, gap: true } : known.get(row.id))).filter(Boolean);
 	const history = [...part, ...rest];
-	return history.length ? { status: 'ready', history, reportsOmitted: 0 } : null;
+	return history.length ? { status: 'ready', key: walk.key, history, reportsOmitted: 0 } : null;
 }

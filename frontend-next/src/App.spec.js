@@ -153,6 +153,40 @@ describe('App frame (R10.22, R10.28)', () => {
 		timers.mockRestore();
 		wrapper.unmount();
 	});
+	it('keeps the comparison of a walk that did not end when a newer report comes (R10.60, R10.73)', async () => {
+		const [third, second, first] = ['13', '12', '11'].map((hour) => `2026-12-16T${hour}-00-00-000Z-1-abcdef0`);
+		const listed = (...names) => ({ ...INDEX, reports: names.map((name) => ({ ...INDEX.reports[0], id: name, path: `reports/${name}/report.json` })) });
+		const old = '2026-12-16T10-00-00-000Z-1-abcdef0', broken = '2026-12-16T11-30-00-000Z-1-abcdef0';
+		const files = { 'index.json': listed(first), ...Object.fromEntries([third, second, first, old].map((name) => [`reports/${name}/report.json`, V4])) };
+		serveLive(files, LIVE);
+		const base = fetch;
+		const held = {};
+		vi.stubGlobal('fetch', vi.fn((path, options) => {
+			const name = [third, old].find((id) => String(path).includes(id));
+			return name ? new Promise((done) => { held[name] = () => done(base(path, options)); }) : base(path, options);
+		}));
+		const timers = vi.spyOn(window, 'setInterval');
+		const wrapper = await open('#live');
+		const check = async (...names) => { files['index.json'] = listed(...names); await timers.mock.calls.find(([, ms]) => ms === 30000)[0](); await flushPromises(); };
+		const link = () => wrapper.find('[data-live-comparison] a').attributes('href');
+		expect(link()).toContain(`#r-${first}`);
+		// The walk has read the second report and a gap, and waits for the oldest one.
+		await check(second, broken, first, old);
+		expect(held[old]).toBeTypeOf('function');
+		expect(link()).toContain(`#r-${second}`);
+		await check(third, second, broken, first, old);
+		expect(held[third]).toBeTypeOf('function');
+		expect(link()).toContain(`#r-${second}`);
+		// The end of the replaced walk changes nothing.
+		held[old]();
+		await flushPromises();
+		expect(link()).toContain(`#r-${second}`);
+		held[third]();
+		await flushPromises();
+		expect(link()).toContain(`#r-${third}`);
+		timers.mockRestore();
+		wrapper.unmount();
+	});
 	it('reads no history on the next visit of Live before /live.json answers again (R10.60)', async () => {
 		const [id, next] = ['10', '11'].map((hour) => `2026-12-16T${hour}-00-00-000Z-1-abcdef0`);
 		const listed = (name) => ({ ...INDEX.reports[0], id: name, path: `reports/${name}/report.json` });

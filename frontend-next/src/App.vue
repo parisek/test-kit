@@ -2,7 +2,7 @@
 // Wave 2.0-1 Shell (#574): the header (R10.22), the hash router (R10.26), the sources (R10.23), the states
 // (R10.27) and Runs (R10.25). The other screens follow in the next pull requests; until then they show
 // the state "not built yet". Every state change goes through the action list of state/viewer.js (R10.7).
-import { computed, markRaw, onBeforeUnmount, onMounted, provide, shallowRef, watch, watchEffect } from 'vue';
+import { computed, markRaw, onBeforeUnmount, onMounted, provide, watch, watchEffect } from 'vue';
 import IconTooltip from './components/ui/IconTooltip.vue';
 import EvidenceView from './components/EvidenceView.vue';
 import ExceptionsView from './components/ExceptionsView.vue';
@@ -219,14 +219,9 @@ const adjacentReport = computed(() => {
 	try { return markRaw(adaptReport(state.report)); } catch { return null; }
 });
 // R10.27: the Live page states no comparison while the source or the history walk is read.
-// While a new index.json is read, it keeps the last walk: the line names the time of its report, and the panel keeps the focus.
-const lastWalk = shallowRef(null);
-watch(() => state.history, (history) => { if (history?.status === 'ready') lastWalk.value = history; }, { immediate: true });
+// While a new index.json is read, it keeps the last history: the line names the time of its report, and the panel keeps the focus.
 // The walk reads the newest report first, so the first report with the shown cell is the answer before the walk ends (R10.73).
-const liveHistory = computed(() => {
-	if (state.history?.status === 'ready') return state.history;
-	return state.index ? runningHistory(state.index, state.history?.history ?? [], lastWalk.value) : lastWalk.value;
-});
+const liveHistory = computed(() => (state.history?.status === 'ready' ? state.history : runningHistory(state.history)));
 const liveLoading = computed(() => state.source === 'loading' || Boolean(state.index && !state.adjacent && state.history?.status !== 'ready'));
 const loadedReport = computed(() => state.reports[reportKey.value]?.report ?? null);
 // R10.22: the header path of the current item, from the loaded data. Labels are text; links come from buildRoute.

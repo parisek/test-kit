@@ -28,21 +28,22 @@ describe('Tests atlas model (R10.60 to R10.63)', () => {
 	});
 	it('shows a running walk with the reports of the last walk that this walk still reads (R10.60, R10.73)', () => {
 		const rows = (from, to) => { const list = []; for (let n = from; n >= to; n--) list.push({ id: ID(n), available: n !== 9 }); return { reports: list }; };
+		const running = (index, history, before) => runningHistory({ key: historyKey(index), history, last: before });
 		const last = { history: Array.from({ length: 10 }, (_, at) => item(11 - at, report())) };
 		const idsOf = (value) => value?.history.map((one) => one.reportId) ?? null;
 		// Report 12 is new, so report 2 left the 10 newest. Report 9 has no file now. The walk found report 11 to be a gap.
 		const part = [item(12, report()), { reportId: ID(11), gap: true }];
-		const shown = runningHistory(rows(12, 1), part, last);
+		const shown = running(rows(12, 1), part, last);
 		expect(idsOf(shown)).toEqual([12, 11, 10, 9, 8, 7, 6, 5, 4, 3].map(ID));
 		expect(shown.history.filter((one) => one.gap).map((one) => one.reportId)).toEqual([ID(11), ID(9)]);
 		expect(shown.history[2].report).toBe(last.history[1].report);
-		expect(idsOf(runningHistory(rows(12, 1), [], last))).toEqual([11, 10, 9, 8, 7, 6, 5, 4, 3].map(ID));
-		expect(runningHistory(rows(12, 1), [], null).history).toEqual([{ reportId: ID(9), gap: true }]);
-		expect(runningHistory(rows(8, 1), [], null)).toBe(null);
-		expect(runningHistory(rows(30, 21), [], last)).toBe(null);
+		expect(idsOf(running(rows(12, 1), [], last))).toEqual([11, 10, 9, 8, 7, 6, 5, 4, 3].map(ID));
+		expect(running(rows(12, 1), [], null).history).toEqual([{ reportId: ID(9), gap: true }]);
+		expect(running(rows(8, 1), [], null)).toBe(null);
+		expect(running(rows(30, 21), [], last)).toBe(null);
 		// A report that the last walk could not read stays a gap. A report that had no file then, and has one now, waits.
 		const gaps = { key: historyKey(rows(9, 8)), history: [{ reportId: ID(9), gap: true }, { reportId: ID(8), gap: true }] };
-		expect(idsOf(runningHistory({ reports: [{ id: ID(9), available: true }, { id: ID(8), available: true }] }, [], gaps))).toEqual([ID(8)]);
+		expect(idsOf(running({ reports: [{ id: ID(9), available: true }, { id: ID(8), available: true }] }, [], gaps))).toEqual([ID(8)]);
 	});
 	it('reads the history through fetch, keeps a gap in place and caches each report', async () => {
 		const files = { [`reports/${ID(3)}/report.json`]: JSON.stringify({ schemaVersion: 4 }), [`reports/${ID(2)}/report.json`]: '{' };

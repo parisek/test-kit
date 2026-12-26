@@ -4,6 +4,7 @@ import { adaptReport } from '../../../src/report/model.js';
 import { parseIndex } from './index-list.js';
 import { readProgress } from './progress.js';
 import { NAV_OF, NOTICES, parseRoute } from './route.js';
+import { runningHistory } from './tests-model.js';
 import { readShortcuts, writeShortcuts } from './keys.js';
 import { readSidebar, writeSidebar } from './sidebar.js';
 import { nextTheme, readTheme, writeTheme } from './theme.js';
@@ -111,7 +112,10 @@ export function createViewer({ storage, hash = '', adjacent = false, narrow = fa
 				else state.route = { ...state.route, screen: 'tests', id: null, filter: null, viewport: null, q: null, notice: `The last finished run has no ${word} “${value}”. Tests opens instead.` };
 			}
 		} else if (action === 'history-loading') {
-			if (state.history?.key !== value) state.history = { status: 'loading', key: value, history: [], reportsOmitted: 0 };
+			// R10.73: `last` is what Live showed before this walk. Two walks in a row keep what the first one has read.
+			const shown = state.history?.status === 'ready' ? state.history : runningHistory(state.history);
+			const last = shown ? markRaw({ key: shown.key, history: shown.history }) : null;
+			if (state.history?.key !== value) state.history = { status: 'loading', key: value, history: [], reportsOmitted: 0, last };
 		} else if (action === 'history-part') {
 			// R10.73: the newest reports of a walk that still runs. Only Live reads them, so every other screen waits for the walk.
 			if (state.history?.key === value.key && state.history.status === 'loading') state.history.history = markRaw(value.history);
