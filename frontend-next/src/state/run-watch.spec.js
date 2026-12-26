@@ -189,7 +189,7 @@ describe('createRunWatch (R10.24)', () => {
 		h.watch.reportInvalid('run1');
 		await settle();
 		expect(h.state.runReport.run1).toBe('rep2');
-		expect(h.state.runUnread.run1).not.toBe('rep3');
+		expect(h.state.runUnread.run1, 'the shown report is not a newer one').toBeUndefined();
 	});
 	it('reaches a matching report behind more than 20 newer reports that cannot be read', async () => {
 		const h = harness({
