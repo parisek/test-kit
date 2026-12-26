@@ -3,12 +3,16 @@
 // the evidenced rules or raw, and the rules in scope (R8.4). It is a window of the text, not a comparison of the DOM. Markup shows as text (R10.6).
 import { computed, ref } from 'vue';
 import { htmlWindow, ruleRows } from '../../state/detail-model.js';
+import RuleRow from './RuleRow.vue';
 
 defineOptions({ inheritAttrs: false });
 const props = defineProps({ data: { type: Object, required: true }, report: { type: Object, required: true }, targetId: { type: String, required: true }, artifact: { type: Object, default: null } });
 const raw = ref(false);
 const view = computed(() => htmlWindow(props.data, raw.value));
 const rules = computed(() => ruleRows(props.report, props.targetId, props.artifact, props.data));
+const fired = computed(() => rules.value.filter((rule) => rule.fired));
+const others = computed(() => rules.value.filter((rule) => !rule.fired));
+const inScope = computed(() => rules.value.filter((rule) => rule.evidence).length);
 const explained = computed(() => !raw.value && props.data.rawChanged && !props.data.changed);
 </script>
 
@@ -34,10 +38,13 @@ const explained = computed(() => !raw.value && props.data.rawChanged && !props.d
 	<p v-else class="tk-muted" data-html-empty>{{ view.empty }}</p>
 	<p v-if="view.cut" class="tk-muted" data-html-cut>A line is cut after 2000 characters. A difference after that shows only in the stored files.</p>
 	<p v-if="view.omitted" class="tk-muted" data-html-omitted>{{ view.omitted }} more {{ view.omitted === 1 ? 'line is' : 'lines are' }} not in the report. The stored files hold the whole text.</p>
-	<details v-if="rules.length" class="tk-folded" data-html-rules>
-		<summary>Rules in scope: {{ rules.filter((rule) => rule.evidence).length }}, used here: {{ rules.filter((rule) => rule.fired).length }}<template v-if="rules.some((rule) => rule.reason)">, with a reason why not: {{ rules.filter((rule) => rule.reason).length }}</template></summary>
-		<ul class="tk-plain-list">
-			<li v-for="rule in rules" :key="rule.id" :data-rule="rule.id"><strong>{{ rule.id }}</strong> <span class="tk-muted">{{ rule.fired ? (rule.uses ? `used ${rule.uses} ×` : 'used') : 'not used' }}</span><p v-if="rule.reason" class="tk-incomplete" data-rule-reason>{{ rule.reason }}</p><p v-if="rule.text">{{ rule.text }}</p><p v-if="rule.evidence" class="tk-muted">Evidence: {{ rule.evidence }}</p></li>
-		</ul>
+	<!-- R8.6: the rules that fired show at once, the other rules in scope fold. -->
+	<section v-if="fired.length" class="tk-detail-part" data-html-fired>
+		<h3>Rules used here: {{ fired.length }}</h3>
+		<ul class="tk-plain-list"><RuleRow v-for="rule in fired" :key="rule.id" :rule="rule" /></ul>
+	</section>
+	<details v-if="others.length" class="tk-folded" data-html-rules>
+		<summary>{{ fired.length ? 'Other rules' : 'Rules' }} in scope, not used: {{ inScope - fired.filter((rule) => rule.evidence).length }}<template v-if="others.some((rule) => rule.reason)">, with a reason why not: {{ others.filter((rule) => rule.reason).length }}</template></summary>
+		<ul class="tk-plain-list"><RuleRow v-for="rule in others" :key="rule.id" :rule="rule" /></ul>
 	</details>
 </template>

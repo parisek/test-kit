@@ -1289,7 +1289,7 @@ describe('Evidence (R10.30, R10.31)', () => {
 		const wrapper = await open('#r-rep2/evidence/home/desktop/screenshot');
 		expect(wrapper.find('[data-screen=evidence] h1').text()).toBe('Home');
 		expect(wrapper.find('[data-viewport=desktop]').text()).toBe('desktop · unexplained');
-		expect(wrapper.findAll('[data-tab]').map((tab) => tab.text().replace(/\u00a0/g, ' '))).toEqual(['Visual · 1 unexplained', expect.stringMatching(/^Content/)]);
+		expect(wrapper.findAll('[data-tab]').map((tab) => tab.text().replace(/\u00a0/g, ' '))).toEqual(['Visual · unexplained 1', expect.stringMatching(/^Content/)]);
 		expect(wrapper.find('[data-tab=screenshot] .tk-dot').exists()).toBe(true);
 		expect(wrapper.find('[data-checks-note]').text()).toBe('Only the checks set up in the config run. Nothing runs by default.');
 		expect(wrapper.find('[data-caption]').text()).toMatch(/^A = local \(before\) · B = local \(after\) · /);
@@ -1319,7 +1319,7 @@ describe('Evidence (R10.30, R10.31)', () => {
 		expect(absent.text()).toBe('mobile · missing');
 		expect(absent.element.tagName).toBe('SPAN');
 		expect(wrapper.find('[data-availability]').text()).toBe('B: http-error');
-		expect(wrapper.find('[data-tab=content]').text().replace(/\u00a0/g, ' ')).toBe('Content · unclassified · 1 finding');
+		expect(wrapper.find('[data-tab=content]').text().replace(/\u00a0/g, ' ')).toBe('Content · unclassified 1 finding');
 		expect(wrapper.find('[data-cell-error]').text()).toBe('<b>B answers 500.</b>');
 		expect(wrapper.find('[data-cell-error] b').exists()).toBe(false);
 		const listed = wrapper.findAll('[data-check-list] [data-check-finding]').map((row) => row.findAll(':scope > span').map((part) => part.text()));
@@ -1400,7 +1400,7 @@ describe('Evidence (R10.30, R10.31)', () => {
 		serve({ 'index.json': INDEX, 'reports/rep2/report.json': report });
 		const wrapper = await open('#r-rep2/evidence/home/desktop/screenshot');
 		const press = async (key) => { document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true })); await new Promise((ok) => setTimeout(ok, 20)); await flushPromises(); };
-		const at = () => [wrapper.find('h1').text(), wrapper.find('[data-result][aria-pressed=true]').exists() ? wrapper.find('[data-result][aria-pressed=true]').attributes('data-result') : null, wrapper.find('[data-position]').text().split(' to decide')[0]];
+		const at = () => [wrapper.find('h1').text(), wrapper.find('[data-result][aria-current=true]').exists() ? wrapper.find('[data-result][aria-current=true]').attributes('data-result') : null, wrapper.find('[data-position]').text().split(' to decide')[0]];
 		const seen = [at()];
 		for (let i = 0; i < 3; i += 1) { await press('j'); seen.push(at()); }
 		expect(seen.map((row) => row[2])).toEqual(['1 of 3', '2 of 3', '3 of 3', '3 of 3']);
@@ -1443,6 +1443,15 @@ describe('Evidence (R10.30, R10.31)', () => {
 		expect(position(), 'a second key or click before the page moved does not count').toBe('2 of 4');
 		await press('k');
 		expect(wrapper.find('[data-position] .sr-only').text()).toContain('Home, desktop');
+		// R10.26: the history follows the items, also the ones that no link can name.
+		for (let i = 0; i < 3; i += 1) await press('j');
+		await press('k');
+		expect(position()).toBe('3 of 4');
+		const go = async (step) => { window.history[step](); await settle(); };
+		for (const [step, text] of [['back', '4 of 4'], ['back', '3 of 4'], ['back', '2 of 4'], ['forward', '3 of 4'], ['forward', '4 of 4']]) {
+			await go(step);
+			expect(position(), step).toBe(text);
+		}
 		wrapper.unmount();
 	});
 	it('shows a design pair in the Design tab: side by side, overlay and the parts in words (R10.35)', async () => {
@@ -1485,8 +1494,10 @@ describe('Evidence (R10.30, R10.31)', () => {
 		// A design side of files or Figma has images only (R8.15): the tab shows them and says that there are no parts.
 		delete cell.artifacts.layout;
 		report.findings.pop();
+		report.entries[0].artifacts = { ...report.entries[0].artifacts, lint: { state: 'missing', diagnostic: 'No lint result for this target.' } };
 		wrapper = await open('#r-rep2/evidence/home/desktop/layout');
 		expect(wrapper.find('[data-tab=layout]').text()).toBe('Design');
+		expect(wrapper.find('[data-result][aria-current=true]').attributes('href'), 'the result in view keeps this tab').toBe('#r-rep2/evidence/home/desktop/layout');
 		expect(wrapper.find('[data-design-no-parts]').exists()).toBe(true);
 		expect(wrapper.findAll('[data-path] a').at(-1).text()).toBe('home · desktop · Design');
 		expect(wrapper.findAll('[data-design] img')).toHaveLength(2);
@@ -1606,8 +1617,13 @@ describe('Evidence (R10.30, R10.31)', () => {
 			report.findings.push({ id: 'home-console', targetId: 'home', viewportId: 'desktop', artifact: 'console', checkId: 'heading-outline', runId: report.runs[1].id, layer: 'package', severity: 'warning', message: 'No label' });
 		}));
 		const wrapper = await open(`#r-${RUN(1)}/evidence/home/desktop/screenshot`);
-		expect(wrapper.findAll('[data-result][aria-pressed=true]').map((el) => el.attributes('data-result'))).toEqual(['screenshot']);
-		await wrapper.find('[data-result=console]').trigger('click');
+		expect(wrapper.findAll('[data-result][aria-current=true]').map((el) => el.attributes('data-result'))).toEqual(['screenshot']);
+		expect(wrapper.findAll('[data-results] .tk-dot').length).toBe(wrapper.findAll('[data-result]').length);
+		// The hash names the result, so the same link opens the same decision in a new window (R10.26).
+		window.location.hash = wrapper.find('[data-result=console]').attributes('href');
+		await new Promise((done) => setTimeout(done, 0));
+		await flushPromises();
+		expect(window.location.hash).toBe(`#r-${RUN(1)}/evidence/home/desktop//home-console`);
 		expect(wrapper.find('[data-decide-item]').text()).toContain('Console');
 		expect(wrapper.find('[data-where-sentence]').text()).toContain('heading-outline');
 		expect(wrapper.find('[data-no-tab-note]').exists()).toBe(true);
@@ -1617,21 +1633,55 @@ describe('Evidence (R10.30, R10.31)', () => {
 			await flushPromises();
 		};
 		// Another image mode of the same place never moves the decision to another result (R10.29).
-		await go(`#r-${RUN(1)}/evidence/home/desktop/screenshot?mode=difference`);
+		const mode = wrapper.findAll('[data-modes] a, [data-mode]').map((el) => el.attributes('href')).find((href) => href?.endsWith('?mode=difference'));
+		expect(mode).toBe(`#r-${RUN(1)}/evidence/home/desktop//home-console?mode=difference`);
+		await go(mode);
 		expect(wrapper.find('[data-decide-item]').text()).toContain('Console');
 		await go(`#r-${RUN(1)}/evidence/home/desktop//home-console`);
 		expect(wrapper.find('[data-decide-item]').text()).toContain('Console');
 		expect(wrapper.find('[data-notice]').exists()).toBe(false);
 		await go(`#r-${RUN(1)}/evidence/home/desktop/screenshot?mode=slider`);
-		expect(wrapper.find('[data-decide-item]').text()).toContain('Console');
-		await wrapper.find('[data-tab=screenshot]').trigger('click');
+		// This link names Visual, so Visual opens, as in a new window.
+		expect(wrapper.find('[data-decide-item]').text()).toContain('Visual');
 		await go(`#r-${RUN(1)}/evidence/home/desktop/screenshot`);
 		expect(wrapper.find('[data-decide-item]').text()).toContain('Visual');
 		window.location.hash = `#r-${RUN(1)}/evidence/home/desktop/content`;
 		await new Promise((done) => setTimeout(done, 0));
 		await flushPromises();
-		expect(wrapper.find('[data-result=content]').attributes('aria-pressed')).toBe('true');
+		expect(wrapper.find('[data-result=content]').attributes('aria-current')).toBe('true');
 		expect(wrapper.find('[data-no-decision]').text()).toContain('Only an unexplained result needs a decision.');
+		wrapper.unmount();
+	});
+	it('keeps a result that no link can name in focus from a run mark, and in the history (R10.66, R10.26)', async () => {
+		const files = store(2);
+		const lint = { state: 'complete', scope: { checks: ['heading-outline'] }, evidence: { src: 'runs/b/lint.json', tool: 'test-kit', version: '1', settingsHash: `sha256:${'a'.repeat(64)}` }, result: { violations: false, checks: 1 } };
+		const matching = structuredClone(files[`reports/${RUN(1)}/report.json`]);
+		matching.entries[0].kind = 'component';
+		matching.entries[0].artifacts = { ...matching.entries[0].artifacts, lint };
+		const failing = structuredClone(matching);
+		failing.entries[0].artifacts.lint.result.violations = true;
+		failing.findings.push({ id: 'home-lint', targetId: 'home', artifact: 'lint', checkId: 'heading-outline', runId: failing.runs[1].id, layer: 'package', severity: 'warning', message: 'No label', location: { file: 'a.js', line: 1 } });
+		serve({ ...files, [`reports/${RUN(1)}/report.json`]: matching, [`reports/${RUN(2)}/report.json`]: failing });
+		const wrapper = await open(`#r-${RUN(2)}/evidence/home/desktop//home-lint`);
+		const settle = async () => { await new Promise((done) => setTimeout(done, 20)); await flushPromises(); };
+		await settle();
+		const focus = () => wrapper.findAll('[data-result]').filter((el) => [el.attributes('aria-current'), el.attributes('aria-pressed')].includes('true')).map((el) => el.attributes('data-result'));
+		expect(focus()).toEqual(['lint']);
+		wrapper.find('[data-cell-history] [data-strip] a').element.click();
+		await settle();
+		expect(window.location.hash).toBe(`#r-${RUN(1)}/evidence/home`);
+		expect(focus(), 'the mark opens its own scope').toEqual(['lint']);
+		await wrapper.find('[data-result=screenshot]').trigger('click');
+		await settle();
+		expect(focus()).toEqual(['screenshot']);
+		await wrapper.find('[data-result=lint]').trigger('click');
+		expect(focus()).toEqual(['lint']);
+		window.history.back();
+		await settle();
+		expect(focus()).toEqual(['screenshot']);
+		window.history.forward();
+		await settle();
+		expect(focus()).toEqual(['lint']);
 		wrapper.unmount();
 	});
 	it('says that the run strip needs the store next to an adjacent report.json (R10.60)', async () => {

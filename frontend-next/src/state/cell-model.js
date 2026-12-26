@@ -95,16 +95,16 @@ export function openChecks(report, item) {
 	return [...counts].map(([check, findings]) => ({ check, name: checkName(report, check), findings }));
 }
 
-// The class of a tab with its short count (DESIGN.md, "Evidence type tabs"): the findings that give the class. A type
-// without such a class names its state and counts every finding, so none is hidden. Zero has no number. A
+// The class of a tab with its short count, as `{ word, count }` (DESIGN.md: the verdict first, then the number in its color): the findings that give the class. A type
+// without such a class names its state and counts every finding, so none is hidden. Zero has the count null. A
 // standing known difference that explains the whole result is in the word (R9.15).
 export function tabWord(report, items, place, tab) {
 	const { target, viewportId } = place;
 	const findings = findingsFor(report, target.id, { viewportId, artifact: tab.id });
-	if (tab.cls !== 'unexplained' && tab.cls !== 'explained') return findings.length ? `${tab.word} · ${findings.length} ${findings.length === 1 ? 'finding' : 'findings'}` : tab.word;
+	if (tab.cls !== 'unexplained' && tab.cls !== 'explained') return { word: tab.word, count: findings.length ? `${findings.length} ${findings.length === 1 ? 'finding' : 'findings'}` : null };
 	const count = findings.filter((finding) => findingIsExplained(report, finding) === (tab.cls === 'explained')).length;
 	const item = tab.cls === 'explained' ? items.explained.find((row) => row.targetId === target.id && row.viewportId === viewportId && row.artifact === tab.id) : null;
-	return `${count ? `${count} ` : ''}${item && standingNotes(report, item).all ? 'explained (standing)' : tab.word}`;
+	return { word: item && standingNotes(report, item).all ? 'explained (standing)' : tab.word, count: count ? String(count) : null };
 }
 
 /**
@@ -150,7 +150,7 @@ export function whereView(report, check, { targetId, reportId, toDecide = [], ad
 		failing: [...own.values()].filter((cell) => cell.group === 'failing').length,
 		cells: columns.map((viewportId) => {
 			const cell = own.get(viewportId);
-			return cell ? { ...cellWord(report, cell), href: evidenceHref({ targetId: entry.id, viewportId, artifact: cell.artifact, findings: cell.own }, reportId, { report, adjacent }) } : null;
+			return cell ? { ...cellWord(report, cell), key: itemKey({ targetId: entry.id, viewportId, artifact: cell.artifact }), href: evidenceHref({ targetId: entry.id, viewportId, artifact: cell.artifact, findings: cell.own }, reportId, { report, adjacent }) } : null;
 		}),
 	}));
 	const first = (row) => Number(row.current && row.failing > 0);
