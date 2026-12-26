@@ -38,8 +38,16 @@ const storage = (() => {
 		return undefined;
 	}
 })();
-const { state, dispatch } = createViewer({ storage, hash: window.location.hash, narrow: Boolean(window.matchMedia?.('(max-width: 860px)').matches) });
-const onHash = () => dispatch('hash', window.location.hash);
+// R10.26: a result that no link can name (R10.14) is kept in the history entry, so Back, Forward and a reload open it again.
+const RESULT = 'tkResult';
+const recorded = () => { const key = window.history.state?.[RESULT]; return typeof key === 'string' ? key : null; };
+const { state, dispatch } = createViewer({ storage, hash: window.location.hash, result: recorded(), narrow: Boolean(window.matchMedia?.('(max-width: 860px)').matches) });
+const onHash = () => {
+	// A navigation can fire popstate and then hashchange: the second event finds nothing to change.
+	if (window.location.hash !== state.hash || recorded() !== state.result) dispatch('hash', { hash: window.location.hash, result: recorded() });
+};
+// Two history entries of Evidence can have the same address: only popstate tells of a move between them.
+const onPop = () => { if (state.route.screen === 'evidence') onHash(); };
 // PRODUCT.md, WCAG 2.1.4: every single-key shortcut reads this view setting.
 provide('shortcuts', computed(() => state.shortcuts));
 provide('setShortcuts', (on) => dispatch('shortcuts', on));
@@ -82,12 +90,14 @@ watch(() => (reviewId.value ? state.progress[reviewId.value]?.status : null), (s
 });
 onMounted(() => {
 	window.addEventListener('hashchange', onHash);
+	window.addEventListener('popstate', onPop);
 	document.addEventListener('visibilitychange', onVisibility);
 	load();
 	timer = window.setInterval(refresh, 30000);
 });
 onBeforeUnmount(() => {
 	window.removeEventListener('hashchange', onHash);
+	window.removeEventListener('popstate', onPop);
 	document.removeEventListener('visibilitychange', onVisibility);
 	window.clearInterval(timer);
 	runWatch.stop();
@@ -198,6 +208,13 @@ const writeHash = (hash, { replace = true } = {}) => {
 	window.history[replace ? 'replaceState' : 'pushState'](null, '', hash);
 	dispatch('hash', hash);
 };
+// R10.26: a change of the result in focus adds one history entry, also when the address stays the same. `shown` is the
+// result on the page. The page goes there itself, so the address and the result change in one step.
+const openResult = ({ hash, key, shown }) => {
+	if (hash === window.location.hash && key === (state.result ?? shown)) return;
+	window.history.pushState({ [RESULT]: key }, '', hash);
+	dispatch('hash', { hash, result: key });
+};
 // R10.73: the adjacent report.json is the comparison report of the Live page. Report data is untrusted: a report that
 // fails the model gives none.
 const adjacentReport = computed(() => {
@@ -303,7 +320,7 @@ const view = computed(() => {
 		<ComponentView v-else-if="view === 'component'" :key="state.route.id" :index="state.index" :history="itemHistory" :id="state.route.id" :running="Boolean(chip)" :adjacent="state.adjacent" :error="state.adjacent ? state.reports['']?.error ?? null : null" @missing="(id) => dispatch('item-gone', id)" />
 		<PageView v-else-if="view === 'page'" :key="state.route.id" :index="state.index" :history="itemHistory" :id="state.route.id" :running="Boolean(chip)" :adjacent="state.adjacent" :error="state.adjacent ? state.reports['']?.error ?? null : null" @missing="(id) => dispatch('item-gone', id)" />
 		<LayerView v-else-if="view === 'layer'" :key="`${state.route.id}?${state.route.page}`" :index="state.index" :history="state.history" :route="state.route" :source="layerReport" :layers="state.layers" :adjacent="state.adjacent" :error="state.adjacent ? state.reports['']?.error ?? null : null" :running="Boolean(chip)" />
-		<EvidenceView v-else-if="view === 'evidence'" :route="state.route" :entry="state.reports[reportKey] ?? null" :source="reportSource" :adjacent="state.adjacent" :history="liveHistory" :index="state.index" @gone="(notice) => dispatch('evidence-gone', notice)" />
+		<EvidenceView v-else-if="view === 'evidence'" :route="state.route" :entry="state.reports[reportKey] ?? null" :source="reportSource" :adjacent="state.adjacent" :history="liveHistory" :index="state.index" :picked="state.result" @open="openResult" @gone="(notice) => dispatch('evidence-gone', notice)" />
 		<ExceptionsView v-else-if="view === 'exceptions'" :key="reportKey" :route="state.route" :entry="state.reports[reportKey] ?? null" :source="reportSource" :adjacent="state.adjacent" />
 		<LiveView v-else-if="view === 'live'" :history="liveHistory" :adjacent="state.adjacent" :adjacent-report="adjacentReport" :loading="liveLoading" :sidebar="state.sidebar" @navigate="writeHash" @usable="dispatch('live-usable')" @sidebar="dispatch('sidebar')" />
 		<FinishedRun v-else-if="view === 'report'" :key="reportKey" :route="state.route" :entry="state.reports[reportKey] ?? null" :adjacent="state.adjacent" :newest="newestReport === state.route.reportId" :tests-known="!needsHistory || state.history?.status === 'ready'" :index="state.index" :history="state.history" :source="reportSource" />
