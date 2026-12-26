@@ -32,9 +32,7 @@ export function reportArgument(source, page) {
 }
 
 // A link goes into a text that a person can paste into a shell. So it holds only these characters: no quote, space,
-// semicolon, dollar, backtick, parenthesis, star or exclamation mark. `encodeURIComponent` leaves five of them in an id:
-// they are percent-encoded here, and the router decodes them (R10.14), so the link still names the same finding.
-const shellSafe = (hash) => hash.replace(/[!'()*]/g, (char) => `%${char.charCodeAt(0).toString(16).toUpperCase()}`);
+// semicolon, dollar, backtick, parenthesis, star or exclamation mark.
 const LINK_SAFE = /^https?:\/\/[A-Za-z0-9.:-]+\/[A-Za-z0-9._~/%-]*#[A-Za-z0-9._~/%-]*$/;
 
 // The origin and the path of the page (no query, no hash), plus the hash of the evidence of the item. A page that is not
@@ -50,7 +48,7 @@ export function itemLink(item, { report = null, reportId = null, adjacent = fals
 	if (url.protocol !== 'http:' && url.protocol !== 'https:') return null;
 	// Only a link that opens this result: the link of its cell can open the decision of another one.
 	const hash = exactHref(item, reportId, { report, adjacent });
-	const link = hash === null ? null : `${url.origin}${url.pathname}${shellSafe(hash) || '#'}`;
+	const link = hash === null ? null : `${url.origin}${url.pathname}${hash || '#'}`;
 	return link !== null && LINK_SAFE.test(link) ? link : null;
 }
 
