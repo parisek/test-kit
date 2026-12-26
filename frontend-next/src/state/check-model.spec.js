@@ -44,7 +44,8 @@ describe('the checks of the catalog without a finding (R8.6, R8.7, R9.10)', () =
 		const override = { checkId: 'no-alert', reason: 'Known', owner: 'web' };
 		expect(catalogRows(make([home], { overrides: [override] }), home, 'desktop').other).toEqual([expect.objectContaining({ word: 'switched off', reason: 'Known', owner: 'web' })]);
 		expect(words(make([home], { overrides: [{ ...override, scope: { targets: ['about'] } }] }), home)).toEqual([]);
-	});	it('counts the findings of every kind of artifact, relative ones too (R8.6)', () => {
+	});
+	it('counts the findings of every kind of artifact, relative ones too (R8.6)', () => {
 		const home = entry('home', {}, { content: lint(), console: lint({ scope: { checks: ['img-alt'] } }) });
 		const of = (checkId, artifact) => catalogRows(make([home], { findings: [{ id: 'f', targetId: 'home', viewportId: 'desktop', artifact, checkId }] }), home, 'desktop');
 		expect(of('img-alt', 'console')).toMatchObject({ fired: [{ id: 'img-alt' }], other: [{ id: 'no-alert', word: 'no finding' }] });
@@ -53,5 +54,7 @@ describe('the checks of the catalog without a finding (R8.6, R8.7, R9.10)', () =
 	it('says that a check of another viewport has no result here (R8.7)', () => {
 		const home = { id: 'home', artifacts: { lint: lint() }, viewports: [{ id: 'desktop', artifacts: {} }, { id: 'mobile', artifacts: { a11y: lint({ scope: { checks: ['img-alt'] } }) } }] };
 		expect(catalogRows(make([home]), home, 'desktop').other[1]).toMatchObject({ id: 'img-alt', word: 'no result here', incomplete: true });
+		const bare = { ...home, artifacts: {} };
+		expect(catalogRows(make([bare]), bare, 'desktop').other, 'the cell in view selects no check at all').toMatchObject([{ id: 'img-alt', word: 'no result here' }]);
 	});
 });

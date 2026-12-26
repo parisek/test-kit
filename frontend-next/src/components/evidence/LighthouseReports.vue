@@ -15,6 +15,6 @@ const without = computed(() => ['a', 'b'].filter((side) => !raw.value.some((row)
 		<h3>Lighthouse reports</h3>
 		<p v-if="raw.length" class="tk-muted">Download an HTML report and open it locally. Each one is one measured run.</p>
 		<p v-for="row in raw" :key="row.key" class="tk-detail-files"><span class="tk-muted">{{ row.name }}:</span><a v-if="row.html" :href="row.html" :download="`${row.file}.html`">HTML</a><a v-if="row.json" :href="row.json" :download="`${row.file}.json`">JSON</a></p>
-		<p v-for="side in without" :key="side" class="tk-muted" :data-no-reports="side">The report names no Lighthouse report of {{ side.toUpperCase() }}.</p>
+		<p v-for="side in without" :key="side" class="tk-muted" :data-no-reports="side">No Lighthouse report of {{ side.toUpperCase() }} to link.</p>
 	</section>
 </template>

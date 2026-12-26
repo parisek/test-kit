@@ -56,7 +56,7 @@ export function catalogRows(report, target, viewportId = null) {
 		const count = counts.get(id) ?? 0;
 		const override = overrides.get(id);
 		if (!count && entry?.basis !== 'absolute') continue;
-		if (!count && !override && !(here.length && inReport.has(id))) continue;
+		if (!count && !override && !onItem.has(id) && !(here.length && inReport.has(id))) continue;
 		const scoped = here.filter((index) => index.scope.checks.includes(id));
 		const bad = WORST.find((state) => scoped.some((index) => index.state === state));
 		const word = [
