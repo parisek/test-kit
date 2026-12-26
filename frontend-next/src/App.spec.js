@@ -1538,8 +1538,7 @@ describe('Evidence (R10.30, R10.31)', () => {
 		const other = wrapper.find('[data-tab]:not([aria-current])');
 		const { tab, href } = { tab: other.attributes('data-tab'), href: other.attributes('href') };
 		other.element.click();
-		await settle();
-		expect([window.location.hash, focus()]).toEqual([href, [tab]]);
+		await vi.waitFor(() => expect([window.location.hash, focus()]).toEqual([href, [tab]]));
 		// Two clicks on one link in the same instant add one history entry.
 		window.location.hash = `#r-${RUN(2)}/evidence/home/desktop/screenshot`;
 		await settle();
