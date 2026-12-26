@@ -1294,7 +1294,7 @@ describe('Evidence (R10.30, R10.31)', () => {
 		expect(wrapper.find('[data-checks-note]').text()).toBe('Only the checks set up in the config run. Nothing runs by default.');
 		expect(wrapper.find('[data-caption]').text()).toMatch(/^A = local \(before\) · B = local \(after\) · /);
 		expect(wrapper.find('[data-later]').text()).toContain('Not built yet on this screen');
-		expect(wrapper.find('[data-later]').text(), 'principle 9: the unbuilt parts of the check list are named').toContain('the 1.x viewer shows the whole check list today');
+		expect(wrapper.find('[data-later]').text(), 'principle 9: the unbuilt parts of the check list are named').toContain('Accessibility and Design tabs');
 		expect(wrapper.find('[data-tab=content]').attributes('href')).toBe('#r-rep2/evidence/home/desktop/content');
 		const images = wrapper.findAll('[data-evidence=screenshot] img');
 		expect(images).toHaveLength(2);
@@ -1387,13 +1387,14 @@ describe('Evidence (R10.30, R10.31)', () => {
 		expect(wrapper.find('[data-caption]').text()).toContain('A 1280 × 2000 px, B 1280 × 1340 px');
 		wrapper.unmount();
 	});
-	it('says that another evidence type is not built yet', async () => {
+	it('shows the results of the absolute checks and the checks without a finding (R9.9, R8.7)', async () => {
 		const report = structuredClone(V4);
-		const cell = report.entries[0].viewports[0];
-		cell.artifacts.lighthouse = { ...cell.artifacts.content, scope: undefined, diff: { ...cell.artifacts.content.diff, src: 'diff/lh.json' } };
+		report.entries[0].artifacts = { ...report.entries[0].artifacts, lint: { state: 'complete', evidence: { src: 'runs/b/lint.json', tool: 'test-kit', version: '1', settingsHash: `sha256:${'a'.repeat(64)}` }, scope: { checks: ['no-alert'] }, result: { checks: 1, violations: false } } };
+		report.checks['no-alert'] = { basis: 'absolute', layer: 'package', title: '<b>No alert</b>' };
 		serve({ 'index.json': INDEX, 'reports/rep2/report.json': report });
-		const wrapper = await open('#r-rep2/evidence/home/desktop/lighthouse');
-		expect(wrapper.find('[data-state=not-built]').text()).toContain('Speed evidence');
+		const wrapper = await open('#r-rep2/evidence/home/desktop');
+		expect(wrapper.find('[data-absolute]').text()).toContain('1 check ran · no violation found');
+		expect(wrapper.find('[data-other-check=no-alert]').text()).toMatch(/^<b>No alert<\/b> no-alert.*no finding$/);
 		wrapper.unmount();
 	});
 	it('reads the comparison file of the type in view, and says when it cannot (R10.4, R10.30)', async () => {

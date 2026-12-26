@@ -111,7 +111,7 @@ const ATLAS_SIDECARS = (() => {
 		'diff/lh.json': JSON.stringify(speed),
 	};
 })();
-// R10.30, R10.32: /detail/ holds an adjacent report with a comparison file for each of Content, HTTP, HTML and Behavior.
+// R10.30, R10.32: /detail/ holds an adjacent report with a comparison file for each of Content, HTTP, Speed, HTML and Behavior.
 const DETAIL = (() => {
 	const report = JSON.parse(REPORT);
 	const cell = report.entries[0].viewports[0];
@@ -124,12 +124,14 @@ const DETAIL = (() => {
 		{ settingsHash: SETTINGS, version: '2', state: 'complete', steps: [step('menu-1', 'complete', { result: { open: true } }), step('menu-2', 'complete', { result: { open: true } })] },
 		{ settingsHash: SETTINGS, version: '2', state: 'failed', steps: [step('menu-1', 'failed', { error: `TimeoutError: ${long}`, failure: { cause: 'intercepted', covering: '<div class="cookie-bar">' }, evidence: { screenshot: 'runs/b/menu-1.png' } }), step('menu-2', 'complete', { result: { open: true } })] },
 	);
-	for (const kind of ['content', 'status', 'html', 'behavior']) cell.artifacts[kind] = index(kind);
+	for (const kind of ['content', 'status', 'lighthouse', 'html', 'behavior']) cell.artifacts[kind] = index(kind);
+	cell.artifacts.lighthouse.b.reports = [{ html: { src: 'runs/b/lh-1.html' }, json: { src: 'runs/b/lh-1.json' } }];
 	Object.assign(cell.artifacts.behavior, { state: 'failed', diagnostic: 'Behavior evidence is missing, failed, or incompatible.' });
 	return {
 		'report.json': JSON.stringify(report),
 		'diff/content.json': JSON.stringify(compareContentSnapshots(page('Old price'), page(`New price\n${long.slice(0, 190)}`), { checks: ['text-difference', 'heading-outline'] })),
 		'diff/status.json': JSON.stringify({ changed: true, a: http(200, '/'), b: http(404, `/${long}`) }),
+		'diff/lighthouse.json': ATLAS_SIDECARS['diff/lh.json'],
 		'diff/html.json': JSON.stringify({ changed: true, ...lineWindow('<h1>Old</h1>', `<h1>New</h1>\n<p class="${long}">`) }),
 		'diff/behavior.json': JSON.stringify({ ...steps, changed: true, traceB: 'runs/b/trace.zip' }),
 	};
@@ -347,6 +349,7 @@ try {
 		for (const [kind, part, text] of [
 			['content', '[data-only-in=B] li >> nth=0', /^New price$/],
 			['status', '[data-status-sentence]', /^A and B differ in the status code and final path\.$/],
+			['lighthouse', '[data-speed-apart]', /^Two environments: no speed comparison\./],
 			['html', '[data-line=removed] code', /^<h1>Old<\/h1>$/],
 			['behavior', '[data-step=menu-1] [data-step-side=b] p >> nth=0', /^Another element covered the element of the step: <div class="cookie-bar">\.$/],
 		]) {
@@ -357,6 +360,12 @@ try {
 			assert.ok(scroll <= 0, `no horizontal page scroll on ${kind} evidence at ${width} px, got ${scroll}`);
 			if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/detail-${kind}-${width}.png`, fullPage: true });
 		}
+		await page.locator('[data-tab=lighthouse]').click();
+		await page.waitForSelector('[data-speed-metrics]');
+		assert.equal(await page.locator('[data-speed-change]').count(), 0, 'two environments show no change (R10.34)');
+		assert.equal(await page.locator('[data-speed-reports] a').first().getAttribute('download'), 'lighthouse-b-1.html', 'an HTML report is a download, not a page of the viewer');
+		await page.locator('[data-tab=behavior]').click();
+		await page.waitForSelector('[data-trace=b]');
 		assert.equal(await page.locator('[data-trace=b]').textContent(), 'npx playwright show-trace runs/b/trace.zip');
 		assert.deepEqual(await page.evaluate(() => window.__violations), [], `no CSP violation on the evidence of a comparison file at ${width} px`);
 		await page.close();
@@ -825,7 +834,7 @@ try {
 	await linked.waitForSelector('[data-notice]', { state: 'detached' });
 	assert.equal(await linked.locator('nav a[aria-current=page]').textContent(), 'Tests', 'a page link marks Tests (R10.22)');
 	await linked.close();
-	console.log('viewer-next: CSP clean, tooltip and theme work, bottom bar at 390 px, 44 px touch targets at 768, 390 and 360 px, hash router notice, Runs from index.json, run chip, header path and Run review, thumbnails, Evidence with screenshots, modes, zoom, marks and sync scroll, Content, HTTP, HTML and Behavior evidence, Tests atlas with its filter, Component with its run strip and tabs, Page with its tabs, Finished run with keys, decision group, Collected and key help, site layers with their scales, Exceptions with facts and near misses, Live with two side frames, no horizontal scroll');
+	console.log('viewer-next: CSP clean, tooltip and theme work, bottom bar at 390 px, 44 px touch targets at 768, 390 and 360 px, hash router notice, Runs from index.json, run chip, header path and Run review, thumbnails, Evidence with screenshots, modes, zoom, marks and sync scroll, Content, HTTP, Speed, HTML and Behavior evidence, Tests atlas with its filter, Component with its run strip and tabs, Page with its tabs, Finished run with keys, decision group, Collected and key help, site layers with their scales, Exceptions with facts and near misses, Live with two side frames, no horizontal scroll');
 } finally {
 	await browser.close();
 	server.close();

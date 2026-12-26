@@ -3,7 +3,8 @@ import { lineWindow } from '../../../src/artifacts/diff.js';
 import { comparisonDetail } from '../../../src/artifacts/schema.js';
 import { compareBehavior } from '../../../src/behavior/compare.js';
 import { compareContentSnapshots } from '../../../src/content/compare.js';
-import { contentRows, factRows, failureText, htmlWindow, ruleRows, stateNote, statusView, stepRows, stepTime, traceCommands } from './detail-model.js';
+import { METRICS, comparePerformance, performanceSettings, summarizeSamples } from '../../../src/perf/model.js';
+import { contentRows, factRows, failureText, htmlWindow, rawReports, ruleRows, speedView, stateNote, statusView, stepRows, stepTime, traceCommands } from './detail-model.js';
 
 const step = (id, state, more = {}) => ({ id, title: id, contract: 'menu', state, ...more });
 const behavior = (a, b, more = {}) => {
@@ -148,5 +149,48 @@ describe('HTML (R6.2, R8.4)', () => {
 		const long = ruleRows({ ...report, rules: { build: { ...rule('Build ID', ['home']), evidence: 'x'.repeat(900) } } }, 'home', null, null);
 		expect(long[0].evidence).toHaveLength(900);
 		expect(ruleRows({ rules: null }, 'home', null, null)).toEqual([]);
+	});
+});
+
+describe('Speed (R10.34, R6.9, R6.10)', () => {
+	const settings = performanceSettings();
+	const measured = (samples, more = {}) => ({ state: 'captured', settingsHash: `sha256:${'a'.repeat(64)}`, version: '13.6.0', browserVersion: '1', suspect: false, settings, metrics: summarizeSamples(samples.map((value) => Object.fromEntries(Object.keys(METRICS).map((metric) => [metric, value]))), 3), ...more });
+	const view = (a, b, options = {}, more = {}) => speedView(comparisonDetail('lighthouse', { ...comparePerformance(a, b, { environmentA: 'local', environmentB: 'local', ...options }), a: { settings: a.settings, metrics: a.metrics, suspect: a.suspect }, b: { settings: b.settings, metrics: b.metrics, suspect: b.suspect }, ...more }));
+	const lcp = (value) => value.metrics.find((row) => row.measure.metric === 'lcp_ms');
+	it('names a change only when it is larger than the noise', () => {
+		const slow = view(measured([1000, 1100, 1200]), measured([2000, 2100, 2200]), { budgets: { lcp_ms: 1500 } });
+		expect(slow.apart).toBe(null);
+		expect(lcp(slow)).toMatchObject({ word: 'worse on B', over: true, measure: { budget: 1500, a: { median: 1100, min: 1000, max: 1200 } } });
+		expect(lcp(slow).change).toMatch(/^\+.+, noise .+/);
+		expect(slow.settings[0].text).toBe('3 measured runs · desktop · simulated throttling');
+		expect(lcp(slow).samples).toHaveLength(2);
+		expect(lcp(view(measured([2000, 2100, 2200]), measured([1000, 1100, 1200])))).toMatchObject({ word: 'better on B', change: expect.stringMatching(/^−/), over: false });
+		expect(lcp(view(measured([1000, 1100, 1200]), measured([1050, 1150, 1250])))).toMatchObject({ word: 'within the noise' });
+	});
+	it('shows no change between two environments or under load, and says why', () => {
+		const [a, b] = [measured([1000, 1100, 1200]), measured([2000, 2100, 2200])];
+		const two = view(a, b, { environmentB: 'production' });
+		expect(two.apart).toBe('Two environments: no speed comparison.');
+		expect(two.metrics.every((row) => row.word === null && row.change === null && !row.over)).toBe(true);
+		expect(lcp(two).measure.b.median).toBe(2100);
+		const load = view(a, { ...b, suspect: true });
+		expect(load.apart).toBe('No speed comparison: Machine load makes the measurement suspect.');
+		expect(load.settings[1].text).toContain('the machine was under load');
+	});
+	it('lists the blocked requests, the weight and the LCP element of a side that has them', () => {
+		const [a, b] = [measured([1000, 1100, 1200]), measured([1000, 1100, 1200])];
+		const plain = view(a, b);
+		expect([plain.blocked, plain.weight, plain.elements]).toEqual([[], null, []]);
+		const full = view(a, b, {}, {
+			b: { settings, metrics: b.metrics, suspect: false, blocked: [{ resourceType: 'script', origin: 'https://cdn.example.com', count: 2 }], blockedOmitted: 4 },
+			facts: { a: null, b: { weight: { median: 5000, min: 4000, max: 6000, samples: 3 }, lcpElement: { selector: 'main > img', label: '', samples: 3, agree: true } } },
+		});
+		expect(full.blocked).toEqual([{ side: 'b', groups: [{ resourceType: 'script', origin: 'https://cdn.example.com', count: 2 }], omitted: 4 }]);
+		expect(full.weight).toMatchObject({ a: null, b: { median: 5000 } });
+		expect(full.elements).toHaveLength(1);
+	});
+	it('links only the raw reports whose link is safe', () => {
+		const rows = rawReports({ a: { reports: [{ html: { src: 'x.html' }, json: { src: 'bad' } }, null] }, b: { reports: 'x' } }, (src) => (src === 'x.html' ? '/x.html' : null));
+		expect(rows).toEqual([{ key: 'a0', side: 'a', name: 'A run 1', file: 'lighthouse-a-1', html: '/x.html', json: null }]);
 	});
 });

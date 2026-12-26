@@ -1,0 +1,48 @@
+import { describe, expect, it } from 'vitest';
+import { absoluteLines, catalogRows } from './check-model.js';
+
+const check = (title, basis = 'absolute') => ({ basis, layer: 'package', title });
+const lint = (more = {}) => ({ state: 'complete', scope: { checks: ['no-alert'] }, result: { checks: 1, violations: false }, ...more });
+const entry = (id, artifacts = {}, cell = {}) => ({ id, artifacts, viewports: [{ id: 'desktop', artifacts: cell }] });
+const make = (entries, more = {}) => ({ checks: { 'no-alert': check('No alert'), 'img-alt': check('Image text'), 'text-difference': check('Text', 'relative') }, entries, findings: [], ...more });
+const words = (report, target, viewport = 'desktop') => catalogRows(report, target, viewport).rows.map((row) => [row.id, row.word]);
+
+describe('the results of the absolute checks (R9.9, R8.7)', () => {
+	it('says what ran and what it found, for the item and for the viewport in view', () => {
+		const target = entry('home', { lint: lint() }, { a11y: lint({ result: { checks: 3, violations: true } }) });
+		expect(absoluteLines(target, 'desktop').map((line) => [line.key, line.text])).toEqual(expect.arrayContaining([['lint ', '1 check ran · no violation found'], ['a11y desktop', '3 checks ran · violations found']]));
+		expect(absoluteLines(target, null)).toHaveLength(1);
+	});
+	it('never says that nothing was found when the result is not complete', () => {
+		const [line] = absoluteLines(entry('home', { lint: lint({ state: 'failed', diagnostic: 'Lint stopped.' }) }), 'desktop');
+		expect(line).toMatchObject({ incomplete: true, diagnostic: 'Lint stopped.' });
+		expect(line.text).not.toContain('found');
+	});
+});
+
+describe('the checks of the catalog without a finding (R8.6, R8.7, R9.10)', () => {
+	it('separates no finding, an incomplete artifact, and a check that only another item selects', () => {
+		const home = entry('home', { lint: lint() });
+		const other = entry('about', { lint: lint({ scope: { checks: ['img-alt'] } }) });
+		const report = make([home, other]);
+		expect(words(report, home)).toEqual([['no-alert', 'no finding'], ['img-alt', 'not selected on this item']]);
+		expect(catalogRows(report, home, 'desktop').found).toBe(false);
+		const failed = entry('home', { lint: lint({ state: 'failed' }) });
+		expect(catalogRows(make([failed]), failed, 'desktop').rows[0]).toMatchObject({ incomplete: true });
+		expect(words(make([failed]), failed)[0][1]).not.toBe('no finding');
+	});
+	it('says nothing without a selection, and leaves out a check with a finding here', () => {
+		const bare = entry('home');
+		expect(words(make([bare]), bare)).toEqual([]);
+		const home = entry('home', { lint: lint() });
+		const finding = { id: 'f', targetId: 'home', artifact: 'lint', checkId: 'no-alert' };
+		expect(catalogRows(make([home], { findings: [finding] }), home, 'desktop')).toEqual({ found: true, rows: [] });
+		expect(words(make([home], { findings: [{ ...finding, viewportId: 'mobile' }] }), home)).toEqual([['no-alert', 'no finding']]);
+	});
+	it('shows a check that an override switches off, with its reason and owner, only in its scope (R8.2)', () => {
+		const home = entry('home');
+		const override = { checkId: 'no-alert', reason: 'Known', owner: 'web' };
+		expect(catalogRows(make([home], { overrides: [override] }), home, 'desktop').rows).toEqual([expect.objectContaining({ word: 'switched off', reason: 'Known', owner: 'web' })]);
+		expect(words(make([home], { overrides: [{ ...override, scope: { targets: ['about'] } }] }), home)).toEqual([]);
+	});
+});
