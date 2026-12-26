@@ -1720,6 +1720,8 @@ describe('Evidence (R10.30, R10.31)', () => {
 		await settle();
 		expect([window.location.hash, focus()]).toEqual([href, [tab]]);
 		// The same for each result of the list.
+		window.location.hash = `#r-${RUN(1)}/evidence/home/desktop/screenshot`;
+		await settle();
 		await wrapper.find('button[data-result=lint]').trigger('click');
 		expect(focus()).toEqual(['lint']);
 		expect((await click('a[data-result=screenshot]')).defaultPrevented).toBe(true);
