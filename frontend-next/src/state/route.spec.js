@@ -140,12 +140,12 @@ describe('the view state of Component and Page (R10.64, R10.65)', () => {
 		expect(COMPONENT_SORTS).toEqual(SORTS.map(([key]) => key));
 		expect(pick(parseRoute('#component/%40a?sort=unstable&tab=tests'))).toEqual({ screen: 'component', id: '@a', tab: 'tests', sort: 'unstable' });
 		expect(buildRoute(parseRoute('#component/%40a?sort=unstable&tab=tests'))).toBe('#component/%40a?tab=tests&sort=unstable');
-		expect(pick(parseRoute('#component/card?tab=&sort='))).toEqual({ screen: 'component', id: 'card' });
 	});
 	it('drops a part that fails its rule, with a notice, and keeps the item and the rest', () => {
-		for (const [query, notice] of [['tab=structure', NOTICES.tab], ['tab=constructor', NOTICES.tab], ['sort=name', NOTICES.sort], ['mode=blink', NOTICES.query], ['__proto__=x', NOTICES.query], ['x=https%3A%2F%2Fx', NOTICES.url], ['x=%E0%A4%A', NOTICES.unreadable]]) {
+		for (const [query, notice] of [['tab=structure', NOTICES.tab], ['tab=constructor', NOTICES.tab], ['sort=name', NOTICES.sort], ['sort=', NOTICES.sort], ['mode=blink', NOTICES.query], ['__proto__=x', NOTICES.query], ['x=https%3A%2F%2Fx', NOTICES.url], ['x=%E0%A4%A', NOTICES.unreadable]]) {
 			expect(pick(parseRoute(`#component/card?tab=where&${query}`)), query).toEqual({ screen: 'component', id: 'card', tab: 'where', notice });
 		}
+		expect(pick(parseRoute('#page/home?tab='))).toEqual({ screen: 'page', id: 'home', notice: NOTICES.tab });
 		expect(pick(parseRoute('#page/home?tab=tests&sort=unstable'))).toEqual({ screen: 'page', id: 'home', tab: 'tests', notice: NOTICES.query });
 		expect(pick(parseRoute('#component/card?tab=tests&sort=unstable', adjacent))).toEqual({ screen: 'component', id: 'card', tab: 'tests', notice: NOTICES.query });
 	});

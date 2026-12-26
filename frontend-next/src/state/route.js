@@ -193,7 +193,6 @@ function parseItem(screen, id, query, adjacent) {
 		if (key === undefined || value === undefined) result.notice = NOTICES.unreadable;
 		else if (urlLike(key) || urlLike(value)) result.notice = NOTICES.url;
 		else if (!Object.hasOwn(lists, key)) result.notice = NOTICES.query;
-		else if (value === '') continue;
 		else if (lists[key].includes(value)) result[key] = value === lists[key][0] ? null : value;
 		else result.notice = NOTICES[key];
 	}
