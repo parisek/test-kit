@@ -19,7 +19,7 @@ const view = computed(() => speedView(props.data));
 	<div class="tk-measures" data-speed-metrics>
 		<div v-for="row in view.metrics" :key="row.measure.metric" :data-speed-metric="row.measure.metric">
 			<MeasureBar :measure="row.measure" :apart="view.apart !== null" />
-			<p v-if="row.word" data-speed-change><strong>{{ row.word }}</strong> <span class="tk-muted">{{ row.change }}</span></p>
+			<p v-if="row.word" data-speed-change><strong>{{ row.word }}</strong> <span class="tk-record tk-muted">{{ row.change }}</span></p>
 			<p v-if="row.over" data-speed-over><strong>B is over the budget.</strong></p>
 			<details class="tk-folded"><summary>Samples<span class="sr-only"> of {{ metricLabel(row.measure.metric) }}</span></summary><p v-for="line in row.samples" :key="line" class="tk-record">{{ line }}</p></details>
 		</div>

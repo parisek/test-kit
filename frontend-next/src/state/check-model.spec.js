@@ -44,7 +44,7 @@ describe('the checks of the catalog without a finding (R8.6, R8.7, R9.10)', () =
 	});
 	it('says that a check has no complete result at another viewport (R8.7)', () => {
 		const home = { id: 'home', artifacts: {}, viewports: [{ id: 'desktop', artifacts: { a11y: lint() } }, { id: 'mobile', artifacts: { a11y: lint({ state: 'failed' }) } }] };
-		expect(catalogRows(make([home]), home, 'desktop').other[0]).toMatchObject({ word: 'no finding · capture failed at another viewport', incomplete: true });
+		expect(catalogRows(make([home]), home, 'desktop').other[0]).toMatchObject({ word: 'capture failed at another viewport · no finding at desktop', incomplete: true });
 	});
 	it('keeps the whole ID of a check', () => {
 		const ids = ['a', 'b'].map((end) => `${'x'.repeat(127)}${end}`);
@@ -56,6 +56,14 @@ describe('the checks of the catalog without a finding (R8.6, R8.7, R9.10)', () =
 		const override = { checkId: 'no-alert', reason: 'Known', owner: 'web' };
 		expect(catalogRows(make([home], { overrides: [override] }), home, 'desktop').other).toEqual([expect.objectContaining({ word: 'switched off', reason: 'Known', owner: 'web' })]);
 		expect(words(make([home], { overrides: [{ ...override, scope: { targets: ['about'] } }] }), home)).toEqual([]);
+		// R8.5: each axis limits the override, and an artifact outside of it keeps its state.
+		const failed = entry('home', { lint: lint({ state: 'failed' }) }, { a11y: lint() });
+		const only = (scope, more = {}) => catalogRows(make([failed], { pair: { kind: 'local-remote' }, overrides: [{ ...override, scope }], ...more }), failed, 'desktop').other[0];
+		expect(only({ artifacts: ['a11y'] })).toMatchObject({ word: 'switched off for Accessibility · capture failed', incomplete: true, reason: 'Known' });
+		expect(only({ artifacts: ['lint'] })).toMatchObject({ word: 'switched off for Lint · no finding', incomplete: false });
+		expect(only({ kinds: ['local-remote'] })).toMatchObject({ word: 'switched off', incomplete: false });
+		for (const scope of [{ kinds: ['single-run'] }, { artifacts: ['console'] }, { targets: 'home' }, { other: ['home'] }]) expect(only(scope)).toMatchObject({ word: 'capture failed', reason: null });
+		expect(only({ kinds: ['single-run'] }, { pair: undefined, subject: { kind: 'single-run' } })).toMatchObject({ word: 'switched off' });
 	});
 	it('counts the findings of every kind of artifact, relative ones too (R8.6)', () => {
 		const home = entry('home', {}, { content: lint(), console: lint({ scope: { checks: ['img-alt'] } }) });
