@@ -12,8 +12,8 @@ const count = (n, one, many) => `${n} ${n === 1 ? one : many}`;
 const findingsOf = (report, targetId, viewportId) => report.findings.filter((row) => row.targetId === targetId && row.viewportId === viewportId && row.artifact === 'a11y');
 
 /**
- * The findings of a cell, one group for each axe rule: `rules` (a violation) and `review` (axe could not decide, or it did
- * not check a part), each in report order. An element has its selector and its HTML. `elements` is the count that axe
+ * The findings of a cell, one group for each axe rule: `rules` (a violation), `review` (axe could not decide, or it did
+ * not check a part) and `gap` (axe did not run, with the reason), each in report order. An element has its selector and its HTML. `elements` is the count that axe
  * reports, which can be more than the report keeps.
  */
 export function a11yRules(report, targetId, viewportId) {
@@ -24,10 +24,11 @@ export function a11yRules(report, targetId, viewportId) {
 		const evidence = isPlain(finding.evidence) ? finding.evidence : {};
 		const rule = cut(evidence.ruleId, 100);
 		const review = evidence.needsReview === true || evidence.truncated === true;
+		const gap = ['incomplete', 'unknown'].includes(evidence.state);
 		// A finding without a rule stands alone: a frame that axe did not enter, or a list that was cut.
 		const key = rule === null ? groups.size : `${review} ${finding.checkId} ${rule}`;
 		if (!groups.has(key)) {
-			groups.set(key, { key: String(key), review, rule, message: cut(finding.message, 500) ?? 'The check gives no message.', impact: cut(evidence.impact, 20), help: cut(evidence.helpUrl, 500),
+			groups.set(key, { key: String(key), section: gap ? 'gap' : review ? 'review' : 'rules', reason: gap ? cut(evidence.reason, 500) : null, rule, message: cut(finding.message, 500) ?? 'The check gives no message.', impact: cut(evidence.impact, 20), help: cut(evidence.helpUrl, 500),
 				elements: Number.isSafeInteger(evidence.nodeCount) && evidence.nodeCount >= 0 ? evidence.nodeCount : null, nodes: [], findings: 0, explained: 0 });
 		}
 		const group = groups.get(key);
@@ -48,7 +49,8 @@ export function a11yRules(report, targetId, viewportId) {
 		status: oracle ? 'oracle' : group.explained === group.findings ? 'explained' : 'unexplained',
 		word: oracle ? 'oracle' : group.explained === group.findings ? 'explained · allowlist entry' : group.explained ? `${group.findings - group.explained} unexplained, ${group.explained} explained` : 'unexplained',
 	}));
-	return { rules: all.filter((group) => !group.review), review: all.filter((group) => group.review) };
+	const of = (section) => all.filter((group) => group.section === section);
+	return { rules: of('rules'), review: of('review'), gap: of('gap') };
 }
 
 /**

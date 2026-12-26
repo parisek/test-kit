@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { axeFindings, reduceAxeResults } from '../../../src/packs/a11y/index.js';
+import { axeFindings, gapArtifact, reduceAxeResults } from '../../../src/packs/a11y/index.js';
 import { a11yRules, contrastText, contrastView } from './a11y-model.js';
 
 const node = (target) => ({ target: [target], html: `<p id="${target}">`, any: [{ id: 'color-contrast', data: { fgColor: '#777777', bgColor: '#ffffff', contrastRatio: 4.2, expectedContrastRatio: '4.5:1', fontSize: '12.0pt (16px)', fontWeight: 'normal' } }] });
@@ -24,8 +24,14 @@ describe('Accessibility findings (R10.30, R9.9)', () => {
 		const [first] = a11yRules(mixed, 'home', 'desktop').rules;
 		expect([first.word, first.mixed, first.nodes.map((row) => row.explained)]).toEqual(['1 unexplained, 1 explained', true, [true, false]]);
 	});
+	it('keeps an axe run that did not happen apart from a rule that failed, with its reason (R8.7)', () => {
+		const gaps = axeFindings(gapArtifact('missing', 'axe-core is not installed.')).map((row) => ({ ...row, id: 'g', targetId: 'home', viewportId: 'desktop', artifact: 'a11y', checkId: 'axe' }));
+		const view = a11yRules({ ...report, findings: gaps }, 'home', 'desktop');
+		expect([view.rules, view.review]).toEqual([[], []]);
+		expect(view.gap).toMatchObject([{ reason: 'axe-core is not installed.', nodes: [] }]);
+	});
 	it('takes no finding of another viewport, and reads a finding without evidence', () => {
-		expect(a11yRules(report, 'home', 'mobile')).toEqual({ rules: [], review: [] });
+		expect(a11yRules(report, 'home', 'mobile')).toEqual({ rules: [], review: [], gap: [] });
 		const bare = { ...report, findings: [{ id: 'x', targetId: 'home', viewportId: 'desktop', artifact: 'a11y', checkId: 'axe', evidence: 'text' }] };
 		expect(a11yRules(bare, 'home', 'desktop').rules).toMatchObject([{ rule: null, nodes: [], facts: '', message: 'The check gives no message.' }]);
 	});

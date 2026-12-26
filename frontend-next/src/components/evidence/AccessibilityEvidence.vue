@@ -13,8 +13,9 @@ const PART = 20;
 const note = computed(() => stateNote(props.artifact));
 const groups = computed(() => a11yRules(props.report, props.targetId, props.viewportId));
 const sections = computed(() => [
+	{ id: 'gap', title: 'Not checked', note: 'These checks did not run. This is not a pass.', groups: groups.value.gap },
 	{ id: 'rules', title: 'Rules that failed', groups: groups.value.rules },
-	{ id: 'review', title: 'Needs a look', note: 'axe could not decide these, or did not check a part of the page. They are never a pass.', groups: groups.value.review },
+	{ id: 'review', title: 'Needs a look', note: 'axe could not decide these, did not check a part of the page, or the stored list is cut. They are never a pass.', groups: groups.value.review },
 ].filter((section) => section.groups.length));
 // A finding without a viewport shows under Checks, so this part does not deny it.
 const elsewhere = computed(() => props.report.findings.some((row) => row.targetId === props.targetId && row.viewportId == null && row.artifact === 'a11y'));
@@ -55,6 +56,7 @@ onBeforeUnmount(() => { request += 1; });
 			<ul class="tk-check-rows">
 				<li v-for="group in section.groups" :key="group.key" data-a11y-rule>
 					<span>{{ group.message }}</span>
+					<span v-if="group.reason" class="tk-muted">{{ group.reason }}</span>
 					<span v-if="group.facts" class="tk-muted">{{ group.facts }}</span>
 					<span class="tk-verdict" :data-status="group.status"><span class="tk-dot" aria-hidden="true"></span>{{ group.word }}</span>
 					<details v-if="group.nodes.length" class="tk-folded">
@@ -78,7 +80,7 @@ onBeforeUnmount(() => { request += 1; });
 			<p v-else-if="!state.view" class="tk-muted" data-contrast-none>The stored result records no contrast data. This is not a pass.</p>
 			<template v-else>
 				<p data-contrast-sentence>{{ state.view.sentence }}</p>
-				<p v-if="state.view.omitted" class="tk-muted" data-contrast-omitted>{{ state.view.omitted }} more {{ state.view.omitted === 1 ? 'text is' : 'texts are' }} not in the stored result.</p>
+				<p v-if="state.view.omitted" class="tk-muted" data-contrast-omitted>{{ state.view.omitted }} more {{ state.view.omitted === 1 ? 'text is' : 'texts are' }} not shown: past the bound of the capture, or not valid. Each count is a lower bound.</p>
 				<template v-for="list in lists" :key="list.id">
 					<h3>{{ list.title }}</h3>
 					<p v-if="list.id === 'undecided'" class="tk-muted">These texts are never a pass. Look at each one.</p>
