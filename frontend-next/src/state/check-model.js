@@ -61,7 +61,13 @@ export function catalogRows(report, target, viewportId = null) {
 	const here = cells.filter((cell) => cell === target || cell.id === viewportId).flatMap(selections);
 	const others = cells.filter((cell) => cell !== target && cell.id !== viewportId).flatMap(selections);
 	const onItem = new Set(cells.flatMap(selections).flatMap(({ index }) => index.scope.checks));
-	const inReport = new Set(report.entries.flatMap((entry) => [entry, ...entry.viewports]).flatMap(selections).flatMap(({ index }) => index.scope.checks));
+	// The kinds of artifact that select each check in the report. Only an index of such a kind says that it is not selected,
+	// and an index without `scope` says nothing about its kind (R9.10).
+	const kindsOf = new Map();
+	for (const { kind, index } of report.entries.flatMap((entry) => [entry, ...entry.viewports]).flatMap(selections)) for (const id of index.scope.checks) kindsOf.set(id, (kindsOf.get(id) ?? new Set()).add(kind));
+	const silentKinds = (list) => new Set(list.flatMap((cell) => Object.entries(cell.artifacts ?? {})).filter(([, index]) => index && !Array.isArray(index.scope?.checks)).map(([kind]) => kind));
+	const silent = silentKinds(cells), silentHere = silentKinds(cells.filter((cell) => cell === target || cell.id === viewportId));
+	const unselected = (id) => { const kinds = [...(kindsOf.get(id) ?? [])]; return here.some(({ kind }) => kinds.includes(kind)) && !kinds.some((kind) => silent.has(kind)); };
 	const counts = new Map(), elsewhere = new Map();
 	for (const finding of report.findings) {
 		if (finding.targetId !== target.id) continue;
@@ -76,15 +82,17 @@ export function catalogRows(report, target, viewportId = null) {
 		const rules = overrides.get(id) ?? [];
 		const whole = rules.find((rule) => rule.artifacts === null) ?? null;
 		const off = [...new Set(rules.flatMap((rule) => rule.artifacts ?? []))];
-		const holds = ({ kind, index }) => !whole && !off.includes(kind) && index.scope.checks.includes(id);
+		const selects = ({ index }) => index.scope.checks.includes(id);
+		const inForce = ({ kind }) => !whole && !off.includes(kind);
 		if (!count && entry?.basis !== 'absolute') continue;
-		if (!count && !rules.length && !onItem.has(id) && !(here.length && inReport.has(id))) continue;
-		const scoped = here.filter(holds);
-		const elsewhereOn = others.filter(holds);
+		if (!count && !rules.length && !onItem.has(id) && !unselected(id)) continue;
+		// An override changes what a result means, never whether it is there: a failed or missing one still shows (R8.13).
+		const selected = here.filter(selects), selectedAway = others.filter(selects);
+		const scoped = selected.filter(inForce), elsewhereOn = selectedAway.filter(inForce);
 		const worst = (list) => WORST.find((state) => list.some(({ index }) => index.state === state));
-		const bad = worst(scoped);
+		const bad = worst(selected);
 		// The findings count for the whole item, so an incomplete result at another viewport shows here too (R8.7).
-		const badAway = worst(elsewhereOn);
+		const badAway = worst(selectedAway);
 		const word = [
 			count ? `${count} ${count === 1 ? 'finding' : 'findings'}` : null,
 			away ? (away === count ? 'only at other viewports' : `${away} of them at other viewports`) : null,
@@ -93,7 +101,7 @@ export function catalogRows(report, target, viewportId = null) {
 			badAway ? `${stateWord(badAway)} at another viewport` : null,
 			// R8.6: a check with an incomplete result never reads as a clean one, so the clean part names its place.
 			!count && !bad && scoped.length ? (badAway ? `no finding at ${viewportId ?? 'the item itself'}` : 'no finding') : null,
-			!count && !scoped.length ? (elsewhereOn.length ? 'no result here' : rules.length ? null : 'not selected on this item') : null,
+			!count && !bad && !scoped.length ? (elsewhereOn.length ? (elsewhereOn.some(({ kind }) => silentHere.has(kind)) ? 'the report does not say if it ran here' : 'no result here') : rules.length ? null : 'not selected on this item') : null,
 		].filter(Boolean).join(' · ');
 		(count ? fired : other).push({
 			// The whole ID (CHECK_ID of the catalog limits it), because a cut one could name two checks.
