@@ -10,9 +10,10 @@ import { mkdtemp, writeFile, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { tmpdir, networkInterfaces } from 'node:os';
 import { capture } from '../../src/capture/index.js';
+import { SKIPPED } from '../../scripts/process/integration-checks.mjs';
 
 const ADDRESS = Object.values(networkInterfaces()).flat().find(item => item && item.family === 'IPv4' && !item.internal)?.address;
-if (!ADDRESS) { console.log('thirdParty check skipped: no non-loopback IPv4 address.'); process.exit(0); }
+if (!ADDRESS) { console.log('thirdParty check skipped: no non-loopback IPv4 address.'); process.exit(SKIPPED); }
 
 const hits = [];
 const other = createServer((request, response) => { hits.push(request.url); response.setHeader('Content-Type', 'text/html'); response.end('<p>other</p>'); });

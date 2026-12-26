@@ -47,23 +47,28 @@ export function historyIds(items) {
 // R10.60: the history walk that the viewer and the CLI share. `read(id, bytesLeft)` resolves to `{ report, bytes }` with
 // an adapted report, or rejects. A rejection with `overBudget: true` means the file is larger than `bytesLeft`: the walk
 // stops there and counts the reports it did not read. Any other rejection is a gap, and its `bytes` count. The walk is
-// pure: the caller gives the reader (the file system in the CLI, `fetch` in the viewer).
-export async function walkHistory(items, read, { maxBytes = HISTORY_BYTES } = {}) {
+// pure: the caller gives the reader (the file system in the CLI, `fetch` in the viewer). `onStep` gets the history after each
+// report and gap, for a view that needs only the newest ones.
+export async function walkHistory(items, read, { maxBytes = HISTORY_BYTES, onStep = () => {} } = {}) {
 	const ids = historyIds(items);
 	const history = [];
 	let bytes = 0;
 	for (const [index, { id, gap }] of ids.entries()) {
-		if (gap) { history.push({ reportId: id, gap: true }); continue; }
-		try {
-			const result = await read(id, maxBytes - bytes);
-			if (!result?.report || !(Number.isFinite(result.bytes) && result.bytes >= 0) || result.bytes > maxBytes - bytes) throw Object.assign(new Error('over budget'), { overBudget: result?.bytes > maxBytes - bytes });
-			bytes += result.bytes;
-			history.push({ reportId: id, report: result.report });
-		} catch (error) {
-			if (error?.overBudget) return { history, reportsOmitted: ids.length - index, bytes };
-			if (Number.isFinite(error?.bytes) && error.bytes > 0) bytes += error.bytes;
-			history.push({ reportId: id, gap: true });
+		if (gap) history.push({ reportId: id, gap: true });
+		else {
+			try {
+				const result = await read(id, maxBytes - bytes);
+				if (!result?.report || !(Number.isFinite(result.bytes) && result.bytes >= 0) || result.bytes > maxBytes - bytes) throw Object.assign(new Error('over budget'), { overBudget: result?.bytes > maxBytes - bytes });
+				bytes += result.bytes;
+				history.push({ reportId: id, report: result.report, bytes: result.bytes });
+			} catch (error) {
+				if (error?.overBudget) return { history, reportsOmitted: ids.length - index, bytes };
+				const size = Number.isFinite(error?.bytes) && error.bytes > 0 ? error.bytes : 0;
+				bytes += size;
+				history.push({ reportId: id, gap: true, ...(size ? { bytes: size } : {}) });
+			}
 		}
+		onStep([...history]);
 	}
 	return { history, reportsOmitted: 0, bytes };
 }
