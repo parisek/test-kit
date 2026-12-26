@@ -116,12 +116,12 @@ export function catalogRows(report, target, viewportId = null) {
 		const outside = all && cellKinds.length ? target.viewports.filter((cell) => leftOut(cell) === cellKinds.length).map((cell) => cell.id) : [];
 		// With one viewport in view: every type that selects this check at another viewport has a result here that leaves it out.
 		const viewed = all ? null : target.viewports.find((cell) => cell.id === viewportId) ?? null;
-		const outsideHere = elsewhereOn.length > 0 && elsewhereOn.every(({ kind }) => leavesOut(viewed?.artifacts?.[kind]));
+		const outsideHere = elsewhereOn.length > 0 && elsewhereOn.every(({ kind }) => leavesOut((viewed ?? target).artifacts?.[kind]));
 		const nothingHere = !count && !bad && !scoped.length;
+		const last = !nothingHere ? null : elsewhereOn.length ? (elsewhereOn.some(({ kind }) => silentHere.has(kind)) ? 'the report does not say if it ran here' : outsideHere ? 'not selected here' : 'no result here') : rules.length ? null : 'not selected on this item';
 		const lostHere = lacking.includes(viewed), lostAway = lacking.filter((cell) => cell !== viewed);
 		const lostText = all ? [absent.length ? `no result at ${absent.join(', ')}` : null, partly.length ? `not every result at ${partly.join(', ')}` : null] : [
-			// The last part of the text says it when nothing else is here.
-			lostHere && !(nothingHere && elsewhereOn.length) ? (absent.includes(viewed.id) && !selected.length ? 'no result here' : 'not every result here') : null,
+			lostHere && last !== 'no result here' ? (absent.includes(viewed.id) && !selected.length && !last ? 'no result here' : 'not every result here') : null,
 			lostAway.length ? `${lostAway.some((cell) => absent.includes(cell.id)) ? 'no result' : 'not every result'} at another viewport` : null,
 		];
 		// A result that does not say what it selects and is not complete can be one of this check.
@@ -142,7 +142,8 @@ export function catalogRows(report, target, viewportId = null) {
 			cleanAt.length ? `no finding at ${cleanAt.join(', ')}` : null,
 			// R8.6: a check with an incomplete result never reads as a clean one, so the clean part names its place.
 			!count && !bad && scoped.length ? (all && scoped.some(({ kind }) => silentHere.has(kind)) ? 'no finding where the report says that it ran' : all && (lacking.length || outside.length) ? 'no finding where it ran' : badAway || lacking.length || scoped.some(({ kind }) => silentAway.has(kind)) ? `no finding at ${viewportId ?? 'the item itself'}` : 'no finding') : null,
-			nothingHere ? (elsewhereOn.length ? (elsewhereOn.some(({ kind }) => silentHere.has(kind)) ? 'the report does not say if it ran here' : outsideHere ? 'not selected here' : 'no result here') : rules.length ? null : 'not selected on this item') : null,
+			unsure ? 'a result that is not complete does not say what it selects' : null,
+			last,
 		].filter(Boolean).join(' · ');
 		(count ? fired : other).push({
 			// The whole ID (CHECK_ID of the catalog limits it), because a cut one could name two checks.

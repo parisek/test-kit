@@ -146,11 +146,16 @@ describe('the checks of the catalog without a finding (R8.6, R8.7, R9.10)', () =
 		const whole = { ...home, artifacts: { a11y: lint({ scope: { checks: ['img-alt'] } }) } };
 		expect(catalogRows(make([whole]), whole, 'mobile').other.find((row) => row.id === 'no-alert')).toMatchObject({ word: 'no result here', incomplete: true });
 	});
+	it('names a lost result next to an override and a type that leaves the check out (R8.13)', () => {
+		const home = { id: 'home', artifacts: {}, viewports: [{ id: 'desktop', artifacts: { a11y: lint(), content: lint() } }, { id: 'mobile', artifacts: { content: lint({ scope: { checks: ['img-alt'] } }) } }] };
+		const overrides = [{ checkId: 'no-alert', reason: 'Known', owner: 'web', scope: { artifacts: ['a11y'] } }];
+		expect(catalogRows(make([home], { overrides }), home, 'mobile').other.find((row) => row.id === 'no-alert')).toMatchObject({ word: 'switched off for Accessibility · not every result here · not selected here', incomplete: true });
+	});
 	it('marks a check incomplete when a failed result does not say what it selects (R9.10)', () => {
 		const home = (mobile) => ({ id: 'home', artifacts: {}, viewports: [{ id: 'desktop', artifacts: { a11y: lint() } }, { id: 'mobile', artifacts: { a11y: lint({ scope: undefined, ...mobile }) } }] });
 		for (const place of [ALL_VIEWPORTS, 'desktop']) for (const [mobile, incomplete] of [[{ state: 'failed' }, true], [{}, false]]) {
 			const page = home(mobile);
-			expect(catalogRows(make([page]), page, place).other[0]).toMatchObject({ id: 'no-alert', incomplete });
+			expect(catalogRows(make([page]), page, place).other[0]).toMatchObject({ id: 'no-alert', incomplete, word: expect[incomplete ? 'stringContaining' : 'stringMatching'](incomplete ? 'a result that is not complete does not say what it selects' : /^no finding( at desktop| where the report says that it ran)$/) });
 		}
 	});
 });
