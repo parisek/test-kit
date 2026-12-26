@@ -7,7 +7,8 @@
 //                             Finished run, evidence opens the Evidence screen
 //   #r-<report id>/exceptions the Exceptions of a report (R10.44), `#exceptions` next to an adjacent report.json
 //   #tests[?filter=<filter>&viewport=<viewport id>&q=<search>]   the Tests atlas (R10.63)
-//   #component/<id>, #page/<id>   also next to an adjacent report.json (R10.60)
+//   #component/<id>[?tab=<tab>&sort=<sort>], #page/<id>[?tab=<tab>]   also next to an adjacent report.json (R10.60),
+//                             with the tab (R10.64, R10.65) and the sort of the tests of a component
 //   #layer/<layer id>[?page=<target id>]   a site layer (R10.80, R10.85), also next to an adjacent report.json
 //   #live and its forms       R10.17, parsed by the Live page, in every viewer
 // Next to an adjacent report.json (R10.23) the report part is absent: the empty hash and the
@@ -24,6 +25,9 @@ export const ITEM_SCREENS = ['component', 'page', 'layer'];
 // R10.63: the filters of the Tests atlas, `all` first (the default), and the longest search.
 export const TEST_FILTERS = ['all', 'not-selected', 'no-design', 'differences', 'slower'];
 export const SEARCH_MAX = 100;
+// R10.64, R10.65: the tabs of Component and Page, and the sorts of the tests of a component. The first is the default.
+export const ITEM_TABS = { component: ['overview', 'tests', 'where'], page: ['structure', 'tests', 'history'] };
+export const COMPONENT_SORTS = ['type', 'unstable'];
 // The navigation item of each screen (R10.22).
 export const NAV_OF = {
 	runs: 'runs', run: 'runs', report: 'runs', evidence: 'runs', exceptions: 'runs',
@@ -58,6 +62,8 @@ export const NOTICES = {
 	adjacent: 'This viewer shows one report. It has no run list and no tests. The report opens instead.',
 	testsPart: 'The link has a part that Tests does not have. Tests opens instead.',
 	filter: 'The link names an unknown filter. Everything shows instead.',
+	tab: 'The link names an unknown tab. It is not used.',
+	sort: 'The link names an unknown sort. It is not used.',
 	search: 'The search of the link is not plain text. It is not used.',
 	// R10.14: a typed search goes into the hash, and the hash never carries a URL.
 	searchTyped: 'The search cannot hold a colon, a slash, a backslash or a control character. It is not used.',
@@ -81,7 +87,7 @@ function encode(part) {
 }
 
 const route = (screen, fields = {}) => ({
-	screen, reportId: null, runId: null, id: null, page: null, view: null, filter: null, viewport: null, q: null,
+	screen, reportId: null, runId: null, id: null, page: null, view: null, filter: null, viewport: null, q: null, tab: null, sort: null,
 	targetId: null, viewportId: null, artifact: null, findingId: null, mode: null, notice: null, ...fields,
 });
 
@@ -174,6 +180,25 @@ function parseLayer(segments, query, adjacent) {
 	return result;
 }
 
+// R10.64, R10.65: the query of `#component/<id>` and `#page/<id>`. A value that fails its list is dropped with a notice.
+// The default gives null. Next to an adjacent report.json there is no sort: Least stable compares the runs of a history.
+function parseItem(screen, id, query, adjacent) {
+	const result = route(screen, { id });
+	const lists = { tab: ITEM_TABS[screen], ...(screen === 'component' && !adjacent ? { sort: COMPONENT_SORTS } : {}) };
+	for (const pair of query.split('&')) {
+		if (pair === '') continue;
+		const at = pair.indexOf('=');
+		const key = decode(at < 0 ? pair : pair.slice(0, at));
+		const value = decode(at < 0 ? '' : pair.slice(at + 1));
+		if (key === undefined || value === undefined) result.notice = NOTICES.unreadable;
+		else if (urlLike(key) || urlLike(value)) result.notice = NOTICES.url;
+		else if (!Object.hasOwn(lists, key)) result.notice = NOTICES.query;
+		else if (lists[key].includes(value)) result[key] = value === lists[key][0] ? null : value;
+		else result.notice = NOTICES[key];
+	}
+	return result;
+}
+
 // Returns the route of a hash. Every hash gives a route: an unknown or undecodable part gives a
 // notice and the nearest valid level (R10.26).
 export function parseRoute(hash, options) {
@@ -218,7 +243,7 @@ export function parseRoute(hash, options) {
 	} else if (ITEM_SCREENS.includes(head)) {
 		const id = segments.length === 2 ? decode(segments[1]) : undefined;
 		if (typeof id !== 'string' || id === '' || id.length > 160 || urlLike(id)) return adjacent ? home(NOTICES.itemReport) : route('tests', { notice: NOTICES.item });
-		result = route(head, { id });
+		return parseItem(head, id, query, adjacent);
 	} else {
 		return home(NOTICES.unknown);
 	}
@@ -262,7 +287,17 @@ export function buildRoute(value, options) {
 		case 'live': return '#live';
 		case 'run': return adjacent || !validId(r.runId) ? null : `#run/${r.runId}`;
 		// R10.60: Component and Page open next to an adjacent report.json too, with the same form.
-		case 'component': case 'page': return one(r.screen, r.id);
+		case 'component': case 'page': {
+			const base = one(r.screen, r.id);
+			const parts = [];
+			for (const [key, list] of [['tab', ITEM_TABS[r.screen]], ['sort', r.screen === 'component' && !adjacent ? COMPONENT_SORTS : []]]) {
+				const value = r[key] ?? null;
+				if (value === null || value === list[0]) continue;
+				if (!list.includes(value)) return null;
+				parts.push(`${key}=${value}`);
+			}
+			return base === null || parts.length === 0 ? base : `${base}?${parts.join('&')}`;
+		}
 		case 'layer': {
 			if (!LAYER_IDS.includes(r.id)) return null;
 			if ((r.page ?? null) === null) return `#layer/${r.id}`;

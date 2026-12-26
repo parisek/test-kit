@@ -1,6 +1,7 @@
 import { mount } from '@vue/test-utils';
 import { describe, expect, it } from 'vitest';
 import ComponentView from './ComponentView.vue';
+import { parseRoute } from '../state/route.js';
 
 const ID = '2026-12-18T10-00-02-000Z-1-abcdef0';
 const complete = { state: 'complete' };
@@ -12,7 +13,9 @@ function show(entries) {
 		schemaVersion: 4, pair: { kind: 'update', aRunId: 'a', bRunId: 'b' }, runs: [{ id: 'a', side: 'local' }, { id: 'b', side: 'stage' }],
 		meta: { generated: '2026-12-18T10:00:00.000Z', viewports: [{ id: 'desktop' }] }, entries, findings: [], causes: [], checks: {},
 	};
-	return mount(ComponentView, { props: { index: { reports: [] }, history: { status: 'ready', history: [{ reportId: ID, report }], reportsOmitted: 0 }, id: 'card' } });
+	// The App writes the hash and gives the tab and the sort back (R10.26).
+	const view = mount(ComponentView, { props: { onQuery: (hash) => { const { tab, sort } = parseRoute(hash); view.setProps({ tab, sort }); }, index: { reports: [] }, history: { status: 'ready', history: [{ reportId: ID, report }], reportsOmitted: 0 }, id: 'card' } });
+	return view;
 }
 const headings = async (entries) => {
 	const view = show(entries);

@@ -114,7 +114,7 @@ export function createViewer({ storage, hash = '', result = null, adjacent = fal
 				const word = state.route.screen;
 				// An adjacent report.json has no Tests (R10.23): its Finished run opens.
 				if (state.adjacent) state.route = { ...parseRoute('', { adjacent: true }), notice: `The report has no ${word} “${value}”. The report opens instead.` };
-				else state.route = { ...state.route, screen: 'tests', id: null, filter: null, viewport: null, q: null, notice: `The last finished run has no ${word} “${value}”. Tests opens instead.` };
+				else state.route = { ...state.route, screen: 'tests', id: null, tab: null, sort: null, filter: null, viewport: null, q: null, notice: `The last finished run has no ${word} “${value}”. Tests opens instead.` };
 			}
 		} else if (action === 'history-loading') {
 			// R10.73: `last` is what Live showed before this walk. Two walks in a row keep what the first one has read.

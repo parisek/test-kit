@@ -223,7 +223,7 @@ watch([() => state.route.screen, () => state.route.id, () => layerReport.value?.
 }, { immediate: true });
 // R10.7: a screen that changes its own address asks here. pushState and replaceState fire no hashchange, so the action
 // `hash` follows each of them.
-// R10.63: a change of filter, viewport or search replaces the history entry. R10.17 item 5: a change on Live adds one.
+// R10.63, R10.64, R10.65: a change of filter, viewport, search, tab or sort replaces the history entry. R10.17 item 5: a change on Live adds one.
 const writeHash = (hash, { replace = true } = {}) => {
 	window.history[replace ? 'replaceState' : 'pushState'](null, '', hash);
 	dispatch('hash', hash);
@@ -346,8 +346,8 @@ const view = computed(() => {
 		</section>
 		<RunsView v-else-if="view === 'runs'" :index="state.index" :read-report="readReport" :running="running" />
 		<TestsView v-else-if="view === 'tests'" :index="state.index" :history="state.history" :route="state.route" :running="Boolean(chip)" :layers="state.layers" @query="writeHash" @read-layer="readLayer" />
-		<ComponentView v-else-if="view === 'component'" :key="state.route.id" :index="state.index" :history="itemHistory" :id="state.route.id" :running="Boolean(chip)" :adjacent="state.adjacent" :error="state.adjacent ? state.reports['']?.error ?? null : null" @missing="(id) => dispatch('item-gone', id)" />
-		<PageView v-else-if="view === 'page'" :key="state.route.id" :index="state.index" :history="itemHistory" :id="state.route.id" :running="Boolean(chip)" :adjacent="state.adjacent" :error="state.adjacent ? state.reports['']?.error ?? null : null" @missing="(id) => dispatch('item-gone', id)" />
+		<ComponentView v-else-if="view === 'component'" :tab="state.route.tab" :sort="state.route.sort" @query="writeHash" :key="state.route.id" :index="state.index" :history="itemHistory" :id="state.route.id" :running="Boolean(chip)" :adjacent="state.adjacent" :error="state.adjacent ? state.reports['']?.error ?? null : null" @missing="(id) => dispatch('item-gone', id)" />
+		<PageView v-else-if="view === 'page'" :tab="state.route.tab" @query="writeHash" :key="state.route.id" :index="state.index" :history="itemHistory" :id="state.route.id" :running="Boolean(chip)" :adjacent="state.adjacent" :error="state.adjacent ? state.reports['']?.error ?? null : null" @missing="(id) => dispatch('item-gone', id)" />
 		<LayerView v-else-if="view === 'layer'" :key="`${state.route.id}?${state.route.page}`" :index="state.index" :history="state.history" :route="state.route" :source="layerReport" :layers="state.layers" :adjacent="state.adjacent" :error="state.adjacent ? state.reports['']?.error ?? null : null" :running="Boolean(chip)" />
 		<EvidenceView v-else-if="view === 'evidence'" :route="state.route" :entry="state.reports[reportKey] ?? null" :source="reportSource" :adjacent="state.adjacent" :history="evidenceHistory" :index="state.index" :picked="state.result" @open="openResult" @gone="(notice) => dispatch('evidence-gone', notice)" />
 		<ExceptionsView v-else-if="view === 'exceptions'" :key="reportKey" :route="state.route" :entry="state.reports[reportKey] ?? null" :source="reportSource" :adjacent="state.adjacent" />
