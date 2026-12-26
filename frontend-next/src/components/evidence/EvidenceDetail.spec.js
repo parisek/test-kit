@@ -60,6 +60,22 @@ describe('EvidenceDetail (R10.30, R10.32)', () => {
 		expect(wrapper.find('[data-step=menu-0] [data-step-image]').attributes('href')).toBe('http://localhost:3000/store/reports/rep2/runs/b/menu-0.png');
 		wrapper.unmount();
 	});
+	it('copies the trace command, and says when the browser refuses', async () => {
+		answer({ ...steps(1), traceA: 'runs/a/trace.zip', traceB: null });
+		const wrapper = make('behavior');
+		await settle(wrapper);
+		const writeText = vi.fn(async () => {});
+		vi.stubGlobal('navigator', { clipboard: { writeText } });
+		await wrapper.find('[data-trace-copy=a]').trigger('click');
+		await flushPromises();
+		expect(writeText).toHaveBeenCalledWith('npx playwright show-trace runs/a/trace.zip');
+		expect(wrapper.find('[data-trace-status]').text()).toBe('Copied the command for A.');
+		writeText.mockRejectedValue(new Error('no'));
+		await wrapper.find('[data-trace-copy=a]').trigger('click');
+		await flushPromises();
+		expect(wrapper.find('[data-trace-status]').text()).toContain('refused the copy');
+		wrapper.unmount();
+	});
 	it('shows a step that both sides skipped with its reason', async () => {
 		const side = result('skipped', { reason: 'No contract marker on this target.' });
 		const data = steps(1);

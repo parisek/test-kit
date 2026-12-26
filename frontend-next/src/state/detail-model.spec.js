@@ -25,7 +25,7 @@ describe('the state of the evidence (R10.27)', () => {
 describe('recorded facts (PRODUCT.md: no raw JSON)', () => {
 	it('names each fact and counts the ones it leaves out', () => {
 		expect(factRows({ finalPath: '/a', list: [{ src: 'x' }, 2], none: [], empty: '', no: null, ok: false }).rows).toEqual([
-			{ name: 'final path', value: '/a' }, { name: 'list 1 src', value: 'x' }, { name: 'list 2', value: '2' }, { name: 'none', value: 'none' }, { name: 'empty', value: 'empty' }, { name: 'no', value: 'none' }, { name: 'ok', value: 'false' }]);
+			{ name: 'final path', value: '/a' }, { name: 'list 1 src', value: 'x' }, { name: 'list 2', value: '2' }, { name: 'none', value: 'an empty list' }, { name: 'empty', value: 'an empty text' }, { name: 'no', value: 'no value' }, { name: 'ok', value: 'false' }]);
 		expect(factRows(Array.from({ length: 203 }, () => 1))).toMatchObject({ omitted: 3 });
 		const deep = JSON.parse(`${'['.repeat(5000)}1${']'.repeat(5000)}`);
 		expect(factRows(deep).rows).toEqual([{ name: '1 1 1', value: 'nested too deep to show' }]);
@@ -45,6 +45,15 @@ describe('the step table (R10.32)', () => {
 		expect(open[0]).toMatchObject({ id: 'menu-1', contract: 'menu', word: 'different', a: { word: 'finished', text: 'open: true', ms: 120 }, b: { word: 'finished', text: 'open: false', ms: 1540 } });
 		expect(same.map((row) => row.id)).toEqual(['menu-2']);
 		expect([stepTime(120), stepTime(1540), stepTime(null), stepTime(0)]).toEqual(['120 ms', '1.5 s', 'not recorded', '0 ms']);
+	});
+	it('never shows two different values as the same text', () => {
+		const pairs = [[[], ['x']], [null, []], [[], {}], ['', null], [{ e: null }, { e: [] }], [{ n: 1 }, { n: '1' }], [{ a: '' }, { a: 'an empty text' }], [true, 'true'], [{}, { a: {} }]];
+		for (const [a, b] of pairs) {
+			const row = stepRows(behavior([step('x', 'complete', { result: a })], [step('x', 'complete', { result: b })]), 'complete').open[0];
+			expect(row.a.text, JSON.stringify([a, b])).not.toBe(row.b.text);
+		}
+		expect(stepRows(behavior([step('x', 'complete', { result: [] })], [step('x', 'complete', { result: ['x'] })]), 'complete').open[0].a.text).toBe('an empty list');
+		expect(stepRows(behavior([step('x', 'complete', { result: null })], [step('x', 'complete')]), 'complete').same[0].a).toMatchObject({ text: 'No value recorded.', recorded: { rows: [] } });
 	});
 	it('says why a step did not finish, and keeps the message of the tool', () => {
 		const failure = { cause: 'intercepted', covering: '<div class="cookie-bar">' };

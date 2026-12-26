@@ -15,6 +15,10 @@ const words = (value, max) => (typeof value === 'string' && value.trim() ? cut(v
 
 const MAX_FACTS = 200;
 const MAX_DEPTH = 20;
+// Two values that differ never read the same, so an empty value says what it is, and a text that looks like another kind
+// of value says that it is a text.
+const LOOKS_OTHER = /^(?:true|false|no value|an empty (?:list|object|text)|-?\d[\d.eE+-]*)$/;
+const factText = (item) => (item === null ? 'no value' : item === '' ? 'an empty text' : typeof item === 'string' && LOOKS_OTHER.test(item) ? `${item} (text)` : cut(String(item), 2000));
 const factName = (path) => path.map((part) => (typeof part === 'number' ? String(part + 1) : part.replace(/([a-z])([A-Z])/g, (_, before, after) => `${before} ${after.toLowerCase()}`))).join(' ');
 /**
  * A recorded value as named facts, because the viewer shows no raw JSON (PRODUCT.md): `{ rows: [{ name, value }],
@@ -28,13 +32,15 @@ export function factRows(value, skip = []) {
 		if (path.length > MAX_DEPTH) add(path.slice(0, 3), 'nested too deep to show');
 		else if (item !== null && typeof item === 'object') {
 			const parts = Array.isArray(item) ? item.map((part, i) => [i, part]) : Object.entries(item).filter(([key]) => path.length || !skip.includes(key));
-			if (!parts.length && path.length) add(path, 'none');
+			if (!parts.length && Object.keys(item).length === 0) add(path, Array.isArray(item) ? 'an empty list' : 'an empty object');
 			for (const [key, part] of parts) walk(part, [...path, key]);
-		} else add(path, item === '' ? 'empty' : item === null ? 'none' : cut(String(item), 2000));
+		} else add(path, factText(item));
 	};
 	if (value !== undefined) walk(value, []);
 	return { rows, omitted };
 }
+// The facts of a record, such as the evidence of a finding. A record without a key has nothing to show.
+const recordFacts = (record, skip) => factRows(Object.keys(record).length ? record : undefined, skip);
 
 /** Why a comparison is not a verdict, or null for a complete one. The diagnostic is a text of the report. */
 const STATE_SENTENCES = {
@@ -78,7 +84,7 @@ function stepSide(result) {
 		ms: result.ms ?? null,
 		image: relativePath(result.evidence?.screenshot),
 		// The whole value, and the console, network and dataLayer events of the step, as the run recorded them.
-		recorded: factRows({ ...(result.result === undefined || result.result === null ? {} : { result: result.result }), ...(isPlain(result.evidence) ? result.evidence : {}) }, ['screenshot']),
+		recorded: recordFacts({ ...(result.result === undefined || result.result === null ? {} : { result: result.result }), ...(isPlain(result.evidence) ? result.evidence : {}) }, ['screenshot']),
 	};
 }
 export const stepTime = (ms) => (ms === null ? 'not recorded' : ms < 1000 ? `${ms} ms` : `${(ms / 1000).toFixed(1)} s`);
@@ -127,7 +133,7 @@ function contentSide(side, reference) {
 	return {
 		word: reference ? 'the reference' : side.state === 'passed' ? 'no finding' : side.state === 'incomplete' ? 'incomplete' : count(total, 'finding'),
 		incomplete: side.state === 'incomplete',
-		findings: side.findings.map((finding) => ({ message: cut(finding.message, 500), severity: finding.severity, ...lineLists(finding.evidence), facts: factRows(finding.evidence, LINE_KEYS) })),
+		findings: side.findings.map((finding) => ({ message: cut(finding.message, 500), severity: finding.severity, ...lineLists(finding.evidence), facts: recordFacts(finding.evidence, LINE_KEYS) })),
 		omitted: side.omitted,
 	};
 }
