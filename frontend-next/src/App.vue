@@ -177,8 +177,8 @@ const itemHistory = computed(() => {
 	return layerReport.value ? { status: 'ready', history: [layerReport.value], reportsOmitted: 0 } : null;
 });
 // R10.81, R10.82: the sidecars of a layer, read once for a report, when the person opens the layer or its column.
-// The files that were read stay here for a second read of the same report and layer.
-let readSidecars = { key: null, known: new Map() };
+// The files that were read stay here, by layer, for a second read of the same report.
+let readSidecars = { reportId: null };
 async function readLayer(layer, again = false) {
 	const source = layerReport.value;
 	if (!source || !SIDECAR_LAYERS.includes(layer)) return;
@@ -191,9 +191,8 @@ async function readLayer(layer, again = false) {
 	// adjacent report.json, so the page asks for none and says that the data is not served.
 	if (state.adjacent && layer === 'contrast') { dispatch('layer-read', { reportId, layer, values: new Map() }); return; }
 	const base = new URL(reportId === '' ? 'report.json' : `reports/${reportId}/report.json`, window.location.href).href;
-	const key = JSON.stringify([reportId, layer]);
-	if (readSidecars.key !== key) readSidecars = { key, known: new Map() };
-	const reader = layerReader(sidecarReader(base), readSidecars.known);
+	if (readSidecars.reportId !== reportId) readSidecars = { reportId };
+	const reader = layerReader(sidecarReader(base), readSidecars[layer] ??= new Map());
 	const values = await readLayerSidecars(report, layer, reader.read);
 	dispatch('layer-read', { reportId, layer, values, failed: reader.failed() });
 }

@@ -167,12 +167,14 @@ export function testsView(history, { filter = null, viewport = null, q = null } 
 
 /**
  * R10.60, R10.73: the history that Live shows while a walk of `index` runs: the steps that this walk has taken (`part`), then
- * the reports of the last walk that it still has to read. A report that left the 10 newest, or that the index now lists
- * without a file, is not in this walk, so it gives no comparison.
+ * the rest of its reports as the last walk read them. A report that left the 10 newest is not in this walk, so it gives no
+ * comparison. A row without a file is a gap at once. A report that no walk has read is left out.
  */
 export function runningHistory(index, part, last) {
-	const read = new Set(part.map((item) => item.reportId));
-	const ahead = new Set(historyIds(historyItems(index)).filter((item) => !item.gap && !read.has(item.id)).map((item) => item.id));
-	const history = [...part, ...(last?.history ?? []).filter((item) => ahead.has(item.reportId))];
+	const taken = new Set(part.map((item) => item.reportId));
+	const known = new Map((last?.history ?? []).map((item) => [item.reportId, item]));
+	const rest = historyIds(historyItems(index)).filter((item) => !taken.has(item.id))
+		.map((item) => (item.gap ? { reportId: item.id, gap: true } : known.get(item.id))).filter(Boolean);
+	const history = [...part, ...rest];
 	return history.length ? { status: 'ready', history, reportsOmitted: 0 } : null;
 }

@@ -33,10 +33,12 @@ describe('Tests atlas model (R10.60 to R10.63)', () => {
 		// Report 12 is new, so report 2 left the 10 newest. Report 9 has no file now. The walk found report 11 to be a gap.
 		const part = [item(12, report()), { reportId: ID(11), gap: true }];
 		const shown = runningHistory(rows(12, 1), part, last);
-		expect(idsOf(shown)).toEqual([12, 11, 10, 8, 7, 6, 5, 4, 3].map(ID));
-		expect(shown.history[1].gap).toBe(true);
-		expect(idsOf(runningHistory(rows(12, 1), [], last))).toEqual([11, 10, 8, 7, 6, 5, 4, 3].map(ID));
-		expect(runningHistory(rows(12, 1), [], null)).toBe(null);
+		expect(idsOf(shown)).toEqual([12, 11, 10, 9, 8, 7, 6, 5, 4, 3].map(ID));
+		expect(shown.history.filter((one) => one.gap).map((one) => one.reportId)).toEqual([ID(11), ID(9)]);
+		expect(shown.history[2].report).toBe(last.history[1].report);
+		expect(idsOf(runningHistory(rows(12, 1), [], last))).toEqual([11, 10, 9, 8, 7, 6, 5, 4, 3].map(ID));
+		expect(runningHistory(rows(12, 1), [], null).history).toEqual([{ reportId: ID(9), gap: true }]);
+		expect(runningHistory(rows(8, 1), [], null)).toBe(null);
 		expect(runningHistory(rows(30, 21), [], last)).toBe(null);
 	});
 	it('reads the history through fetch, keeps a gap in place and caches each report', async () => {

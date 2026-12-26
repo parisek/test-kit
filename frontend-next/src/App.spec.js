@@ -1830,6 +1830,31 @@ describe('Site layers (R10.80 to R10.86)', () => {
 		timers.mockRestore();
 		wrapper.unmount();
 	});
+	it('reads only the failed sidecar again, also after a visit to another layer (R10.81)', async () => {
+		const FAILED = 'runs/b/a11y/home/tablet.json';
+		const report = withContrast();
+		const [first] = report.entries.find((entry) => entry.id === 'home').viewports;
+		const second = structuredClone(first);
+		second.id = 'tablet';
+		second.artifacts = { a11y: { ...second.artifacts.a11y, evidence: { ...second.artifacts.a11y.evidence, src: FAILED } } };
+		report.entries.find((entry) => entry.id === 'home').viewports.push(second);
+		report.meta.viewports.push({ ...report.meta.viewports[0], id: 'tablet' });
+		const calls = serveAll({ 'index.json': index, [`reports/${ONE}/report.json`]: report }, { [SRC]: sidecar, [FAILED]: sidecar });
+		const base = fetch;
+		let offline = true;
+		vi.stubGlobal('fetch', vi.fn((path, options) => (offline && String(path).endsWith(FAILED) ? Promise.reject(new TypeError('offline')) : base(path, options))));
+		const wrapper = await open('#layer/contrast');
+		const go = async (hash) => { window.location.hash = hash; await new Promise((ok) => setTimeout(ok, 20)); await settle(wrapper); };
+		const reads = (src) => calls.filter((path) => String(path).endsWith(src)).length;
+		await settle(wrapper);
+		expect(wrapper.find('[data-not-read]').text()).toContain('1 contrast sidecar not read');
+		await go('#layer/speed');
+		offline = false;
+		await go('#layer/contrast');
+		expect(wrapper.find('[data-not-read]').exists()).toBe(false);
+		expect([reads(SRC), reads(FAILED)]).toEqual([1, 1]);
+		wrapper.unmount();
+	});
 	it('says what turns on a layer that the run did not select, and names an unknown page', async () => {
 		serveAll({ 'index.json': index, [`reports/${ONE}/report.json`]: withContrast() }, { [SRC]: sidecar });
 		const wrapper = await open('#layer/health');
