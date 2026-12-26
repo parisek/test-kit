@@ -86,7 +86,12 @@ const focusLine = () => nextTick(() => {
 	waiting = !heading.value;
 	heading.value?.focus();
 });
-watch(() => props.entry?.status, (status) => { if (waiting && ['ready', 'error'].includes(status)) focusLine(); });
+// This runs before the page changes. A failed report is read again, so its title can go away with the focus.
+const screen = ref(null);
+watch(() => props.entry?.status, (status) => {
+	if (screen.value?.contains(document.activeElement)) waiting = true;
+	if (waiting && ['ready', 'error'].includes(status)) focusLine();
+});
 // Every other link of the page to itself, such as the tab in view, the viewport or the header path, opens the result that it
 // opens in a new window. The browser would keep the history entry with its result.
 function onClick(event) {
@@ -121,7 +126,7 @@ const label = (id) => EVIDENCE_TYPES.find((type) => type.id === id)?.label ?? id
 </script>
 
 <template>
-	<section class="tk-evidence" data-screen="evidence">
+	<section ref="screen" class="tk-evidence" data-screen="evidence">
 		<div v-if="!entry || entry.status === 'loading'" class="tk-state" aria-busy="true" data-state="loading">
 			<span class="sr-only">Loading</span>
 			<div v-for="n in 3" :key="n" class="tk-skeleton" aria-hidden="true"></div>

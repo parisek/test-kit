@@ -1446,13 +1446,20 @@ describe('Evidence (R10.30, R10.31)', () => {
 		wrapper.unmount();
 	});
 	it('puts the focus on the title of a report that cannot be read (R10.29)', async () => {
-		serve({ ...store(2), [`reports/${RUN(2)}/report.json`]: '{' });
+		const timers = vi.spyOn(window, 'setInterval');
+		const files = store(2);
+		serve({ ...files, [`reports/${RUN(2)}/report.json`]: '{' });
 		const wrapper = await open(`#r-${RUN(1)}/evidence/home/desktop/screenshot`);
 		await vi.waitFor(() => expect(wrapper.find('[data-where-row=home]').exists()).toBe(true));
 		// The history gives no link to a report that it cannot read, so a mark of the strip gets one here.
 		wrapper.findComponent({ name: 'RunStrip' }).vm.$emit('follow', { href: `#r-${RUN(2)}/evidence/home/desktop/screenshot` }, new MouseEvent('click', { cancelable: true }));
 		await vi.waitFor(() => expect(wrapper.find('[data-state=error] h1').exists()).toBe(true));
 		await vi.waitFor(() => expect(document.activeElement).toBe(wrapper.find('[data-state=error] h1').element));
+		// The next index read reads the report again, and the title goes away with the focus.
+		serve(files);
+		await timers.mock.calls.find(([, ms]) => ms === 30000)[0]();
+		await vi.waitFor(() => expect(document.activeElement).toBe(wrapper.find('h1').element));
+		expect(wrapper.find('h1').text()).toBe('Home');
 		wrapper.unmount();
 	});
 	it('shows the decision group, the run strip and where the check fails for an unexplained result (R10.33, R10.40, R10.66)', async () => {
