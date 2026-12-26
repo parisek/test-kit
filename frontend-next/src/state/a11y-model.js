@@ -45,7 +45,8 @@ export function a11yRules(report, targetId, viewportId) {
 			if (selector || html) group.nodes.push({ selector, html, explained });
 		}
 		// The place that the finding records, unless an element of the list already names it.
-		if (!group.nodes.some((node) => node.selector === cut(finding.location?.selector, 300))) group.place ??= placeOf(finding.location);
+		const at = cut(finding.location?.selector, 300);
+		if (at === null || !group.nodes.some((node) => node.selector === at)) group.place ??= placeOf(finding.location);
 	}
 	const all = [...groups.values()].map((group) => ({
 		...group,

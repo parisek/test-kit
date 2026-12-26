@@ -96,7 +96,7 @@ onBeforeUnmount(() => { request += 1; });
 					<h3>{{ list.title }}</h3>
 					<p v-if="list.id === 'undecided'" class="tk-muted">These texts are never a pass. Look at each one.</p>
 					<ul class="tk-check-rows" :data-contrast-list="list.id">
-						<li v-for="(node, i) in list.rows.slice(0, limits[list.id])" :key="i"><RatioScale v-if="node.ratio !== null" :ratio="node.ratio" :limit="node.expected" /><span>{{ contrastText(node) }}</span><span class="tk-record tk-muted">{{ node.selector }}</span></li>
+						<li v-for="(node, i) in list.rows.slice(0, limits[list.id])" :key="i"><RatioScale v-if="node.ratio !== null" :ratio="node.ratio" :limit="node.expected" /><span class="tk-record">{{ contrastText(node) }}</span><span class="tk-record tk-muted">{{ node.selector }}</span></li>
 					</ul>
 					<button v-if="list.rows.length > limits[list.id]" type="button" class="tk-filter tk-button" :data-contrast-more="list.id" @click="keepFocus($event, () => { limits[list.id] += PART; })">Show {{ Math.min(PART, list.rows.length - limits[list.id]) }} more</button>
 				</template>
