@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { cellText, chipText, estimateText, percentDone, pollDelay, readProgress, reportCandidates, reportNamesOther, reportNamesRun, reportWaitDelay, runningRunId, sinceUpdate, usualCellMs, writesReport, basisText } from './progress.js';
+import { cellText, chipText, estimateText, percentDone, pollDelay, readProgress, reportCandidates, reportNamesOther, reportNamesRun, reportWaitDelay, reportsSince, runningRunId, sinceUpdate, usualCellMs, writesReport, basisText } from './progress.js';
 
 const T0 = Date.parse('2026-12-18T09:40:00.000Z');
 const base = () => ({
@@ -69,6 +69,7 @@ describe('the report of a run (R10.24)', () => {
 	];
 	it('takes the available reports newer than the start, newest first', () => {
 		expect(reportCandidates(reports, '2026-12-18T09:40:00.000Z').map((row) => row.id)).toEqual(['r4', 'r2']);
+		expect(reportsSince(reports, '2026-12-18T09:40:00.000Z').map((row) => row.id), 'with the unavailable one').toEqual(['r4', 'r3', 'r2']);
 		expect(reportCandidates(null, 'x')).toEqual([]);
 		expect(reportCandidates(reports, '2026-12-18T09:40:00.000Z', new Set(['r4'])).map((row) => row.id)).toEqual(['r2']);
 	});

@@ -46,16 +46,18 @@ export const writesReport = (progress) => progress?.command === 'after';
 export const reportWaitDelay = (waitedMs) => (waitedMs < REPORT_FAST_FOR_MS ? REPORT_FAST_MS : REPORT_SLOW_MS);
 
 /**
- * R10.24: the reports that can be the result of the run, newest first: a `createdAt` later than the `startedAt` of
- * the run and an available entry. Both times have the exact form of toISOString, so the text order is the time order.
+ * R10.24: the listed reports with a `createdAt` later than the `startedAt` of the run, newest first, the unavailable
+ * ones too. Both times have the exact form of toISOString, so the text order is the time order.
  */
-export function reportCandidates(reports, startedAt, skip = new Set()) {
+export function reportsSince(reports, startedAt, skip = new Set()) {
 	if (!Array.isArray(reports) || typeof startedAt !== 'string') return [];
 	// R10.24: every newer-than-startedAt report is a candidate, newest first, with no cap; a report already read that
 	// names another run is skipped, so it is read once only.
-	return reports.filter((row) => row.available && !skip.has(row.id) && typeof row.createdAt === 'string' && row.createdAt > startedAt)
+	return reports.filter((row) => !skip.has(row.id) && typeof row.createdAt === 'string' && row.createdAt > startedAt)
 		.sort((a, b) => (a.createdAt < b.createdAt ? 1 : a.createdAt > b.createdAt ? -1 : 0));
 }
+/** R10.24: the reports that can be the result of the run: an unavailable one (`path` null) never is. */
+export const reportCandidates = (reports, startedAt, skip) => reportsSince(reports, startedAt, skip).filter((row) => row.available);
 
 const namesRun = (report, runId) => report.pair?.bRunId === runId || report.subject?.runId === runId;
 /**

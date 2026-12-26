@@ -132,6 +132,39 @@ describe('createRunWatch (R10.24)', () => {
 		expect(h.reads.filter((path) => path === 'report:rep2'), 'the found report is not read again').toHaveLength(1);
 		expect(h.pending()).toEqual([]);
 	});
+	it('names a newer report that the index lists as unavailable, never reads it, and takes it once it is available', async () => {
+		const reports = { rep2: { schemaVersion: 4, pair: { bRunId: 'run1' } }, rep3: { schemaVersion: 4, pair: { bRunId: 'run1' } } };
+		const h = harness({ files: { 'runs/run1/progress.json': progress({ state: 'complete' }) }, reports });
+		const list = (newest) => ({ reports: [
+			{ id: 'rep3', available: newest, createdAt: '2026-12-18T09:45:00.000Z' },
+			{ id: 'rep2', available: true, createdAt: '2026-12-18T09:44:00.000Z' },
+			{ id: 'rep1', available: false, createdAt: '2026-12-18T09:43:00.000Z' },
+		], runs: [] });
+		h.state.index = list(false);
+		h.watch.track(['run1']);
+		await settle();
+		expect(h.state.runReport.run1).toBe('rep2');
+		expect(h.state.runUnread.run1).toBe('rep3');
+		expect(h.reads).not.toContain('report:rep3');
+		h.state.index = list(true);
+		h.watch.indexRead('run1');
+		await settle();
+		expect(h.state.runReport.run1).toBe('rep3');
+		expect(h.state.runUnread.run1, 'an older unavailable report is no gap').toBeUndefined();
+	});
+	it('names a newer unavailable report that arrives after the report was found', async () => {
+		const h = harness({ files: { 'runs/run1/progress.json': progress({ state: 'complete' }) }, reports: { rep2: { schemaVersion: 4, pair: { bRunId: 'run1' } } } });
+		const found = { id: 'rep2', available: true, createdAt: '2026-12-18T09:44:00.000Z' };
+		h.state.index = { reports: [found], runs: [] };
+		h.watch.track(['run1']);
+		await settle();
+		expect(h.state.runUnread.run1).toBeUndefined();
+		h.state.index = { reports: [{ id: 'rep3', available: false, createdAt: '2026-12-18T09:45:00.000Z' }, found], runs: [] };
+		h.watch.indexRead('run1');
+		await settle();
+		expect(h.state.runReport.run1).toBe('rep2');
+		expect(h.state.runUnread.run1).toBe('rep3');
+	});
 	it('goes on to the next report when a legacy report names the run only before it is adapted (R10.24, R9.1)', async () => {
 		const reports = { rep2: { schemaVersion: 4, pair: { bRunId: 'run1' } }, rep3: { pair: { bRunId: 'run1' }, entries: [] } };
 		const h = harness({ files: { 'runs/run1/progress.json': progress({ state: 'complete' }) }, reports });
