@@ -1503,6 +1503,37 @@ describe('Evidence (R10.30, R10.31)', () => {
 		expect(wrapper.find('[data-no-decision]').text()).toContain('Only an unexplained result needs a decision.');
 		wrapper.unmount();
 	});
+	it('keeps a result that no link can name in focus from a run mark, and in the history (R10.66, R10.26)', async () => {
+		const files = store(2);
+		const a11y = { state: 'complete', scope: { checks: ['heading-outline'] }, evidence: { src: 'runs/b/a11y/x.json', tool: 'test-kit', version: '1', settingsHash: `sha256:${'a'.repeat(64)}` }, result: { violations: false, checks: 1 } };
+		const matching = structuredClone(files[`reports/${RUN(1)}/report.json`]);
+		matching.entries[0].viewports[0].artifacts.a11y = a11y;
+		const failing = structuredClone(matching);
+		failing.entries[0].viewports[0].artifacts.a11y.result.violations = true;
+		failing.findings.push({ id: 'home-a11y', targetId: 'home', viewportId: 'desktop', artifact: 'a11y', checkId: 'heading-outline', runId: failing.runs[1].id, layer: 'package', severity: 'warning', message: 'No label' });
+		serve({ ...files, [`reports/${RUN(1)}/report.json`]: matching, [`reports/${RUN(2)}/report.json`]: failing });
+		const wrapper = await open(`#r-${RUN(2)}/evidence/home/desktop//home-a11y`);
+		const settle = async () => { await new Promise((done) => setTimeout(done, 20)); await flushPromises(); };
+		await settle();
+		const focus = () => wrapper.findAll('[data-result]').filter((el) => [el.attributes('aria-current'), el.attributes('aria-pressed')].includes('true')).map((el) => el.attributes('data-result'));
+		expect(focus()).toEqual(['a11y']);
+		wrapper.find('[data-cell-history] [data-strip] a').element.click();
+		await settle();
+		expect(window.location.hash).toBe(`#r-${RUN(1)}/evidence/home/desktop`);
+		expect(focus(), 'the mark opens its own scope').toEqual(['a11y']);
+		await wrapper.find('[data-result=screenshot]').trigger('click');
+		await settle();
+		expect(focus()).toEqual(['screenshot']);
+		await wrapper.find('[data-result=a11y]').trigger('click');
+		expect(focus()).toEqual(['a11y']);
+		window.history.back();
+		await settle();
+		expect(focus()).toEqual(['screenshot']);
+		window.history.forward();
+		await settle();
+		expect(focus()).toEqual(['a11y']);
+		wrapper.unmount();
+	});
 	it('says that the run strip needs the store next to an adjacent report.json (R10.60)', async () => {
 		serve({ 'report.json': V4 });
 		const wrapper = await open('#evidence/home/desktop');
