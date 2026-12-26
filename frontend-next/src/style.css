@@ -57,6 +57,8 @@
 .tk-context > h2:first-child { margin-top: 0; }
 .tk-position { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; margin: 0 0 16px; }
 .tk-position p { margin: 0; }
+.tk-queue [data-queue-step] { display: inline-flex; align-items: center; min-height: 2rem; padding: 0; border: 0; background: none; font: inherit; cursor: pointer; font-size: 0.8125rem; color: var(--ui-text); text-decoration: underline; }
+@media (pointer: coarse) { .tk-queue [data-queue-step] { min-width: 2.75rem; min-height: 2.75rem; } }
 .tk-list { margin: 0; padding: 0; list-style: none; font-size: 0.9375rem; }
 /* The link of 1.x (DESIGN.md, Kept from 1.x) has an underline. */
 .tk-list a, [data-folded] a, [data-folded-other] a { color: var(--ui-text); text-decoration: underline; }

@@ -259,6 +259,9 @@ export function evidenceHref(item, reportId, { report = null, adjacent = false }
 	return exactHref(item, reportId, { report, adjacent }) ?? buildRoute(evidenceRoute(item, reportId), { adjacent });
 }
 
+/** Whether a link can open the item: an id that the hash cannot carry gets no link (R10.14). */
+export const hasAddress = (item, reportId, { adjacent = false } = {}) => buildRoute(evidenceRoute(item, reportId), { adjacent }) !== null;
+
 /**
  * The link that keeps a result without a tab in focus on the shown viewport, with an image mode or without: it names a
  * finding of the result (R10.14, R10.26). Null when no link can name the result.

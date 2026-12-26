@@ -1406,7 +1406,7 @@ describe('Evidence (R10.30, R10.31)', () => {
 		const wrapper = await open('#r-rep2/evidence/home/desktop/screenshot');
 		expect(wrapper.find('[data-screen=evidence] h1').text()).toBe('Home');
 		expect(wrapper.find('[data-viewport=desktop]').text()).toBe('desktop · unexplained');
-		expect(wrapper.findAll('[data-tab]').map((tab) => tab.text().replace(/\u00a0/g, ' '))).toEqual(['Visual · unexplained', expect.stringMatching(/^Content/)]);
+		expect(wrapper.findAll('[data-tab]').map((tab) => tab.text().replace(/\u00a0/g, ' '))).toEqual(['Visual · unexplained 1', expect.stringMatching(/^Content/)]);
 		expect(wrapper.find('[data-tab=screenshot] .tk-dot').exists()).toBe(true);
 		expect(wrapper.find('[data-checks-note]').text()).toBe('Only the checks set up in the config run. Nothing runs by default.');
 		expect(wrapper.find('[data-caption]').text()).toMatch(/^A = local \(before\) · B = local \(after\) · /);
@@ -1438,7 +1438,7 @@ describe('Evidence (R10.30, R10.31)', () => {
 		expect(absent.text()).toBe('mobile · missing');
 		expect(absent.element.tagName).toBe('SPAN');
 		expect(wrapper.find('[data-availability]').text()).toBe('B: http-error');
-		expect(wrapper.find('[data-tab=content]').text().replace(/\u00a0/g, ' ')).toBe('Content · unclassified');
+		expect(wrapper.find('[data-tab=content]').text().replace(/\u00a0/g, ' ')).toBe('Content · unclassified 1 finding');
 		expect(wrapper.find('[data-cell-error]').text()).toBe('<b>B answers 500.</b>');
 		expect(wrapper.find('[data-cell-error] b').exists()).toBe(false);
 		const listed = wrapper.findAll('[data-check-list] [data-check-finding]').map((row) => row.findAll(':scope > span').map((part) => part.text()));
@@ -1504,6 +1504,100 @@ describe('Evidence (R10.30, R10.31)', () => {
 		expect(wrapper.find('[data-caption]').text()).toContain('A 1280 × 2000 px, B 1280 × 1340 px');
 		wrapper.unmount();
 	});
+	it('moves between the items to decide with j and k and with links, also to a result without a tab (R10.29)', async () => {
+		const report = structuredClone(V4);
+		const about = structuredClone(report.entries[0]);
+		Object.assign(about, { id: 'about', title: 'About' });
+		about.viewports[0].artifacts.a11y = { state: 'complete', evidence: { src: 'runs/b/a11y/about.json', tool: 'test-kit', version: '1', settingsHash: `sha256:${'a'.repeat(64)}` }, result: { violations: true, checks: 1 } };
+		report.entries.push(about);
+		report.checks.axe = { basis: 'absolute', layer: 'package', title: 'Axe' };
+		report.findings = [
+			{ id: 'home-desktop', targetId: 'home', viewportId: 'desktop', artifact: 'screenshot', message: 'Pixels.' },
+			{ id: 'about-shot', targetId: 'about', viewportId: 'desktop', artifact: 'screenshot', message: 'Pixels.' },
+			{ id: 'about-axe', targetId: 'about', viewportId: 'desktop', artifact: 'a11y', checkId: 'axe', runId: report.pair.bRunId, message: 'Axe.' },
+		];
+		serve({ 'index.json': INDEX, 'reports/rep2/report.json': report });
+		const wrapper = await open('#r-rep2/evidence/home/desktop/screenshot');
+		const press = async (key) => { document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true })); await new Promise((ok) => setTimeout(ok, 20)); await flushPromises(); };
+		const at = () => [wrapper.find('h1').text(), wrapper.find('[data-result][aria-current=true]').exists() ? wrapper.find('[data-result][aria-current=true]').attributes('data-result') : null, wrapper.find('[data-position]').text().split(' to decide')[0]];
+		const seen = [at()];
+		for (let i = 0; i < 3; i += 1) { await press('j'); seen.push(at()); }
+		expect(seen.map((row) => row[2])).toEqual(['1 of 3', '2 of 3', '3 of 3', '3 of 3']);
+		expect(new Set(seen.slice(0, 3).map((row) => row.join())).size).toBe(3);
+		expect(seen.some((row) => row[1] === 'a11y')).toBe(true);
+		expect(document.activeElement.hasAttribute('data-queue')).toBe(true);
+		expect(wrapper.find('[data-queue-step=next]').exists(), 'the last item has no next one').toBe(false);
+		await press('k');
+		expect(at()[2]).toBe('2 of 3');
+		await wrapper.find('[data-queue-step=previous]').trigger('click');
+		await new Promise((ok) => setTimeout(ok, 20)); await flushPromises();
+		expect(at()[2]).toBe('1 of 3');
+		wrapper.unmount();
+	});
+	it('passes an item to decide that no link can open, and names it (R10.14, R10.29)', async () => {
+		const report = structuredClone(V4);
+		const more = (id, title) => { const entry = structuredClone(report.entries[0]); Object.assign(entry, { id, title }); return entry; };
+		report.entries.push(more('c/d', 'Odd'), more('last', 'Last'));
+		report.findings = ['home', 'c/d', 'last'].map((targetId, i) => ({ id: `f${i}`, targetId, viewportId: 'desktop', artifact: 'screenshot', message: 'Different.' }));
+		serve({ 'index.json': INDEX, 'reports/rep2/report.json': report });
+		const wrapper = await open('#r-rep2/evidence/home/desktop/screenshot');
+		const press = async (key) => { document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true })); await flushPromises(); };
+		const position = () => wrapper.find('[data-position]').text().slice(0, 6);
+		expect(wrapper.find('[data-queue-passed]').text()).toContain('Odd · desktop · Visual');
+		// R10.22: the header path is the only link up to the run.
+		expect(wrapper.find('[data-queue-passed]').text()).toContain('in the path at the top');
+		expect(wrapper.find('[data-queue-passed] a').exists()).toBe(false);
+		const seen = [position()];
+		for (const key of ['j', 'k']) { await press(key); seen.push(position()); }
+		expect(seen).toEqual(['1 of 3', '3 of 3', '1 of 3']);
+		wrapper.unmount();
+	});
+	it('reaches every item to decide when finding ids repeat (R10.14, R10.29)', async () => {
+		const report = structuredClone(V4);
+		const home = report.entries[0];
+		const about = structuredClone(home);
+		Object.assign(about, { id: 'about', title: 'About' });
+		report.entries.push(about);
+		report.checks.axe = { basis: 'absolute', layer: 'package', title: 'Axe' };
+		const at = (id, targetId, artifact, more = {}) => ({ id, targetId, viewportId: 'desktop', artifact, message: 'Different.', ...more });
+		const axe = { checkId: 'axe', runId: report.pair.bRunId };
+		report.findings = [at('same', 'home', 'console', axe), at('same', 'about', 'console', axe), at('v', 'about', 'screenshot'), at('c', 'about', 'content', { checkId: 'text-difference' })];
+		serve({ 'index.json': INDEX, 'reports/rep2/report.json': report });
+		const wrapper = await open('#r-rep2/evidence/home/desktop//same');
+		const settle = async () => { await new Promise((ok) => setTimeout(ok, 20)); await flushPromises(); };
+		const press = async (key) => { document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true })); await settle(); };
+		const position = () => wrapper.find('[data-position]').text().slice(0, 6);
+		const seen = [position()];
+		for (let i = 0; i < 3; i += 1) { await press('j'); seen.push(position()); }
+		expect(seen).toEqual(['1 of 4', '2 of 4', '3 of 4', '4 of 4']);
+		// The item that no link names exactly is a button: its address opens another result in a new tab.
+		await press('k');
+		seen.push(position());
+		const next = wrapper.find('[data-queue-step=next]'), previous = wrapper.find('[data-queue-step=previous]');
+		expect([next.element.tagName, next.attributes('href'), previous.element.tagName]).toEqual(['BUTTON', undefined, 'A']);
+		await next.trigger('click'); await settle();
+		expect(position()).toBe('4 of 4');
+		expect(document.activeElement.hasAttribute('data-queue')).toBe(true);
+		await press('k');
+		for (let i = 0; i < 2; i += 1) { await press('k'); seen.push(position()); }
+		expect(seen.slice(4)).toEqual(['3 of 4', '2 of 4', '1 of 4']);
+		const quick = () => document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: 'j', bubbles: true, cancelable: true }));
+		quick(); quick(); wrapper.find('[data-queue-step=next]').element.click();
+		await settle();
+		expect(position(), 'a second key or click before the page moved does not count').toBe('2 of 4');
+		await press('k');
+		expect(wrapper.find('[data-position] .sr-only').text()).toContain('Home, desktop');
+		// R10.26: the history follows the items, also the ones that no link can name.
+		for (let i = 0; i < 3; i += 1) await press('j');
+		await press('k');
+		expect(position()).toBe('3 of 4');
+		const go = async (step) => { window.history[step](); await settle(); };
+		for (const [step, text] of [['back', '4 of 4'], ['back', '3 of 4'], ['back', '2 of 4'], ['forward', '3 of 4'], ['forward', '4 of 4']]) {
+			await go(step);
+			expect(position(), step).toBe(text);
+		}
+		wrapper.unmount();
+	});
 	it('shows the results of the absolute checks and the checks without a finding (R9.9, R8.7)', async () => {
 		const report = structuredClone(V4);
 		report.entries[0].artifacts = { ...report.entries[0].artifacts, lint: { state: 'complete', evidence: { src: 'runs/b/lint.json', tool: 'test-kit', version: '1', settingsHash: `sha256:${'a'.repeat(64)}` }, scope: { checks: ['no-alert'] }, result: { checks: 1, violations: false } } };
@@ -1554,12 +1648,12 @@ describe('Evidence (R10.30, R10.31)', () => {
 		await flushPromises();
 		expect(wrapper.find('h1').text()).toBe('About');
 		expect(cell.isConnected).toBe(false);
-		expect(document.activeElement).toBe(wrapper.find('h1').element);
+		expect(document.activeElement).toBe(wrapper.find('[data-queue]').element);
 		// The same for a mark of a report that is not read yet.
 		const mark = wrapper.findAll('[data-cell-history] a[data-mark]').find((row) => row.attributes('href')?.startsWith(`#r-${RUN(2)}/`)).element;
 		mark.focus();
 		mark.click();
-		await vi.waitFor(() => expect(document.activeElement).toBe(wrapper.find('h1').element));
+		await vi.waitFor(() => expect(document.activeElement).toBe(wrapper.find('[data-queue]').element));
 		expect(window.location.hash).toContain(RUN(2));
 		wrapper.unmount();
 	});
@@ -1576,7 +1670,7 @@ describe('Evidence (R10.30, R10.31)', () => {
 		// The next index read reads the report again, and the title goes away with the focus.
 		serve(files);
 		await timers.mock.calls.find(([, ms]) => ms === 30000)[0]();
-		await vi.waitFor(() => expect(document.activeElement).toBe(wrapper.find('h1').element));
+		await vi.waitFor(() => expect(document.activeElement).toBe(wrapper.find('[data-queue]').element));
 		expect(wrapper.find('h1').text()).toBe('Home');
 		wrapper.unmount();
 	});

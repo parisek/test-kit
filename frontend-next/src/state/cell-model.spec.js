@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { cellResults, cellStrip, openChecks, tabWord, whereView } from './cell-model.js';
-import { evidenceHref, runItems } from './decide-model.js';
+import { cellResults, cellStrip, decideQueue, openChecks, tabWord, whereView } from './cell-model.js';
+import { evidenceHref, hasAddress, runItems } from './decide-model.js';
 import { itemKey } from './exceptions-model.js';
 import { parseRoute } from './route.js';
 import { checkRow, checksElsewhere, resolveItem } from './evidence-model.js';
@@ -88,8 +88,27 @@ describe('Results of a cell (R10.30, R10.40)', () => {
 				schemaVersion: 4, pair: { kind: 'update', aRunId: 'a', bRunId: 'b' }, runs: [{ id: 'a', side: 'local' }, { id: 'b', side: 'stage' }], standing };
 			return tabWord(found, { explained: [{ targetId: 'home', viewportId: 'desktop', artifact: 'screenshot', findings: found.findings }] }, { target: { id: 'home' }, viewportId: 'desktop' }, { id: 'screenshot', cls: 'explained', word: 'explained' });
 		};
-		expect(word([entry])).toBe('explained (standing)');
-		expect(word([])).toBe('explained');
+		expect(word([entry])).toEqual({ word: 'explained (standing)', count: '1' });
+		expect(word([])).toEqual({ word: 'explained', count: null });
+	});
+	it('counts on a tab the findings that give its class (DESIGN.md)', () => {
+		const at = { target: { id: 'home' }, viewportId: 'desktop' };
+		const two = { ...report, findings: [finding('x1', 'home', 'desktop', 'html'), finding('x2', 'home', 'desktop', 'html'), finding('x3', 'home', 'mobile', 'html')] };
+		const word = (cls, name = cls) => tabWord(two, { explained: [] }, at, { id: 'html', cls, word: name });
+		expect(word('unexplained')).toEqual({ word: 'unexplained', count: '2' });
+		expect(word(null, 'capture failed')).toEqual({ word: 'capture failed', count: '2 findings' });
+		expect(tabWord({ ...two, findings: [] }, { explained: [] }, at, { id: 'html', cls: 'match', word: 'match' })).toEqual({ word: 'match', count: null });
+	});
+	it('gives the neighbours of a result in the list to decide (R10.29)', () => {
+		const list = ['a', 'b'].map((targetId) => ({ targetId, viewportId: 'desktop', artifact: 'screenshot' }));
+		expect(decideQueue({ toDecide: list }, list[0])).toEqual({ index: 0, total: 2, previous: null, next: list[1], passed: [] });
+		expect(decideQueue({ toDecide: list }, { ...list[0], targetId: 'other' })).toEqual({ index: -1, total: 2, previous: null, next: list[0], passed: [] });
+		expect(decideQueue(null, null)).toEqual({ index: -1, total: 0, previous: null, next: null, passed: [] });
+		// An item without a link is passed in both directions, and named.
+		const odd = ['a', 'b', 'c/d', 'e'].map((targetId) => ({ targetId, viewportId: 'desktop', artifact: 'screenshot' }));
+		const linked = (item) => hasAddress(item, 'r1');
+		expect(decideQueue({ toDecide: odd }, odd[1], linked)).toEqual({ index: 1, total: 4, previous: odd[0], next: odd[3], passed: [odd[2]] });
+		expect(decideQueue({ toDecide: odd }, odd[3], linked)).toMatchObject({ index: 3, previous: odd[1], next: null });
 	});
 	it('names at most 10 other viewports', () => {
 		const many = { findings: Array.from({ length: 12 }, (_, i) => finding(`f${i}`, 'home', `v${i}`, 'a11y')) };

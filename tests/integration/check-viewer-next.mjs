@@ -401,7 +401,33 @@ try {
 			return { width: box.width - 2 * border - parseFloat(after.left) - parseFloat(after.right), height: box.height - 2 * border - parseFloat(after.top) - parseFloat(after.bottom) };
 		});
 		assert.ok(area.width >= 44 && area.height >= 44, `the mark of the shown report has a 44 px touch area, got ${JSON.stringify(area)}`);
+		// R10.14, R10.28: the page names an item without a link, and Next reads as a link with a 44 px touch area.
+		const odd = await touch.newPage();
+		await odd.route(`**/${ATLAS_IDS[1]}/report.json`, async (route) => {
+			const report = await (await route.fetch()).json();
+			const home = report.findings.filter((row) => row.targetId === 'home');
+			for (const [id, title] of [['c/d', 'Odd'], ['last', 'Last']]) {
+				report.entries.push({ ...structuredClone(report.entries[0]), id, title });
+				report.findings.push(...home.map((row) => ({ ...row, id: `${row.id}-${title}`, targetId: id })));
+			}
+			await route.fulfill({ json: report });
+		});
+		await odd.goto(page.url());
+		await odd.locator('[data-queue-passed]').waitFor();
+		const style = await odd.locator('[data-queue-step=next]').evaluate((link) => ({ height: link.getBoundingClientRect().height, line: getComputedStyle(link).textDecorationLine }));
+		assert.ok(style.height >= 44 && style.line === 'underline', `Next is underlined and 44 px high, got ${JSON.stringify(style)}`);
 		await touch.close();
+		// R10.29: j and k move between the items to decide, and the focus moves with them.
+		const place = await page.locator('[data-queue] [data-position]').textContent();
+		if (await page.locator('[data-queue-step=next]').count()) {
+			const next = await page.locator('[data-queue-step=next]').getAttribute('href');
+			await page.keyboard.press('j');
+			await page.waitForFunction((text) => document.querySelector('[data-queue] [data-position]').textContent !== text, place);
+			assert.equal(new URL(page.url()).hash, next, 'j opens the link of the next item');
+			assert.ok(await page.evaluate(() => document.activeElement.hasAttribute('data-queue')), 'the focus is on the line of the item');
+			await page.keyboard.press('k');
+			await page.waitForFunction((text) => document.querySelector('[data-queue] [data-position]').textContent === text, place);
+		}
 		// R10.26: a result that no link can name lives in the history entry. The tab has the link of the page and still leaves it.
 		const inFocus = () => page.locator('[data-result][aria-current=true], [data-result][aria-pressed=true]').getAttribute('data-result');
 		await page.locator('[data-result=lint]').click();

@@ -6,8 +6,9 @@ import { artifactIndex } from '../../../src/report/classify.js';
 import { liveLinkOf } from '../state/live-link.js';
 import { EVIDENCE_NOTICES, EVIDENCE_TYPES, availabilityText, cellFacts, allowlistRows, evidenceTabsWithClass, checkList, checksElsewhere, resolveItem, sideNames, viewportRow } from '../state/evidence-model.js';
 import { absoluteLines, catalogRows } from '../state/check-model.js';
-import { cellResults, cellStrip, tabWord } from '../state/cell-model.js';
-import { resultHref, runItems } from '../state/decide-model.js';
+import { cellResults, cellStrip, decideQueue, tabWord } from '../state/cell-model.js';
+import { evidenceHref, exactHref, hasAddress, placeText, resultHref, runItems } from '../state/decide-model.js';
+import { itemKey } from '../state/exceptions-model.js';
 import { singleKey } from '../state/keys.js';
 import { MODE_LIST } from '../state/compare-model.js';
 import { buildRoute } from '../state/route.js';
@@ -77,24 +78,42 @@ function follow({ key, href }, event) {
 	if (newWindow(event)) return;
 	event.preventDefault();
 	open(key, href);
-	focusLine();
+	focusLine(false);
 }
-// The link that acted can go away with the last result: the focus then moves to the title, not to the page.
+// R10.29: the previous and the next item to decide of the run, on the page and with the keys k and j. Not every link can name
+// its result (R10.14), so the page names the item it goes to.
+const queue = computed(() => decideQueue(items.value, result.value, (row) => hasAddress(row, props.route.reportId, { adjacent: props.adjacent })));
+const queueLine = ref(null);
+// The parts of the line. An item that no link names exactly is a button, because its address opens another result in a new tab.
+const steps = computed(() => [['previous', 'Previous'], ['next', queue.value.index < 0 ? 'First' : 'Next']].filter(([id]) => queue.value[id])
+	.map(([id, text]) => ({ id, text, to: queue.value[id], href: exactHref(queue.value[id], props.route.reportId, { report: report.value, adjacent: props.adjacent }) })));
+const queueHref = (to) => evidenceHref(to, props.route.reportId, { report: report.value, adjacent: props.adjacent });
+// The focus moves with the item, so a key never acts on the item that was in focus before.
 const heading = ref(null);
 let waiting = false;
-const focusLine = () => nextTick(() => {
+const focusLine = (always) => nextTick(() => {
 	waiting = false;
-	if (document.activeElement && document.activeElement !== document.body) return;
-	// The page of another report has no title until the report is read. A failed read has its own title.
-	waiting = !heading.value;
-	heading.value?.focus();
+	if (!always && document.activeElement && document.activeElement !== document.body) return;
+	// The page of another report has no line and no title until the report is read. A failed read has its own
+	// title, and a run without an item to decide has no line.
+	const place = queueLine.value ?? heading.value;
+	waiting = !place;
+	place?.focus();
 });
 // This runs before the page changes. A failed report is read again, so its title can go away with the focus.
 const screen = ref(null);
 watch(() => props.entry?.status, (status) => {
 	if (screen.value?.contains(document.activeElement)) waiting = true;
-	if (waiting && ['ready', 'error'].includes(status)) focusLine();
+	if (waiting && ['ready', 'error'].includes(status)) focusLine(false);
 });
+// Without an event a key acted. A click that opens another tab or window leaves this page alone.
+function goTo(to, event = null) {
+	const href = queueHref(to);
+	if (!href || (event && newWindow(event))) return;
+	event?.preventDefault();
+	open(itemKey(to), href);
+	focusLine(!event);
+}
 // Every other link of the page to itself, such as the tab in view, the viewport or the header path, opens the result that it
 // opens in a new window. The browser would keep the history entry with its result.
 function onClick(event) {
@@ -121,7 +140,12 @@ const panel = ref(null);
 function onKey(event) {
 	if (!shortcuts.value || event.defaultPrevented || event.target?.closest?.('[role=dialog]')) return;
 	const key = singleKey(event);
-	if (['1', '2', '3', '4'].includes(key) && panel.value?.holds(document.activeElement) && panel.value.key(key)) event.preventDefault();
+	if (key === 'j' || key === 'k') {
+		const to = key === 'j' ? queue.value.next : queue.value.previous;
+		if (!to) return;
+		event.preventDefault();
+		goTo(to);
+	} else if (['1', '2', '3', '4'].includes(key) && panel.value?.holds(document.activeElement) && panel.value.key(key)) event.preventDefault();
 }
 onMounted(() => document.addEventListener('keydown', onKey));
 onBeforeUnmount(() => document.removeEventListener('keydown', onKey));
@@ -141,6 +165,11 @@ const label = (id) => EVIDENCE_TYPES.find((type) => type.id === id)?.label ?? id
 		<div v-else-if="item && !item.missing" class="tk-columns">
 			<div class="tk-main-column">
 				<p v-for="notice in item.notices" :key="notice" class="tk-notice" role="status" data-notice>{{ EVIDENCE_NOTICES[notice] }}</p>
+				<nav v-if="queue.total" ref="queueLine" class="tk-position tk-queue" tabindex="-1" aria-label="Items to decide" data-queue>
+					<p class="tk-muted" role="status" data-position>{{ queue.index < 0 ? `${queue.total} to decide in this run` : `${queue.index + 1} of ${queue.total} to decide` }}<span v-if="queue.index >= 0" class="sr-only">: {{ title }}, {{ placeText(result) }}</span><template v-if="shortcuts"> · keys j and k</template></p>
+					<component :is="step.href ? 'a' : 'button'" v-for="step in steps" :key="step.id" :href="step.href ?? undefined" :type="step.href ? undefined : 'button'" :title="`${step.to.title} · ${placeText(step.to)}`" :data-queue-step="step.id" @click="goTo(step.to, step.href ? $event : null)">{{ step.text }}</component>
+				</nav>
+				<p v-if="queue.passed.length" class="tk-muted" data-queue-passed>Previous and Next pass {{ queue.passed.length === 1 ? 'an item' : `${queue.passed.length} items` }} that no link can open, because an ID holds a character that a link cannot carry: <template v-for="(row, i) in queue.passed.slice(0, 5)" :key="i">{{ i ? ', ' : '' }}{{ row.title }} · <span class="tk-record">{{ placeText(row) }}</span></template><template v-if="queue.passed.length > 5"> and {{ queue.passed.length - 5 }} more</template>. The page of the run, in the path at the top, shows {{ queue.passed.length === 1 ? 'it' : 'them' }}.</p>
 				<h1 ref="heading" tabindex="-1">{{ title }}</h1>
 				<p v-if="item.target.path" class="tk-record tk-muted">{{ item.target.path }}</p>
 				<p v-if="itemHref"><a :href="itemHref" class="tk-layer-link" data-item-link>Open the {{ item.target.kind }}</a></p>
@@ -157,7 +186,7 @@ const label = (id) => EVIDENCE_TYPES.find((type) => type.id === id)?.label ?? id
 				<p v-if="availability" class="tk-record tk-muted" data-availability>{{ availability }}</p>
 				<p v-if="facts.error" class="tk-notice" role="status" data-cell-error>{{ facts.error }}</p>
 				<nav v-if="tabs.length" class="tk-tabs" aria-label="Evidence type" data-tabs>
-					<a v-for="tab in tabs" :key="tab.id" :href="link(item.viewportId, tab.id)" class="tk-tab" :aria-current="tab.id === item.artifact ? 'true' : undefined" :data-tab="tab.id">{{ tab.label }}<span v-if="tab.word" class="tk-verdict" :data-status="tab.cls ?? 'none'">&nbsp;·&nbsp;<span class="tk-dot" aria-hidden="true"></span>{{ tabWord(report, items, item, tab) }}</span></a>
+					<a v-for="tab in tabs" :key="tab.id" :href="link(item.viewportId, tab.id)" class="tk-tab" :aria-current="tab.id === item.artifact ? 'true' : undefined" :data-tab="tab.id">{{ tab.label }}<span v-if="tab.word" class="tk-verdict" :data-status="tab.cls ?? 'none'">&nbsp;·&nbsp;<span class="tk-dot" aria-hidden="true"></span>{{ tabWord(report, items, item, tab).word }}{{ ' ' }}<span v-if="tabWord(report, items, item, tab).count" class="tk-count" :data-status="tab.cls ?? 'unclassified'" data-tab-count>{{ tabWord(report, items, item, tab).count }}</span></span></a>
 				</nav>
 				<p v-else-if="!results.rows.length" class="tk-muted" data-no-evidence>This cell has no evidence in this report.</p>
 				<ItemNotes :report="report" :item="inView" data-cell-notes />
@@ -176,7 +205,7 @@ const label = (id) => EVIDENCE_TYPES.find((type) => type.id === id)?.label ?? id
 					<AllowlistRows v-if="allowed.length" :items="allowed" />
 				</section>
 				<p v-if="tabs.length" class="tk-muted" data-checks-note>Only the checks set up in the config run. Nothing runs by default.</p>
-				<p class="tk-muted" data-later>Not built yet on this screen: the Accessibility and Design tabs, the short count of a tab, and the keys j and k between the items. They arrive in later steps of the 2.0 viewer. When the run has accessibility or design results, their findings are in Checks and each result is in the list of results.</p>
+				<p class="tk-muted" data-later>Not built yet on this screen: the Accessibility and Design tabs. They arrive in later steps of the 2.0 viewer. When the run has accessibility or design results, their findings are in Checks and each result is in the list of results.</p>
 				<div v-if="results.rows.length > (item.artifact ? 1 : 0)" class="tk-filters" role="group" aria-label="Result in focus" data-results>
 					<component :is="hrefOf(row, route.mode) ? 'a' : 'button'" v-for="row in results.rows" :key="row.key" :href="hrefOf(row, route.mode) ?? undefined" :type="hrefOf(row, route.mode) ? undefined : 'button'" class="tk-filter tk-button" :aria-current="hrefOf(row, route.mode) && row === result ? 'true' : undefined" :aria-pressed="hrefOf(row, route.mode) ? undefined : row === result ? 'true' : 'false'" :data-result="row.artifact" @click="hrefOf(row, route.mode) ? follow({ key: row.key, href: hrefOf(row, route.mode) }, $event) : open(row.key)">
 						<span class="tk-verdict" :data-status="row.cls ?? 'none'"><span class="tk-dot" aria-hidden="true"></span>{{ row.label }} · {{ row.word }}</span>
