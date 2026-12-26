@@ -1,8 +1,12 @@
 // The owner-path check fails a pull request that changes a rule file without the owner label (issue #487, roadmap #5 milestone 1.7).
-// Pure functions, plus one read of the committed list.
+// Pure functions, plus one read of the committed list and one run of each gate script through a symbolic link.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+import { mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { parseList, isOwnerPath, changedPathsZ, evaluate, APPROVAL_LABEL, DIFF_ARGS } from '../../scripts/process/check-owner-paths.mjs';
 
 const list = parseList(readFileSync(new URL('../../scripts/process/owner-paths.txt', import.meta.url), 'utf8'));
@@ -75,6 +79,8 @@ test('AGENTS.md and CLAUDE.md count in any folder, and other assistants are cove
 test('the git call lists a rename with both names', () => {
 	assert.ok(DIFF_ARGS.includes('--no-renames'));
 	assert.ok(DIFF_ARGS.includes('-z'));
+	// Without it, `ignore = all` in .gitmodules hides a submodule on an owner path.
+	assert.ok(DIFF_ARGS.includes('--ignore-submodules=none'));
 });
 
 test('a folder pattern also matches the folder name, so a symlink or a submodule counts', () => {
@@ -92,4 +98,54 @@ test('more agent files count, in any folder and in any case', () => {
 test('package.json is not an owner path', () => {
 	// A dependency update changes it, so the label would block every such pull request (issue #495).
 	assert.equal(isOwnerPath('package.json', list), false);
+});
+
+test('a gate script checks also when its path holds a symbolic link', (t) => {
+	// The temporary folder of macOS is such a path. The scripts did nothing there and passed.
+	const dir = mkdtempSync(join(tmpdir(), 'gate-link-'));
+	t.after(() => rmSync(dir, { recursive: true, force: true }));
+	symlinkSync(fileURLToPath(new URL('../../scripts/process', import.meta.url)), join(dir, 'link'));
+	for (const name of ['check-owner-paths.mjs', 'tier3-gate.mjs', 'pr-fields.mjs']) {
+		const { status, stderr } = spawnSync(process.execPath, [join(dir, 'link', name)], { encoding: 'utf8' });
+		assert.equal(status, 2, name);
+		assert.match(stderr, /^Usage: /, name);
+	}
+});
+
+test('a program from the standard input can import a gate script', () => {
+	// Node gives "-" as the name of the program. That is no file.
+	for (const name of ['check-owner-paths.mjs', 'tier3-gate.mjs', 'pr-fields.mjs']) {
+		const url = new URL(`../../scripts/process/${name}`, import.meta.url).href;
+		const { status, stderr } = spawnSync(process.execPath, ['--input-type=module', '-'], { encoding: 'utf8', input: `import ${JSON.stringify(url)};` });
+		assert.equal(status, 0, stderr);
+	}
+});
+
+test('a gate script writes its last line also after a long list of owner paths', (t) => {
+	// process.exit() cut the output of a full pipe, and the workflow reads the last line.
+	const dir = mkdtempSync(join(tmpdir(), 'gate-long-'));
+	t.after(() => rmSync(dir, { recursive: true, force: true }));
+	// Git finds this repository by the folder only: a GIT_DIR of the caller must not redirect the commands.
+	const env = { PATH: process.env.PATH, HOME: dir, GIT_CONFIG_NOSYSTEM: '1' };
+	const run = (command, args, input) => {
+		const { status, stdout, stderr } = spawnSync(command, args, { cwd: dir, env, input, encoding: 'utf8', maxBuffer: 16 * 1024 * 1024 });
+		return { status, stdout, stderr };
+	};
+	const files = Array.from({ length: 10_000 }, (_, i) => `M 100644 inline docs/process/${i}.md\ndata 0\n`).join('');
+	const commit = (n, parent) => `commit refs/heads/x\nmark :${n}\ncommitter a <a@example.com> ${n} +0000\ndata 0\n${parent}`;
+	assert.equal(run('git', ['init', '-q', '.']).status, 0);
+	assert.equal(run('git', ['fast-import', '--quiet'], `${commit(1, '')}\n${commit(2, 'from :1\n')}${files}`).status, 0);
+	const [head, base] = run('git', ['rev-list', 'x']).stdout.split('\n');
+	writeFileSync(join(dir, 'body.md'), '');
+	for (const name of ['check-owner-paths.mjs', 'tier3-gate.mjs']) {
+		const script = fileURLToPath(new URL(`../../scripts/process/${name}`, import.meta.url));
+		// A reader that starts late, as "$(...)" can be.
+		const { status, stdout } = run('bash', ['-c', 'set -o pipefail; "$@" | { sleep 1; cat; }', 'bash', process.execPath, script, '--body', 'body.md', '--base', base, '--head', head]);
+		assert.equal(status, 1, name);
+		assert.equal(stdout.split('\n').length, 10_002, name);
+		assert.match(stdout, /The owner can allow it with the label owner-approved\.\n$/, name);
+	}
+	for (const name of ['check-owner-paths.mjs', 'tier3-gate.mjs', 'pr-fields.mjs']) {
+		assert.doesNotMatch(readFileSync(new URL(`../../scripts/process/${name}`, import.meta.url), 'utf8'), /process\.exit\(/, name);
+	}
 });
