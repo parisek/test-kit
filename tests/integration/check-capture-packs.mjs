@@ -7,8 +7,9 @@ import { mkdtemp, writeFile, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { SKIPPED } from '../../scripts/process/integration-checks.mjs';
 
-const skip = reason => { console.log(`check-capture-packs skipped: ${reason}`); process.exit(0); };
+const skip = reason => { console.log(`check-capture-packs skipped: ${reason}`); process.exit(SKIPPED); };
 const require = createRequire(import.meta.url);
 try { require.resolve('axe-core/axe.min.js'); } catch { skip('axe-core is not installed.'); }
 let chromium;

@@ -4,6 +4,7 @@ import { adaptReport } from '../../../src/report/model.js';
 import { parseIndex } from './index-list.js';
 import { readProgress } from './progress.js';
 import { NAV_OF, NOTICES, parseRoute } from './route.js';
+import { runningHistory } from './tests-model.js';
 import { readShortcuts, writeShortcuts } from './keys.js';
 import { readSidebar, writeSidebar } from './sidebar.js';
 import { nextTheme, readTheme, writeTheme } from './theme.js';
@@ -116,19 +117,25 @@ export function createViewer({ storage, hash = '', result = null, adjacent = fal
 				else state.route = { ...state.route, screen: 'tests', id: null, filter: null, viewport: null, q: null, notice: `The last finished run has no ${word} “${value}”. Tests opens instead.` };
 			}
 		} else if (action === 'history-loading') {
-			if (state.history?.key !== value) state.history = { status: 'loading', key: value, history: [], reportsOmitted: 0 };
+			// R10.73: `last` is what Live showed before this walk. Two walks in a row keep what the first one has read.
+			const shown = state.history?.status === 'ready' ? state.history : runningHistory(state.history);
+			const last = shown ? markRaw({ key: shown.key, history: shown.history }) : null;
+			if (state.history?.key !== value.key) state.history = { status: 'loading', ...value, history: [], reportsOmitted: 0, last };
+		} else if (action === 'history-part') {
+			// R10.73: the newest reports of a walk that still runs. Only Live reads them, so every other screen waits for the walk.
+			if (state.history?.read === value.read) state.history.history = markRaw(value.history);
 		} else if (action === 'history-read') {
-			// Reads may finish out of order: only the walk of the current key is applied. Reports are untrusted and stay raw.
-			if (state.history?.key === value.key) state.history = { status: 'ready', key: value.key, history: markRaw(value.history), reportsOmitted: value.reportsOmitted };
+			// Reads may finish out of order: only the walk that started last is applied, also when an older one had the same key. Reports are untrusted and stay raw.
+			if (state.history?.read === value.read) state.history = { status: 'ready', key: state.history.key, history: markRaw(value.history), reportsOmitted: value.reportsOmitted };
 		} else if (action === 'layer-loading') {
 			// Only the sidecars of one report stay in the memory of the page.
-			const { reportId, layer } = value;
+			const { reportId, layer, read } = value;
 			if (state.layers?.reportId !== reportId) state.layers = { reportId };
-			state.layers[layer] = { status: 'loading', values: markRaw(new Map()) };
+			state.layers[layer] = { status: 'loading', read, values: markRaw(new Map()) };
 		} else if (action === 'layer-read') {
-			// Reads may finish out of order: a read of an older report is dropped. The values are untrusted and stay raw.
-			const { reportId, layer, values } = value;
-			if (state.layers?.reportId === reportId) state.layers[layer] = { status: 'ready', values: markRaw(values) };
+			// Reads may finish out of order: only the read that started last for a layer is applied. The values are untrusted and stay raw.
+			const { layer, read, values, failed = false } = value;
+			if (state.layers?.[layer]?.read === read) state.layers[layer] = { status: 'ready', values: markRaw(values), failed };
 		} else if (action === 'report-loading') {
 			state.reports[value.key] = { status: 'loading', report: null, error: null, read: value.read };
 		} else if (action === 'report-read') {

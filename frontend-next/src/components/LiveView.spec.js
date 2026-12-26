@@ -85,6 +85,30 @@ describe('the Live page (R10.17, R10.70, R10.71, R10.76)', () => {
 		expect(location.hash).toBe('#runs');
 	});
 
+	it('leaves the address alone when it names another screen and the page still stands (R10.26, V2)', async () => {
+		vi.stubGlobal('fetch', respond(index));
+		const wrapper = mountLive({ attachTo: document.body });
+		await flushPromises();
+		for (const event of ['hashchange', 'popstate']) {
+			history.replaceState(null, '', '/#runs');
+			window.dispatchEvent(new Event(event));
+			await flushPromises();
+			expect(location.hash).toBe('#runs');
+		}
+		wrapper.unmount();
+		// The same when /live.json answers after the address changed.
+		history.replaceState(null, '', '/#live');
+		let answer;
+		vi.stubGlobal('fetch', vi.fn(() => new Promise((done) => { answer = done; })));
+		const waiting = mountLive({ attachTo: document.body });
+		await flushPromises();
+		history.replaceState(null, '', '/#runs');
+		answer({ ok: true, headers: { get: () => 'application/json' }, json: async () => index });
+		await flushPromises();
+		expect(location.hash).toBe('#runs');
+		expect(waiting.find('iframe').exists()).toBe(false);
+		waiting.unmount();
+	});
 	it('swaps once for a held space bar', async () => {
 		vi.stubGlobal('fetch', respond(index));
 		const wrapper = mountLive({ attachTo: document.body });
@@ -246,6 +270,7 @@ describe('the Live page (R10.17, R10.70, R10.71, R10.76)', () => {
 		const wrapper = mount(LiveView, { props: { history: { status: 'ready', history: [{ reportId: RID, gap: true }] } }, attachTo: document.body });
 		await flushPromises();
 		expect(wrapper.find('[data-live-comparison]').text()).toBe('no comparison of this page yet');
+		expect(wrapper.find('[data-live-gaps]').text()).toBe('1 report could not be read.');
 		expect(wrapper.find('[data-live-comparison] a').exists()).toBe(false);
 		wrapper.unmount();
 	});
