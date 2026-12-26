@@ -22,7 +22,7 @@ describe('Runs model (R10.25)', () => {
 	it('offers All, With differences, Incomplete and one filter for each kind', () => {
 		const rows = runsRows([row('a'), row('b', { kind: 'deploy' }), row('c', { kind: null }), row('d', { kind: 'x\u202Ey' }), row('e', { kind: 'All' }), row('f', { kind: 'single-run' })]);
 		expect(filtersOf(rows).map((f) => f.id)).toEqual(['all', 'differences', 'incomplete', 'kind:update', 'kind:deploy', 'kind:single-run']);
-		expect(changeText(row('a', { summary: { ...row('a').summary, unclassified: 1, match: 1 } }), row('b'))).toBe('−1 match, +1 not measured');
+		expect(changeText(row('a', { summary: { ...row('a').summary, unclassified: 1, match: 1 } }), row('b'))).toBe('−1 match, +1 unclassified');
 	});
 	it('never hides a row whose counts are unknown', () => {
 		const rows = runsRows([row('diff', { summary: summary(1) }), row('part', { summary: summary(0, 1) }), row('clean'), row('unknown', { summary: null, kind: 'deploy' })]);
@@ -45,11 +45,11 @@ describe('Runs model (R10.25)', () => {
 		expect(trend.some((p) => p.id === 'x')).toBe(false);
 		expect(unexplainedTrend([])).toEqual([]);
 	});
-	it('shows every count of the summary, oracle and not measured above zero (principle 1)', () => {
+	it('shows every count of the summary, oracle and unclassified above zero (principle 1)', () => {
 		const full = { unexplained: 0, explained: 0, match: 0, oracle: 1, unclassified: 1, incomplete: 2 };
-		expect(countsOf(full).map((c) => `${c.value} ${c.word}`)).toEqual(['0 match', '0 explained', '0 unexplained', '1 oracle', '1 not measured', '2 incomplete']);
+		expect(countsOf(full).map((c) => `${c.value} ${c.word}`)).toEqual(['0 match', '0 explained', '0 unexplained', '1 oracle', '1 unclassified', '2 incomplete']);
 		expect(countsOf(null)).toEqual([]);
-		expect(rowVerdict(full)).toEqual({ name: 'unclassified', word: 'not measured' });
+		expect(rowVerdict(full)).toEqual({ name: 'unclassified', word: 'unclassified' });
 		expect(rowVerdict({ ...full, unexplained: 1 })).toEqual({ name: 'unexplained', word: 'unexplained' });
 		expect(rowVerdict(null)).toBe(null);
 	});
