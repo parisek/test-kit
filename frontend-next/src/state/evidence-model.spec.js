@@ -114,6 +114,12 @@ describe('Evidence model (R10.30)', () => {
 		expect(resolveItem(tabbed, { targetId: 'home', viewportId: 'desktop', artifact: null, findingId: 'a11y-1' })).toMatchObject({ artifact: 'a11y', notice: null });
 		const both = { ...tabbed, findings: whole.findings };
 		for (const viewportId of ['desktop', null]) expect(resolveItem(both, { targetId: 'home', viewportId, artifact: null, findingId: 'a11y-1' }), 'a finding of the whole item too').toMatchObject({ viewportId: 'desktop', artifact: 'a11y', notice: null });
+		const second = structuredClone(both);
+		second.meta.viewports.push({ ...second.meta.viewports[0], id: 'mobile' });
+		const [first] = second.entries[0].viewports;
+		second.entries[0].viewports.push({ ...first, id: 'mobile', artifacts: { a11y: first.artifacts.a11y } });
+		delete first.artifacts.a11y;
+		expect(resolveItem(second, { targetId: 'home', viewportId: null, artifact: null, findingId: 'a11y-1' })).toMatchObject({ viewportId: 'mobile', artifact: 'a11y', notice: null });
 		const opened = { targetId: 'home', viewportId: 'desktop', artifact: null, findingId: 'a11y-1' };
 		const { rows, start } = cellResults(both, resolveItem(both, opened), runItems(both), opened);
 		expect(rows[start]).toMatchObject({ artifact: 'a11y', decide: true });

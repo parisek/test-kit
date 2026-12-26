@@ -83,6 +83,7 @@ describe('the checks of the catalog without a finding (R8.6, R8.7, R9.10)', () =
 		// The artifact in view has no scope, and the one of another viewport has.
 		const mixed = { id: 'home', artifacts: {}, viewports: [{ id: 'desktop', artifacts: { a11y: lint({ scope: undefined }) } }, { id: 'mobile', artifacts: { a11y: lint() } }] };
 		expect(words(make([mixed]), mixed)).toEqual([['no-alert', 'the report does not say if it ran here']]);
+		expect(words(make([mixed]), mixed, 'mobile'), 'the other viewport is unknown').toEqual([['no-alert', 'no finding at mobile']]);
 	});
 	it('counts the findings of every kind of artifact, relative ones too (R8.6)', () => {
 		const home = entry('home', {}, { content: lint(), console: lint({ scope: { checks: ['img-alt'] } }) });
