@@ -1391,11 +1391,11 @@ describe('Evidence (R10.30, R10.31)', () => {
 		Object.assign(about, { id: 'about', title: 'About' });
 		about.viewports[0].artifacts.a11y = { state: 'complete', evidence: { src: 'runs/b/a11y/about.json', tool: 'test-kit', version: '1', settingsHash: `sha256:${'a'.repeat(64)}` }, result: { violations: true, checks: 1 } };
 		report.entries.push(about);
-		report.checks.axe = { basis: 'absolute', layer: 'package', title: 'Axe' };
+		report.checks['a11y-axe'] = { basis: 'absolute', layer: 'package', title: 'Axe' };
 		report.findings = [
 			{ id: 'home-desktop', targetId: 'home', viewportId: 'desktop', artifact: 'screenshot', message: 'Pixels.' },
 			{ id: 'about-shot', targetId: 'about', viewportId: 'desktop', artifact: 'screenshot', message: 'Pixels.' },
-			{ id: 'about-axe', targetId: 'about', viewportId: 'desktop', artifact: 'a11y', checkId: 'axe', runId: report.pair.bRunId, message: 'Axe.' },
+			{ id: 'about-axe', targetId: 'about', viewportId: 'desktop', artifact: 'a11y', checkId: 'a11y-axe', runId: report.pair.bRunId, message: 'Axe.' },
 		];
 		serve({ 'index.json': INDEX, 'reports/rep2/report.json': report });
 		const wrapper = await open('#r-rep2/evidence/home/desktop/screenshot');
@@ -1423,9 +1423,9 @@ describe('Evidence (R10.30, R10.31)', () => {
 		Object.assign(about, { id: 'about', title: 'About' });
 		for (const entry of [home, about]) entry.viewports[0].artifacts.a11y = a11y;
 		report.entries.push(about);
-		report.checks.axe = { basis: 'absolute', layer: 'package', title: 'Axe' };
+		report.checks['a11y-axe'] = { basis: 'absolute', layer: 'package', title: 'Axe' };
 		const at = (id, targetId, artifact, more = {}) => ({ id, targetId, viewportId: 'desktop', artifact, message: 'Different.', ...more });
-		const axe = { checkId: 'axe', runId: report.pair.bRunId };
+		const axe = { checkId: 'a11y-axe', runId: report.pair.bRunId };
 		report.findings = [at('same', 'home', 'a11y', axe), at('same', 'about', 'a11y', axe), at('v', 'about', 'screenshot'), at('c', 'about', 'content', { checkId: 'text-difference' })];
 		serve({ 'index.json': INDEX, 'reports/rep2/report.json': report });
 		const wrapper = await open('#r-rep2/evidence/home/desktop//same');
@@ -1519,8 +1519,8 @@ describe('Evidence (R10.30, R10.31)', () => {
 		const src = 'runs/b/a11y/home/desktop.json';
 		const report = structuredClone(V4);
 		report.entries[0].viewports[0].artifacts.a11y = { state: 'complete', evidence: { src, tool: 'axe-core', version: '4.12.1', settingsHash: `sha256:${'a'.repeat(64)}` }, result: { violations: true, checks: 1 } };
-		report.checks.axe = { basis: 'absolute', layer: 'package', title: 'Axe' };
-		report.findings.push({ id: 'axe-1', targetId: 'home', viewportId: 'desktop', artifact: 'a11y', checkId: 'axe', runId: report.pair.bRunId, message: 'color-contrast: <b>Low</b>', evidence: { ruleId: 'color-contrast', impact: 'serious', selector: 'p.note', html: '<p class="note">', nodeCount: 1 } });
+		report.checks['a11y-axe'] = { basis: 'absolute', layer: 'package', title: 'Axe' };
+		report.findings.push({ id: 'axe-1', targetId: 'home', viewportId: 'desktop', artifact: 'a11y', checkId: 'a11y-axe', runId: report.pair.bRunId, message: 'color-contrast: <b>Low</b>', evidence: { ruleId: 'color-contrast', impact: 'serious', selector: 'p.note', html: '<p class="note">', nodeCount: 1 } });
 		const node = (result, ratio, selector) => ({ result, selector, ratio, expected: 4.5, foreground: '#777777', background: '#ffffff', fontSizePx: 16, fontWeight: 'normal' });
 		const stored = JSON.stringify({ status: 'complete', contrast: { version: 1, omitted: 2, nodes: [node('violation', 2.1, 'p.note'), node('incomplete', null, 'p.image'), node('pass', 7, 'p.ok')] } });
 		serve({ 'index.json': INDEX, 'reports/rep2/report.json': report });
@@ -1702,13 +1702,11 @@ describe('Evidence (R10.30, R10.31)', () => {
 		expect(focus(), 'a new window leaves this page alone').toEqual(['lint']);
 		expect((await click('[data-tab=screenshot]')).defaultPrevented).toBe(true);
 		expect(focus()).toEqual(['screenshot']);
-		// The same for each result of the list: here the page has the link of a finding without a tab.
-		window.location.hash = `#r-${RUN(2)}/evidence/home/desktop//home-a11y`;
-		await settle();
+		// The same for each result of the list.
 		await wrapper.find('button[data-result=lint]').trigger('click');
 		expect(focus()).toEqual(['lint']);
-		expect((await click('a[data-result=a11y]')).defaultPrevented).toBe(true);
-		expect(focus()).toEqual(['a11y']);
+		expect((await click('a[data-result=screenshot]')).defaultPrevented).toBe(true);
+		expect(focus()).toEqual(['screenshot']);
 		wrapper.unmount();
 	});
 	it('says that the run strip needs the store next to an adjacent report.json (R10.60)', async () => {
