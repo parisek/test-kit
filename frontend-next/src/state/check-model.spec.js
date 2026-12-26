@@ -131,4 +131,26 @@ describe('the checks of the catalog without a finding (R8.6, R8.7, R9.10)', () =
 		const left = { ...bare, viewports: [{ id: 'desktop', artifacts: { a11y: lint() } }, bare.viewports[1]] };
 		expect(catalogRows(make([left]), left, 'desktop').other.find((row) => row.id === 'img-alt')).toMatchObject({ word: 'not selected here', incomplete: false });
 	});
+	it('names a result that a failed capture lost, with one viewport in view (R8.7)', () => {
+		const home = { id: 'home', artifacts: {}, viewports: [{ id: 'desktop', artifacts: { a11y: lint() } }, { id: 'mobile', artifacts: {} }] };
+		const finding = { id: 'f', targetId: 'home', viewportId: 'desktop', artifact: 'a11y', checkId: 'no-alert' };
+		const at = (viewportId, target = home, findings = []) => { const { fired, other } = catalogRows(make([target], { findings }), target, viewportId); return [...fired, ...other][0]; };
+		expect(at('desktop')).toMatchObject({ word: 'no result at another viewport · no finding at desktop', incomplete: true });
+		expect(at('mobile')).toMatchObject({ word: 'no result here', incomplete: true });
+		expect(at('desktop', home, [finding])).toMatchObject({ word: '1 finding · no result at another viewport', incomplete: true });
+		expect(at('mobile', home, [finding])).toMatchObject({ word: '1 finding · only at other viewports · no result here', incomplete: true });
+		const two = { ...home, viewports: [{ id: 'desktop', artifacts: { a11y: lint(), content: lint() } }, { id: 'mobile', artifacts: { content: lint() } }] };
+		expect(at('desktop', two)).toMatchObject({ word: 'not every result at another viewport · no finding at desktop', incomplete: true });
+		expect(at('mobile', two)).toMatchObject({ word: 'not every result here · no finding at mobile', incomplete: true });
+		// A result of the whole item that leaves the check out says nothing about a viewport.
+		const whole = { ...home, artifacts: { a11y: lint({ scope: { checks: ['img-alt'] } }) } };
+		expect(catalogRows(make([whole]), whole, 'mobile').other.find((row) => row.id === 'no-alert')).toMatchObject({ word: 'no result here', incomplete: true });
+	});
+	it('marks a check incomplete when a failed result does not say what it selects (R9.10)', () => {
+		const home = (mobile) => ({ id: 'home', artifacts: {}, viewports: [{ id: 'desktop', artifacts: { a11y: lint() } }, { id: 'mobile', artifacts: { a11y: lint({ scope: undefined, ...mobile }) } }] });
+		for (const place of [ALL_VIEWPORTS, 'desktop']) for (const [mobile, incomplete] of [[{ state: 'failed' }, true], [{}, false]]) {
+			const page = home(mobile);
+			expect(catalogRows(make([page]), page, place).other[0]).toMatchObject({ id: 'no-alert', incomplete });
+		}
+	});
 });
