@@ -1,5 +1,5 @@
 import * as nodeFs from 'node:fs/promises';
-import { dirname, join, relative, isAbsolute, resolve } from 'node:path';
+import { dirname, join, relative, isAbsolute, resolve, sep } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { historyEvidencePath, scanHistory } from '../history/index.js';
@@ -93,11 +93,14 @@ async function copyViewer(fs, store, fresh, written = []) {
 
 // R10.81: the contrast layer of the 2.0 viewer needs the `a11y` sidecars in place. A browser cannot check the file rules
 // of R6.48, so the index does it: a plain relative path, a regular file, no symbolic link in the path, at most 2 MiB.
-async function contrastProblem(root, report) {
+// `stat` is for tests.
+export async function contrastProblem(root, report, { stat } = {}) {
   const indexes = report.entries.flatMap(entry => [entry.artifacts, ...entry.viewports.map(row => row.artifacts)]).map(artifacts => artifacts?.a11y);
   const paths = indexes.map(index => index?.evidence?.src).filter(src => src !== undefined && src !== null);
-  // The sidecars of a report share a few folders, so one pass checks each folder once and each file on its own.
-  const plain = plainPaths(root);
+  // The sidecars of a report share a few folders, so one pass checks each folder once and each file on its own. After the last
+  // file it checks the folders again: a folder that changed during the pass refuses the report.
+  const plain = plainPaths(root, { stat });
+  const reason = src => `has missing or oversized evidence, or a symbolic link in its path (${src})`;
   const fails = async src => {
     if (!relativePath(src)) return true;
     try { return (await plain(join(root, src))).size > MAX_SIDECAR_BYTES; } catch { return true; }
@@ -105,9 +108,10 @@ async function contrastProblem(root, report) {
   for (let at = 0; at < paths.length; at += CHECKS_AT_ONCE) {
     const part = paths.slice(at, at + CHECKS_AT_ONCE);
     const bad = part[(await Promise.all(part.map(fails))).indexOf(true)];
-    if (bad !== undefined) return `has missing or oversized evidence, or a symbolic link in its path (${bad})`;
+    if (bad !== undefined) return reason(bad);
   }
-  return null;
+  const changed = await plain.changedFolder();
+  return changed === null ? null : reason(paths.find(src => resolve(root, src).startsWith(changed + sep)));
 }
 
 // A report is listed with a path only when the viewer can read its evidence in place without active content.

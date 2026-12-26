@@ -1,9 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdir, mkdtemp, readFile, readdir, realpath, rename, rm, writeFile, symlink, stat, lstat } from 'node:fs/promises';
+import { renameSync, symlinkSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { refreshStoreViewer, VIEWER_FILES } from '../../src/export/store-viewer.js';
+import { contrastProblem, refreshStoreViewer, VIEWER_FILES } from '../../src/export/store-viewer.js';
 import { ensureStore } from '../../src/workflow/index.js';
 import { plainPath, plainPaths } from '../../src/delta/store.js';
 
@@ -159,6 +160,33 @@ test('a pass over many files checks each file, and a new pass sees a changed fol
   assert.equal((await plainPath(f.store + '/', join(f.store, 'a/real/one'))).size, 3);
   await symlink('test-kit', join(f.root, 'alias'));
   await assert.rejects(plainPath(join(f.root, 'alias'), join(f.root, 'alias/a/real/one')), /symbolic link/);
+});
+
+test('a pass checks each shared folder twice, and refuses a folder that changes during the pass (R10.81, #646)', async t => {
+  const f = await fixture(t);
+  await mkdir(join(f.store, 'a11y/home'), { recursive: true });
+  // 130 files are three batches of 64, so the last files are checked after the folder is known.
+  const names = Array.from({ length: 130 }, (_, n) => `a11y/home/p${n}.json`);
+  for (const name of names) await writeFile(join(f.store, name), '{}');
+  const report = { entries: names.map(src => ({ viewports: [{ artifacts: { a11y: { evidence: { src } } } }] })) };
+  const calls = new Map();
+  const count = async path => { calls.set(path, (calls.get(path) ?? 0) + 1); return lstat(path); };
+  assert.equal(await contrastProblem(f.store, report, { stat: count }), null);
+  // Without the shared answer each folder would be checked 130 times.
+  assert.deepEqual(['', 'a11y', 'a11y/home'].map(name => calls.get(join(f.store, name))), [2, 2, 2]);
+  assert.ok(names.every(name => calls.get(join(f.store, name)) === 1));
+  // The folder turns into a link to the same files after the first batch, in one step. Every file still looks right.
+  let swapped = false;
+  const swap = async path => {
+    if (!swapped && path === join(f.store, names[64])) {
+      swapped = true;
+      renameSync(join(f.store, 'a11y/home'), join(f.store, 'real'));
+      symlinkSync('../real', join(f.store, 'a11y/home'));
+    }
+    return lstat(path);
+  };
+  assert.match(await contrastProblem(f.store, report, { stat: swap }), /symbolic link in its path \(a11y\/home\/p\d+\.json\)/);
+  assert.equal(swapped, true);
 });
 
 test('the next refresh finds a sidecar folder that became a symbolic link (R10.81, #646)', async t => {
