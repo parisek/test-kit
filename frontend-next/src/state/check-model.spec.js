@@ -60,13 +60,29 @@ describe('the checks of the catalog without a finding (R8.6, R8.7, R9.10)', () =
 		const failed = entry('home', { lint: lint({ state: 'failed' }) }, { a11y: lint() });
 		const only = (scope, more = {}) => catalogRows(make([failed], { pair: { kind: 'local-remote' }, overrides: [{ ...override, scope }], ...more }), failed, 'desktop').other[0];
 		expect(only({ artifacts: ['a11y'] })).toMatchObject({ word: 'switched off for Accessibility · capture failed', incomplete: true, overrides: [{ kinds: 'Accessibility', reason: 'Known', owner: 'web' }] });
-		expect(only({ artifacts: ['lint'] })).toMatchObject({ word: 'switched off for Lint · no finding', incomplete: false });
-		expect(only({ kinds: ['local-remote'] })).toMatchObject({ word: 'switched off', incomplete: false });
+		expect(only({ artifacts: ['lint'] })).toMatchObject({ word: 'switched off for Lint · capture failed', incomplete: true });
+		// R8.13: an override never hides a failed or missing result, here or at another viewport.
+		expect(only({ kinds: ['local-remote'] })).toMatchObject({ word: 'switched off · capture failed', incomplete: true });
+		const away = { id: 'home', artifacts: {}, viewports: [{ id: 'desktop', artifacts: { a11y: lint() } }, { id: 'mobile', artifacts: { a11y: lint({ state: 'failed' }) } }] };
+		expect(catalogRows(make([away], { overrides: [override] }), away, 'desktop').other[0]).toMatchObject({ word: 'switched off · capture failed at another viewport', incomplete: true });
+		const clean = entry('home', { lint: lint() }, { a11y: lint() });
+		expect(catalogRows(make([clean], { overrides: [override] }), clean, 'desktop').other[0]).toMatchObject({ word: 'switched off', incomplete: false });
+		expect(catalogRows(make([clean], { overrides: [{ ...override, scope: { artifacts: ['lint'] } }] }), clean, 'desktop').other[0]).toMatchObject({ word: 'switched off for Lint · no finding', incomplete: false });
 		for (const scope of [{ kinds: ['single-run'] }, { artifacts: ['console'] }, { targets: 'home' }, { other: ['home'] }]) expect(only(scope)).toMatchObject({ word: 'capture failed', overrides: [] });
-		expect(only({ kinds: ['single-run'] }, { pair: undefined, subject: { kind: 'single-run' } })).toMatchObject({ word: 'switched off' });
+		expect(only({ kinds: ['single-run'] }, { pair: undefined, subject: { kind: 'single-run' } })).toMatchObject({ word: 'switched off · capture failed' });
 		// Two overrides of one check keep their own reasons and owners.
 		const two = catalogRows(make([failed], { overrides: [{ ...override, scope: { artifacts: ['a11y'] } }, { ...override, reason: 'Generated', owner: 'build', scope: { artifacts: ['lint'] } }] }), failed, 'desktop').other[0];
-		expect(two).toMatchObject({ word: 'switched off for Accessibility, Lint', overrides: [{ kinds: 'Accessibility', reason: 'Known', owner: 'web' }, { kinds: 'Lint', reason: 'Generated', owner: 'build' }] });
+		expect(two).toMatchObject({ word: 'switched off for Accessibility, Lint · capture failed', overrides: [{ kinds: 'Accessibility', reason: 'Known', owner: 'web' }, { kinds: 'Lint', reason: 'Generated', owner: 'build' }] });
+	});
+	it('says that a check is not selected only where an artifact of its kind says so (R9.10)', () => {
+		const about = entry('about', {}, { a11y: lint({ scope: { checks: ['img-alt'] } }) });
+		const of = (a11y) => { const home = entry('home', {}, { content: lint(), ...(a11y ? { a11y } : {}) }); return words(make([home, about]), home).map(([id, word]) => `${id}: ${word}`); };
+		expect(of(lint({ scope: undefined }))).toEqual(['no-alert: no finding']);
+		expect(of(null)).toEqual(['no-alert: no finding']);
+		expect(of(lint())).toEqual(['no-alert: no finding', 'img-alt: not selected on this item']);
+		// The artifact in view has no scope, and the one of another viewport has.
+		const mixed = { id: 'home', artifacts: {}, viewports: [{ id: 'desktop', artifacts: { a11y: lint({ scope: undefined }) } }, { id: 'mobile', artifacts: { a11y: lint() } }] };
+		expect(words(make([mixed]), mixed)).toEqual([['no-alert', 'the report does not say if it ran here']]);
 	});
 	it('counts the findings of every kind of artifact, relative ones too (R8.6)', () => {
 		const home = entry('home', {}, { content: lint(), console: lint({ scope: { checks: ['img-alt'] } }) });
