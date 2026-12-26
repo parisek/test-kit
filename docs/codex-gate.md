@@ -6,7 +6,7 @@ The Codex review of a pull request runs on the owner's machine (`docs/process.md
 
 | Step | Who | Where |
 | --- | --- | --- |
-| Open a draft pull request, wait for green CI, post the Claude record | The agent that opened the pull request | Cloud session |
+| Open a draft pull request, wait for green CI (a pending status `owner-paths` or `tier-3-gate` counts as green), post the Claude record | The agent that opened the pull request | Cloud session |
 | Set `gate/codex-pending` (`scripts/process/gate-label.sh <PR> codex-pending`, or the label in GitHub) | The same agent | Cloud session |
 | Review every `gate/codex-pending` pull request with green CI | `scripts/process/codex-queue.sh` | Owner's machine |
 | Post the review record and set the commit status `review/codex` | `scripts/process/codex-gate.sh` | Owner's machine |
@@ -31,7 +31,7 @@ The cloud agent learns the verdict from the record comment on its watched pull r
 - `mode`, `reviewer`, `sha` and `layer` come from the script, never from the model.
 - `check-record.mjs` checks the record before it is posted. An invalid record is not posted. The status is then `error` and the label stays.
 - A reviewer that changes a tracked file fails the gate.
-- The queue reviews a head only when the newest run of each check name on it is green. A push after an approval voids it. The queue then runs `carry-record.mjs --post` on a head against the default branch. It reviews the new head when the record does not move (exit 1) or the script cannot finish (exit 2). It leaves the pull request out when `gate/codex-changes` or `gate/owner` stands beside `gate/codex-approved` ("Labels"). A dry run asks without `--post`. A pull request that also has `gate/codex-pending` gets its review without that question. When somebody sets that label after the queue made its list, the script stops for it, and Codex reviews the pull request in this run. When the script already runs, the label stays for the next run.
+- The queue reviews a head only when the newest run of each check name on it is green. The pending commit statuses `owner-paths` and `tier-3-gate` do not count here: they wait for the label `owner-approved`, and the owner decides after the reviews. A push after an approval voids it. The queue then runs `carry-record.mjs --post` on a head against the default branch. It reviews the new head when the record does not move (exit 1) or the script cannot finish (exit 2). It leaves the pull request out when `gate/codex-changes` or `gate/owner` stands beside `gate/codex-approved` ("Labels"). A dry run asks without `--post`. A pull request that also has `gate/codex-pending` gets its review without that question. When somebody sets that label after the queue made its list, the script stops for it, and Codex reviews the pull request in this run. When the script already runs, the label stays for the next run.
 
 ## Stacks
 
@@ -151,7 +151,7 @@ The owner does not use launchd (owner decision, 2026-11-17). One fixed run each 
 
 1. At 08:30 Europe/Prague, a scheduled cloud reminder wakes the project thread of the factory milestone.
 2. The thread lists the work of the queue: the open pull requests with `gate/codex-pending`, and the open pull requests with `gate/codex-approved` whose head has no `review/codex` status `success` or `pending` (`review/codex-stack` for a layer of a stack).
-   - The thread leaves out a pull request whose head is in a fork, whose base is neither the default branch nor a layer of a stack, whose checks are not all green, or that has `gate/codex-changes` or `gate/owner` without `gate/codex-pending`. The queue does not review these.
+   - The thread leaves out a pull request whose head is in a fork, whose base is neither the default branch nor a layer of a stack, whose newest check runs are not all green (a pending status `owner-paths` or `tier-3-gate` does not count), or that has `gate/codex-changes` or `gate/owner` without `gate/codex-pending`. The queue does not review these.
    - An approved pull request can have a `pending` status from an earlier day. That run did not finish. The thread sets `gate/codex-pending`, so the pull request is on the list.
    - A push after an approval voids it. So the thread first tries `carry-record.mjs --post` on each approved pull request that does not also have `gate/codex-pending`. With exit 0 or 3 it needs no review and leaves the list.
    - With exit 3 the label is `gate/owner` from then on. The thread reports once that the pull request waits for the owner.

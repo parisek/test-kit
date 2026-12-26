@@ -10,13 +10,13 @@ import { allowlistEntriesFor } from '../../../src/allowlist/model.js';
 export const EVIDENCE_TYPES = [
 	{ id: 'screenshot', label: 'Visual' },
 	{ id: 'content', label: 'Content' },
+	{ id: 'a11y', label: 'Accessibility' },
 	{ id: 'status', label: 'HTTP' },
 	{ id: 'lighthouse', label: 'Speed' },
 	{ id: 'html', label: 'HTML' },
 	{ id: 'behavior', label: 'Behavior' },
+	{ id: 'layout', label: 'Design' },
 ];
-// The accessibility checks get their own Accessibility tab in a later step of #575. Until then their findings list in
-// the check list of the item, so no finding is hidden (principle 1).
 // The class in words (verdict wording of 1.x). A cell without a class names its state, never a class (R10.27).
 const CLASS_WORDS = { unexplained: 'unexplained', explained: 'explained', oracle: 'oracle', match: 'match' };
 // A complete cell without a class is "unclassified" (DESIGN.md, verdict words): it was measured, but no class applies.
@@ -70,7 +70,7 @@ export function availabilityText(availability, subject) {
 }
 
 const cap = (value, max) => (typeof value === 'string' ? (value.length > max ? `${value.slice(0, max)}…` : value) : null);
-const placeOf = (location) => {
+export const placeOf = (location) => {
 	if (!isPlain(location)) return null;
 	if (typeof location.selector === 'string') return cap(location.selector, 200);
 	if (typeof location.file !== 'string') return null;
@@ -85,6 +85,8 @@ export function checkRow(report, finding, index) {
 	const entry = typeof finding.checkId === 'string' && isPlain(report.checks) && isPlain(report.checks[finding.checkId]) ? report.checks[finding.checkId] : null;
 	const explained = findingIsExplained(report, finding);
 	const absolute = findingBasis(report, finding) === 'absolute';
+	// A target that a named oracle judges has the class oracle, never explained or unexplained (R11.6).
+	const oracle = targetOf(report, finding.targetId)?.judge === 'oracle';
 	return {
 		key: `${typeof finding.id === 'string' ? finding.id : 'finding'}\u0000${index}`,
 		message: cap(finding.message ?? finding.title, 500) ?? `${cap(finding.artifact, 40) ?? 'A check'} reports a finding.`,
@@ -92,9 +94,15 @@ export function checkRow(report, finding, index) {
 		where: finding.viewportId == null ? 'whole item' : cap(finding.viewportId, 40),
 		place: placeOf(finding.location),
 		explained,
-		word: explained ? (absolute ? 'explained · allowlist entry' : 'explained') : 'unexplained',
+		status: oracle ? 'oracle' : explained ? 'explained' : 'unexplained',
+		word: oracle ? 'oracle' : explained ? (absolute ? 'explained · allowlist entry' : 'explained') : 'unexplained',
 	};
 }
+
+// A finding shows in the tab of its type. An accessibility or a layout finding needs that tab at its own viewport: without one it lists
+// under Checks, so a finding never disappears (principle 1).
+const inTab = (report, finding) => EVIDENCE_TYPES.some((type) => type.id === finding.artifact)
+	&& (!['a11y', 'layout'].includes(finding.artifact) || (finding.viewportId != null && Boolean(targetOf(report, finding.targetId)?.viewports.find((row) => row.id === finding.viewportId)?.artifacts?.[finding.artifact])));
 
 /**
  * The check list of an item (R10.30): the findings outside the evidence types (for example `lint`), of the whole item
@@ -103,18 +111,46 @@ export function checkRow(report, finding, index) {
  * a text node.
  */
 export function checkList(report, targetId, viewportId = null) {
-	// Every finding outside the evidence types lists here, absolute or not: a finding never disappears (principle 1).
-	const types = EVIDENCE_TYPES.map((type) => type.id);
-	return (report?.findings ?? []).filter((finding) => isPlain(finding) && finding.targetId === targetId && !types.includes(finding.artifact)
+	return (report?.findings ?? []).filter((finding) => isPlain(finding) && finding.targetId === targetId && !inTab(report, finding)
 		&& (finding.viewportId == null || finding.viewportId === viewportId))
 		.map((finding, index) => checkRow(report, finding, index));
 }
 
-// The tabs of a cell: only the evidence types the report indexes for it (R10.30, R10.4).
-export function evidenceTabs(target, viewportId) {
-	if (!target || !viewportId) return [];
-	return EVIDENCE_TYPES.filter((type) => artifactIndex(target, viewportId, type.id));
+const MAX_NAMES = 10;
+/**
+ * The findings of the check list that belong to another viewport: `{ count, viewports, omitted }`, or null. It names at
+ * most 10 viewports and counts the rest. The list
+ * shows one viewport, so the page names what it leaves out (principle 1).
+ */
+export function checksElsewhere(report, targetId, viewportId) {
+	const others = (report?.findings ?? []).filter((finding) => isPlain(finding) && finding.targetId === targetId && !inTab(report, finding)
+		&& finding.viewportId != null && finding.viewportId !== viewportId);
+	const ids = [...new Set(others.map((finding) => cap(finding.viewportId, 40)))];
+	return others.length ? { count: others.length, viewports: ids.slice(0, MAX_NAMES), omitted: Math.max(0, ids.length - MAX_NAMES) } : null;
 }
+
+// The sides of the pair that are a design file (R8.15): the stored settings of the run decide. This is the rule of
+// src/design/compare.js, which reads image files and so does not run in a browser.
+export function designSides(report) {
+	const isDesign = (id) => {
+		const run = typeof id === 'string' && Array.isArray(report?.runs) ? report.runs.find((item) => item?.id === id) : null;
+		const sides = isPlain(run?.settings) && isPlain(run.settings.sides) ? run.settings.sides : {};
+		return typeof run?.side === 'string' && Object.hasOwn(sides, run.side) && sides[run.side]?.kind === 'design';
+	};
+	return { a: isDesign(report?.pair?.aRunId), b: isDesign(report?.pair?.bRunId) };
+}
+
+// The tabs of a cell: only the evidence types the report indexes for it (R10.30, R10.4). A design pair also has the Design tab
+// when it compared screenshots and no layout parts (R10.35): a design side of files or Figma has images only (R8.15).
+export function evidenceTabs(report, target, viewportId) {
+	if (!target || !viewportId) return [];
+	const sides = designSides(report);
+	const images = (sides.a || sides.b) && Boolean(artifactIndex(target, viewportId, 'screenshot'));
+	return EVIDENCE_TYPES.filter((type) => artifactIndex(target, viewportId, type.id) || (type.id === 'layout' && images));
+}
+
+// The finding that a link names: the first one with that ID in report order (R10.14), or null.
+export const linkedFinding = (report, { findingId = null }) => (findingId ? report?.findings?.find((item) => item?.id === findingId) ?? null : null);
 
 /**
  * Resolves the item of a route against the report (R10.26): the target, the viewport (the route's when the item has
@@ -126,13 +162,21 @@ export function resolveItem(report, linked) {
 	let findingNotice = null;
 	// R10.14: the finding id of a link picks the finding; it wins with a notice when it names another place.
 	if (route.findingId) {
-		const finding = report?.findings?.find((item) => item?.id === route.findingId);
+		const finding = linkedFinding(report, route);
 		if (!finding) findingNotice = 'finding';
 		else {
-			// A finding of a check that is not an evidence type (a11y, lint) belongs to the check list of the item.
-			const evidence = EVIDENCE_TYPES.some((type) => type.id === finding.artifact);
-			const place = { targetId: finding.targetId, viewportId: finding.viewportId ?? route.viewportId, artifact: evidence ? finding.artifact : route.artifact };
-			if (!evidence) findingNotice = 'findingCheck';
+			// A finding of a check without a tab (for example lint) belongs to the check list of the item.
+			const evidence = inTab(report, finding);
+			// R10.26: a finding of the whole item has no viewport. Its link opens the tab of its type at the linked viewport.
+			const item = targetOf(report, finding.targetId);
+			const cells = finding.viewportId == null ? viewportRow(report, item).filter((row) => row.present) : [];
+			const holds = (row) => Boolean(row) && EVIDENCE_TYPES.some((type) => type.id === finding.artifact) && Boolean(artifactIndex(item, row.id, finding.artifact));
+			// A link without a viewport opens the first one that has the type.
+			const cell = (route.viewportId ? cells.find((row) => row.id === route.viewportId) : cells.find(holds)) ?? cells[0];
+			const whole = !evidence && !route.artifact && holds(cell);
+			const place = { targetId: finding.targetId, viewportId: finding.viewportId ?? route.viewportId ?? (whole ? cell.id : null), artifact: evidence || whole ? finding.artifact : route.artifact };
+			// Without a type in the link, its result opens and the link needs no notice.
+			if (!evidence && route.artifact && route.artifact !== finding.artifact) findingNotice = 'findingCheck';
 			else if (['targetId', 'viewportId', 'artifact'].some((key) => route[key] && route[key] !== place[key])) findingNotice = 'findingPlace';
 			route = { ...route, ...place };
 		}
@@ -155,7 +199,7 @@ function resolvePlace(report, route) {
 		if (route.viewportId) notice = 'viewport';
 		viewportId = row[0]?.id ?? null;
 	}
-	const tabs = evidenceTabs(target, viewportId);
+	const tabs = evidenceTabs(report, target, viewportId);
 	let artifact = tabs.find((tab) => tab.id === route.artifact)?.id ?? null;
 	if (!artifact) {
 		if (route.artifact && !notice) notice = 'artifact';
@@ -169,14 +213,16 @@ export const EVIDENCE_NOTICES = {
 	empty: 'The report has no item. The run opens instead.',
 	finding: 'The report has no finding of this link. The item opens without it.',
 	findingPlace: 'The finding of this link belongs to another place. Its place opens instead.',
-	findingCheck: 'The finding of this link belongs to no evidence type. It is in the check list of the item, below the tabs, at its own viewport. The item opens.',
+	findingCheck: 'The finding of this link belongs to another type, which has no tab. Its result opens, and the check list names the finding.',
 	viewport: 'The item has no viewport of this link. Its first viewport opens instead.',
-	artifact: 'The cell has no evidence of the type of this link. Its first evidence type opens instead.',
+	artifact: 'The cell has no evidence of the type of this link. Its first evidence type shows instead.',
 };
 
 // The tabs with the class of each evidence type in words, or null when the type has no class (DESIGN.md, tabs).
 export function evidenceTabsWithClass(report, target, viewportId) {
-	return evidenceTabs(target, viewportId).map((tab) => {
+	return evidenceTabs(report, target, viewportId).map((tab) => {
+		// The Design tab of a pair without layout parts shows the screenshots: it has no class of its own.
+		if (!artifactIndex(target, viewportId, tab.id)) return { ...tab, cls: null, word: null };
 		const cls = artifactClass(report, target, viewportId, tab.id);
 		const state = artifactState(target, viewportId, tab.id);
 		// A type with no class names its state in words, never a class (R10.27).

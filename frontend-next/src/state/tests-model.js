@@ -4,7 +4,7 @@
 import { adaptReport } from '../../../src/report/model.js';
 import { HISTORY_BYTES, TEST_TYPES, atlasModel, historyIds, lastFinished, timeFacts, typeCell, walkHistory } from '../../../src/report/atlas.js';
 import { reportPath } from './index-list.js';
-import { buildRoute } from './route.js';
+import { ARTIFACTS, buildRoute } from './route.js';
 import { classifySource } from './source.js';
 import { formatDuration } from './runs-model.js';
 import { layerColumns } from './layer-model.js';
@@ -14,9 +14,9 @@ export const FILTER_LABELS = [
 	['all', 'Everything'], ['not-selected', 'Nothing selected'], ['no-design', 'No design check'],
 	['differences', 'With differences'], ['slower', 'Slower than usual'],
 ];
-// The evidence types that have a value in the hash of R10.14 (R10.26). Another type opens the Evidence screen of
+// The evidence types that have a value in the hash (R10.26). Another type opens the Evidence screen of
 // the target and the viewport with an empty artifact segment (R10.63).
-const HASH_ARTIFACTS = new Set(['screenshot', 'html', 'status', 'content', 'behavior', 'lighthouse']);
+const HASH_ARTIFACTS = new Set(ARTIFACTS);
 
 // R10.60: the rows of index.json for the history walk. An unavailable row (its path is not its own) is a gap.
 export const historyItems = (index) => (index?.reports ?? []).map((row) => ({ id: row.id, path: row.available ? reportPath(row.id) : null }));

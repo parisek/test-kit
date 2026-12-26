@@ -123,7 +123,7 @@ Neutrals come from the contract. The four verdict colors are the only addition. 
 - **Match (green), unexplained (red), explained (blue):** the class colors. Unexplained red is the only red that signals a problem.
 - **Incomplete (amber):** a measurement state (R8.7), shown beside the class, never as a class. "Incomplete is not a verdict."
 - **Oracle, unclassified, not set up, cannot run, no instance:** the muted text color with the word. None of them gets a verdict color. "Not set up" and "not selected" (R10.61) also have a diagonal hatch in the border color, so an empty cell never looks like a pass.
-- **Evidence marks** on an image (changed areas, declared layout parts, the design file outline) use the border and active colors with a dashed or solid line. They carry a legend in words under the image.
+- **Evidence marks** on an image (changed areas, the design file outline) use the border and active colors with a dashed or solid line. They carry a legend in words under the image.
 
 Counts: a count above zero uses its verdict color. A count of zero uses the muted text color. A verdict color appears on a dot, a count or a word. It never fills a row, a card or a selected state.
 
@@ -192,11 +192,11 @@ Every component below is built from the tokens above. A new component that uses 
 - **Step table (behavior, flow):** step, expected, seen, result, time. A step that did not finish says why in words ("A cookie bar covered the button on tablet, so the click hit the bar"). "Incomplete is not a verdict."
 - **Where it happens grid:** instances by viewport for one check, with the class of each cell. The failing cells come first.
 - **What is different table:** the facts of the failing cells next to the matching cells. Lines that are the same everywhere are hidden.
-- **Evidence type tabs:** Visual, Content, Accessibility, HTTP, Speed, HTML, Behavior, Design (a tab shows only when the run has that artifact). A tab shows its class and a short count. "Only the checks set up in the config run. Nothing runs by default."
+- **Evidence type tabs:** Visual, Content, Accessibility, HTTP, Speed, HTML, Behavior, Design (a tab shows only when the run has that artifact; the Design tab also shows for a design pair with screenshots and no layout parts, and says that it has no parts, R10.35). A tab shows its class and a short count. "Only the checks set up in the config run. Nothing runs by default."
 - **Measure bar (speed):** bar = range of the samples, solid line in the text color = median, dashed line in the muted color = budget from the config, as the report stores it (R10.82). Speed parts (measure bar, time chart, slower than usual) compare only runs of the same environment (R6.10). When the runs differ, the viewer says so instead of drawing a regression. "Measured on this machine."
 - **Ratio scale (contrast):** a logarithmic scale 1 to 21 with the limit for the text size. The part below the limit is grey.
 - **Near miss list:** results that match, with the margin to the limit.
-- **Design overlay:** design file, styleguide, overlay, side by side, "Show parts". The legend names each line in words.
+- **Design overlay:** design file, styleguide, overlay, side by side, "Show parts". "Show parts" is a table of the parts that differ, not a line on the image, because a layout record holds no position (owner decision of 2026-12-26, R10.35). The legend names each line in words.
 
 **States**
 - **Empty store:** what the config holds and how to start the first run. The start command shows with Copy: it is a how-to for a person, not a fact.

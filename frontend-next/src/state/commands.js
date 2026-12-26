@@ -7,8 +7,7 @@ import { findingBasis } from '../../../src/report/catalog.js';
 import { PART, PROPERTY } from '../../../src/layout/compare.js';
 import { isHash } from '../../../src/rules/model.js';
 import { relativePath } from '../../../src/report/safe.js';
-import { buildRoute } from './route.js';
-import { evidenceRoute, findingsOmitted, omittedText } from './decide-model.js';
+import { evidenceHref, exactHref, findingsOmitted, omittedText } from './decide-model.js';
 
 // R10.41: 1 to 160 ASCII characters, the first a letter, a digit, `_` or `@`, so a value never reads as a flag.
 const PLAIN_ID = /^[A-Za-z0-9_@][A-Za-z0-9._@-]{0,159}$/;
@@ -38,9 +37,8 @@ const LINK_SAFE = /^https?:\/\/[A-Za-z0-9.:-]+\/[A-Za-z0-9._~/%-]*#[A-Za-z0-9._~
 
 // The origin and the path of the page (no query, no hash), plus the hash of the evidence of the item. A page that is not
 // http or https, or a link with any other character, gives no link.
-export function itemLink(item, { reportId = null, adjacent = false, page = '' } = {}) {
-	const hash = buildRoute(evidenceRoute(item, reportId), { adjacent });
-	if (hash === null || typeof page !== 'string') return null;
+export function itemLink(item, { report = null, reportId = null, adjacent = false, page = '' } = {}) {
+	if (typeof page !== 'string') return null;
 	let url;
 	try {
 		url = new URL(page);
@@ -48,8 +46,10 @@ export function itemLink(item, { reportId = null, adjacent = false, page = '' } 
 		return null;
 	}
 	if (url.protocol !== 'http:' && url.protocol !== 'https:') return null;
-	const link = `${url.origin}${url.pathname}${hash || '#'}`;
-	return LINK_SAFE.test(link) ? link : null;
+	// Only a link that opens this result: the link of its cell can open the decision of another one.
+	const hash = exactHref(item, reportId, { report, adjacent });
+	const link = hash === null ? null : `${url.origin}${url.pathname}${hash || '#'}`;
+	return link !== null && LINK_SAFE.test(link) ? link : null;
 }
 
 const action = (id, label, kind, lines, reason, opensBox = false) => ({ id, label, kind, lines, reason: lines.length ? null : reason, opensBox });
@@ -86,7 +86,10 @@ export function decisionGroup(report, item, { source = null, page = '', reportId
 	const atViewport = relative.filter((finding) => item.viewportId != null && finding.viewportId === item.viewportId);
 	const layout = item?.artifact === 'layout';
 	const reportArg = reportArgument(source, page);
-	const link = itemLink(item ?? {}, { reportId, adjacent, page });
+	const link = itemLink(item ?? {}, { report, reportId, adjacent, page });
+	const exact = item ? exactHref(item, reportId, { report, adjacent }) : null;
+	const noLink = exact !== null && /^https?:/i.test(page) ? 'The link of this result holds a character that the viewer does not copy. Open the evidence and copy the address from the browser.'
+		: item && exact === null && evidenceHref(item, reportId, { report, adjacent }) !== null ? 'No link names this result: another finding has the same ID first, or the ID holds a character that a link cannot carry. The link of the item can open another result.' : 'This item has no valid link.';
 	const unsafe = 'A value of this item is not a plain id, so the viewer copies no command for it.';
 	const incomplete = 'The evidence of this item is not complete, so nothing can be recorded. Run the check again.';
 
@@ -94,7 +97,7 @@ export function decisionGroup(report, item, { source = null, page = '', reportId
 	// difference with a design value (R7.3, R9.12, R9.14). The group then says how many, so no copied line promises more.
 	const coverage = (label, covered, which) => (covered > 0 && covered < findings.length ? `${label} covers ${covered} of the ${findings.length} unexplained findings of this item: ${which}.` : null);
 
-	const ok = [], notOk = [action('fix', 'Fix', 'link', link ? [link] : [], 'This item has no valid link.')], unsure = [];
+	const ok = [], notOk = [action('fix', 'Fix', 'link', link ? [link] : [], noLink)], unsure = [];
 	const okNotes = [], notOkNotes = [], unsureNotes = [];
 	if (layout) {
 		const design = atViewport.filter((finding) => isHash(finding.designFingerprint));
@@ -157,7 +160,7 @@ export function decisionGroup(report, item, { source = null, page = '', reportId
 	}
 	if (!ok.length && !okNotes.length) okNotes.push('No finding of this item is open, so nothing can be recorded.');
 
-	unsure.push(action('pass', 'Pass on', 'link', link ? [link] : [], 'This item has no valid link.'));
+	unsure.push(action('pass', 'Pass on', 'link', link ? [link] : [], noLink));
 	if (item?.viewportId == null) unsureNotes.push('Noise or unstable captures one viewport again, and this item has none.');
 	else unsure.push(action('noise', 'Noise or unstable', 're-capture', target && viewport ? [`test-kit run --config FILE --target ${target} --viewport ${viewport}`] : [], unsafe));
 	const noteOf = (notes) => (notes.length ? notes.join(' ') : null);

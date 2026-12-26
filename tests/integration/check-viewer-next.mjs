@@ -2,6 +2,9 @@
 // Needs `npm --prefix frontend-next run build` first. Serves frontend-next/dist with the CSP of `serve`
 // (src/server/serve.js) and fails on any CSP violation, on horizontal page scroll at 390 px and 1440 px,
 // and when the reka-ui tooltip or the theme toggle does not work.
+import { lineWindow } from '../../src/artifacts/diff.js';
+import { compareBehavior } from '../../src/behavior/compare.js';
+import { compareContentSnapshots } from '../../src/content/compare.js';
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
@@ -109,8 +112,47 @@ const ATLAS_SIDECARS = (() => {
 		'diff/lh.json': JSON.stringify(speed),
 	};
 })();
+// R10.30, R10.32: /detail/ holds an adjacent report with a comparison file for each of Content, HTTP, Speed, HTML,
+// Behavior and Design (R10.35).
+const DETAIL = (() => {
+	const report = JSON.parse(REPORT);
+	const cell = report.entries[0].viewports[0];
+	const index = (kind) => ({ state: 'complete', a: { src: `runs/a/${kind}.${kind === 'html' ? 'txt' : 'json'}`, tool: 'test-kit', version: '1', settingsHash: SETTINGS }, b: { src: `runs/b/${kind}.${kind === 'html' ? 'txt' : 'json'}`, tool: 'test-kit', version: '1', settingsHash: SETTINGS }, diff: { src: `diff/${kind}.json`, tool: 'test-kit', version: '1', settingsHash: SETTINGS, changed: true } });
+	const long = 'x'.repeat(400);
+	const page = (text) => ({ schemaVersion: 1, extractorVersion: '1.1.0', source: 'settled-dom', title: 'Example site', lang: 'en', text, headings: [{ level: 2, text: 'Start' }], images: [], links: [], omitted: { headings: 0, images: 0, links: 0, text: false } });
+	const http = (statusCode, finalPath) => ({ statusCode, finalPath, redirects: ['/old'], assets: { requests: 40, failed: 0, httpErrors: 0 } });
+	const step = (id, state, more = {}) => ({ id, title: `Menu: ${id}`, contract: 'menu', state, ms: 1240, ...more });
+	const steps = compareBehavior(
+		{ settingsHash: SETTINGS, version: '2', state: 'complete', steps: [step('menu-1', 'complete', { result: { open: true } }), step('menu-2', 'complete', { result: { open: true } })] },
+		{ settingsHash: SETTINGS, version: '2', state: 'failed', steps: [step('menu-1', 'failed', { error: `TimeoutError: ${long}`, failure: { cause: 'intercepted', covering: '<div class="cookie-bar">' }, evidence: { screenshot: 'runs/b/menu-1.png' } }), step('menu-2', 'complete', { result: { open: true } })] },
+	);
+	for (const kind of ['content', 'status', 'lighthouse', 'html', 'behavior', 'layout']) cell.artifacts[kind] = index(kind);
+	cell.artifacts.screenshot.diff.size = { a: { width: 800, height: 600 }, b: { width: 800, height: 900 } };
+	const reference = report.runs.find((run) => run.id === report.pair.aRunId);
+	reference.settings = { ...reference.settings, sides: { [reference.side]: { kind: 'design' } } };
+	cell.artifacts.lighthouse.b.reports = [{ html: { src: 'runs/b/lh-1.html' }, json: { src: 'runs/b/lh-1.json' } }];
+	Object.assign(cell.artifacts.behavior, { state: 'failed', diagnostic: 'Behavior evidence is missing, failed, or incompatible.' });
+	return {
+		'report.json': JSON.stringify(report),
+		'diff/content.json': JSON.stringify(compareContentSnapshots(page('Old price'), page(`New price\n${long.slice(0, 190)}`), { checks: ['text-difference', 'heading-outline'] })),
+		'diff/status.json': JSON.stringify({ changed: true, a: http(200, '/'), b: http(404, `/${long}`) }),
+		'diff/lighthouse.json': ATLAS_SIDECARS['diff/lh.json'],
+		'diff/html.json': JSON.stringify({ changed: true, ...lineWindow('<h1>Old</h1>', `<h1>New</h1>\n<p class="${long}">`) }),
+		'diff/layout.json': JSON.stringify({ changed: true, counts: { parts: 2, match: 1, differs: 1, missing: 0, count: 0, differences: 2 }, differencesOmitted: 0, parts: [{ id: 'nav', state: 'match' }, { id: 'h'.repeat(64), state: 'differs' }], differences: [
+			{ part: 'h'.repeat(64), property: 'box.width', kind: 'differs', a: 780, b: 760 }, { part: 'h'.repeat(64), property: 'type.family', kind: 'differs', a: 'Inter', b: 'F'.repeat(200), tokenA: `--${'t'.repeat(100)}` }] }),
+		'diff/behavior.json': JSON.stringify({ ...steps, changed: true, traceB: 'runs/b/trace.zip' }),
+	};
+})();
 const server = createServer(async (req, res) => {
 	let path = decodeURIComponent(new URL(req.url, 'http://127.0.0.1').pathname);
+	if (path.startsWith('/detail/')) {
+		path = path.slice('/detail'.length);
+		if (Object.hasOwn(DETAIL, path.slice(1))) {
+			res.writeHead(200, { 'Content-Type': 'application/json', 'Content-Security-Policy': CSP });
+			return res.end(DETAIL[path.slice(1)]);
+		}
+		if (path.endsWith('.png')) path = `/store/reports/rep12${path}`;
+	}
 	if (path === '/atlas/index.json') {
 		res.writeHead(200, { 'Content-Type': 'application/json', 'Content-Security-Policy': CSP });
 		return res.end(ATLAS_INDEX);
@@ -301,6 +343,150 @@ try {
 		const scroll = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
 		assert.ok(scroll <= 0, `no horizontal page scroll on Evidence at ${width} px, got ${scroll}`);
 		assert.deepEqual(await page.evaluate(() => window.__violations), [], `no CSP violation on Evidence at ${width} px`);
+		await page.close();
+	}
+	// R10.30, R10.32: the evidence of a comparison file: Content, HTTP, HTML and the step table of Behavior.
+	for (const width of [390, 1440]) {
+		const page = await browser.newPage({ viewport: { width, height: 900 } });
+		await page.addInitScript(() => {
+			window.__violations = [];
+			document.addEventListener('securitypolicyviolation', (e) => window.__violations.push(`${e.violatedDirective} ${e.blockedURI}`));
+		});
+		await page.goto(`${url}detail/#evidence/home/desktop/content`);
+		for (const [kind, part, text] of [
+			['content', '[data-only-in=B] li >> nth=0', /^New price$/],
+			['status', '[data-status-sentence]', /^A and B differ in the status code and final path\.$/],
+			['lighthouse', '[data-speed-apart]', /^Two environments: no speed comparison\./],
+			['html', '[data-line=removed] code', /^<h1>Old<\/h1>$/],
+			['behavior', '[data-step=menu-1] [data-step-side=b] p >> nth=0', /^Another element covered the element of the step: <div class="cookie-bar">\.$/],
+			['layout', '[data-difference] td >> nth=0', /^width$/],
+		]) {
+			await page.locator(`[data-tab=${kind}]`).click();
+			await page.waitForSelector(`[data-detail=${kind}] ${part}`);
+			assert.match(await page.locator(`[data-detail=${kind}] ${part}`).textContent(), text, `${kind} evidence shows its comparison (R10.30)`);
+			const scroll = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+			assert.ok(scroll <= 0, `no horizontal page scroll on ${kind} evidence at ${width} px, got ${scroll}`);
+			if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/detail-${kind}-${width}.png`, fullPage: true });
+		}
+		// R10.35: the overlay lays the two images on one canvas, and the frame scrolls, not the page.
+		await page.locator('[data-tab=layout]').click();
+		await page.locator('[data-design-view=overlay]').click();
+		await page.waitForSelector('[data-side=overlay] img >> nth=1');
+		const over = await page.evaluate(() => { const [a, b] = [...document.querySelectorAll('[data-side=overlay] img')]; return { opacity: getComputedStyle(b).opacity, left: a.getBoundingClientRect().left - b.getBoundingClientRect().left, width: a.getBoundingClientRect().width - b.getBoundingClientRect().width, page: document.documentElement.scrollWidth - document.documentElement.clientWidth }; });
+		assert.deepEqual([over.opacity, over.left, over.width], ['0.5', 0, 0], 'B lies over A at half strength (R10.35)');
+		assert.ok(over.page <= 0, `no horizontal page scroll on the overlay at ${width} px, got ${over.page}`);
+		if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/detail-overlay-${width}.png`, fullPage: true });
+		await page.locator('[data-tab=lighthouse]').click();
+		await page.waitForSelector('[data-speed-metrics]');
+		assert.equal(await page.locator('[data-speed-change]').count(), 0, 'two environments show no change (R10.34)');
+		assert.equal(await page.locator('[data-speed-reports] a').first().getAttribute('download'), 'lighthouse-b-1.html', 'an HTML report is a download, not a page of the viewer');
+		await page.locator('[data-tab=behavior]').click();
+		await page.waitForSelector('[data-trace=b]');
+		// A difference of only spaces must be visible (R10.32).
+		for (const part of ['[data-step=menu-1] [data-step-side=b] [data-step-text]', '[data-step-side] [data-recorded] dd >> nth=0']) assert.equal(await page.locator(`[data-detail=behavior] ${part}`).evaluate((el) => getComputedStyle(el).whiteSpace), 'pre-wrap', `${part} keeps the recorded spaces`);
+		assert.equal(await page.locator('[data-trace=b]').textContent(), 'npx playwright show-trace runs/b/trace.zip');
+		assert.deepEqual(await page.evaluate(() => window.__violations), [], `no CSP violation on the evidence of a comparison file at ${width} px`);
+		await page.close();
+		// R10.28: the image of a step is a link, and a small image keeps a 44 px touch area.
+		const touch = await browser.newPage({ viewport: { width, height: 900 }, hasTouch: true, isMobile: true });
+		await touch.goto(`${url}detail/#evidence/home/desktop/behavior`);
+		await touch.waitForSelector('[data-step-image]');
+		const areas = await touch.locator('[data-step-image]').evaluateAll((links) => links.map((link) => { const box = link.getBoundingClientRect(); return [box.width, box.height]; }));
+		assert.ok(areas.every(([w, h]) => w >= 44 && h >= 44), `each step image has a 44 px touch area, got ${JSON.stringify(areas)}`);
+		await touch.close();
+	}
+	// R10.33, R10.40, R10.66: a result to decide on Evidence, with its run strip, where it fails and the decision group.
+	for (const width of [390, 1440]) {
+		const page = await browser.newPage({ viewport: { width, height: 900 } });
+		await page.addInitScript(() => {
+			window.__violations = [];
+			document.addEventListener('securitypolicyviolation', (e) => window.__violations.push(`${e.violatedDirective} ${e.blockedURI}`));
+		});
+		await page.goto(`${url}atlas/#r-${ATLAS_IDS[1]}/evidence/home/desktop/screenshot`);
+		await page.waitForSelector('[data-cell-history] [data-strip]');
+		assert.equal(await page.locator('[data-cell-history] [data-mark]').count(), 3, 'one mark for each report of the history (R10.66)');
+		assert.equal(await page.locator('[data-where-row=home]').getAttribute('aria-current'), 'true', 'the shown item is in the grid (R10.33)');
+		// The mark of the shown report has a border, and its touch area stays 44 px (R10.28).
+		const touch = await browser.newContext({ viewport: { width, height: 900 }, hasTouch: true, isMobile: true });
+		const finger = await touch.newPage();
+		await finger.goto(page.url());
+		await finger.waitForSelector('[data-cell-history] [data-current=true]');
+		const area = await finger.locator('[data-cell-history] [data-current=true]').evaluate((mark) => {
+			const box = mark.getBoundingClientRect(), after = getComputedStyle(mark, '::after'), border = parseFloat(getComputedStyle(mark).borderLeftWidth);
+			return { width: box.width - 2 * border - parseFloat(after.left) - parseFloat(after.right), height: box.height - 2 * border - parseFloat(after.top) - parseFloat(after.bottom) };
+		});
+		assert.ok(area.width >= 44 && area.height >= 44, `the mark of the shown report has a 44 px touch area, got ${JSON.stringify(area)}`);
+		// R10.14, R10.28: the page names an item without a link, and Next reads as a link with a 44 px touch area.
+		const odd = await touch.newPage();
+		await odd.route(`**/${ATLAS_IDS[1]}/report.json`, async (route) => {
+			const report = await (await route.fetch()).json();
+			const home = report.findings.filter((row) => row.targetId === 'home');
+			for (const [id, title] of [['c/d', 'Odd'], ['last', 'Last']]) {
+				report.entries.push({ ...structuredClone(report.entries[0]), id, title });
+				report.findings.push(...home.map((row) => ({ ...row, id: `${row.id}-${title}`, targetId: id })));
+			}
+			await route.fulfill({ json: report });
+		});
+		await odd.goto(page.url());
+		await odd.locator('[data-queue-passed]').waitFor();
+		const style = await odd.locator('[data-queue-step=next]').evaluate((link) => ({ height: link.getBoundingClientRect().height, line: getComputedStyle(link).textDecorationLine }));
+		assert.ok(style.height >= 44 && style.line === 'underline', `Next is underlined and 44 px high, got ${JSON.stringify(style)}`);
+		await touch.close();
+		// R10.30, R6.48: the Accessibility tab with its contrast texts from the store.
+		await page.locator('[data-tab=a11y]').click();
+		await page.waitForSelector('[data-contrast-list=below] [data-ratio-scale]');
+		assert.match(await page.locator('[data-contrast-sentence]').textContent(), /^1 text below the limit, 1 undecided or without a ratio/);
+		const wide = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+		assert.ok(wide <= 0, `no horizontal page scroll on the Accessibility tab at ${width} px, got ${wide}`);
+		if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/evidence-a11y-${width}.png`, fullPage: true });
+		await page.locator('[data-tab=screenshot]').click();
+		await page.waitForSelector('[data-evidence=screenshot]');
+		// R10.29: j and k move between the items to decide, and the focus moves with them.
+		const place = await page.locator('[data-queue] [data-position]').textContent();
+		if (await page.locator('[data-queue-step=next]').count()) {
+			const next = await page.locator('[data-queue-step=next]').getAttribute('href');
+			await page.keyboard.press('j');
+			await page.waitForFunction((text) => document.querySelector('[data-queue] [data-position]').textContent !== text, place);
+			assert.equal(new URL(page.url()).hash, next, 'j opens the link of the next item');
+			assert.ok(await page.evaluate(() => document.activeElement.hasAttribute('data-queue')), 'the focus is on the line of the item');
+			await page.keyboard.press('k');
+			await page.waitForFunction((text) => document.querySelector('[data-queue] [data-position]').textContent === text, place);
+		}
+		// R10.26: a result that no link can name lives in the history entry. The tab has the link of the page and still leaves it.
+		const inFocus = () => page.locator('[data-result][aria-current=true], [data-result][aria-pressed=true]').getAttribute('data-result');
+		await page.locator('[data-result=lint]').click();
+		assert.equal(await inFocus(), 'lint');
+		await page.reload();
+		await page.waitForSelector('[data-result=lint][aria-pressed=true]');
+		await page.locator('[data-tab=screenshot]').click();
+		assert.equal(await inFocus(), 'screenshot', 'the tab puts its type in focus again');
+		await page.goBack();
+		assert.equal(await inFocus(), 'lint', 'Back opens the result that was in focus');
+		await page.goForward();
+		assert.equal(await inFocus(), 'screenshot');
+		// The same for a result whose link is the link of the page.
+		await page.goBack();
+		assert.equal(await inFocus(), 'lint');
+		await page.locator('a[data-result=screenshot]').click();
+		assert.equal(await inFocus(), 'screenshot', 'the link of a result puts it in focus again');
+		await page.goBack();
+		await page.locator('[data-path] a[aria-current]').click();
+		assert.equal(await inFocus(), 'screenshot', 'the header path opens the result of its link');
+		// Two clicks in the same instant add one entry, and an image mode keeps the result.
+		await page.evaluate(() => { const row = document.querySelector('[data-result=lint]'); row.click(); row.click(); });
+		await page.evaluate(() => { for (const mode of ['difference', 'blink']) document.querySelector(`[data-mode-link=${mode}]`).click(); });
+		assert.equal(await inFocus(), 'lint', 'an image mode keeps the result in focus');
+		for (let back = 0; back < 3; back += 1) await page.goBack();
+		assert.equal(await inFocus(), 'screenshot', 'Back passes each change once');
+		assert.match(page.url(), /desktop\/screenshot$/);
+		await page.locator('[data-decisions]').focus();
+		await page.keyboard.press('2');
+		await page.waitForSelector('[data-collected-count]');
+		assert.equal(await page.locator('[data-collected-count]').textContent(), '1 link', 'key 2 copies a link and collects it (R10.42)');
+		const scroll = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+		assert.ok(scroll <= 0, `no horizontal page scroll on Evidence with a decision at ${width} px, got ${scroll}`);
+		assert.deepEqual(await page.evaluate(() => window.__violations), [], `no CSP violation on Evidence with a decision at ${width} px`);
+		if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/evidence-decide-${width}.png`, fullPage: true });
 		await page.close();
 	}
 	// R10.43, R10.29: the Finished run with its cards, the keys j and k, and the key help that turns them off.
@@ -749,7 +935,7 @@ try {
 	await linked.waitForSelector('[data-notice]', { state: 'detached' });
 	assert.equal(await linked.locator('nav a[aria-current=page]').textContent(), 'Tests', 'a page link marks Tests (R10.22)');
 	await linked.close();
-	console.log('viewer-next: CSP clean, tooltip and theme work, bottom bar at 390 px, 44 px touch targets at 768, 390 and 360 px, hash router notice, Runs from index.json, run chip, header path and Run review, thumbnails, Evidence with screenshots, modes, zoom, marks and sync scroll, Tests atlas with its filter, Component with its run strip and tabs, Page with its tabs, Finished run with keys, decision group, Collected and key help, site layers with their scales, Exceptions with facts and near misses, Live with two side frames, no horizontal scroll');
+	console.log('viewer-next: CSP clean, tooltip and theme work, bottom bar at 390 px, 44 px touch targets at 768, 390 and 360 px, hash router notice, Runs from index.json, run chip, header path and Run review, thumbnails, Evidence with screenshots, modes, zoom, marks and sync scroll, Content, HTTP, Speed, HTML and Behavior evidence, Tests atlas with its filter, Component with its run strip and tabs, Page with its tabs, Finished run with keys, decision group, Collected and key help, site layers with their scales, Exceptions with facts and near misses, Live with two side frames, no horizontal scroll');
 } finally {
 	await browser.close();
 	server.close();
