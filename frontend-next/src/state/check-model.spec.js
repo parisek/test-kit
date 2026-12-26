@@ -61,7 +61,7 @@ describe('the checks of the catalog without a finding (R8.6, R8.7, R9.10)', () =
 		// A capture that failed before its checks leaves no result at the viewport.
 		expect(row(home(undefined)).other[0]).toMatchObject({ word: 'no result at mobile · no finding where it ran', incomplete: true });
 		expect(row(home(lint(), { lint: lint() })).other[0].word, 'a result of the whole item is not absent at a viewport').toBe('no finding');
-		expect(row(home(lint({ result: { checks: 0 } }))).other[0]).toMatchObject({ word: 'without an executed check at desktop · no result at mobile', incomplete: true });
+		expect(row(home(lint({ result: { checks: 0 } }))).other[0]).toMatchObject({ word: 'without an executed check at mobile · no finding at desktop', incomplete: true });
 		const finding = { id: 'f', targetId: 'home', viewportId: 'mobile', artifact: 'a11y', checkId: 'no-alert' };
 		expect(row(home(lint()), [finding]).fired[0].word, 'no viewport is an other one').toBe('1 finding');
 		expect(absoluteLines(make([]), home(lint(), { lint: lint() }), ALL_VIEWPORTS).map((line) => line.key).sort()).toEqual(['a11y desktop', 'a11y mobile', 'lint ']);
