@@ -1415,6 +1415,22 @@ describe('Evidence (R10.30, R10.31)', () => {
 		expect(at()[2]).toBe('1 of 3');
 		wrapper.unmount();
 	});
+	it('passes an item to decide that no link can open, and names it (R10.14, R10.29)', async () => {
+		const report = structuredClone(V4);
+		const more = (id, title) => { const entry = structuredClone(report.entries[0]); Object.assign(entry, { id, title }); return entry; };
+		report.entries.push(more('c/d', 'Odd'), more('last', 'Last'));
+		report.findings = ['home', 'c/d', 'last'].map((targetId, i) => ({ id: `f${i}`, targetId, viewportId: 'desktop', artifact: 'screenshot', message: 'Different.' }));
+		serve({ 'index.json': INDEX, 'reports/rep2/report.json': report });
+		const wrapper = await open('#r-rep2/evidence/home/desktop/screenshot');
+		const press = async (key) => { document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true })); await flushPromises(); };
+		const position = () => wrapper.find('[data-position]').text().slice(0, 6);
+		expect(wrapper.find('[data-queue-passed]').text()).toContain('Odd · desktop · Visual');
+		expect(wrapper.find('[data-queue-passed] a').attributes('href')).toBe('#r-rep2');
+		const seen = [position()];
+		for (const key of ['j', 'k']) { await press(key); seen.push(position()); }
+		expect(seen).toEqual(['1 of 3', '3 of 3', '1 of 3']);
+		wrapper.unmount();
+	});
 	it('reaches every item to decide when finding ids repeat (R10.14, R10.29)', async () => {
 		const report = structuredClone(V4);
 		const home = report.entries[0];
