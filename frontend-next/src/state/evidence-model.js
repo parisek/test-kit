@@ -169,7 +169,7 @@ export function resolveItem(report, linked) {
 			const evidence = inTab(report, finding);
 			const place = { targetId: finding.targetId, viewportId: finding.viewportId ?? route.viewportId, artifact: evidence ? finding.artifact : route.artifact };
 			// Without a type in the link, its result opens and the link needs no notice.
-			if (!evidence && route.artifact) findingNotice = 'findingCheck';
+			if (!evidence && route.artifact && route.artifact !== finding.artifact) findingNotice = 'findingCheck';
 			else if (['targetId', 'viewportId', 'artifact'].some((key) => route[key] && route[key] !== place[key])) findingNotice = 'findingPlace';
 			route = { ...route, ...place };
 		}

@@ -408,6 +408,19 @@ try {
 			return { width: box.width - 2 * border - parseFloat(after.left) - parseFloat(after.right), height: box.height - 2 * border - parseFloat(after.top) - parseFloat(after.bottom) };
 		});
 		assert.ok(area.width >= 44 && area.height >= 44, `the mark of the shown report has a 44 px touch area, got ${JSON.stringify(area)}`);
+		// R10.14, R10.28: the note on an item without a link has a link that reads as one, with a 44 px touch area.
+		const odd = await touch.newPage();
+		await odd.route(`**/${ATLAS_IDS[1]}/report.json`, async (route) => {
+			const report = await (await route.fetch()).json();
+			report.entries.push({ ...structuredClone(report.entries[0]), id: 'c/d', title: 'Odd' });
+			report.findings.push(...report.findings.filter((row) => row.targetId === 'home').map((row) => ({ ...row, id: `${row.id}-odd`, targetId: 'c/d' })));
+			await route.fulfill({ json: report });
+		});
+		await odd.goto(page.url());
+		const note = odd.locator('[data-queue-passed] a');
+		await note.waitFor();
+		const style = await note.evaluate((link) => ({ height: link.getBoundingClientRect().height, line: getComputedStyle(link).textDecorationLine }));
+		assert.ok(style.height >= 44 && style.line === 'underline', `the link of the note is underlined and 44 px high, got ${JSON.stringify(style)}`);
 		await touch.close();
 		// R10.30, R6.48: the Accessibility tab with its contrast texts from the store.
 		await page.locator('[data-tab=a11y]').click();

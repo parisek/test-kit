@@ -50,6 +50,17 @@ describe('Parts of the Design tab (R10.35, R6.15)', () => {
 		expect(view.others.map((row) => [row.message, row.word])).toEqual([['Loose.', 'unexplained'], ['Gone.', 'unexplained · stale decision: implement']]);
 		expect(partsView(data, { ...more, findings: [decided, { ...first, id: 'twin' }] }, 'home', 'desktop').rows[0].status).toBe('unexplained');
 	});
+	it('shows the decision of a difference past the limit of the findings, by its whole key (R9.14, R11.9)', () => {
+		const many = (width) => [part('z', Array.from({ length: 50 }, () => record(width, { box: { width, height: width } })), true), part('y', Array.from({ length: 50 }, () => record(width)), true)];
+		const wideData = compared(many(100), many(120));
+		const own = wideData.differences.slice(0, 100).map((item, i) => ({ id: `f${i}`, targetId: 'home', viewportId: 'desktop', artifact: 'layout', checkId: 'layout', message: 'x', part: item.part, property: item.property }));
+		const entry = (index, decision, status, more = {}) => ({ targetId: 'home', viewportId: 'desktop', part: `y[${index}]`, property: 'box.width', decision, status, ...more });
+		const decisions = [entry(20, 'implement', 'stale'), entry(20, 'report-only', 'active'), entry(21, 'implement', 'stale'), entry(22, 'implement', 'active', { viewportId: 'mobile' }), entry(23, 'implement', 'absent'), null];
+		const view = partsView(wideData, { ...report, findings: own, decisions, meta: { decisionsOmitted: 2 } }, 'home', 'desktop');
+		const word = (index) => view.rows.find((row) => row.part === `y[${index}]`).word;
+		expect([20, 21, 22, 23].map(word)).toEqual(['no finding in the report · decision: report-only', 'no finding in the report · stale decision: implement', 'no finding in the report', 'no finding in the report']);
+		expect(view.decisionsOmitted).toBe(2);
+	});
 	it('reads the design side from the stored run (R8.15), and never from another value', () => {
 		const run = (id, side, settings) => ({ id, side, settings });
 		const pair = { aRunId: 'a', bRunId: 'b' };

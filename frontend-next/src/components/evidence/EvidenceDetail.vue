@@ -6,7 +6,9 @@ import { computed, nextTick, onBeforeUnmount, ref } from 'vue';
 import { comparisonDetail } from '../../../../src/artifacts/schema.js';
 import { findingsFor } from '../../../../src/report/classify.js';
 import { sameOriginUrl } from '../../../../src/report/safe.js';
+import { findingsOmitted, omittedText } from '../../state/decide-model.js';
 import { partRows } from '../../state/design-model.js';
+import { targetOf } from '../../state/evidence-model.js';
 import { MAX_DETAIL_BYTES, stateNote } from '../../state/detail-model.js';
 import { sidecarReader } from '../../state/sidecar.js';
 import { keepFocus } from './keep-focus.js';
@@ -30,6 +32,8 @@ const state = ref({ status: 'none' });
 const PART = 50;
 const limit = ref(PART);
 const findings = computed(() => (props.kind === 'layout' && ['none', 'error'].includes(state.value.status) ? partRows(props.report, findingsFor(props.report, props.targetId, { viewportId: props.viewportId, artifact: 'layout' })) : []));
+// R9.13: the report stops the findings at a limit, and the list says so.
+const cut = computed(() => (findings.value.length ? omittedText(findingsOmitted(targetOf(props.report, props.targetId), props.viewportId, props.kind)) : null));
 let request = 0;
 async function load() {
 	if (!src.value) return;
@@ -71,6 +75,7 @@ onBeforeUnmount(() => { request += 1; });
 			<li v-for="finding in findings.slice(0, limit)" :key="finding.key"><span>{{ finding.message }}</span><span class="tk-verdict" :data-status="finding.status"><span class="tk-dot" aria-hidden="true"></span>{{ finding.word }}</span></li>
 		</ul>
 		<button v-if="findings.length > limit" type="button" class="tk-filter tk-button" @click="keepFocus($event, () => { limit += PART; }, () => box)">Show {{ Math.min(PART, findings.length - limit) }} more</button>
+		<p v-if="cut" class="tk-muted" data-findings-omitted>{{ cut }}.</p>
 		<LighthouseReports v-if="kind === 'lighthouse'" :artifact="artifact" :source="source" />
 		<p v-if="files.length" class="tk-detail-files" data-detail-files><span class="tk-muted">Stored files:</span><a v-for="file in files" :key="file.key" :href="file.href" target="_blank" rel="noreferrer" :data-file="file.key">{{ file.name }}</a></p>
 	</section>

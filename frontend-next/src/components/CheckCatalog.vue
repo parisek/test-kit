@@ -14,7 +14,7 @@ defineProps({ lines: { type: Array, required: true }, catalog: { type: Object, r
 		<component :is="name === 'other' ? 'details' : 'div'" v-if="rows.length" :class="{ 'tk-folded': name === 'other' }" :data-catalog="name">
 			<summary v-if="name === 'other'">Checks without a finding or switched off: {{ rows.length }}</summary>
 			<ul class="tk-check-rows" :aria-label="name === 'other' ? 'Checks without a finding or switched off' : 'Checks with a finding'">
-				<li v-for="row in rows" :key="row.id" :data-catalog-check="row.id"><span>{{ row.title }} <span class="tk-record tk-muted">{{ row.id }}</span></span><span class="tk-muted">{{ row.layer }} layer</span><span :class="{ 'tk-incomplete': row.incomplete }">{{ row.word }}</span><span v-if="row.reason" class="tk-muted">Reason: {{ row.reason }}<template v-if="row.owner"> Owner: {{ row.owner }}.</template></span></li>
+				<li v-for="row in rows" :key="row.id" :data-catalog-check="row.id"><span>{{ row.title }} <span class="tk-record tk-muted">{{ row.id }}</span></span><span class="tk-muted">{{ row.layer }} layer</span><span :class="{ 'tk-incomplete': row.incomplete }">{{ row.word }}</span><span v-for="(rule, i) in row.overrides" :key="i" class="tk-muted" data-override>Switched off<template v-if="rule.kinds"> for {{ rule.kinds }}</template>. {{ rule.reason ? `Reason: ${rule.reason}` : 'No reason recorded.' }}<template v-if="rule.owner"> Owner: {{ rule.owner }}.</template></span></li>
 			</ul>
 		</component>
 	</template>

@@ -1,6 +1,7 @@
 // Pure model of the Design tab (R10.35, R6.15, R9.14, R4.4): the parts and the differences of a layout comparison in words.
 // The input is the value that `validateLayoutComparison` accepted and the findings of the report. Report data is untrusted:
 // the view shows every value as text.
+import { DECISIONS, decisionKey } from '../../../src/decisions/model.js';
 import { LENGTH } from '../../../src/layout/compare.js';
 import { isPlain } from '../../../src/report/catalog.js';
 import { findingIsExplained, findingsFor } from '../../../src/report/classify.js';
@@ -23,7 +24,8 @@ const valueText = (property, value, token) => `${value === null ? 'none' : LENGT
 const PART_WORDS = { differs: 'differs', missing: 'missing', match: 'match' };
 const PART_ORDER = ['differs', 'missing', 'match'];
 // R9.14: `implement` labels a difference and never explains it. A stale decision was made for another design value.
-const decisionText = (finding) => (isPlain(finding.decision) && ['implement', 'report-only'].includes(finding.decision.decision) ? `${finding.decision.status === 'stale' ? 'stale decision' : 'decision'}: ${finding.decision.decision}` : null);
+const labelText = ({ decision, status }) => `${status === 'stale' ? 'stale decision' : 'decision'}: ${decision}`;
+const decisionText = (finding) => (isPlain(finding.decision) && DECISIONS.includes(finding.decision.decision) ? labelText(finding.decision) : null);
 /** The findings of the layout parts as rows with their class and their decision, for a list without the table. */
 export const partRows = (report, findings) => findings.map((finding, i) => {
 	const row = checkRow(report, finding, i);
@@ -46,11 +48,16 @@ export function partsView(data, report, targetId, viewportId) {
 		if (findings.has(id)) findings.get(id).push(finding);
 		else findings.set(id, [finding]);
 	}
+	// The producer also decides the differences past the limit of the findings. Their entry is in the copy of the report: the
+	// active one first, else a stale one, as `query` reads it (R9.14, R11.9).
+	const entries = new Map();
+	for (const status of ['stale', 'active']) for (const entry of (Array.isArray(report.decisions) ? report.decisions : []).filter((row) => isPlain(row) && row.status === status && DECISIONS.includes(row.decision)).reverse()) entries.set(decisionKey(entry), entry);
 	const rows = data.differences.map((item) => {
 		const own = findings.get(key(item)) ?? [];
 		const status = !own.length ? 'none' : oracle ? 'oracle' : own.every((finding) => findingIsExplained(report, finding)) ? 'explained' : 'unexplained';
-		const decided = own.map(decisionText).find(Boolean);
-		return { part: item.part, property: propertyName(item.property), a: valueText(item.property, item.a, item.tokenA), b: valueText(item.property, item.b, item.tokenB), status, word: own.length ? `${status}${decided ? ` · ${decided}` : ''}` : 'no finding in the report' };
+		const entry = entries.get(decisionKey({ targetId, viewportId, part: item.part, property: item.property }));
+		const decided = own.map(decisionText).find(Boolean) ?? (entry ? labelText(entry) : null);
+		return { part: item.part, property: propertyName(item.property), a: valueText(item.property, item.a, item.tokenA), b: valueText(item.property, item.b, item.tokenB), status, word: `${own.length ? status : 'no finding in the report'}${decided ? ` · ${decided}` : ''}` };
 	});
 	const listed = new Set(data.differences.map(key));
 	const others = partRows(report, [...findings].filter(([id]) => !listed.has(id)).flatMap(([, own]) => own));
@@ -59,5 +66,6 @@ export function partsView(data, report, targetId, viewportId) {
 		sentence: total === 0 ? 'The comparison holds no part.' : `${count(total, 'part', 'parts')}: ${[[differs, 'differ'], [missing, 'missing'], [match, 'match']].filter(([n]) => n).map(([n, word]) => `${n} ${n === 1 && word === 'differ' ? 'differs' : word}`).join(', ')}.`,
 		parts: data.parts.map((part) => ({ id: part.id, state: part.state, word: PART_WORDS[part.state] })).sort((x, y) => PART_ORDER.indexOf(x.state) - PART_ORDER.indexOf(y.state)),
 		rows, others, omitted: data.differencesOmitted,
+		decisionsOmitted: Number.isSafeInteger(report.meta?.decisionsOmitted) && report.meta.decisionsOmitted > 0 ? report.meta.decisionsOmitted : 0,
 	};
 }
