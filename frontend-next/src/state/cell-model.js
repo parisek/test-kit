@@ -81,8 +81,8 @@ export function cellStrip(history, reportId, report, item, { adjacent = false } 
 	});
 	const note = at > 0 ? `This report is mark ${marks.length - at} of ${marks.length}.` : at < 0 && marks.length ? 'This report is not one of these runs.' : null;
 	// R8.12: a finding of an artifact that is not complete gives the scope no class, and still needs a decision.
-	const loose = item.cls && artifactState(targetOf(report, item.targetId) ?? { viewports: [] }, item.viewportId, item.artifact) !== 'complete'
-		? 'The evidence of this result is not complete, so its mark names no class. Its findings still count under Decide.' : null;
+	const loose = at >= 0 && item.cls === 'unexplained' && artifactState(targetOf(report, item.targetId) ?? { viewports: [] }, item.viewportId, item.artifact) !== 'complete'
+		? 'The evidence of this result is not complete, so its mark names no class. Its unexplained findings still need a decision.' : null;
 	return { marks, sentence: stripSentence(marks, at === 0 ? undefined : 'in the newest run'), note: [note, loose].filter(Boolean).join(' ') || null };
 }
 

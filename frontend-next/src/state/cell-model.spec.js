@@ -55,7 +55,7 @@ describe('Results of a cell (R10.30, R10.40)', () => {
 	});
 	it('lists a finding at a viewport without a cell, and tells two findings with one ID apart (R10.40, R10.14)', () => {
 		const odd = reportOf([page('home', [cell('desktop', { screenshot: shot(), a11y: a11y() }), cell('mobile', { a11y: a11y() })])], [
-			finding('s1', 'home', 'desktop', 'screenshot'), finding('dup', 'home', 'desktop', 'a11y', 'heading'), finding('dup', 'home', 'mobile', 'a11y', 'heading'),
+			finding('dup', 'home', 'desktop', 'screenshot'), finding('dup', 'home', 'desktop', 'a11y', 'heading'), finding('dup', 'home', 'mobile', 'a11y', 'heading'),
 			finding('t1', 'home', 'tablet', 'content'), finding('t2', 'home', 'tablet', 'a11y', 'heading')]);
 		const all = runItems(odd);
 		expect(all.toDecide).toHaveLength(5);
@@ -112,6 +112,8 @@ describe('Run strip of a result (R10.66)', () => {
 		expect(strip.marks.map((mark) => mark.word)).toEqual(['capture failed', 'not in this run']);
 		expect(strip.marks[0].href).toMatch(/\/a1$/);
 		expect(cellStrip([{ reportId: 'r1', report: failed }], 'r1', failed, { ...scan, cls: 'unexplained' }).note).toMatch(/not complete, so its mark names no class/);
+		expect(cellStrip([{ reportId: 'r1', report: failed }], 'r1', failed, { ...scan, cls: 'explained' }).note, 'nothing to decide').toBeNull();
+		expect(cellStrip([{ reportId: 'r1', report: failed }], 'old', failed, { ...scan, cls: 'unexplained' }).note).toBe('This report is not one of these runs.');
 	});
 	it('reads the shown report from the page and places it when it is not the newest', () => {
 		const strip = cellStrip(history, 'r2', make('complete'), item);

@@ -133,10 +133,13 @@ export function evidenceTabs(target, viewportId) {
 	return EVIDENCE_TYPES.filter((type) => artifactIndex(target, viewportId, type.id));
 }
 
-// The finding that a link names, or null. Two findings can have one ID, so the one at the place of the link comes first.
-export function linkedFinding(report, { findingId = null, targetId = null, viewportId = null }) {
+// The finding that a link names, or null. Two findings can have one ID, so the one at the place and of the type of the link
+// comes first. A link without a type names a finding of a type that the hash has no value for (R10.14).
+export function linkedFinding(report, { findingId = null, targetId = null, viewportId = null, artifact = null }) {
 	const named = findingId ? (report?.findings ?? []).filter((item) => item?.id === findingId) : [];
-	return named.find((item) => item.targetId === targetId && (item.viewportId ?? null) === viewportId) ?? named[0] ?? null;
+	const here = named.filter((item) => item.targetId === targetId && (item.viewportId ?? null) === viewportId);
+	const typed = (item) => (artifact ? item.artifact === artifact : !EVIDENCE_TYPES.some((type) => type.id === item.artifact));
+	return here.find(typed) ?? here[0] ?? named[0] ?? null;
 }
 
 /**

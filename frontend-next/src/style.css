@@ -366,5 +366,7 @@ button.tk-tab[aria-selected=true] { color: var(--ui-text); border-bottom-color: 
 .tk-where tr[aria-current=true] th { font-weight: 600; }
 /* A border, so the focus outline of the mark stays visible. */
 .tk-strip-mark[data-current=true] { border: 2px solid var(--ui-text); }
+/* The hit area starts inside the border, so it is 2 px wider on each side (R10.28). */
+@media (pointer: coarse) { a.tk-strip-mark[data-current=true]::after { top: -2px; bottom: -2px; left: calc(-0.875rem - 2px); right: calc(-0.875rem - 2px); } }
 .tk-near { margin: 24px 0 0; }
 .tk-near summary { min-height: 2.75rem; padding: 8px 0; font-weight: 600; cursor: pointer; }

@@ -313,6 +313,17 @@ try {
 		await page.waitForSelector('[data-cell-history] [data-strip]');
 		assert.equal(await page.locator('[data-cell-history] [data-mark]').count(), 3, 'one mark for each report of the history (R10.66)');
 		assert.equal(await page.locator('[data-where-row=home]').getAttribute('aria-current'), 'true', 'the shown item is in the grid (R10.33)');
+		// The mark of the shown report has a border, and its touch area stays 44 px (R10.28).
+		const touch = await browser.newContext({ viewport: { width, height: 900 }, hasTouch: true, isMobile: true });
+		const finger = await touch.newPage();
+		await finger.goto(page.url());
+		await finger.waitForSelector('[data-cell-history] [data-current=true]');
+		const area = await finger.locator('[data-cell-history] [data-current=true]').evaluate((mark) => {
+			const box = mark.getBoundingClientRect(), after = getComputedStyle(mark, '::after'), border = parseFloat(getComputedStyle(mark).borderLeftWidth);
+			return { width: box.width - 2 * border - parseFloat(after.left) - parseFloat(after.right), height: box.height - 2 * border - parseFloat(after.top) - parseFloat(after.bottom) };
+		});
+		assert.ok(area.width >= 44 && area.height >= 44, `the mark of the shown report has a 44 px touch area, got ${JSON.stringify(area)}`);
+		await touch.close();
 		await page.locator('[data-decisions]').focus();
 		await page.keyboard.press('2');
 		await page.waitForSelector('[data-collected-count]');
