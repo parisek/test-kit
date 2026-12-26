@@ -221,7 +221,7 @@ watch([() => state.route.screen, () => state.route.id, () => layerReport.value?.
 }, { immediate: true });
 // R10.7: a screen that changes its own address asks here. pushState and replaceState fire no hashchange, so the action
 // `hash` follows each of them.
-// R10.63: a change of filter, viewport or search replaces the history entry. R10.17 item 5: a change on Live adds one.
+// R10.63, R10.64, R10.65: a change of filter, viewport, search, tab or sort replaces the history entry. R10.17 item 5: a change on Live adds one.
 const writeHash = (hash, { replace = true } = {}) => {
 	window.history[replace ? 'replaceState' : 'pushState'](null, '', hash);
 	dispatch('hash', hash);

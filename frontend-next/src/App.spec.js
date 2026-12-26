@@ -2049,8 +2049,10 @@ describe('Component (R10.64, R10.67)', () => {
 		wrapper.unmount();
 		const page = await open('#page/home?tab=history');
 		expect(page.find('[data-tab=history]').attributes('aria-selected')).toBe('true');
+		const before = window.history.length;
 		await page.find('[data-tab=tests]').trigger('click');
 		expect(window.location.hash).toBe('#page/home?tab=tests');
+		expect(window.history.length).toBe(before);
 		page.unmount();
 		// An unknown value opens the default with a notice, and the next change removes both.
 		const wrong = await open('#page/home?tab=where');
