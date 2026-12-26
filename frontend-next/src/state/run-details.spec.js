@@ -11,13 +11,13 @@ const report = (extra = {}) => ({
 });
 const rows = (mobile, desktop) => report({ entries: [{ id: 'home', kind: 'page', title: 'Home', viewports: [{ id: 'mobile', ...mobile }, { id: 'desktop', ...desktop }] }] });
 
-const NOTHING = { label: null, state: null, at: null, settingsHash: null, tools: [], ownTools: false, settle: [], overrides: [] };
+const NOTHING = { label: null, state: null, at: null, settingsHash: null, tools: [], ownTools: false, settle: [], overrides: [], design: false };
 
 describe('run facts (R6.41, R9.7)', () => {
 	it('gives both runs of a pair, and a missing value is null, never 0', () => {
 		expect(runFacts(report())).toEqual([
 			{ part: 'A, baseline', id: 'a', side: 'local', label: 'before', state: 'partial', at: '2026-12-01T10:00:00.000Z', durationMs: 1200, settingsHash: 'sha256:1',
-				tools: ['playwright 1.0.0'], ownTools: true, settle: [{ name: 'Wait', values: ['5 ms'] }], overrides: [{ name: 'home · Wait', values: ['9 ms'] }] },
+				tools: ['playwright 1.0.0'], ownTools: true, settle: [{ name: 'Wait', values: ['5 ms'] }], overrides: [{ name: 'home · Wait', values: ['9 ms'] }], design: false },
 			{ part: 'B, compared run', id: 'b', side: 'stage', ...NOTHING, durationMs: undefined },
 		]);
 	});
@@ -61,6 +61,27 @@ describe('settle recipe in words (R5.4, R5.8)', () => {
 	it('names the target and the side of a recipe for one side', () => {
 		const value = report({ runs: [{ id: 'a', side: 'local', settings: { targets: [null, { id: 'home', settleBySide: { local: { waitMs: 0 } } }] } }, { id: 'b', side: 'stage' }] });
 		expect(runFacts(value)[0].overrides).toEqual([{ name: 'home · side local · Wait', values: ['0 ms'] }]);
+	});
+});
+
+describe('Run details of a run without a value (R10.21)', () => {
+	const settleOf = (value) => mount(RunDetails, { props: { report: value } }).findAll('[data-no-settle]').map((line) => line.text());
+	it('names what adds an absent value, and says that a design has no settle recipe', () => {
+		const design = { id: 'a', side: 'design', settings: { sides: { design: { kind: 'design' } }, targets: [{ id: 'home', settle: { waitMs: 9 } }] } };
+		expect(settleOf(report({ runs: [design, { id: 'b', side: 'stage' }] }))).toEqual([
+			'None: an imported design uses no settle recipe.', 'not in this report: a report made from stored runs adds it']);
+		const page = mount(RunDetails, { props: { report: report({ runs: [design, { id: 'b', side: 'stage' }] }) } });
+		expect(page.find('[data-settle-targets]').exists(), 'the import applies no recipe of a target').toBe(false);
+		expect(page.text()).not.toMatch(/not recorded|time unknown/);
+	});
+	it('shows the recipes of single targets in parts of 50 rows', async () => {
+		const targets = Array.from({ length: 60 }, (_, i) => ({ id: `t${i}`, settle: i ? { waitMs: i } : { masks: ['.a', '.b'] } }));
+		const list = mount(RunDetails, { props: { report: report({ runs: [{ id: 'a', side: 'local', settings: { targets } }, { id: 'b' }] }) } }).find('[data-settle-targets]');
+		expect(list.findAll('li')).toHaveLength(50);
+		expect(list.findAll('li')[0].findAll('[data-value]').map((value) => value.text())).toEqual(['.a', '.b']);
+		await list.find('[data-more]').trigger('click');
+		expect(list.findAll('li')).toHaveLength(60);
+		expect(list.findAll('li')[59].text()).toMatch(/^t59 · Wait\s*59 ms$/);
 	});
 });
 

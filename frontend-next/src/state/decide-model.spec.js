@@ -85,6 +85,17 @@ describe('Finished run model (R10.43)', () => {
 		const items = runItems({ ...report, findings: [{ id: 'f', targetId: 'about', viewportId: 'desktop', artifact: 'html' }], entries: [target] });
 		expect([items.match, items.matchCells, items.matchOther]).toEqual([2, 0, 2]);
 	});
+	it('counts a scope without a difference in a cell that is not complete, never as a match (principle 1)', () => {
+		const target = { id: 'about', title: 'About', viewports: [{ id: 'desktop', state: 'complete', artifacts: { screenshot: { state: 'failed' }, html: { state: 'complete' }, status: { state: 'complete' } } }] };
+		const items = runItems({ ...report, findings: [], entries: [target] });
+		expect([items.match, items.matchOther, items.matchIncomplete]).toEqual([0, 0, 1]);
+	});
+	it('says of an incomplete scope with findings that they are listed above', () => {
+		const target = { id: 'about', title: 'About', viewports: [{ id: 'desktop', state: 'complete', artifacts: { content: { state: 'missing' }, a11y: { state: 'missing' } } }] };
+		const items = runItems({ ...report, findings: [{ id: 'f', targetId: 'about', viewportId: 'desktop', artifact: 'content' }], entries: [target] });
+		expect(items.toDecide).toHaveLength(1);
+		expect(items.notMeasured.map((item) => item.word)).toEqual(['missing, its findings are listed above', 'missing']);
+	});
 	it('says "No differences" only when every scope matches', () => {
 		expect(runSentence({ toDecide: [], explained: [], notMeasured: [], match: 4, oracle: 0, unclassified: 0 })).toBe('No differences · 4 results match');
 		// DESIGN.md "Color": each count of the sentence carries its verdict status.

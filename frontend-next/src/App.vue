@@ -53,13 +53,15 @@ provide('setShortcuts', (on) => dispatch('shortcuts', on));
 provide('collected', computed(() => state.collected));
 provide('collect', (entry) => dispatch('collect', entry));
 
-const get = async (path) => {
-	const response = await fetch(path, { cache: 'no-store' });
+const get = async (path, signal) => {
+	const response = await fetch(path, { cache: 'no-store', signal });
 	return { status: response.status, text: await response.text() };
 };
 // The report.json of a Runs row, built from the validated id (R10.13), never from `path`.
+// A read that never ends counts as a failed one, so it does not stop the reads of the next minutes.
+const REPORT_READ_MS = 60000;
 const readReport = async (id) => {
-	const response = await get(`reports/${id}/report.json`);
+	const response = await get(`reports/${id}/report.json`, AbortSignal.timeout(REPORT_READ_MS));
 	const result = classifySource(response.status, response.text);
 	return result.kind === 'data' ? result.data : null;
 };
@@ -351,7 +353,7 @@ const view = computed(() => {
 		<ExceptionsView v-else-if="view === 'exceptions'" :key="reportKey" :route="state.route" :entry="state.reports[reportKey] ?? null" :source="reportSource" :adjacent="state.adjacent" />
 		<LiveView v-else-if="view === 'live'" :history="liveHistory" :adjacent="state.adjacent" :adjacent-report="adjacentReport" :loading="liveLoading" :sidebar="state.sidebar" @navigate="writeHash" @usable="dispatch('live-usable')" @sidebar="dispatch('sidebar')" />
 		<FinishedRun v-else-if="view === 'report'" :key="reportKey" :route="state.route" :entry="state.reports[reportKey] ?? null" :adjacent="state.adjacent" :newest="newestReport === state.route.reportId" :tests-known="!needsHistory || state.history?.status === 'ready'" :index="state.index" :history="state.history" :source="reportSource" />
-		<RunReview v-else-if="view === 'run'" :key="state.route.runId" :run-id="state.route.runId" :entry="state.progress[state.route.runId] ?? null" :report-id="shownReportId" :report-invalid="state.reports[reportKey]?.status === 'error'">
+		<RunReview v-else-if="view === 'run'" :key="state.route.runId" :run-id="state.route.runId" :entry="state.progress[state.route.runId] ?? null" :report-id="shownReportId" :unread="state.runUnread[state.route.runId] ?? null" :report-invalid="state.reports[reportKey]?.status === 'error'">
 			<!-- R10.24, R10.43: the decision cards, the delta and "fixed since" show once the report of the run is listed. -->
 			<FinishedRun v-if="shownReportId" :key="reportKey" embedded :route="{ ...state.route, reportId: shownReportId }" :entry="state.reports[reportKey] ?? null" :newest="newestReport === shownReportId" :tests-known="!needsHistory || state.history?.status === 'ready'" :index="state.index" :history="state.history" :source="reportSource" />
 		</RunReview>

@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { parseCommand } from '../../../src/cli/run.js';
 import { adaptReport } from '../../../src/report/model.js';
 import { collectedText, decisionGroup, itemLink, linesText, plainId, reportArgument } from './commands.js';
 
@@ -37,6 +38,21 @@ describe('Decision group (R10.40, R10.41)', () => {
 		const group = decisionGroup(withPrint, content, opts);
 		expect(action(group, 'allowed').lines).toEqual([`test-kit record-allowed reports/rep2/report.json --config FILE --target home --check heading-outline --viewport desktop --fingerprint ${HASH} --reason TEXT --owner TEXT`]);
 		expect(group.keys[1]).toBe('allowed');
+	});
+	it('copies only lines that the command line of test-kit accepts', () => {
+		const PART = 'nav[2]', PROPERTY = 'layout.padding[1]';
+		const layout = { ...withState('layout', 'complete'), findings: [{ id: 'l1', targetId: 'home', viewportId: 'desktop', artifact: 'layout', part: PART, property: PROPERTY, designFingerprint: HASH }] };
+		const allowed = { ...report, findings: report.findings.map((f) => (f.checkId ? { ...f, evidenceFingerprint: HASH } : f)) };
+		const lines = [[report, 'screenshot'], [allowed, 'content'], [layout, 'layout']].flatMap(([of, artifact]) => decisionGroup(of, { ...shot, artifact }, opts).groups)
+			.flatMap((g) => g.actions).filter((a) => a.kind !== 'link').flatMap((a) => a.lines);
+		const parsed = lines.map((line) => {
+			const [name, ...words] = line.split(' ');
+			expect(name).toBe('test-kit');
+			// What a shell does with the quotes of a layout part.
+			return parseCommand(words.map((word) => word.replace(/^'(.*)'$/, '$1')));
+		});
+		expect([...new Set(parsed.map((entry) => entry.command))].sort()).toEqual(['record-allowed', 'record-decision', 'record-known', 'run']);
+		expect(parsed.find((entry) => entry.command === 'record-decision').options).toMatchObject({ target: 'home', part: PART, property: PROPERTY });
 	});
 	it('says how many findings each record action covers when an item holds more (R7.3, R9.12)', () => {
 		const content = { targetId: 'home', viewportId: 'desktop', artifact: 'content' };

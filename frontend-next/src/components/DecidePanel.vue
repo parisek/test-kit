@@ -5,7 +5,7 @@
 import { computed, inject, nextTick, ref } from 'vue';
 import DecisionGroup from './DecisionGroup.vue';
 import { copyText } from '../state/copy.js';
-import { collectedText, decisionGroup, linesText } from '../state/commands.js';
+import { blockedText, collectedText, decisionGroup, linesText } from '../state/commands.js';
 import { placeText } from '../state/decide-model.js';
 
 const props = defineProps({ report: { type: Object, required: true }, item: { type: Object, required: true }, note: { type: String, default: null }, source: { type: String, default: null }, reportId: { type: String, default: null }, adjacent: { type: Boolean, default: false } });
@@ -19,9 +19,14 @@ const root = ref(null);
 const REFUSED = 'The browser refused the copy. Select the text in the box and copy it.';
 
 async function act(action) {
-	if (!action?.lines.length) return;
+	if (!action) return;
 	// An empty status first: the same text again is then a change that a screen reader announces.
 	status.value = null;
+	if (!action.lines.length) {
+		await nextTick();
+		status.value = blockedText(action);
+		return;
+	}
 	collect({ kind: action.kind, label: action.label, item: `${props.item.title} · ${placeText(props.item)}`, lines: action.lines });
 	const copied = await copyText(action.lines.join('\n'));
 	const box = document.activeElement?.closest?.('[data-command-box]');

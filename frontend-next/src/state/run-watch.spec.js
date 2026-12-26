@@ -119,13 +119,16 @@ describe('createRunWatch (R10.24)', () => {
 		h.watch.track(['run1']);
 		await settle();
 		expect(h.state.runReport.run1).toBe('rep2');
+		expect(h.state.runUnread.run1, 'a newer report could not be read').toBe('rep3');
 		h.watch.indexRead('run1');
 		await settle();
 		expect(h.state.runReport.run1, 'still unread, so the found one stays').toBe('rep2');
+		expect(h.state.runUnread.run1).toBe('rep3');
 		reports.rep3 = { schemaVersion: 4, pair: { bRunId: 'run1' } };
 		h.watch.indexRead('run1');
 		await settle();
 		expect(h.state.runReport.run1).toBe('rep3');
+		expect(h.state.runUnread.run1).toBeUndefined();
 		expect(h.reads.filter((path) => path === 'report:rep2'), 'the found report is not read again').toHaveLength(1);
 		expect(h.pending()).toEqual([]);
 	});
@@ -171,6 +174,41 @@ describe('createRunWatch (R10.24)', () => {
 		await settle();
 		expect(h.state.runReport.run1 ?? null).toBe(null);
 		expect(h.pending(), 'it waits for the next report').toHaveLength(1);
+	});
+	it('forgets the unread report once it was read and names another run, also when the found one cannot be read', async () => {
+		const reports = { rep2: { schemaVersion: 4, pair: { bRunId: 'run1' } }, rep3: null };
+		const h = harness({ files: { 'runs/run1/progress.json': progress({ state: 'complete' }) }, reports });
+		h.state.index = { reports: [
+			{ id: 'rep3', available: true, createdAt: '2026-12-18T09:45:00.000Z' },
+			{ id: 'rep2', available: true, createdAt: '2026-12-18T09:44:00.000Z' },
+		], runs: [] };
+		h.watch.track(['run1']);
+		await settle();
+		expect(h.state.runUnread.run1).toBe('rep3');
+		Object.assign(reports, { rep2: null, rep3: { schemaVersion: 4, pair: { bRunId: 'other' } } });
+		h.watch.reportInvalid('run1');
+		await settle();
+		expect(h.state.runReport.run1).toBe('rep2');
+		expect(h.state.runUnread.run1, 'the shown report is not a newer one').toBeUndefined();
+	});
+	it.each([
+		['an older report of the run takes its place', { schemaVersion: 4, pair: { bRunId: 'run1' } }, 'rep1', 'rep2'],
+		['an older report cannot be read either', null, 'rep2', undefined],
+	])('names only a newer report as unread when the shown one fails and %s', async (_, older, shown, unread) => {
+		const reports = { rep2: { schemaVersion: 4, pair: { bRunId: 'run1' } }, rep1: older };
+		const h = harness({ files: { 'runs/run1/progress.json': progress({ state: 'complete' }) }, reports });
+		h.state.index = { reports: [
+			{ id: 'rep2', available: true, createdAt: '2026-12-18T09:45:00.000Z' },
+			{ id: 'rep1', available: true, createdAt: '2026-12-18T09:44:00.000Z' },
+		], runs: [] };
+		h.watch.track(['run1']);
+		await settle();
+		expect(h.state.runReport.run1).toBe('rep2');
+		reports.rep2 = null;
+		h.watch.reportInvalid('run1');
+		await settle();
+		expect(h.state.runReport.run1).toBe(shown);
+		expect(h.state.runUnread.run1).toBe(unread);
 	});
 	it('reaches a matching report behind more than 20 newer reports that cannot be read', async () => {
 		const h = harness({

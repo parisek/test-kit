@@ -12,6 +12,8 @@ const props = defineProps({
 	runId: { type: String, required: true },
 	entry: { type: Object, default: null },
 	reportId: { type: String, default: null },
+	// A report newer than `reportId` that could not be read (R10.24).
+	unread: { type: String, default: null },
 	reportInvalid: { type: Boolean, default: false },
 	now: { type: Function, default: () => Date.now() },
 });
@@ -94,6 +96,7 @@ watch(() => [props.reportId, props.reportInvalid], async () => {
 				<p v-else-if="reportId" data-report-wait="found">{{ reportInvalid ? 'The report of this run is listed, but it cannot be read:' : 'The report of this run is ready:' }} <a :href="`#r-${reportId}`" class="tk-record">{{ reportId }}</a></p>
 				<p v-else-if="ended" class="tk-muted" data-report-wait="waiting"><template v-if="gone">The report shown before is no longer available for this run. </template>Waiting for the report of this run. It shows here when the comparison ends. <a href="#runs">Runs</a></p>
 				<p v-else class="tk-muted" data-report-wait="running">Results arrive when the comparison ends.</p>
+				<p v-if="reportId && unread" class="tk-notice" data-report-unread>A newer report is listed, but it cannot be read: <span class="tk-record">{{ unread }}</span>. It can be a report of this run. The viewer tries again.</p>
 			</div>
 			<div role="status"><p v-if="notice" class="tk-notice" data-report-changed>{{ notice }}</p></div>
 			<slot v-if="reportId && view !== 'failed'"></slot>
