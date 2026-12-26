@@ -394,4 +394,5 @@ button.tk-tab[aria-selected=true] { color: var(--ui-text); border-bottom-color: 
 .tk-code td { padding-top: 4px; padding-bottom: 4px; }
 .tk-code code { white-space: pre-wrap; }
 .tk-steps img { display: block; max-width: 100%; max-height: 12rem; margin-top: 8px; border: 1px solid var(--ui-border); }
-@media (pointer: coarse) { .tk-detail-files a { min-width: 2.75rem; min-height: 2.75rem; } }
+.tk-steps [data-step-image] { display: inline-block; }
+@media (pointer: coarse) { .tk-detail-files a, .tk-steps [data-step-image] { min-width: 2.75rem; min-height: 2.75rem; } }
