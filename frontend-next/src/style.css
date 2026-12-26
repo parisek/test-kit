@@ -370,3 +370,21 @@ button.tk-tab[aria-selected=true] { color: var(--ui-text); border-bottom-color: 
 @media (pointer: coarse) { a.tk-strip-mark[data-current=true]::after { top: -2px; bottom: -2px; left: calc(-0.875rem - 2px); right: calc(-0.875rem - 2px); } }
 .tk-near { margin: 24px 0 0; }
 .tk-near summary { min-height: 2.75rem; padding: 8px 0; font-weight: 600; cursor: pointer; }
+/* The evidence of a comparison file (R10.30, R10.32): one part for each check, two sides next to each other where they fit. */
+.tk-detail { min-width: 0; margin: 16px 0; font-size: 0.9375rem; }
+.tk-detail > p, .tk-detail > .tk-table-box { margin: 0 0 8px; }
+.tk-detail > .tk-notice, .tk-detail > .tk-filters, .tk-detail > .tk-table-box + .tk-filters { margin: 0 0 16px; }
+.tk-detail > .tk-table-box { margin-top: 8px; }
+.tk-detail h3 { margin: 0 0 8px; font-size: 0.9375rem; font-weight: 600; overflow-wrap: anywhere; }
+.tk-detail-part { padding: 16px 0; border-top: 1px solid var(--ui-border); }
+.tk-detail-sides { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }
+@media (min-width: 768px) { .tk-detail-sides { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.tk-detail-sides > div { min-width: 0; overflow-wrap: anywhere; }
+.tk-lines { margin: 0 0 8px; padding: 0 0 0 16px; list-style: disc; }
+.tk-pre { max-width: 100%; max-height: 20rem; overflow: auto; margin: 8px 0 0; padding: 8px; border: 1px solid var(--ui-border); border-radius: 0.25rem; background: var(--ui-surface); font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.75rem; line-height: 1.4; white-space: pre-wrap; overflow-wrap: anywhere; }
+.tk-detail-files { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 16px; margin: 16px 0 0; font-size: 0.8125rem; }
+.tk-detail-files a { display: inline-flex; align-items: center; min-height: 2rem; color: var(--ui-text); text-decoration: underline; }
+.tk-code td { padding-top: 4px; padding-bottom: 4px; }
+.tk-code code { white-space: pre-wrap; }
+.tk-steps img { display: block; max-width: 100%; max-height: 12rem; margin-top: 8px; border: 1px solid var(--ui-border); }
+@media (pointer: coarse) { .tk-detail-files a { min-width: 2.75rem; min-height: 2.75rem; } }

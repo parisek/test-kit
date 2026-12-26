@@ -1,0 +1,77 @@
+import { flushPromises, mount } from '@vue/test-utils';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import EvidenceDetail from './EvidenceDetail.vue';
+
+const SOURCE = 'http://localhost:3000/store/reports/rep2/report.json';
+const index = (more = {}) => ({ state: 'complete', a: { src: 'runs/a/x.json' }, b: { src: 'https://example.com/x.json' }, diff: { src: 'diff/x.json' }, ...more });
+const make = (kind, artifact = index()) => mount(EvidenceDetail, { props: { report: { rules: {} }, targetId: 'home', kind, label: kind, artifact, source: SOURCE, sides: { a: 'local (before)', b: 'local (after)' } } });
+const answer = (body) => vi.stubGlobal('fetch', vi.fn(async () => new Response(typeof body === 'string' ? body : JSON.stringify(body))));
+const settle = async (wrapper) => { await vi.waitFor(() => expect(wrapper.find('[data-detail-loading]').exists()).toBe(false)); await flushPromises(); };
+const result = (state, more = {}) => ({ state, ...more });
+const steps = (count, state = 'same') => ({ state: 'complete', changed: state !== 'same', steps: Array.from({ length: count }, (_, i) => ({ id: `menu-${i}`, title: `<b>Menu ${i}</b>`, contract: 'menu', state, resultA: result('complete', { result: 1 }), resultB: result('complete', { result: state === 'same' ? 1 : 2, evidence: { screenshot: `runs/b/menu-${i}.png` } }) })) });
+
+afterEach(() => vi.unstubAllGlobals());
+
+describe('EvidenceDetail (R10.30, R10.32)', () => {
+	it('asks only for the comparison file inside the folder of the report, and links only such files (R10.6)', async () => {
+		answer({ changed: false, a: { statusCode: 200, finalPath: '/', redirects: [], assets: { requests: 1, failed: 0, httpErrors: 0 } }, b: { statusCode: 200, finalPath: '/', redirects: [], assets: { requests: 2, failed: 0, httpErrors: 0 } } });
+		const wrapper = make('status');
+		await settle(wrapper);
+		expect(String(fetch.mock.calls[0][0])).toBe('http://localhost:3000/store/reports/rep2/diff/x.json');
+		expect(wrapper.findAll('[data-file]').map((file) => file.attributes('data-file'))).toEqual(['a', 'diff']);
+		expect(wrapper.find('[data-status-sentence]').text()).toBe('Status code, final path and redirect chain are equal.');
+		expect(wrapper.find('[data-status-row=requests] td:last-child').text()).toBe('not compared');
+		expect(wrapper.find('[data-status-row=statusCode] td:last-child').text()).toBe('same');
+		wrapper.unmount();
+		answer({});
+		const outside = make('status', index({ diff: { src: '../../secret.json' } }));
+		await settle(outside);
+		expect(fetch).not.toHaveBeenCalled();
+		expect(outside.find('[data-detail-error]').exists()).toBe(true);
+		outside.unmount();
+	});
+	it('shows no result for a file that the validator refuses, and says so', async () => {
+		for (const body of ['<html>', { changed: true, steps: [] }, { state: 'complete', changed: false, steps: [{ id: '../x' }] }]) {
+			answer(body);
+			const wrapper = make('behavior');
+			await settle(wrapper);
+			expect(wrapper.find('[data-detail-error]').text()).toContain('This is not a verdict.');
+			expect(wrapper.find('[data-step-table]').exists()).toBe(false);
+			wrapper.unmount();
+		}
+	});
+	it('says that the report names no comparison file, with the reason of the report', () => {
+		const wrapper = make('html', { state: 'missing', diagnostic: 'The html artifact was not selected.', diff: null });
+		expect(wrapper.find('[data-detail-state]').text()).toBe('A part of this evidence is missing. The html artifact was not selected. Incomplete is not a verdict.');
+		expect(wrapper.find('[data-detail-none]').exists()).toBe(true);
+		wrapper.unmount();
+	});
+	it('folds the equal steps and shows a long table in parts, each value as text', async () => {
+		answer(steps(60));
+		const wrapper = make('behavior');
+		await settle(wrapper);
+		expect(wrapper.find('[data-steps-sentence]').text()).toBe('60 steps: 60 the same on both sides.');
+		expect(wrapper.find('[data-step-table]').exists()).toBe(false);
+		await wrapper.find('[data-steps-same]').trigger('click');
+		expect(wrapper.findAll('[data-step]')).toHaveLength(50);
+		await wrapper.find('[data-steps-more]').trigger('click');
+		expect(wrapper.findAll('[data-step]')).toHaveLength(60);
+		expect(wrapper.find('[data-step=menu-0] th').text()).toContain('<b>Menu 0</b>');
+		expect(wrapper.find('[data-step=menu-0] [data-step-image]').attributes('href')).toBe('http://localhost:3000/store/reports/rep2/runs/b/menu-0.png');
+		wrapper.unmount();
+	});
+	it('switches the HTML text between the rules and the raw response', async () => {
+		const line = (kind, text) => ({ kind, line: 1, text, truncated: false });
+		const window = (changed, lines) => ({ changed, method: 'prefix-suffix-replacement', removedLines: lines.length / 2, addedLines: lines.length / 2, displayedLines: lines.length, omittedLines: 0, lines });
+		const hash = `sha256:${'a'.repeat(64)}`;
+		answer({ ...window(false, []), rawChanged: true, rawWindow: window(true, [line('removed', '<i>1</i>'), line('added', '<i>2</i>')]), normalization: { policyHash: hash, rawA: hash, rawB: hash, fired: [], scoped: [], diagnostics: [] } });
+		const wrapper = make('html');
+		await settle(wrapper);
+		expect(wrapper.find('[data-html-explained]').exists()).toBe(true);
+		expect(wrapper.find('[data-html-empty]').text()).toBe('No changed line.');
+		await wrapper.find('[data-html-view=raw]').trigger('click');
+		expect(wrapper.find('[data-line=removed] code').text()).toBe('<i>1</i>');
+		expect(wrapper.find('[data-html-explained]').exists()).toBe(false);
+		wrapper.unmount();
+	});
+});

@@ -8,6 +8,7 @@ import { EVIDENCE_NOTICES, EVIDENCE_TYPES, availabilityText, cellFacts, allowlis
 import { cellResults, cellStrip, tabWord } from '../state/cell-model.js';
 import { runItems } from '../state/decide-model.js';
 import { singleKey } from '../state/keys.js';
+import { DETAIL_TYPES } from '../state/detail-model.js';
 import { MODE_LIST } from '../state/compare-model.js';
 import { buildRoute } from '../state/route.js';
 import { clockTime } from '../state/time.js';
@@ -19,6 +20,7 @@ import ItemNotes from './ItemNotes.vue';
 import KeyHelp from './KeyHelp.vue';
 import RunStrip from './RunStrip.vue';
 import WhereItFails from './WhereItFails.vue';
+import EvidenceDetail from './evidence/EvidenceDetail.vue';
 import ScreenshotComparison from './evidence/ScreenshotComparison.vue';
 
 // `entry` is the read of the report (state.reports), `source` the URL of its report.json, `history` the state of the walk
@@ -136,6 +138,7 @@ const label = (id) => EVIDENCE_TYPES.find((type) => type.id === id)?.label ?? id
 				</div>
 				<p v-if="results.rows.length > (item.artifact ? 1 : 0)" class="tk-muted" data-results-note>This list holds the type in view and each result without a tab. The selected one is the subject of Decide, Where it fails and Runs of this result.</p>
 				<ScreenshotComparison v-if="item.artifact === 'screenshot'" :screenshot="selected" :source="source" :item="title" :viewport-id="item.viewportId" :sides="sides" :limit="report.meta?.matchBelow ?? null" :mode="route.mode" :modes="modes" />
+				<EvidenceDetail v-else-if="DETAIL_TYPES.includes(item.artifact)" :key="`${route.reportId} ${placeKey}`" :report="report" :target-id="item.target.id" :kind="item.artifact" :label="label(item.artifact)" :artifact="selected" :source="source" :sides="sides" />
 				<div v-else-if="item.artifact" class="tk-state" data-state="not-built">
 					<p>The {{ label(item.artifact) }} evidence of the 2.0 viewer is not built yet. It arrives in a later step of this wave; the 1.x viewer shows it today.</p>
 				</div>

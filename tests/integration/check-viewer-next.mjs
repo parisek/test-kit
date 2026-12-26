@@ -2,6 +2,9 @@
 // Needs `npm --prefix frontend-next run build` first. Serves frontend-next/dist with the CSP of `serve`
 // (src/server/serve.js) and fails on any CSP violation, on horizontal page scroll at 390 px and 1440 px,
 // and when the reka-ui tooltip or the theme toggle does not work.
+import { lineWindow } from '../../src/artifacts/diff.js';
+import { compareBehavior } from '../../src/behavior/compare.js';
+import { compareContentSnapshots } from '../../src/content/compare.js';
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
@@ -108,8 +111,39 @@ const ATLAS_SIDECARS = (() => {
 		'diff/lh.json': JSON.stringify(speed),
 	};
 })();
+// R10.30, R10.32: /detail/ holds an adjacent report with a comparison file for each of Content, HTTP, HTML and Behavior.
+const DETAIL = (() => {
+	const report = JSON.parse(REPORT);
+	const cell = report.entries[0].viewports[0];
+	const index = (kind) => ({ state: 'complete', a: { src: `runs/a/${kind}.${kind === 'html' ? 'txt' : 'json'}`, tool: 'test-kit', version: '1', settingsHash: SETTINGS }, b: { src: `runs/b/${kind}.${kind === 'html' ? 'txt' : 'json'}`, tool: 'test-kit', version: '1', settingsHash: SETTINGS }, diff: { src: `diff/${kind}.json`, tool: 'test-kit', version: '1', settingsHash: SETTINGS, changed: true } });
+	const long = 'x'.repeat(400);
+	const page = (text) => ({ schemaVersion: 1, extractorVersion: '1.1.0', source: 'settled-dom', title: 'Example site', lang: 'en', text, headings: [{ level: 2, text: 'Start' }], images: [], links: [], omitted: { headings: 0, images: 0, links: 0, text: false } });
+	const http = (statusCode, finalPath) => ({ statusCode, finalPath, redirects: ['/old'], assets: { requests: 40, failed: 0, httpErrors: 0 } });
+	const step = (id, state, more = {}) => ({ id, title: `Menu: ${id}`, contract: 'menu', state, ms: 1240, ...more });
+	const steps = compareBehavior(
+		{ settingsHash: SETTINGS, version: '2', state: 'complete', steps: [step('menu-1', 'complete', { result: { open: true } }), step('menu-2', 'complete', { result: { open: true } })] },
+		{ settingsHash: SETTINGS, version: '2', state: 'failed', steps: [step('menu-1', 'failed', { error: `TimeoutError: ${long}`, failure: { cause: 'intercepted', covering: '<div class="cookie-bar">' }, evidence: { screenshot: 'runs/b/menu-1.png' } }), step('menu-2', 'complete', { result: { open: true } })] },
+	);
+	for (const kind of ['content', 'status', 'html', 'behavior']) cell.artifacts[kind] = index(kind);
+	Object.assign(cell.artifacts.behavior, { state: 'failed', diagnostic: 'Behavior evidence is missing, failed, or incompatible.' });
+	return {
+		'report.json': JSON.stringify(report),
+		'diff/content.json': JSON.stringify(compareContentSnapshots(page('Old price'), page(`New price\n${long.slice(0, 190)}`), { checks: ['text-difference', 'heading-outline'] })),
+		'diff/status.json': JSON.stringify({ changed: true, a: http(200, '/'), b: http(404, `/${long}`) }),
+		'diff/html.json': JSON.stringify({ changed: true, ...lineWindow('<h1>Old</h1>', `<h1>New</h1>\n<p class="${long}">`) }),
+		'diff/behavior.json': JSON.stringify({ ...steps, changed: true, traceB: 'runs/b/trace.zip' }),
+	};
+})();
 const server = createServer(async (req, res) => {
 	let path = decodeURIComponent(new URL(req.url, 'http://127.0.0.1').pathname);
+	if (path.startsWith('/detail/')) {
+		path = path.slice('/detail'.length);
+		if (Object.hasOwn(DETAIL, path.slice(1))) {
+			res.writeHead(200, { 'Content-Type': 'application/json', 'Content-Security-Policy': CSP });
+			return res.end(DETAIL[path.slice(1)]);
+		}
+		if (path.endsWith('.png')) path = `/store/reports/rep12${path}`;
+	}
 	if (path === '/atlas/index.json') {
 		res.writeHead(200, { 'Content-Type': 'application/json', 'Content-Security-Policy': CSP });
 		return res.end(ATLAS_INDEX);
@@ -300,6 +334,31 @@ try {
 		const scroll = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
 		assert.ok(scroll <= 0, `no horizontal page scroll on Evidence at ${width} px, got ${scroll}`);
 		assert.deepEqual(await page.evaluate(() => window.__violations), [], `no CSP violation on Evidence at ${width} px`);
+		await page.close();
+	}
+	// R10.30, R10.32: the evidence of a comparison file: Content, HTTP, HTML and the step table of Behavior.
+	for (const width of [390, 1440]) {
+		const page = await browser.newPage({ viewport: { width, height: 900 } });
+		await page.addInitScript(() => {
+			window.__violations = [];
+			document.addEventListener('securitypolicyviolation', (e) => window.__violations.push(`${e.violatedDirective} ${e.blockedURI}`));
+		});
+		await page.goto(`${url}detail/#evidence/home/desktop/content`);
+		for (const [kind, part, text] of [
+			['content', '[data-only-in=B] li >> nth=0', /^New price$/],
+			['status', '[data-status-sentence]', /^A and B differ in the status code and final path\.$/],
+			['html', '[data-line=removed] code', /^<h1>Old<\/h1>$/],
+			['behavior', '[data-step=menu-1] [data-step-side=b] p >> nth=0', /^Another element covered the element of the step: <div class="cookie-bar">\.$/],
+		]) {
+			await page.locator(`[data-tab=${kind}]`).click();
+			await page.waitForSelector(`[data-detail=${kind}] ${part}`);
+			assert.match(await page.locator(`[data-detail=${kind}] ${part}`).textContent(), text, `${kind} evidence shows its comparison (R10.30)`);
+			const scroll = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+			assert.ok(scroll <= 0, `no horizontal page scroll on ${kind} evidence at ${width} px, got ${scroll}`);
+			if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/detail-${kind}-${width}.png`, fullPage: true });
+		}
+		assert.equal(await page.locator('[data-trace=b]').textContent(), 'npx playwright show-trace runs/b/trace.zip');
+		assert.deepEqual(await page.evaluate(() => window.__violations), [], `no CSP violation on the evidence of a comparison file at ${width} px`);
 		await page.close();
 	}
 	// R10.33, R10.40, R10.66: a result to decide on Evidence, with its run strip, where it fails and the decision group.
@@ -766,7 +825,7 @@ try {
 	await linked.waitForSelector('[data-notice]', { state: 'detached' });
 	assert.equal(await linked.locator('nav a[aria-current=page]').textContent(), 'Tests', 'a page link marks Tests (R10.22)');
 	await linked.close();
-	console.log('viewer-next: CSP clean, tooltip and theme work, bottom bar at 390 px, 44 px touch targets at 768, 390 and 360 px, hash router notice, Runs from index.json, run chip, header path and Run review, thumbnails, Evidence with screenshots, modes, zoom, marks and sync scroll, Tests atlas with its filter, Component with its run strip and tabs, Page with its tabs, Finished run with keys, decision group, Collected and key help, site layers with their scales, Exceptions with facts and near misses, Live with two side frames, no horizontal scroll');
+	console.log('viewer-next: CSP clean, tooltip and theme work, bottom bar at 390 px, 44 px touch targets at 768, 390 and 360 px, hash router notice, Runs from index.json, run chip, header path and Run review, thumbnails, Evidence with screenshots, modes, zoom, marks and sync scroll, Content, HTTP, HTML and Behavior evidence, Tests atlas with its filter, Component with its run strip and tabs, Page with its tabs, Finished run with keys, decision group, Collected and key help, site layers with their scales, Exceptions with facts and near misses, Live with two side frames, no horizontal scroll');
 } finally {
 	await browser.close();
 	server.close();

@@ -1,0 +1,36 @@
+<script setup>
+// Content evidence (R10.4, R7.1): each enabled check with its result on A and on B. The checks ran on the stored page, so
+// no new capture is behind them. Report data is untrusted: only text nodes.
+import { computed } from 'vue';
+import { contentRows } from '../../state/detail-model.js';
+
+defineOptions({ inheritAttrs: false });
+const props = defineProps({ data: { type: Object, required: true }, sides: { type: Object, required: true } });
+const rows = computed(() => contentRows(props.data));
+</script>
+
+<template>
+	<p class="tk-muted" data-content-note>The checks read the stored page of each side. Only the findings of B count for the result. Version of the checks: {{ data.checkVersion }}.</p>
+	<p v-if="data.incomplete" class="tk-notice" role="status" data-content-incomplete>Some checks are incomplete. An incomplete check does not prove that the page is right.</p>
+	<p v-if="!rows.length" class="tk-muted" data-content-none>No content check is set up in the config, so there is no result.</p>
+	<section v-for="row in rows" :key="row.id" class="tk-detail-part" :data-content-check="row.id">
+		<h3>{{ row.title }} <span class="tk-record tk-muted">{{ row.id }}</span></h3>
+		<div class="tk-detail-sides">
+			<div v-for="side in ['a', 'b']" :key="side" :data-side="side">
+				<p><span class="tk-muted">{{ side.toUpperCase() }} · {{ sides[side] }}:</span>{{ ' ' }}<strong :class="{ 'tk-incomplete': row[side].incomplete }">{{ row[side].word }}</strong></p>
+				<ul v-if="row[side].findings.length" class="tk-plain-list">
+					<li v-for="(finding, i) in row[side].findings" :key="i" data-content-finding>
+						<p>{{ finding.message }} <span class="tk-muted">{{ finding.severity }}</span></p>
+						<div v-for="list in finding.lists" :key="list.side" :data-only-in="list.side">
+							<p class="tk-muted">Only in {{ list.side }}:</p>
+							<ul class="tk-lines"><li v-for="(line, n) in list.lines" :key="n" class="tk-record">{{ line }}</li></ul>
+							<p v-if="list.omitted" class="tk-muted">{{ list.omitted }} more {{ list.omitted === 1 ? 'line is' : 'lines are' }} not in the report.</p>
+						</div>
+						<details class="tk-folded"><summary>Recorded evidence</summary><pre class="tk-pre" tabindex="0">{{ finding.evidence }}</pre></details>
+					</li>
+				</ul>
+				<p v-if="row[side].omitted" class="tk-incomplete">{{ row[side].omitted }} more {{ row[side].omitted === 1 ? 'finding is' : 'findings are' }} not in the report, so this check is incomplete.</p>
+			</div>
+		</div>
+	</section>
+</template>

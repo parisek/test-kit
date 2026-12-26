@@ -4,9 +4,11 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import App from './App.vue';
 import ExceptionsView from './components/ExceptionsView.vue';
+import { compareContentSnapshots } from '../../src/content/compare.js';
 import { adaptReport } from '../../src/report/model.js';
 
 const V4 = JSON.parse(readFileSync(resolve(process.cwd(), '../tests/fixtures/reports/v4.json'), 'utf8'));
+const SNAPSHOT = (text) => ({ schemaVersion: 1, extractorVersion: '1.1.0', source: 'settled-dom', title: 'Example site', lang: 'en', text, headings: [], images: [], links: [], omitted: { headings: 0, images: 0, links: 0, text: false } });
 
 const summary = { unexplained: 1, explained: 0, match: 1, oracle: 0, unclassified: 0, incomplete: 0 };
 const INDEX = {
@@ -1386,9 +1388,28 @@ describe('Evidence (R10.30, R10.31)', () => {
 		wrapper.unmount();
 	});
 	it('says that another evidence type is not built yet', async () => {
+		const report = structuredClone(V4);
+		const cell = report.entries[0].viewports[0];
+		cell.artifacts.lighthouse = { ...cell.artifacts.content, scope: undefined, diff: { ...cell.artifacts.content.diff, src: 'diff/lh.json' } };
+		serve({ 'index.json': INDEX, 'reports/rep2/report.json': report });
+		const wrapper = await open('#r-rep2/evidence/home/desktop/lighthouse');
+		expect(wrapper.find('[data-state=not-built]').text()).toContain('Speed evidence');
+		wrapper.unmount();
+	});
+	it('reads the comparison file of the type in view, and says when it cannot (R10.4, R10.30)', async () => {
+		const data = compareContentSnapshots(SNAPSHOT('Old price'), SNAPSHOT('New price'), { checks: ['text-difference'] });
 		serve(files());
+		const before = fetch;
+		let detail = new Response('', { status: 404 });
+		vi.stubGlobal('fetch', vi.fn(async (path, options) => (String(path).endsWith('/diff/content/home/desktop.json') ? detail : before(path, options))));
 		const wrapper = await open('#r-rep2/evidence/home/desktop/content');
-		expect(wrapper.find('[data-state=not-built]').text()).toContain('Content evidence');
+		await vi.waitFor(() => expect(wrapper.find('[data-detail-error]').exists()).toBe(true));
+		detail = new Response(JSON.stringify(data));
+		await wrapper.find('[data-detail-retry]').trigger('click');
+		await vi.waitFor(() => expect(wrapper.find('[data-content-check=text-difference]').exists()).toBe(true));
+		expect(wrapper.find('[data-only-in=A] li').text()).toBe('Old price');
+		expect(wrapper.find('[data-only-in=B] li').text()).toBe('New price');
+		expect(wrapper.find('[data-context] [data-decisions]').exists(), 'the unexplained content result can be decided here').toBe(true);
 		wrapper.unmount();
 	});
 	const RUN = (n) => `2026-12-18T10-00-0${n}-000Z-1-abcdef0`;

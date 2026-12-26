@@ -1,0 +1,163 @@
+// Pure model of the evidence that lives in a comparison file (R10.4, R10.30, R10.32): Content, HTTP, HTML and Behavior.
+// The input is the value that `comparisonDetail` (src/artifacts/schema.js) accepted. Report data is untrusted: this file
+// gives plain strings and numbers, and the components write them as text nodes.
+import { statusDifference } from '../../../src/artifacts/schema.js';
+import { relativePath } from '../../../src/report/safe.js';
+import { ruleApplies } from '../../../src/rules/model.js';
+import { isPlain } from '../../../src/report/catalog.js';
+
+// The types this file shows. The speed evidence has its own rules (R10.34) and comes in a later step.
+export const DETAIL_TYPES = ['content', 'status', 'html', 'behavior'];
+export const MAX_DETAIL_BYTES = 2 * 1024 * 1024;
+const MAX_TEXT = 300;
+export const cut = (value, max = MAX_TEXT) => (value.length > max ? `${value.slice(0, max)}…` : value);
+const words = (value, max) => (typeof value === 'string' && value.trim() ? cut(value.trim(), max) : null);
+
+/** Why a comparison is not a verdict, or null for a complete one. The diagnostic is a text of the report. */
+const STATE_SENTENCES = {
+	failed: 'This evidence is not complete.',
+	missing: 'A part of this evidence is missing.',
+	incompatible: 'A and B cannot be compared.',
+};
+export function stateNote(artifact) {
+	if (artifact?.state === 'complete') return null;
+	return [STATE_SENTENCES[artifact?.state] ?? 'The state of this evidence is unknown.', words(artifact?.diagnostic, 2000), 'Incomplete is not a verdict.'].filter(Boolean).join(' ');
+}
+
+/* Behavior (R10.32). */
+const FAILURE_WORDS = {
+	'not-visible': 'The element was not visible.',
+	'not-enabled': 'The element was not enabled.',
+	detached: 'The element left the page before the action ended.',
+	'outside-viewport': 'The element was outside of the viewport.',
+	timeout: 'The time of the step ran out.',
+};
+/** Why a step did not finish, in words (R6.78). The element names come from the page, so they are cut and shown as text. */
+export function failureText(failure) {
+	if (!failure) return null;
+	const covering = words(failure.covering, 200);
+	const cause = failure.cause === 'intercepted' ? `Another element covered the element of the step${covering ? `: ${covering}` : ''}.` : (FAILURE_WORDS[failure.cause] ?? null);
+	const at = failure.target;
+	const top = at?.top && at.inside === false ? `At its centre the page had ${words(at.top, 200)}.` : null;
+	return [cause, top].filter(Boolean).join(' ') || null;
+}
+const STEP_WORDS = { complete: 'finished', failed: 'did not finish', skipped: 'skipped', incompatible: 'cannot run' };
+const valueText = (value) => (value === undefined || value === null ? null : cut(typeof value === 'string' ? value : JSON.stringify(value)));
+function stepSide(result) {
+	if (!result) return { word: 'no step', text: 'This side has no such step.', error: null, ms: null, image: null, recorded: null };
+	const why = result.state === 'complete' ? null : failureText(result.failure);
+	const message = words(result.error ?? result.reason, 2000);
+	return {
+		word: STEP_WORDS[result.state],
+		text: result.state === 'complete' ? (valueText(result.result) ?? 'No value recorded.') : (why ?? message ?? 'The run recorded no reason.'),
+		// The message of the tool stays next to the sentence that explains it.
+		error: why ? message : null,
+		ms: result.ms ?? null,
+		image: relativePath(result.evidence?.screenshot),
+		// The whole value, and the console, network and dataLayer events of the step, as the run recorded them.
+		recorded: result.evidence || (result.result !== undefined && result.result !== null) ? JSON.stringify({ result: result.result, ...(isPlain(result.evidence) ? result.evidence : {}) }, null, 2) : null,
+	};
+}
+export const stepTime = (ms) => (ms === null ? 'not recorded' : ms < 1000 ? `${ms} ms` : `${(ms / 1000).toFixed(1)} s`);
+
+/**
+ * The step table of a comparison (R10.32): `{ open, same }`. `open` holds the steps that differ or did not finish, in
+ * their order, and `same` the equal ones, which the table folds. A is the reference, so its result is what B is expected
+ * to give: a contract stores no other expectation. A comparison that is incompatible compares nothing, so no step of it
+ * reads as "same" or "different" (R6.2, principle 1).
+ */
+export function stepRows(data, state) {
+	const compared = state !== 'incompatible' && data.state !== 'incompatible';
+	const rows = data.steps.map((step) => ({
+		id: step.id,
+		title: cut(step.title, 500),
+		contract: step.contract ?? null,
+		word: !compared ? 'not compared' : step.state === 'same' ? 'same' : step.state === 'failed' ? 'did not finish' : 'different',
+		a: stepSide(step.resultA),
+		b: stepSide(step.resultB),
+	}));
+	return { open: rows.filter((row) => row.word !== 'same'), same: rows.filter((row) => row.word === 'same') };
+}
+/** The commands that open the traces. A value that reaches a shell must be a plain relative path (AGENTS.md). */
+export const traceCommands = (data) => ['a', 'b'].flatMap((side) => {
+	const path = relativePath(data[side === 'a' ? 'traceA' : 'traceB']);
+	return path ? [{ side, text: `npx playwright show-trace ${path}` }] : [];
+});
+
+/* Content (R7.1). */
+const count = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+function contentSide(side, reference) {
+	const total = side.findings.length + side.omitted;
+	return {
+		word: reference ? 'the reference' : side.state === 'passed' ? 'no finding' : side.state === 'incomplete' ? 'incomplete' : count(total, 'finding'),
+		incomplete: side.state === 'incomplete',
+		findings: side.findings.map((finding) => ({ message: cut(finding.message, 500), severity: finding.severity, ...lineLists(finding.evidence), evidence: JSON.stringify(finding.evidence, null, 2) })),
+		omitted: side.omitted,
+	};
+}
+// The lines of `text-difference` that one side only holds. The reader of the comparison checked their shape.
+function lineLists(evidence) {
+	const lists = ['A', 'B'].flatMap((side) => {
+		const lines = evidence[`onlyIn${side}`];
+		if (!Array.isArray(lines) || !lines.length) return [];
+		return [{ side, lines, omitted: Math.max(0, evidence[`onlyIn${side}Count`] - lines.length) }];
+	});
+	return { lists };
+}
+/** The checks of a content comparison: the ones with a finding on B first, then the incomplete ones, then the rest. */
+export function contentRows(data) {
+	const rank = (check) => (check.b.state === 'failed' ? 0 : check.b.state === 'incomplete' || check.a.state === 'incomplete' ? 1 : check.a.state === 'failed' ? 2 : 3);
+	return [...data.checks].sort((x, y) => rank(x) - rank(y))
+		// `text-difference` compares B with A, so A has no result of its own.
+		.map((check) => ({ id: check.id, title: check.title, a: contentSide(check.a, check.id === 'text-difference'), b: contentSide(check.b, false) }));
+}
+
+/* HTTP (R6.13). */
+const STATUS_WORDS = { statusCode: 'status code', finalPath: 'final path', redirects: 'redirect chain' };
+export function statusView(data) {
+	const differs = statusDifference(data.a, data.b);
+	const row = (key, label, value) => ({ key, label, a: value(data.a), b: value(data.b), differs: differs.includes(key) });
+	return {
+		sentence: differs.length ? `A and B differ in the ${differs.map((field) => STATUS_WORDS[field]).join(', ').replace(/, ([^,]*)$/, ' and $1')}.` : 'Status code, final path and redirect chain are equal.',
+		rows: [
+			row('statusCode', 'Status code', (side) => [String(side.statusCode)]),
+			row('finalPath', 'Final path', (side) => [side.finalPath]),
+			row('redirects', 'Redirect chain', (side) => (side.redirects.length ? side.redirects : ['no redirect'])),
+			// #348: the origin is stored only when the page ends on another origin than its side.
+			...(data.a.finalOrigin || data.b.finalOrigin ? [row('finalOrigin', 'Ends on another origin', (side) => [side.finalOrigin ?? 'no'])] : []),
+		],
+		counts: [row('requests', 'Requests', (side) => [String(side.assets.requests)]), row('failed', 'Failed requests', (side) => [String(side.assets.failed)]), row('httpErrors', 'HTTP errors', (side) => [String(side.assets.httpErrors)])],
+		// R6.13: only these facts are compared.
+		compared: Object.keys(STATUS_WORDS),
+		errors: ['a', 'b'].filter((side) => data[side].statusCode >= 400).map((side) => side.toUpperCase()),
+	};
+}
+
+/* HTML (R6.2). */
+/** One window of an HTML comparison: `raw` is the response before the evidenced rules. Null when the report has none. */
+export function htmlWindow(data, raw) {
+	const from = raw ? data.rawWindow : data;
+	if (!from) return null;
+	return {
+		lines: from.lines,
+		// The window starts at the first and ends at the last line that differs.
+		summary: `The changed part has ${count(from.removedLines, 'line')} of A and ${count(from.addedLines, 'line')} of B`,
+		omitted: from.omittedLines,
+		empty: from.changed ? 'This window shows none of the changed lines.' : 'No changed line.',
+	};
+}
+/**
+ * The rules in scope of the HTML of an item, the ones that fired first, with the number of uses that the comparison
+ * records.
+ */
+export function ruleRows(report, targetId, artifact, data) {
+	const ids = Array.isArray(artifact?.diff?.firedRuleIds) ? artifact.diff.firedRuleIds : [];
+	const scope = { pairKey: report?.pair?.key, kind: report?.pair?.kind, targetId, artifact: 'html' };
+	return Object.entries(isPlain(report?.rules) ? report.rules : {}).filter(([, rule]) => isPlain(rule) && ruleApplies(rule, scope)).map(([id, rule]) => ({
+		id: cut(id, 120),
+		fired: ids.includes(id),
+		uses: data?.normalization?.fired.find((item) => item.id === id)?.occurrences ?? null,
+		text: words(rule.text, 500),
+		evidence: words(rule.evidence, 500) ?? 'Bound to the stored raw responses and the comparison policy.',
+	})).sort((x, y) => Number(y.fired) - Number(x.fired));
+}

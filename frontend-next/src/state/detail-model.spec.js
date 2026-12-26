@@ -1,0 +1,115 @@
+import { describe, expect, it } from 'vitest';
+import { lineWindow } from '../../../src/artifacts/diff.js';
+import { comparisonDetail } from '../../../src/artifacts/schema.js';
+import { compareBehavior } from '../../../src/behavior/compare.js';
+import { compareContentSnapshots } from '../../../src/content/compare.js';
+import { contentRows, failureText, htmlWindow, ruleRows, stateNote, statusView, stepRows, stepTime, traceCommands } from './detail-model.js';
+
+const step = (id, state, more = {}) => ({ id, title: id, contract: 'menu', state, ...more });
+const behavior = (a, b, more = {}) => {
+	const side = (steps) => ({ settingsHash: 'x', version: '2', state: steps.some((item) => item.state === 'failed') ? 'failed' : 'complete', steps });
+	const data = compareBehavior(side(a), side(b));
+	return comparisonDetail('behavior', { ...data, changed: data.steps.some((item) => item.state !== 'same'), ...more });
+};
+const page = (more = {}) => ({ schemaVersion: 1, extractorVersion: '1.1.0', source: 'settled-dom', title: 'Example site', lang: 'en', text: 'Hello', headings: [{ level: 1, text: 'Hello' }], images: [], links: [], omitted: { headings: 0, images: 0, links: 0, text: false }, ...more });
+
+describe('the state of the evidence (R10.27)', () => {
+	it('says in words why a comparison is not a verdict', () => {
+		expect(stateNote({ state: 'complete' })).toBe(null);
+		expect(stateNote({ state: 'failed', diagnostic: 'A file is missing.' })).toBe('This evidence is not complete. A file is missing. Incomplete is not a verdict.');
+		expect(stateNote({ state: 'incompatible' })).toBe('A and B cannot be compared. Incomplete is not a verdict.');
+		expect(stateNote({ state: 'odd', diagnostic: {} })).toBe('The state of this evidence is unknown. Incomplete is not a verdict.');
+	});
+});
+
+describe('the step table (R10.32)', () => {
+	it('shows what was expected and seen, the result and the time, and folds the equal steps', () => {
+		const { open, same } = stepRows(behavior(
+			[step('menu-1', 'complete', { result: { open: true }, ms: 120 }), step('menu-2', 'complete', { result: 1 })],
+			[step('menu-1', 'complete', { result: { open: false }, ms: 1540 }), step('menu-2', 'complete', { result: 1 })],
+		), 'complete');
+		expect(open).toHaveLength(1);
+		expect(open[0]).toMatchObject({ id: 'menu-1', contract: 'menu', word: 'different', a: { word: 'finished', text: '{"open":true}', ms: 120 }, b: { word: 'finished', text: '{"open":false}', ms: 1540 } });
+		expect(same.map((row) => row.id)).toEqual(['menu-2']);
+		expect([stepTime(120), stepTime(1540), stepTime(null), stepTime(0)]).toEqual(['120 ms', '1.5 s', 'not recorded', '0 ms']);
+	});
+	it('says why a step did not finish, and keeps the message of the tool', () => {
+		const failure = { cause: 'intercepted', covering: '<div class="cookie-bar">' };
+		const { open } = stepRows(behavior([step('menu-1', 'complete')], [step('menu-1', 'failed', { failure, error: 'TimeoutError' })]), 'failed');
+		expect(open[0].word).toBe('did not finish');
+		expect(open[0].a.text).toBe('No value recorded.');
+		expect(open[0].b).toMatchObject({ word: 'did not finish', text: 'Another element covered the element of the step: <div class="cookie-bar">.', error: 'TimeoutError' });
+		expect(failureText({ cause: 'timeout', target: { top: 'div.bar', inside: false } })).toBe('The time of the step ran out. At its centre the page had div.bar.');
+		expect(failureText({ cause: 'other' })).toBe(null);
+		const plain = stepRows(behavior([step('menu-1', 'skipped', { reason: 'No menu.' })], [step('menu-1', 'failed', { error: 'Boom' })]), 'failed').open[0];
+		expect([plain.a.word, plain.a.text, plain.b.text, plain.b.error]).toEqual(['skipped', 'No menu.', 'Boom', null]);
+	});
+	it('keeps the whole value and the events of a step', () => {
+		const long = 'x'.repeat(400);
+		const { open } = stepRows(behavior([step('menu-1', 'complete', { result: long })], [step('menu-1', 'complete', { result: 'y', evidence: { console: [{ text: 'Boom' }] } })]), 'complete');
+		expect(open[0].a.text).toHaveLength(301);
+		expect(JSON.parse(open[0].a.recorded)).toEqual({ result: long });
+		expect(JSON.parse(open[0].b.recorded)).toEqual({ result: 'y', console: [{ text: 'Boom' }] });
+	});
+	it('names a step that one side lacks', () => {
+		const { open } = stepRows(behavior([step('menu-1', 'complete')], []), 'complete');
+		expect(open[0]).toMatchObject({ word: 'different', b: { word: 'no step', text: 'This side has no such step.' } });
+	});
+	it('compares nothing when the runs are incompatible', () => {
+		const data = behavior([step('menu-1', 'complete')], [step('menu-1', 'complete')]);
+		const { open, same } = stepRows(data, 'incompatible');
+		expect([open.map((row) => row.word), same]).toEqual([['not compared'], []]);
+	});
+	it('gives a trace command only for a plain relative path', () => {
+		expect(traceCommands({ traceA: 'runs/a/trace.zip', traceB: null })).toEqual([{ side: 'a', text: 'npx playwright show-trace runs/a/trace.zip' }]);
+		for (const path of ['../trace.zip', '/trace.zip', 'a;rm.zip', '-x.zip', 'a b.zip']) expect(traceCommands({ traceA: path, traceB: undefined })).toEqual([]);
+	});
+});
+
+describe('content (R7.1)', () => {
+	it('puts the checks with a finding on B first and shows the lines of one side', () => {
+		const data = compareContentSnapshots(page({ text: 'Old' }), page({ text: 'New\nMore' }), { checks: ['heading-outline', 'text-difference'] });
+		const rows = contentRows(comparisonDetail('content', JSON.parse(JSON.stringify(data))));
+		expect(rows.map((row) => row.id)).toEqual(['text-difference', 'heading-outline']);
+		expect([rows[0].a.word, rows[0].b.word, rows[1].a.word, rows[1].b.word]).toEqual(['the reference', '1 finding', 'no finding', 'no finding']);
+		expect(rows[0].b.findings[0].lists).toEqual([{ side: 'A', lines: ['Old'], omitted: 0 }, { side: 'B', lines: ['New', 'More'], omitted: 0 }]);
+	});
+	it('never reads an incomplete check as a pass', () => {
+		const cutText = page({ omitted: { headings: 2, images: 0, links: 0, text: false } });
+		const [row] = contentRows(compareContentSnapshots(cutText, cutText, { checks: ['heading-outline'] }));
+		expect(row.b).toMatchObject({ word: 'incomplete', incomplete: true });
+	});
+});
+
+describe('HTTP (R6.13)', () => {
+	const side = (more = {}) => ({ statusCode: 200, finalPath: '/', redirects: [], assets: { requests: 10, failed: 0, httpErrors: 0 }, ...more });
+	it('names the facts that differ, and never the request counts', () => {
+		const view = statusView({ a: side(), b: side({ statusCode: 404, assets: { requests: 12, failed: 1, httpErrors: 1 } }) });
+		expect(view.sentence).toBe('A and B differ in the status code.');
+		expect(view.errors).toEqual(['B']);
+		expect(view.rows.filter((row) => row.differs).map((row) => row.key)).toEqual(['statusCode']);
+		expect(view.counts.map((row) => row.differs)).toEqual([false, false, false]);
+		expect(view.rows.map((row) => row.key)).not.toContain('finalOrigin');
+	});
+	it('shows another final origin of one side', () => {
+		const view = statusView({ a: side(), b: side({ finalOrigin: 'https://login.example-site.test', redirects: ['/a', '/b'] }) });
+		expect(view.rows.find((row) => row.key === 'finalOrigin')).toMatchObject({ a: ['no'], b: ['https://login.example-site.test'], differs: false });
+		expect(view.rows.find((row) => row.key === 'redirects')).toMatchObject({ a: ['no redirect'], b: ['/a', '/b'], differs: true });
+	});
+});
+
+describe('HTML (R6.2, R8.4)', () => {
+	it('gives the window of the normalized and of the raw text', () => {
+		const data = { changed: false, ...lineWindow('a', 'a'), rawWindow: { changed: true, ...lineWindow('a\nb', 'a\nc\nd') } };
+		expect(htmlWindow(data, false)).toMatchObject({ lines: [], empty: 'No changed line.', omitted: 0 });
+		expect(htmlWindow(data, true)).toMatchObject({ summary: 'The changed part has 1 line of A and 2 lines of B' });
+		expect(htmlWindow({ ...data, rawWindow: undefined }, true)).toBe(null);
+	});
+	it('lists the rules in scope, the used ones first', () => {
+		const rule = (text, targets) => ({ text, evidence: 'Seen in both responses.', applies: { artifacts: ['html'], targets } });
+		const report = { pair: { kind: 'update' }, rules: { build: rule('Build ID', ['home']), nonce: rule('Nonce', ['home']), other: rule('Other', ['about']) } };
+		const rows = ruleRows(report, 'home', { diff: { firedRuleIds: ['nonce'] } }, { normalization: { fired: [{ id: 'nonce', occurrences: 2 }] } });
+		expect(rows.map(({ id, fired, uses }) => [id, fired, uses])).toEqual([['nonce', true, 2], ['build', false, null]]);
+		expect(ruleRows({ rules: null }, 'home', null, null)).toEqual([]);
+	});
+});
