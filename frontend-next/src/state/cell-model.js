@@ -148,7 +148,7 @@ export function whereView(report, check, { targetId, reportId, toDecide = [], ad
 		failing: [...own.values()].filter((cell) => cell.group === 'failing').length,
 		cells: columns.map((viewportId) => {
 			const cell = own.get(viewportId);
-			return cell ? { ...cellWord(report, cell), href: evidenceHref({ targetId: entry.id, viewportId, artifact: cell.artifact, findings: cell.own }, reportId, { report, adjacent }) } : null;
+			return cell ? { ...cellWord(report, cell), key: itemKey({ targetId: entry.id, viewportId, artifact: cell.artifact }), href: evidenceHref({ targetId: entry.id, viewportId, artifact: cell.artifact, findings: cell.own }, reportId, { report, adjacent }) } : null;
 		}),
 	}));
 	const first = (row) => Number(row.current && row.failing > 0);

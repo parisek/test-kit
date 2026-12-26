@@ -62,9 +62,6 @@ const elsewhere = computed(() => (item.value?.target ? checksElsewhere(report.va
 // The result in focus: the type in view, or a result of the cell that has no tab.
 const items = computed(() => (report.value ? runItems(report.value) : null));
 const results = computed(() => (item.value?.target ? cellResults(report.value, item.value, items.value, props.route) : { rows: [], start: 0 }));
-// The shown place: its evidence file is read again for another cell or type.
-const placeKey = computed(() => JSON.stringify([props.route.reportId, item.value?.target?.id ?? null, item.value?.viewportId ?? null, item.value?.artifact ?? null]));
-const isInView = (row) => row.artifact === item.value.artifact && row.viewportId === item.value.viewportId;
 // The hash names the result in focus (R10.26). A result that no link can name (R10.14) is kept in the history entry instead,
 // so Back, Forward and a reload open it again. A link without such an entry opens the result that it opens in a new window.
 const HISTORY_KEY = 'tkResult';
@@ -72,12 +69,33 @@ const recorded = () => { const key = window.history.state?.[HISTORY_KEY]; return
 const record = (key, entry = 'replaceState') => window.history[entry]({ ...window.history.state, [HISTORY_KEY]: key }, '');
 const picked = ref(recorded());
 const result = computed(() => results.value.rows.find((row) => row.key === picked.value) ?? results.value.rows[results.value.start] ?? null);
+// The shown place: its evidence file is read again for another cell or type.
+const placeKey = computed(() => JSON.stringify([props.route.reportId, item.value?.target?.id ?? null, item.value?.viewportId ?? null, item.value?.artifact ?? null]));
+const isInView = (row) => row.artifact === item.value.artifact && row.viewportId === item.value.viewportId;
 // A change of the item in focus adds one history entry, also when the link stays the same (R10.26).
 function pick(key) {
 	if (result.value?.key === key) return;
 	if (picked.value === null && result.value) record(result.value.key);
 	record(key, 'pushState');
 	picked.value = key;
+}
+// The result that a followed link of this page means (R10.66). Its report can still load, so the key waits in the entry.
+let going = null;
+const newWindow = (event) => event.ctrlKey || event.metaKey || event.shiftKey || event.altKey;
+function follow({ key, href }, event) {
+	if (newWindow(event)) return;
+	if (window.location.hash !== href) { going = { key }; return; }
+	event.preventDefault();
+	pick(key);
+}
+function arrive() {
+	const move = going;
+	going = null;
+	if (!move) return false;
+	record(move.key);
+	picked.value = move.key;
+	focusLine(move.toLine);
+	return true;
 }
 const onPop = () => { picked.value = recorded(); };
 onMounted(() => window.addEventListener('popstate', onPop));
@@ -87,22 +105,12 @@ watch(() => props.route, () => { if (!arrive()) picked.value = recorded(); });
 // its result (R10.14), so the page also remembers the item it goes to.
 const queue = computed(() => decideQueue(items.value, result.value));
 const queueLine = ref(null);
-let going = null;
 const queueHref = (to) => evidenceHref(to, props.route.reportId, { report: report.value, adjacent: props.adjacent });
-function arrive() {
-	const move = going;
-	going = null;
-	if (!move || !results.value.rows.some((row) => row.key === move.key)) return false;
-	record(move.key);
-	picked.value = move.key;
-	focusLine(move.toLine);
-	return true;
-}
 // The focus moves with the item, so a key never acts on the item that was in focus before.
 const focusLine = (always) => nextTick(() => { if (always || !document.activeElement || document.activeElement === document.body) queueLine.value?.focus(); });
 function goTo(to, event = null) {
 	// A click that opens another tab or window leaves this page alone.
-	if (event && (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey)) return;
+	if (event && newWindow(event)) return;
 	// The page still shows the old item until its next route comes: a second quick key or click would count from there.
 	if (going) return event?.preventDefault();
 	const href = queueHref(to);
@@ -212,13 +220,13 @@ const label = (id) => EVIDENCE_TYPES.find((type) => type.id === id)?.label ?? id
 					<p v-if="adjacent" class="tk-muted" data-needs-store>The run strip needs the store of the project.</p>
 					<p v-else-if="!strip" class="tk-muted" role="status" data-history-loading>Reading the last runs.</p>
 					<template v-else>
-						<RunStrip :strip="strip" :time-of="timeOf" :label="`Run strip of ${title}, ${result.label}`" />
+						<RunStrip :strip="strip" :time-of="timeOf" :label="`Run strip of ${title}, ${result.label}`" @follow="(mark, event) => follow({ key: result.key, href: mark.href }, event)" />
 						<p v-if="strip.note" class="tk-muted" data-strip-note>{{ strip.note }}</p>
 						<p v-if="history.reportsOmitted" class="tk-muted" data-omitted>{{ history.reportsOmitted }} older {{ history.reportsOmitted === 1 ? 'report was' : 'reports were' }} not read: the history reads at most 64 MiB of reports.</p>
 					</template>
-					<p v-if="noTab" class="tk-muted" data-no-tab-note>{{ result.label }} has no tab yet. A link to a run or an item without a finding of it opens the item, with another result in focus when it has one.</p>
+					<p v-if="noTab" class="tk-muted" data-no-tab-note>{{ result.label }} has no tab yet. A copied link to a run or an item without a finding of it opens the item, with another result in focus when it has one.</p>
 				</section>
-				<WhereItFails v-if="result?.decide" :key="`${route.reportId} ${result.key}`" :report="report" :item="result" :to-decide="items.toDecide" :source="source" :report-id="route.reportId" :adjacent="adjacent" />
+				<WhereItFails v-if="result?.decide" :key="`${route.reportId} ${result.key}`" :report="report" :item="result" :to-decide="items.toDecide" :source="source" :report-id="route.reportId" :adjacent="adjacent" @follow="follow" />
 			</div>
 			<aside class="tk-context" aria-label="Decision" data-context>
 				<template v-if="result?.decide">
