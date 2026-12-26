@@ -98,7 +98,8 @@ export async function contrastProblem(root, report, { stat } = {}) {
   const indexes = report.entries.flatMap(entry => [entry.artifacts, ...entry.viewports.map(row => row.artifacts)]).map(artifacts => artifacts?.a11y);
   const paths = indexes.map(index => index?.evidence?.src).filter(src => src !== undefined && src !== null);
   // The sidecars of a report share a few folders, so one pass checks each folder once and each file on its own. After the last
-  // file it checks the folders again: a folder that changed during the pass refuses the report.
+  // file it checks the folders again: a folder that is no longer plain then refuses the report. A folder that is swapped
+  // and swapped back during the pass is not seen. No walk of lstat calls is atomic, and the next refresh checks again.
   const plain = plainPaths(root, { stat });
   const reason = src => `has missing or oversized evidence, or a symbolic link in its path (${src})`;
   const fails = async src => {
