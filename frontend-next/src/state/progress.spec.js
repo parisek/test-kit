@@ -124,6 +124,7 @@ describe('reportNamesOther (R10.24)', () => {
 		['the single run of another report', { schemaVersion: 4, subject: { runId: 'run0' } }, true],
 		['a report of a newer version that names another run', { schemaVersion: 99, pair: { bRunId: 'run0' } }, true],
 		['a report of version 1 with an entry', { meta: { title: 'Example site', viewports: [{ id: 'desktop' }] }, entries: [{ id: 'home', title: 'Home', viewports: [{ id: 'desktop', state: 'failed' }] }] }, true],
+		['a report of version 1 with an empty list of entries', { meta: { title: 'Example site', viewports: [] }, entries: [] }, true],
 		['the run itself', { schemaVersion: 4, pair: { bRunId: 'run1' } }, false],
 		['an empty object', {}, false],
 		['an object that is no report', { status: 'starting' }, false],

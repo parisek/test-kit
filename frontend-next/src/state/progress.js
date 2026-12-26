@@ -67,11 +67,11 @@ export function reportNamesRun(report, runId) {
 	if (!report || typeof report !== 'object' || !validId(runId) || !namesRun(report, runId)) return false;
 	try { return namesRun(adaptToCurrent(report), runId); } catch { return true; }
 }
-/** Tells whether a report.json that does not name the run belongs to another one for certain: it names a run, or it is a valid report with an entry (an empty object reads as a valid report of version 1). */
+/** Tells whether a report.json that does not name the run belongs to another one for certain: it names a run, or it is a valid report with a list of entries (the adapter reads an empty object as a report of version 1). */
 export function reportNamesOther(report, runId) {
 	if (!report || typeof report !== 'object' || reportNamesRun(report, runId)) return false;
 	if ([report.pair?.bRunId, report.subject?.runId].some(validId)) return true;
-	try { return adaptReport(report).entries.length > 0; } catch { return false; }
+	try { return Array.isArray(report.entries) && Boolean(adaptReport(report)); } catch { return false; }
 }
 
 // The share of the cells that ended, in whole percent, rounded down so 100 % means every cell ended.
