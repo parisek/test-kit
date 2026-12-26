@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { cellView, historyItems, readHistory, testsView, timeText, unreadNewer } from './tests-model.js';
+import { cellView, historyItems, readHistory, runningHistory, testsView, timeText, unreadNewer } from './tests-model.js';
 
 const ID = (n) => `2026-12-18T10-00-${String(n).padStart(2, '0')}-000Z-1-abcdef0`;
 const HASH = 'sha256:' + 'a'.repeat(64);
@@ -25,6 +25,19 @@ describe('Tests atlas model (R10.60 to R10.63)', () => {
 		expect(historyItems({ reports: [{ id: ID(2), available: true }, { id: ID(1), available: false }] })).toEqual([
 			{ id: ID(2), path: `reports/${ID(2)}/report.json` }, { id: ID(1), path: null },
 		]);
+	});
+	it('shows a running walk with the reports of the last walk that this walk still reads (R10.60, R10.73)', () => {
+		const rows = (from, to) => { const list = []; for (let n = from; n >= to; n--) list.push({ id: ID(n), available: n !== 9 }); return { reports: list }; };
+		const last = { history: Array.from({ length: 10 }, (_, at) => item(11 - at, report())) };
+		const idsOf = (value) => value?.history.map((one) => one.reportId) ?? null;
+		// Report 12 is new, so report 2 left the 10 newest. Report 9 has no file now. The walk found report 11 to be a gap.
+		const part = [item(12, report()), { reportId: ID(11), gap: true }];
+		const shown = runningHistory(rows(12, 1), part, last);
+		expect(idsOf(shown)).toEqual([12, 11, 10, 8, 7, 6, 5, 4, 3].map(ID));
+		expect(shown.history[1].gap).toBe(true);
+		expect(idsOf(runningHistory(rows(12, 1), [], last))).toEqual([11, 10, 8, 7, 6, 5, 4, 3].map(ID));
+		expect(runningHistory(rows(12, 1), [], null)).toBe(null);
+		expect(runningHistory(rows(30, 21), [], last)).toBe(null);
 	});
 	it('reads the history through fetch, keeps a gap in place and caches each report', async () => {
 		const files = { [`reports/${ID(3)}/report.json`]: JSON.stringify({ schemaVersion: 4 }), [`reports/${ID(2)}/report.json`]: '{' };

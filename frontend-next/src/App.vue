@@ -29,7 +29,7 @@ import { classifySource, loadSource } from './state/source.js';
 import { createViewer, runReportKey } from './state/viewer.js';
 import { adaptReport } from '../../src/report/model.js';
 import { inHistory } from './state/slower-model.js';
-import { historyKey as historyKeyOf, readHistory } from './state/tests-model.js';
+import { historyKey as historyKeyOf, readHistory, runningHistory } from './state/tests-model.js';
 
 const storage = (() => {
 	try {
@@ -226,10 +226,7 @@ watch(() => state.history, (history) => { if (history?.status === 'ready') lastW
 // The walk reads the newest report first, so the first report with the shown cell is the answer before the walk ends (R10.73).
 const liveHistory = computed(() => {
 	if (state.history?.status === 'ready') return state.history;
-	const part = state.history?.history ?? [];
-	if (!part.length) return lastWalk.value;
-	const read = new Set(part.map((item) => item.reportId));
-	return { status: 'ready', history: [...part, ...(lastWalk.value?.history ?? []).filter((item) => !read.has(item.reportId))], reportsOmitted: 0 };
+	return state.index ? runningHistory(state.index, state.history?.history ?? [], lastWalk.value) : lastWalk.value;
 });
 const liveLoading = computed(() => state.source === 'loading' || Boolean(state.index && !state.adjacent && state.history?.status !== 'ready'));
 const loadedReport = computed(() => state.reports[reportKey.value]?.report ?? null);

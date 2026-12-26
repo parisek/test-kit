@@ -28,7 +28,7 @@ const bytesOf = (text) => new TextEncoder().encode(text).length;
 
 // R10.60: the history walk of the viewer. `get(path)` resolves { status, text }. `cache` keeps each read report in the
 // memory of the page, by report id. Each read is the report of its validated id (R10.13), never a path of the file.
-export function readHistory(index, get, cache = new Map(), onReport = () => {}) {
+export function readHistory(index, get, cache = new Map(), onStep = () => {}) {
 	// The cache keeps only the reports of the current walk (at most 10).
 	const keep = new Set(historyIds(historyItems(index)).map((item) => item.id));
 	for (const id of [...cache.keys()]) if (!keep.has(id)) cache.delete(id);
@@ -45,7 +45,7 @@ export function readHistory(index, get, cache = new Map(), onReport = () => {}) 
 		cache.set(id, value);
 		return value;
 	};
-	return walkHistory(historyItems(index), read, { onReport });
+	return walkHistory(historyItems(index), read, { onStep });
 }
 
 // R10.60: the newer reports of index.json than the last finished run that are gaps, with their time.
@@ -165,3 +165,14 @@ export function testsView(history, { filter = null, viewport = null, q = null } 
 	};
 }
 
+/**
+ * R10.60, R10.73: the history that Live shows while a walk of `index` runs: the steps that this walk has taken (`part`), then
+ * the reports of the last walk that it still has to read. A report that left the 10 newest, or that the index now lists
+ * without a file, is not in this walk, so it gives no comparison.
+ */
+export function runningHistory(index, part, last) {
+	const read = new Set(part.map((item) => item.reportId));
+	const ahead = new Set(historyIds(historyItems(index)).filter((item) => !item.gap && !read.has(item.id)).map((item) => item.id));
+	const history = [...part, ...(last?.history ?? []).filter((item) => ahead.has(item.reportId))];
+	return history.length ? { status: 'ready', history, reportsOmitted: 0 } : null;
+}

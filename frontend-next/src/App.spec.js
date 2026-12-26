@@ -128,6 +128,31 @@ describe('App frame (R10.22, R10.28)', () => {
 		expect(seen()).toEqual([expect.stringContaining(`#r-${id}`), '1 newer report could not be read.']);
 		wrapper.unmount();
 	});
+	it('names no report that left the ten newest while a new report is read (R10.60, R10.73)', async () => {
+		const ids = Array.from({ length: 11 }, (_, at) => `2026-12-16T${20 - at}-00-00-000Z-1-abcdef0`);
+		const [next, ...old] = ids;
+		const listed = (names) => ({ ...INDEX, reports: names.map((name) => ({ ...INDEX.reports[0], id: name, path: `reports/${name}/report.json` })) });
+		// Only the oldest report can be read.
+		const files = { 'index.json': listed(old), [`reports/${old.at(-1)}/report.json`]: V4 };
+		serveLive(files, LIVE);
+		const base = fetch;
+		let answer;
+		vi.stubGlobal('fetch', vi.fn((path, options) => (String(path).includes(next) ? new Promise((done) => { answer = () => done(base(path, options)); }) : base(path, options))));
+		const timers = vi.spyOn(window, 'setInterval');
+		const wrapper = await open('#live');
+		expect(wrapper.find('[data-live-comparison] a').attributes('href')).toContain(`#r-${old.at(-1)}`);
+		files['index.json'] = listed(ids);
+		await timers.mock.calls.find(([, ms]) => ms === 30000)[0]();
+		await flushPromises();
+		expect(answer).toBeTypeOf('function');
+		expect(wrapper.find('[data-live-comparison]').text()).toBe('Reading the reports.');
+		answer();
+		await flushPromises();
+		expect(wrapper.find('[data-live-comparison]').text()).toBe('no comparison of this page yet');
+		expect(wrapper.find('[data-live-gaps]').text()).toBe('10 reports could not be read.');
+		timers.mockRestore();
+		wrapper.unmount();
+	});
 	it('reads no history on the next visit of Live before /live.json answers again (R10.60)', async () => {
 		const [id, next] = ['10', '11'].map((hour) => `2026-12-16T${hour}-00-00-000Z-1-abcdef0`);
 		const listed = (name) => ({ ...INDEX.reports[0], id: name, path: `reports/${name}/report.json` });
