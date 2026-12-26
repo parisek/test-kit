@@ -846,7 +846,9 @@ describe('Finished run and keys (R10.43, R10.29)', () => {
 	it('answers a key whose action has nothing to copy with the reason, and shows no key on its button', async () => {
 		const writes = [];
 		vi.stubGlobal('navigator', { ...navigator, clipboard: { writeText: async (text) => { writes.push(text); } } });
-		serve({ ...files(), 'reports/rep2/report.json': JSON.parse(JSON.stringify(V4).replaceAll('"home"', '"home+1"')) });
+		const report = JSON.parse(JSON.stringify(V4).replaceAll('"home"', '"home+1"'));
+		report.findings[0].evidenceFingerprint = `sha256:${'a'.repeat(64)}`;
+		serve(files(report));
 		const wrapper = await open('#r-rep2');
 		const card = wrapper.findAll('[data-card]')[0].element;
 		card.focus();
@@ -858,6 +860,10 @@ describe('Finished run and keys (R10.43, R10.29)', () => {
 		card.dispatchEvent(new KeyboardEvent('keydown', { key: '4', bubbles: true }));
 		await flushPromises();
 		expect(wrapper.find('[data-decisions] [data-copy-status]').text()).toBe('Nothing copied: Noise or unstable. A value of this item is not a plain id, so the viewer copies no command for it.');
+		// Key 1 belongs to the first action of "This is OK", also when it has nothing to copy.
+		card.dispatchEvent(new KeyboardEvent('keydown', { key: '1', bubbles: true }));
+		await flushPromises();
+		expect(wrapper.find('[data-decisions] [data-copy-status]').text()).toMatch(/^Nothing copied: Known difference\. /);
 		expect(writes).toEqual([]);
 		expect(wrapper.find('[data-collected-empty]').exists()).toBe(true);
 		wrapper.unmount();

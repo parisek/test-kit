@@ -12,7 +12,7 @@ const scope = computed(() => scopeRows(props.report));
 const notes = computed(() => captureNotes(props.report));
 // R10.21: a value that the report does not hold names what adds it. A run without a measurement has null (R6.41).
 const runTime = (ms) => (ms === undefined ? 'not in this report: a comparison that writes schema version 4 adds it (R6.41)' : ms === null ? 'not measured' : formatDuration(ms));
-const ABSENT = 'not in this report: a new report of the stored runs adds it';
+const ABSENT = 'not in this report: a report made from stored runs adds it';
 const NO_HASH = 'not in this report: a comparison that writes schema version 4 adds it (R9.28)';
 </script>
 
@@ -25,7 +25,7 @@ const NO_HASH = 'not in this report: a comparison that writes schema version 4 a
 				<dt>Side</dt><dd>{{ run.side ?? ABSENT }}</dd>
 				<template v-if="run.label"><dt>Label</dt><dd>{{ run.label }}</dd></template>
 				<dt>State</dt><dd>{{ run.state ?? ABSENT }}</dd>
-				<dt>Captured</dt><dd class="tk-record" :title="run.at ?? undefined">{{ localTime(run.at) }}</dd>
+				<dt>Captured</dt><dd class="tk-record" :title="run.at ?? undefined">{{ run.at ? localTime(run.at) : ABSENT }}</dd>
 				<dt>Run time</dt><dd class="tk-record" data-run-duration>{{ runTime(run.durationMs) }}</dd>
 				<dt>Run</dt><dd class="tk-record" data-run-id>{{ run.id }}</dd>
 			</dl>
@@ -39,11 +39,11 @@ const NO_HASH = 'not in this report: a comparison that writes schema version 4 a
 				<dl v-if="run.settle.length" class="tk-facts tk-facts-stacked" data-settle>
 					<template v-for="(row, i) in run.settle" :key="i"><dt>{{ row.name }}</dt><dd v-for="(value, j) in row.values" :key="j" class="tk-record">{{ value }}</dd></template>
 				</dl>
-				<p v-else class="tk-muted" data-no-settle>{{ run.design ? 'None: this run is an imported design, so no page had to settle.' : ABSENT }}</p>
+				<p v-else class="tk-muted" data-no-settle>{{ run.design ? 'None: an imported design uses no settle recipe.' : ABSENT }}</p>
 				<template v-if="run.overrides.length">
 					<h4>Settle recipe of single targets</h4>
 					<PartList :items="run.overrides" data-settle-targets>
-						<template #default="{ item }"><span>{{ item.name }}</span> <span v-for="(value, j) in item.values" :key="j" class="tk-record">{{ value }}</span></template>
+						<template #default="{ item }"><span>{{ item.name }}</span> <div class="tk-record"><div v-for="(value, j) in item.values" :key="j" data-value>{{ value }}</div></div></template>
 					</PartList>
 				</template>
 			</details>

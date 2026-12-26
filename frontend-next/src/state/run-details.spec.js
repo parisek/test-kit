@@ -67,18 +67,21 @@ describe('settle recipe in words (R5.4, R5.8)', () => {
 describe('Run details of a run without a value (R10.21)', () => {
 	const settleOf = (value) => mount(RunDetails, { props: { report: value } }).findAll('[data-no-settle]').map((line) => line.text());
 	it('names what adds an absent value, and says that a design has no settle recipe', () => {
-		const design = { id: 'a', side: 'design', settings: { sides: { design: { kind: 'design' } } } };
+		const design = { id: 'a', side: 'design', settings: { sides: { design: { kind: 'design' } }, targets: [{ id: 'home', settle: { waitMs: 9 } }] } };
 		expect(settleOf(report({ runs: [design, { id: 'b', side: 'stage' }] }))).toEqual([
-			'None: this run is an imported design, so no page had to settle.', 'not in this report: a new report of the stored runs adds it']);
-		expect(mount(RunDetails, { props: { report: report() } }).text()).not.toContain('not recorded');
+			'None: an imported design uses no settle recipe.', 'not in this report: a report made from stored runs adds it']);
+		const page = mount(RunDetails, { props: { report: report({ runs: [design, { id: 'b', side: 'stage' }] }) } });
+		expect(page.find('[data-settle-targets]').exists(), 'the import applies no recipe of a target').toBe(false);
+		expect(page.text()).not.toMatch(/not recorded|time unknown/);
 	});
 	it('shows the recipes of single targets in parts of 50 rows', async () => {
-		const targets = Array.from({ length: 60 }, (_, i) => ({ id: `t${i}`, settle: { waitMs: i } }));
+		const targets = Array.from({ length: 60 }, (_, i) => ({ id: `t${i}`, settle: i ? { waitMs: i } : { masks: ['.a', '.b'] } }));
 		const list = mount(RunDetails, { props: { report: report({ runs: [{ id: 'a', side: 'local', settings: { targets } }, { id: 'b' }] }) } }).find('[data-settle-targets]');
 		expect(list.findAll('li')).toHaveLength(50);
+		expect(list.findAll('li')[0].findAll('[data-value]').map((value) => value.text())).toEqual(['.a', '.b']);
 		await list.find('[data-more]').trigger('click');
 		expect(list.findAll('li')).toHaveLength(60);
-		expect(list.findAll('li')[59].text()).toBe('t59 · Wait 59 ms');
+		expect(list.findAll('li')[59].text()).toMatch(/^t59 · Wait\s*59 ms$/);
 	});
 });
 

@@ -69,7 +69,8 @@ const hasEntry = (report, finding) => (Array.isArray(report?.allowlist) ? report
  * actions. An action that cannot apply is absent and its group says why (`note`). "Cannot apply" follows the checks that
  * the command makes on the report (`record-known`, `record-allowed`, `record-decision`), so the viewer copies no command
  * that the CLI is sure to refuse. An action that applies but holds a value that no command may carry has no `lines` and a
- * `reason` (R10.41). Key 1 belongs to the first action of "This is OK" that has lines.
+ * `reason` (R10.41). Key 1 belongs to the first action of "This is OK" that has lines, else to
+ * the first one, which answers with its reason.
  */
 export function decisionGroup(report, item, { source = null, page = '', reportId = null, adjacent = false } = {}) {
 	const target = plainId(item?.targetId);
@@ -164,7 +165,7 @@ export function decisionGroup(report, item, { source = null, page = '', reportId
 	if (item?.viewportId == null) unsureNotes.push('Noise or unstable captures one viewport again, and this item has none.');
 	else unsure.push(action('noise', 'Noise or unstable', 're-capture', target && viewport ? [`test-kit run --config FILE --target ${target} --viewport ${viewport}`] : [], unsafe));
 	const noteOf = (notes) => (notes.length ? notes.join(' ') : null);
-	const first = ok.find((entry) => entry.lines.length) ?? null;
+	const first = ok.find((entry) => entry.lines.length) ?? ok[0] ?? null;
 	return {
 		groups: [
 			{ id: 'ok', label: 'This is OK', actions: ok, note: noteOf(okNotes) },

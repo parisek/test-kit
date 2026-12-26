@@ -61,6 +61,7 @@ export function createRunWatch({ state, dispatch, get, readReport, reloadIndex, 
 				if (report) watch.rejected.add(row.id);
 				else unread ??= row.id;
 			}
+			say();
 			return false;
 		};
 		if (await check()) return;
