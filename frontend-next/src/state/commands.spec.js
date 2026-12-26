@@ -153,6 +153,12 @@ describe('Decision group (R10.40, R10.41)', () => {
 		// The finding of the result stays in the link.
 		const odd = { ...report, findings: [{ id: 'lint(1)', targetId: 'home', artifact: 'lint', checkId: 'tidy' }] };
 		expect(itemLink({ targetId: 'home', viewportId: null, artifact: 'lint', findings: odd.findings }, { report: odd, adjacent: true, page })).toContain('lint%281%29');
+		// An ID that names another result first gives no link, and the action says why.
+		const twice = { ...report, findings: [{ id: 'same', targetId: 'home', viewportId: 'desktop', artifact: 'screenshot' }, { id: 'same', targetId: 'home', artifact: 'lint', checkId: 'tidy' }] };
+		const lint = { targetId: 'home', viewportId: null, artifact: 'lint', findings: [twice.findings[1]] };
+		expect(itemLink(lint, { report: twice, adjacent: true, page })).toBeNull();
+		const group = decisionGroup(twice, lint, { ...opts, page });
+		for (const id of ['fix', 'pass']) expect(action(group, id)).toMatchObject({ lines: [], reason: expect.stringMatching(/^No link names this result/) });
 	});
 	it('counts lines and the Collected tray by kind', () => {
 		expect([linesText(1), linesText(3)]).toEqual(['1 line', '3 lines']);
