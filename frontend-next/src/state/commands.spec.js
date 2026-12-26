@@ -145,6 +145,20 @@ describe('Decision group (R10.40, R10.41)', () => {
 		expect(itemLink({ ...shot, targetId: 'a&b' }, { adjacent: true, page })).toBe(`${page}#evidence/a%26b/desktop/screenshot`);
 		expect(itemLink({ ...shot, targetId: "it's" }, { adjacent: true, page })).toBeNull();
 		for (const viewport of ['a(b)', 'a*b', 'a!b']) expect(itemLink({ ...shot, viewportId: viewport }, { adjacent: true, page })).toBeNull();
+		// Never the link of the cell for a finding that no link can name: it opens another result.
+		const odd = { ...report, findings: [{ id: 'lint(1)', targetId: 'home', artifact: 'lint', checkId: 'tidy' }] };
+		expect(itemLink({ targetId: 'home', viewportId: null, artifact: 'lint', findings: odd.findings }, { report: odd, adjacent: true, page })).toBeNull();
+		const refused = decisionGroup(odd, { targetId: 'home', viewportId: null, artifact: 'lint', findings: odd.findings }, { ...opts, page });
+		expect(action(refused, 'fix')).toMatchObject({ lines: [], reason: expect.stringMatching(/a character that the viewer does not copy/) });
+		// A finding whose ID no link can hold leaves the next one.
+		const next = { ...report, findings: ['x:y', 'ok'].map((id) => ({ id, targetId: 'home', artifact: 'lint', checkId: 'tidy' })) };
+		expect(itemLink({ targetId: 'home', viewportId: null, artifact: 'lint', findings: next.findings }, { report: next, adjacent: true, page })).toMatch(/\/ok$/);
+		// An ID that names another result first gives no link, and the action says why.
+		const twice = { ...report, findings: [{ id: 'same', targetId: 'home', viewportId: 'desktop', artifact: 'screenshot' }, { id: 'same', targetId: 'home', artifact: 'lint', checkId: 'tidy' }] };
+		const lint = { targetId: 'home', viewportId: null, artifact: 'lint', findings: [twice.findings[1]] };
+		expect(itemLink(lint, { report: twice, adjacent: true, page })).toBeNull();
+		const group = decisionGroup(twice, lint, { ...opts, page });
+		for (const id of ['fix', 'pass']) expect(action(group, id)).toMatchObject({ lines: [], reason: expect.stringMatching(/^No link names this result/) });
 	});
 	it('counts lines and the Collected tray by kind', () => {
 		expect([linesText(1), linesText(3)]).toEqual(['1 line', '3 lines']);

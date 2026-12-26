@@ -9,13 +9,14 @@ import { sameOriginUrl } from '../../../../src/report/safe.js';
 import { sizeMismatchText } from '../../../../src/report/size.js';
 import { BLINK_MS, ZOOMS, canvasOf, isSyncKey, regionBox, regionText, regionsLeftOut, regionsOf, sameSize, syncedScroll, zoomWidth } from '../../state/compare-model.js';
 import { heightChange, reportSizes, sizeText } from '../../state/evidence-model.js';
-import KeyHelp from '../KeyHelp.vue';
 import { formatRatio } from '../../state/runs-model.js';
 
 // The key help can turn the single-key shortcuts off (PRODUCT.md, WCAG 2.1.4). Without a provider they are on.
 const shortcuts = inject('shortcuts', ref(true));
 // One id per comparison, so two comparisons on a page never share the label link of the Slider.
 const splitId = useId();
+// A click on a mode: the Evidence screen keeps the result in focus, also when the link cannot name it.
+defineEmits(['follow']);
 const props = defineProps({
 	screenshot: { type: Object, default: null }, source: { type: String, required: true }, item: { type: String, required: true },
 	viewportId: { type: String, required: true }, sides: { type: Object, required: true }, limit: { type: Number, default: null },
@@ -134,14 +135,13 @@ const scrolled = (id) => {
 		<p v-if="sizeLine" class="tk-record" data-size-signal>{{ sizeLine }}</p>
 		<div class="tk-compare-bar" data-controls>
 			<nav class="tk-segments" aria-label="Comparison mode" data-modes>
-				<a v-for="entry in modes" :key="entry.id" :href="entry.href" class="tk-filter" :aria-current="entry.id === view ? 'true' : undefined" :data-mode-link="entry.id">{{ entry.label }}</a>
+				<a v-for="entry in modes" :key="entry.id" :href="entry.href" class="tk-filter" :aria-current="entry.id === view ? 'true' : undefined" :data-mode-link="entry.id" @click="$emit('follow', entry, $event)">{{ entry.label }}</a>
 			</nav>
 			<div class="tk-segments" role="group" aria-label="Zoom" data-zoom>
 				<button v-for="entry in ZOOMS" :key="entry.id" type="button" class="tk-filter" :aria-pressed="zoomed === entry.id ? 'true' : 'false'" :disabled="!sizes && entry.id !== 'fit'" :data-zoom-level="entry.id" @click="zoom = entry.id">{{ entry.label }}</button>
 			</div>
 			<label v-if="regions.length" class="tk-toggle" data-mark><input v-model="marking" type="checkbox"> Mark changed areas</label>
 			<label v-if="view === 'side-by-side'" class="tk-toggle" data-sync><input v-model="sync" type="checkbox" :aria-keyshortcuts="shortcuts ? 's' : undefined"> Sync scroll <kbd v-if="shortcuts" class="tk-record">s</kbd></label>
-			<KeyHelp v-if="view === 'side-by-side'" />
 		</div>
 		<p v-if="!sizes" class="tk-muted" data-zoom-note>Zoom 100 % and 200 % need the image size, and this report does not record it. Fit shows the images.</p>
 		<p v-if="fallback" class="tk-notice" role="status" data-mode-fallback>{{ fallback }}</p>

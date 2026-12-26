@@ -578,7 +578,7 @@ describe('Finished run and keys (R10.43, R10.29)', () => {
 		expect(cards[0].find('[data-change]').text()).toBe('pixel difference 0.5% · new');
 		expect(cards[0].find('[data-open-evidence]').attributes('href')).toBe('#r-rep2/evidence/home/desktop/screenshot');
 		expect(wrapper.find('[data-position]').text()).toBe('1 of 2 to decide · keys j and k, 1 to 4 on the card in focus');
-		expect(wrapper.find('[data-not-measured]').text()).toContain('whole item · lint');
+		expect(wrapper.find('[data-not-measured]').text()).toContain('whole item · Lint');
 		expect(wrapper.find('[data-not-measured] a').attributes('href')).toBe('#r-rep2/evidence/home');
 		expect(wrapper.find('[data-folded]').exists()).toBe(false);
 		expect(wrapper.find('[data-delta]').attributes('title')).toBe(V4.delta.since.generated);
@@ -1506,6 +1506,257 @@ describe('Evidence (R10.30, R10.31)', () => {
 		serve(files());
 		const wrapper = await open('#r-rep2/evidence/home/desktop/content');
 		expect(wrapper.find('[data-state=not-built]').text()).toContain('Content evidence');
+		wrapper.unmount();
+	});
+	const RUN = (n) => `2026-12-18T10-00-0${n}-000Z-1-abcdef0`;
+	const store = (count, change = () => {}) => {
+		const rows = Array.from({ length: count }, (_, i) => RUN(count - i));
+		const report = structuredClone(V4);
+		change(report);
+		return { 'index.json': { ...INDEX, reports: rows.map((id) => ({ ...INDEX.reports[0], id, path: `reports/${id}/report.json` })) }, ...Object.fromEntries(rows.map((id) => [`reports/${id}/report.json`, report])) };
+	};
+	it('keeps the focus in the page when the link that acted goes away (R10.29)', async () => {
+		serve(store(2, (report) => {
+			const about = structuredClone(report.entries[0]);
+			report.entries.push(Object.assign(about, { id: 'about', title: 'About' }));
+			report.findings = ['home', 'about'].map((targetId) => ({ id: `${targetId}-s`, targetId, viewportId: 'desktop', artifact: 'screenshot', message: 'Different.' }));
+		}));
+		const wrapper = await open(`#r-${RUN(1)}/evidence/home/desktop/screenshot`);
+		const cell = wrapper.find('[data-where-row=about] a').element;
+		cell.focus();
+		cell.click();
+		await flushPromises();
+		expect(wrapper.find('h1').text()).toBe('About');
+		expect(cell.isConnected).toBe(false);
+		expect(document.activeElement).toBe(wrapper.find('h1').element);
+		// The same for a mark of a report that is not read yet.
+		const mark = wrapper.findAll('[data-cell-history] a[data-mark]').find((row) => row.attributes('href')?.startsWith(`#r-${RUN(2)}/`)).element;
+		mark.focus();
+		mark.click();
+		await vi.waitFor(() => expect(document.activeElement).toBe(wrapper.find('h1').element));
+		expect(window.location.hash).toContain(RUN(2));
+		wrapper.unmount();
+	});
+	it('puts the focus on the title of a report that cannot be read (R10.29)', async () => {
+		const timers = vi.spyOn(window, 'setInterval');
+		const files = store(2);
+		serve({ ...files, [`reports/${RUN(2)}/report.json`]: '{' });
+		const wrapper = await open(`#r-${RUN(1)}/evidence/home/desktop/screenshot`);
+		await vi.waitFor(() => expect(wrapper.find('[data-where-row=home]').exists()).toBe(true));
+		// The history gives no link to a report that it cannot read, so a mark of the strip gets one here.
+		wrapper.findComponent({ name: 'RunStrip' }).vm.$emit('follow', { href: `#r-${RUN(2)}/evidence/home/desktop/screenshot` }, new MouseEvent('click', { cancelable: true }));
+		await vi.waitFor(() => expect(wrapper.find('[data-state=error] h1').exists()).toBe(true));
+		await vi.waitFor(() => expect(document.activeElement).toBe(wrapper.find('[data-state=error] h1').element));
+		// The next index read reads the report again, and the title goes away with the focus.
+		serve(files);
+		await timers.mock.calls.find(([, ms]) => ms === 30000)[0]();
+		await vi.waitFor(() => expect(document.activeElement).toBe(wrapper.find('h1').element));
+		expect(wrapper.find('h1').text()).toBe('Home');
+		wrapper.unmount();
+	});
+	it('waits with the run strip until the walk of the history ends (R10.66)', async () => {
+		serve(store(2));
+		const base = fetch, held = [];
+		vi.stubGlobal('fetch', vi.fn((path, options) => (String(path).includes(RUN(2)) ? new Promise((done) => { held.push(() => done(base(path, options))); }) : base(path, options))));
+		const wrapper = await open(`#r-${RUN(1)}/evidence/home/desktop/screenshot`);
+		await vi.waitFor(() => { expect(held.length).toBeGreaterThan(0); expect(wrapper.find('[data-cell-history]').exists()).toBe(true); });
+		await flushPromises();
+		expect(wrapper.find('[data-history-loading]').exists()).toBe(true);
+		expect(wrapper.find('[data-cell-history] [data-mark]').exists()).toBe(false);
+		for (const answer of held) answer();
+		await vi.waitFor(() => expect(wrapper.findAll('[data-cell-history] [data-mark]')).toHaveLength(2));
+		wrapper.unmount();
+	});
+	it('waits with the run strip of a report that only the running walk holds (R10.66)', async () => {
+		const timers = vi.spyOn(window, 'setInterval');
+		const all = store(3), index = all['index.json'];
+		serve({ ...all, 'index.json': { ...index, reports: index.reports.filter((row) => row.id !== RUN(3)) } });
+		const wrapper = await open(`#r-${RUN(1)}/evidence/home/desktop/screenshot`);
+		const marks = () => wrapper.findAll('[data-cell-history] [data-mark]').length;
+		await vi.waitFor(() => expect(marks()).toBe(2));
+		serve(all);
+		const base = fetch, held = [];
+		vi.stubGlobal('fetch', vi.fn((path, options) => (String(path).includes(RUN(3)) && !held.length ? new Promise((done) => { held.push(() => done(base(path, options))); }) : base(path, options))));
+		await timers.mock.calls.find(([, ms]) => ms === 30000)[0]();
+		await vi.waitFor(() => expect(held).toHaveLength(1));
+		expect(marks(), 'the strip of a report of the last walk stays').toBe(2);
+		window.location.hash = `#r-${RUN(3)}/evidence/home/desktop/screenshot`;
+		window.dispatchEvent(new Event('hashchange'));
+		await vi.waitFor(() => expect(wrapper.find('[data-history-loading]').exists()).toBe(true));
+		expect(marks()).toBe(0);
+		held[0]();
+		await vi.waitFor(() => expect(marks()).toBe(3));
+		wrapper.unmount();
+	});
+	it('shows the decision group, the run strip and where the check fails for an unexplained result (R10.33, R10.40, R10.66)', async () => {
+		serve(store(2));
+		const wrapper = await open(`#r-${RUN(1)}/evidence/home/desktop/screenshot`);
+		await new Promise((done) => setTimeout(done, 0));
+		await flushPromises();
+		expect(wrapper.find('[data-decide-item]').text()).toBe('Home · desktop · Visual');
+		expect(wrapper.findAll('[data-cell-history] [data-mark]').map((mark) => mark.attributes('data-current'))).toEqual(['true', undefined]);
+		expect(wrapper.find('[data-strip-note]').text()).toBe('This report is mark 1 of 2.');
+		expect(wrapper.find('[data-where-row=home]').attributes('aria-current')).toBe('true');
+		expect(wrapper.find('[data-where-counts]').text()).toBe('1 failing · 0 explained · 0 matching · 0 unmeasured');
+		expect(wrapper.find('[data-where] [data-nothing-to-compare]').text()).toMatch(/^Not in this report:/);
+		vi.stubGlobal('navigator', { clipboard: { writeText: vi.fn(async () => {}) } });
+		const press = () => document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: '2', bubbles: true, cancelable: true }));
+		wrapper.find('[data-tab=screenshot]').element.focus();
+		press();
+		await flushPromises();
+		expect(wrapper.find('[data-collected-empty]').exists(), 'a key outside Decide does nothing (R10.29)').toBe(true);
+		wrapper.find('[data-decisions]').element.focus();
+		press();
+		await flushPromises();
+		expect(wrapper.find('[data-collected-count]').text()).toBe('1 link');
+		expect(wrapper.find('[data-copy-status]').text()).not.toBe('');
+		// The status belongs to the report that it was copied from.
+		window.location.hash = `#r-${RUN(2)}/evidence/home/desktop/screenshot`;
+		await new Promise((done) => setTimeout(done, 0));
+		await flushPromises();
+		expect(wrapper.find('[data-copy-status]').text()).toBe('');
+		wrapper.unmount();
+	});
+	it('keeps the capture warnings of the cell when a result of the whole item is in focus (R5.11)', async () => {
+		serve(store(1, (report) => {
+			const home = report.entries.find((entry) => entry.id === 'home');
+			home.kind = 'component';
+			home.viewports[0].warnings = { a: [{ code: 'LAZY_IMAGES_NOT_SWEPT', count: 7 }], b: [] };
+			report.checks = { ...report.checks, tidy: { basis: 'absolute', layer: 'package', title: 'Tidy' } };
+			report.findings = [{ id: 'home-lint', targetId: 'home', artifact: 'lint', checkId: 'tidy', runId: report.runs[1].id, layer: 'package', severity: 'warning', message: 'No label', location: { file: 'a.js', line: 1 } }];
+		}));
+		const wrapper = await open(`#r-${RUN(1)}/evidence/home/desktop`);
+		expect(wrapper.find('[data-decide-item]').text()).toContain('whole item');
+		expect(wrapper.find('[data-cell-warnings]').text()).toContain('LAZY_IMAGES_NOT_SWEPT (7)');
+		wrapper.unmount();
+	});
+	it('puts a result without a tab in focus, and starts again at another cell (R10.30)', async () => {
+		serve(store(1, (report) => {
+			// The content result has no finding here, so it needs no decision.
+			report.findings = report.findings.filter((finding) => finding.artifact !== 'content');
+			report.findings.push({ id: 'home-a11y', targetId: 'home', viewportId: 'desktop', artifact: 'a11y', checkId: 'heading-outline', runId: report.runs[1].id, layer: 'package', severity: 'warning', message: 'No label' });
+		}));
+		const wrapper = await open(`#r-${RUN(1)}/evidence/home/desktop/screenshot`);
+		expect(wrapper.findAll('[data-result][aria-current=true]').map((el) => el.attributes('data-result'))).toEqual(['screenshot']);
+		expect(wrapper.findAll('[data-results] .tk-dot').length).toBe(wrapper.findAll('[data-result]').length);
+		// The hash names the result, so the same link opens the same decision in a new window (R10.26).
+		window.location.hash = wrapper.find('[data-result=a11y]').attributes('href');
+		await new Promise((done) => setTimeout(done, 0));
+		await flushPromises();
+		expect(window.location.hash).toBe(`#r-${RUN(1)}/evidence/home/desktop//home-a11y`);
+		expect(wrapper.find('[data-decide-item]').text()).toContain('Accessibility');
+		expect(wrapper.find('[data-where-sentence]').text()).toContain('heading-outline');
+		expect(wrapper.find('[data-no-tab-note]').exists()).toBe(true);
+		const go = async (hash) => {
+			window.location.hash = hash;
+			await new Promise((done) => setTimeout(done, 0));
+			await flushPromises();
+		};
+		// Another image mode of the same place never moves the decision to another result (R10.29).
+		const mode = wrapper.findAll('[data-modes] a, [data-mode]').map((el) => el.attributes('href')).find((href) => href?.endsWith('?mode=difference'));
+		expect(mode).toBe(`#r-${RUN(1)}/evidence/home/desktop//home-a11y?mode=difference`);
+		await go(mode);
+		expect(wrapper.find('[data-decide-item]').text()).toContain('Accessibility');
+		await go(`#r-${RUN(1)}/evidence/home/desktop//home-a11y`);
+		expect(wrapper.find('[data-decide-item]').text()).toContain('Accessibility');
+		expect(wrapper.find('[data-notice]').exists()).toBe(false);
+		await go(`#r-${RUN(1)}/evidence/home/desktop/screenshot?mode=slider`);
+		// The other result keeps the mode, and here the page needs no word on the evidence that opens.
+		expect(wrapper.findAll('[data-result]')[1].attributes('href')).toMatch(/\?mode=slider$/);
+		expect(wrapper.find('[data-results-note]').text()).not.toContain('opens its item');
+		// This link names Visual, so Visual opens, as in a new window.
+		expect(wrapper.find('[data-decide-item]').text()).toContain('Visual');
+		await go(`#r-${RUN(1)}/evidence/home/desktop/screenshot`);
+		expect(wrapper.find('[data-decide-item]').text()).toContain('Visual');
+		window.location.hash = `#r-${RUN(1)}/evidence/home/desktop/content`;
+		await new Promise((done) => setTimeout(done, 0));
+		await flushPromises();
+		expect(wrapper.find('[data-result=content]').attributes('aria-current')).toBe('true');
+		expect(wrapper.find('[data-no-decision]').text()).toContain('Only an unexplained result needs a decision.');
+		expect(wrapper.find('[data-results-note]').text()).toContain('opens its item with the Visual evidence.');
+		wrapper.unmount();
+	});
+	it('keeps a result that no link can name in focus from a run mark, and in the history (R10.66, R10.26)', async () => {
+		const files = store(2);
+		const a11y = { state: 'complete', scope: { checks: ['heading-outline'] }, evidence: { src: 'runs/b/a11y/x.json', tool: 'test-kit', version: '1', settingsHash: `sha256:${'a'.repeat(64)}` }, result: { violations: false, checks: 1 } };
+		const matching = structuredClone(files[`reports/${RUN(1)}/report.json`]);
+		matching.entries[0].viewports[0].artifacts.a11y = a11y;
+		const failing = structuredClone(matching);
+		failing.entries[0].viewports[0].artifacts.a11y.result.violations = true;
+		failing.findings.push({ id: 'home-a11y', targetId: 'home', viewportId: 'desktop', artifact: 'a11y', checkId: 'heading-outline', runId: failing.runs[1].id, layer: 'package', severity: 'warning', message: 'No label' });
+		serve({ ...files, [`reports/${RUN(1)}/report.json`]: matching, [`reports/${RUN(2)}/report.json`]: failing });
+		const wrapper = await open(`#r-${RUN(2)}/evidence/home/desktop//home-a11y`);
+		const settle = async () => { await new Promise((done) => setTimeout(done, 20)); await flushPromises(); };
+		await settle();
+		const focus = () => wrapper.findAll('[data-result]').filter((el) => [el.attributes('aria-current'), el.attributes('aria-pressed')].includes('true')).map((el) => el.attributes('data-result'));
+		expect(focus()).toEqual(['a11y']);
+		wrapper.find('[data-cell-history] [data-strip] a').element.click();
+		await settle();
+		expect(window.location.hash).toBe(`#r-${RUN(1)}/evidence/home/desktop`);
+		expect(focus(), 'the mark opens its own scope').toEqual(['a11y']);
+		await wrapper.find('[data-result=screenshot]').trigger('click');
+		await settle();
+		expect(focus()).toEqual(['screenshot']);
+		await wrapper.find('[data-result=a11y]').trigger('click');
+		expect(focus()).toEqual(['a11y']);
+		window.history.back();
+		await settle();
+		expect(focus()).toEqual(['screenshot']);
+		window.history.forward();
+		await settle();
+		expect(focus()).toEqual(['a11y']);
+		// The link of the type in view is the link of the page: the click takes over, but not for a new window.
+		const click = async (selector, more = {}) => { const event = new MouseEvent('click', { bubbles: true, cancelable: true, ...more }); wrapper.find(selector).element.dispatchEvent(event); await settle(); return event; };
+		window.location.hash = `#r-${RUN(1)}/evidence/home/desktop/screenshot`;
+		await settle();
+		await wrapper.find('[data-result=a11y]').trigger('click');
+		await click('[data-mode-link=difference]');
+		expect(focus(), 'an image mode keeps the result').toEqual(['a11y']);
+		await click('[data-mode-link=side-by-side]');
+		await click('[data-tab=screenshot]', { ctrlKey: true });
+		expect(focus(), 'a new window leaves this page alone').toEqual(['a11y']);
+		expect((await click('[data-tab=screenshot]')).defaultPrevented).toBe(true);
+		expect(focus()).toEqual(['screenshot']);
+		// The viewport and the header path also have the link of the page.
+		for (const own of ['[data-viewport=desktop]', '[data-path] a[aria-current]']) {
+			await wrapper.find('[data-result=a11y]').trigger('click');
+			await click(own, { metaKey: true });
+			expect(focus(), own).toEqual(['a11y']);
+			await click(own);
+			expect(focus(), own).toEqual(['screenshot']);
+		}
+		// A second link in the same instant wins, and the result of the first one does not follow it.
+		window.location.hash = `#r-${RUN(2)}/evidence/home/desktop/screenshot`;
+		await settle();
+		wrapper.find('a[data-result=a11y]').element.click();
+		const other = wrapper.find('[data-tab]:not([aria-current])');
+		const { tab, href } = { tab: other.attributes('data-tab'), href: other.attributes('href') };
+		other.element.click();
+		await vi.waitFor(() => expect([window.location.hash, focus()]).toEqual([href, [tab]]));
+		// Two clicks on one link in the same instant add one history entry.
+		window.location.hash = `#r-${RUN(2)}/evidence/home/desktop/screenshot`;
+		await settle();
+		const twice = wrapper.find('a[data-result=a11y]').element;
+		twice.click();
+		twice.click();
+		await settle();
+		expect(focus()).toEqual(['a11y']);
+		window.history.back();
+		await settle();
+		expect([window.location.hash, focus()]).toEqual([`#r-${RUN(2)}/evidence/home/desktop/screenshot`, ['screenshot']]);
+		// The same for each result of the list: here the page has the link of a finding without a tab.
+		window.location.hash = `#r-${RUN(2)}/evidence/home/desktop//home-a11y`;
+		await settle();
+		await wrapper.find('button[data-result=lint]').trigger('click');
+		expect(focus()).toEqual(['lint']);
+		expect((await click('a[data-result=a11y]')).defaultPrevented).toBe(true);
+		expect(focus()).toEqual(['a11y']);
+		wrapper.unmount();
+	});
+	it('says that the run strip needs the store next to an adjacent report.json (R10.60)', async () => {
+		serve({ 'report.json': V4 });
+		const wrapper = await open('#evidence/home/desktop');
+		expect(wrapper.find('[data-needs-store]').exists()).toBe(true);
 		wrapper.unmount();
 	});
 	it('names a viewport the item does not have and opens its first viewport', async () => {

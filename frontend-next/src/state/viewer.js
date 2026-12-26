@@ -18,13 +18,15 @@ export function screenOf(hash, options) {
 // The key in `state.reports` of the report that the run watch checked for a run. A report id holds no colon (validId).
 export const runReportKey = (runId) => `run:${runId}`;
 
-export function createViewer({ storage, hash = '', adjacent = false, narrow = false } = {}) {
+export function createViewer({ storage, hash = '', result = null, adjacent = false, narrow = false } = {}) {
 	const route = parseRoute(hash, { adjacent });
 	const state = reactive({
 		// PRODUCT.md, WCAG 2.1.4: the single-key shortcuts can be turned off; the choice is a view setting.
 		theme: readTheme(storage), shortcuts: readShortcuts(storage), adjacent, hash, route, screen: NAV_OF[route.screen] ?? null,
 		// R10.72: the components panel of Live. R10.60: `liveUsable` is true when Live shows frames, so its comparison needs the history.
 		sidebar: readSidebar(storage, narrow), liveUsable: false,
+		// R10.26: the key of the Evidence result that the history entry of the page names, for a result that no link can name.
+		result,
 		// R10.23: 'loading', then 'report' (adjacent report.json), 'index', 'none' (No data) or 'error'.
 		source: 'loading', sourceError: null, refreshError: null, index: null, report: null,
 		// R10.24: the progress of the runs the viewer follows, by run id: { status: 'loading' | 'ready' | 'none',
@@ -70,7 +72,10 @@ export function createViewer({ storage, hash = '', adjacent = false, narrow = fa
 			const same = (entry) => entry.label === value.label && entry.lines.join('\n') === value.lines.join('\n');
 			if (value && Array.isArray(value.lines) && value.lines.length && !state.collected.some(same)) state.collected = [...state.collected, value];
 		} else if (action === 'hash') {
-			setRoute(value);
+			// The address and the result of its history entry change together, so no screen sees the one without the other.
+			const { hash: to, result: key = null } = typeof value === 'string' ? { hash: value } : value;
+			state.result = typeof key === 'string' ? key : null;
+			setRoute(to);
 		} else if (action === 'refresh') {
 			// R10.25: a read again of index.json. A failure keeps the last list and is a notice.
 			const parsed = value?.source === 'index' ? parseIndex(value.data) : null;

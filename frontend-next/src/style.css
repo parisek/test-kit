@@ -350,11 +350,23 @@ button.tk-tab[aria-selected=true] { color: var(--ui-text); border-bottom-color: 
 .tk-exceptions .tk-exception h2 { margin: 0; font-size: 0.9375rem; }
 .tk-exception-button { position: relative; min-height: 2rem; padding: 0; border: 0; background: none; color: var(--ui-text); font: inherit; font-weight: 600; text-align: left; text-decoration: underline; overflow-wrap: anywhere; cursor: pointer; }
 .tk-exception-detail { flex-basis: 100%; min-width: 0; padding-left: 16px; }
-.tk-exceptions h3 { margin: 16px 0 8px; font-size: 0.9375rem; font-weight: 600; }
+.tk-exceptions h3, .tk-where h3 { margin: 16px 0 8px; font-size: 0.9375rem; font-weight: 600; }
 .tk-place[aria-current=true] > span:first-child { font-weight: 600; }
 /* The line of a term and of its value keep one baseline. */
-.tk-exceptions .tk-facts { align-items: baseline; margin: 8px 0; }
-.tk-exceptions .tk-facts dd p { margin: 0 0 4px; }
+.tk-exceptions .tk-facts, .tk-where .tk-facts { align-items: baseline; margin: 8px 0; }
+.tk-exceptions .tk-facts dd p, .tk-where .tk-facts dd p { margin: 0 0 4px; }
 .tk-exceptions [data-newness] { margin-bottom: 16px; }
+/* Evidence (R10.30, R10.33): the parts under the evidence, and the mark of the shown report in the run strip. */
+.tk-evidence section > h2 { margin: 24px 0 8px; font-size: 1.125rem; font-weight: 600; line-height: 1.3; }
+.tk-evidence .tk-context > section:first-child > h2 { margin-top: 0; }
+.tk-evidence [data-results] { margin: 16px 0 8px; }
+.tk-where .tk-table-box { margin: 8px 0; }
+/* A cell link has the height of a control, so the item name centers on it. */
+.tk-where .tk-atlas th, .tk-where .tk-atlas td { vertical-align: middle; }
+.tk-where tr[aria-current=true] th { font-weight: 600; }
+/* A border, so the focus outline of the mark stays visible. */
+.tk-strip-mark[data-current=true] { border: 2px solid var(--ui-text); }
+/* The hit area starts inside the border, so it is 2 px wider on each side (R10.28). */
+@media (pointer: coarse) { a.tk-strip-mark[data-current=true]::after { top: -2px; bottom: -2px; left: calc(-0.875rem - 2px); right: calc(-0.875rem - 2px); } }
 .tk-near { margin: 24px 0 0; }
 .tk-near summary { min-height: 2.75rem; padding: 8px 0; font-weight: 600; cursor: pointer; }

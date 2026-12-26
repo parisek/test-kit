@@ -7,7 +7,7 @@
 // the group opens in a sheet instead (R10.45). Report data is untrusted: only text nodes,
 // and links built by buildRoute.
 import { computed, inject, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
-import { changeWord, deltaLine, evidenceRoute, fixedSince, placeText, runItems, runSentenceParts } from '../state/decide-model.js';
+import { changeWord, deltaLine, evidenceHref, fixedSince, placeText, runItems, runSentenceParts } from '../state/decide-model.js';
 import { singleKey } from '../state/keys.js';
 import { headerLine } from '../../../src/report/scope.js';
 import { buildRoute } from '../state/route.js';
@@ -56,7 +56,7 @@ const title = computed(() => report.value?.meta?.title ?? 'Finished run');
 const scopeText = computed(() => (report.value ? headerLine(report.value) : null));
 const sinceIso = computed(() => (typeof report.value?.delta?.since?.generated === 'string' ? report.value.delta.since.generated : undefined));
 const targetTitle = (targetId) => titleOf(report.value?.entries?.find((target) => target.id === targetId)) || targetId;
-const evidence = (item) => buildRoute(evidenceRoute(item, props.route.reportId), { adjacent: props.adjacent }) ?? null;
+const evidence = (item) => evidenceHref(item, props.route.reportId, { report: report.value, adjacent: props.adjacent });
 const exceptions = computed(() => buildRoute({ screen: 'exceptions', reportId: props.route.reportId }, { adjacent: props.adjacent }));
 const keyOf = (item) => `${item.targetId}\u0000${item.viewportId ?? ''}\u0000${item.artifact}`;
 
