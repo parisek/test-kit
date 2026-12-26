@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { adaptReport } from '../../../src/report/model.js';
-import { comparisonLine, comparisonOf, componentsPanel } from './live-model.js';
+import { comparisonGaps, comparisonLine, comparisonOf, componentsPanel } from './live-model.js';
 
 const ID = (n) => `2026-12-18T10-00-${String(n).padStart(2, '0')}-000Z-1-abcdef0`;
 const fixture = () => JSON.parse(readFileSync(resolve(process.cwd(), '../tests/fixtures/reports/v4.json'), 'utf8'));
@@ -30,6 +30,25 @@ describe('the comparison report of the Live page (R10.73)', () => {
 		expect(comparisonOf({ history: [{ reportId: ID(1), report: report() }] }, 'home', 'mobile')).toBe(null);
 		expect(comparisonOf({ history: [{ reportId: ID(1), gap: true }] }, 'home', 'desktop')).toBe(null);
 		expect(comparisonLine(null)).toBe(null);
+	});
+});
+
+describe('the reports that the comparison line does not know (R10.60, R10.73)', () => {
+	const gap = (n) => ({ reportId: ID(n), gap: true });
+	const walk = (history, reportsOmitted = 0) => ({ history, reportsOmitted });
+	const text = (value) => comparisonGaps(value, comparisonOf(value, 'home', 'desktop'));
+	it('counts only the newer gaps when a report holds the cell', () => {
+		const held = { reportId: ID(2), report: report() };
+		expect(text(walk([held, gap(1)], 3))).toBe(null);
+		expect(text(walk([gap(3), held, gap(1)]))).toBe('1 newer report could not be read.');
+		expect(text(walk([gap(4), gap(3), held]))).toBe('2 newer reports could not be read.');
+	});
+	it('counts every gap and every omitted report when no report holds the cell', () => {
+		expect(text(walk([]))).toBe(null);
+		expect(comparisonGaps(null, null)).toBe(null);
+		expect(text(walk([gap(1)]))).toBe('1 report could not be read.');
+		expect(text(walk([gap(2), gap(1)], 1))).toBe('2 reports could not be read. 1 older report was not read: the history reads at most 64 MiB of reports.');
+		expect(text(walk([], 4))).toBe('4 older reports were not read: the history reads at most 64 MiB of reports.');
 	});
 });
 

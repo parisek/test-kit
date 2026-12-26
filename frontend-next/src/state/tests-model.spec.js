@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { cellView, historyItems, readHistory, testsView, timeText, unreadNewer } from './tests-model.js';
+import { cellView, historyItems, historyKey, readHistory, runningHistory, testsView, timeText, unreadNewer } from './tests-model.js';
 
 const ID = (n) => `2026-12-18T10-00-${String(n).padStart(2, '0')}-000Z-1-abcdef0`;
 const HASH = 'sha256:' + 'a'.repeat(64);
@@ -25,6 +25,44 @@ describe('Tests atlas model (R10.60 to R10.63)', () => {
 		expect(historyItems({ reports: [{ id: ID(2), available: true }, { id: ID(1), available: false }] })).toEqual([
 			{ id: ID(2), path: `reports/${ID(2)}/report.json` }, { id: ID(1), path: null },
 		]);
+	});
+	it('shows a running walk with the reports of the last walk that this walk still reads (R10.60, R10.73)', () => {
+		const rows = (from, to) => { const list = []; for (let n = from; n >= to; n--) list.push({ id: ID(n), available: n !== 9 }); return { reports: list }; };
+		const running = (index, history, before) => runningHistory({ key: historyKey(index), history, last: before });
+		const last = { history: Array.from({ length: 10 }, (_, at) => item(11 - at, report())) };
+		const idsOf = (value) => value?.history.map((one) => one.reportId) ?? null;
+		// Report 12 is new, so report 2 left the 10 newest. Report 9 has no file now. The walk found report 11 to be a gap.
+		const part = [item(12, report()), { reportId: ID(11), gap: true }];
+		const shown = running(rows(12, 1), part, last);
+		expect(idsOf(shown)).toEqual([12, 11, 10, 9, 8, 7, 6, 5, 4, 3].map(ID));
+		expect(shown.history.filter((one) => one.gap).map((one) => one.reportId)).toEqual([ID(11), ID(9)]);
+		expect(shown.history[2].report).toBe(last.history[1].report);
+		expect(idsOf(running(rows(12, 1), [], last))).toEqual([11, 10, 9, 8, 7, 6, 5, 4, 3].map(ID));
+		expect(running(rows(12, 1), [], null).history).toEqual([{ reportId: ID(9), gap: true }]);
+		expect(running(rows(8, 1), [], null)).toBe(null);
+		expect(running(rows(30, 21), [], last)).toBe(null);
+		// A report that the last walk could not read stays a gap. A report that had no file then, and has one now, waits.
+		const gaps = { key: historyKey(rows(9, 8)), history: [{ reportId: ID(9), gap: true }, { reportId: ID(8), gap: true }] };
+		expect(idsOf(running({ reports: [{ id: ID(9), available: true }, { id: ID(8), available: true }] }, [], gaps))).toEqual([ID(8)]);
+	});
+	it('stops a running walk at the known bytes, as the walk does (R10.60, R10.73)', () => {
+		const sized = (n, bytes) => ({ ...item(n, report()), bytes });
+		const ids = [6, 5, 4, 3, 2, 1];
+		const key = historyKey({ reports: ids.map((n) => ({ id: ID(n), available: true })) });
+		const last = { key, history: [sized(4, 20), sized(3, 1), { reportId: ID(2), gap: true, bytes: 9 }, sized(1, 1)] };
+		const idsOf = (part, before = last) => runningHistory({ key, history: part, last: before }, { maxBytes: 64 })?.history.map((one) => one.reportId);
+		// Report 5 is not read yet, so its size is not known.
+		expect(idsOf([sized(6, 30)])).toEqual([6, 4, 3, 2, 1].map(ID));
+		// 30 + 20 + 1 + 9 + 5 passes the bound at the last report. With 45 the comparison report 4 does not fit, and the walk ends there.
+		expect(idsOf([sized(6, 30)], { ...last, history: [...last.history.slice(0, 3), sized(1, 5)] })).toEqual([6, 4, 3, 2].map(ID));
+		expect(idsOf([sized(6, 45)])).toEqual([ID(6)]);
+		expect(idsOf([{ reportId: ID(6), gap: true, bytes: 45 }])).toEqual([ID(6)]);
+	});
+	it('keeps the size of each report and gap of the walk (R10.60)', async () => {
+		const good = JSON.stringify({ schemaVersion: 1 });
+		const index = { reports: [ID(2), ID(1)].map((id) => ({ id, available: true })) };
+		const result = await readHistory(index, async (path) => (path.includes(ID(2)) ? { status: 200, text: '{' } : { status: 404, text: good }));
+		expect(result.history).toEqual([{ reportId: ID(2), gap: true, bytes: 1 }, { reportId: ID(1), gap: true, bytes: good.length }]);
 	});
 	it('reads the history through fetch, keeps a gap in place and caches each report', async () => {
 		const files = { [`reports/${ID(3)}/report.json`]: JSON.stringify({ schemaVersion: 4 }), [`reports/${ID(2)}/report.json`]: '{' };

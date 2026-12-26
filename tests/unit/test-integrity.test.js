@@ -1,7 +1,12 @@
 // The test-integrity check fails a pull request that weakens the tests (issue #486, roadmap #5 milestone 1.7).
-// Pure functions only: no git, no file system.
+// Pure functions, the text of the workflow, and runs of the script in a small git repository and through a symbolic link.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { execFileSync, spawnSync } from 'node:child_process';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { isTestFile, findWeakening, countTests, addedTestLines, removedTestFiles, removedTestFilesZ, evaluate, APPROVAL_LABEL } from '../../scripts/process/check-test-integrity.mjs';
 
 test('isTestFile knows unit tests and integration checks', () => {
@@ -131,6 +136,18 @@ test('removedTestFilesZ reads NUL separated name-status output', () => {
 	assert.deepEqual(removedTestFilesZ(output), ['tests/unit/gone one.test.js', 'tests/unit/a.test.js']);
 });
 
+test('an integration check that gets a name which integration-checks.mjs does not find counts as removed', () => {
+	const check = 'tests/integration/check-a.mjs';
+	for (const [to, removed] of [
+		['tests/integration/check-b.mjs', []], ['tests/integration/check-a.test.mjs', []], ['tests/integration/a.test.mjs', [check]],
+		['tests/unit/a.test.js', [check]], ['tests/integration/sub/check-a.mjs', [check]],
+	]) {
+		assert.deepEqual(removedTestFiles(`R100\t${check}\t${to}`), removed, to);
+		assert.deepEqual(removedTestFilesZ(['R100', check, to, ''].join('\0')), removed, to);
+	}
+	assert.deepEqual(removedTestFiles(`R100\ttests/unit/a.test.js\t${check}`), []);
+});
+
 test('evaluate fails a skip, a deleted test file and a lower count', () => {
 	const skip = evaluate({ addedLines: [{ file: 'tests/unit/a.test.js', line: 4, text: "test.skip('x', () => {});" }], baseCount: 10, headCount: 10 });
 	assert.equal(skip.ok, false);
@@ -152,4 +169,60 @@ test('the owner label allows a weaker test set and still lists the findings', ()
 	assert.equal(result.approved, true);
 	assert.equal(result.findings.length, 2);
 	assert.equal(evaluate({ baseCount: 1, headCount: 0, labels: ['test-change-approved-not'] }).ok, false);
+});
+
+test('the workflow checks the head commit itself and runs again for a new base', () => {
+	const workflow = readFileSync(new URL('../../.github/workflows/test-integrity.yml', import.meta.url), 'utf8');
+	// A label that changes after the merge starts a run whose default checkout is the squash commit of main. It does not hold
+	// the head, and `git` failed with "Not a valid commit name".
+	assert.match(workflow, /^ {10}ref: \$\{\{ github\.event\.pull_request\.head\.sha \}\}\n {10}fetch-depth: 0$/m);
+	assert.match(workflow, /^ {10}git cat-file -e "\$BASE_SHA\^\{commit\}" 2>\/dev\/null \|\| git fetch --quiet origin "\$BASE_SHA"\n[^]*git show "\$BASE_SHA:/m);
+	const types = /^ {4}types: \[(.+)\]$/m.exec(workflow)[1].split(', ');
+	assert.deepEqual(types.sort(), ['edited', 'labeled', 'opened', 'reopened', 'synchronize', 'unlabeled']);
+	// Node is ready before the files of the pull request arrive, so nothing in them can take part in the setup.
+	assert.deepEqual([...workflow.matchAll(/uses: actions\/([a-z-]+)@/g)].map((m) => m[1]), ['setup-node', 'checkout']);
+});
+
+const hasGit = spawnSync('git', ['--version']).status === 0;
+test('a .gitattributes file or a git setting cannot hide an added skip', { skip: hasGit ? false : 'needs git' }, (t) => {
+	const dir = mkdtempSync(join(tmpdir(), 'test-integrity-'));
+	t.after(() => rmSync(dir, { recursive: true, force: true }));
+	// Without the environment of the caller: GIT_DIR of a hook or a rebase would lead git to the real repository.
+	const options = { cwd: dir, encoding: 'utf8', env: { PATH: process.env.PATH, HOME: dir, GIT_CONFIG_NOSYSTEM: '1' } };
+	const git = (...args) => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.com', ...args], options).trim();
+	const commit = (files) => {
+		for (const [path, text] of Object.entries(files)) {
+			mkdirSync(dirname(join(dir, path)), { recursive: true });
+			writeFileSync(join(dir, path), text);
+		}
+		git('add', '-A');
+		git('commit', '-q', '-m', 'x');
+		return git('rev-parse', 'HEAD');
+	};
+	const script = fileURLToPath(new URL('../../scripts/process/check-test-integrity.mjs', import.meta.url));
+	const check = (base, head) => spawnSync(process.execPath, [script, '--base', base, '--head', head], options);
+	git('init', '-q');
+	const base = commit({ 'tests/unit/a.test.js': "test('a', () => {});\n" });
+	const same = commit({ '.gitattributes': '*.test.js -diff\n' });
+	assert.equal(check(base, same).status, 0);
+	const head = commit({ 'tests/unit/a.test.js': "test.skip('a', () => {});\n" });
+	const plain = commit({ '.gitattributes': '' });
+	const converted = commit({ '.gitattributes': '*.test.js diff=x\n' });
+	for (const [tip, setting] of [[head, ''], [plain, '[diff]\n\texternal = true'], [plain, '[diff]\n\tnoprefix = true'], [converted, '[diff "x"]\n\ttextconv = true']]) {
+		git('checkout', '-q', tip);
+		writeFileSync(join(dir, '.gitconfig'), setting);
+		const { status, stdout } = check(base, tip);
+		assert.equal(status, 1, setting);
+		assert.match(stdout, /a\.test\.js:1 adds skip/);
+	}
+});
+
+test('the script checks also when its path holds a symbolic link', (t) => {
+	// The temporary folder of macOS is such a path. The script did nothing there and passed.
+	const dir = mkdtempSync(join(tmpdir(), 'test-integrity-'));
+	t.after(() => rmSync(dir, { recursive: true, force: true }));
+	symlinkSync(fileURLToPath(new URL('../../scripts/process', import.meta.url)), join(dir, 'link'));
+	const { status, stderr } = spawnSync(process.execPath, [join(dir, 'link', 'check-test-integrity.mjs')], { encoding: 'utf8' });
+	assert.equal(status, 2);
+	assert.match(stderr, /^Usage: /);
 });

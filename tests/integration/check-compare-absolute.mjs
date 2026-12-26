@@ -1,4 +1,4 @@
-// Needs pngjs and pixelmatch (compareRuns loads them). No browser. The unit suite has no dependency, so this runs in the browser job.
+// Needs pngjs and pixelmatch (compareRuns loads them). No browser. The unit suite has no dependency, so this runs with the integration checks.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtemp, mkdir, writeFile, rm } from 'node:fs/promises';

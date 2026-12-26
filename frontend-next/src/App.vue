@@ -2,7 +2,7 @@
 // Wave 2.0-1 Shell (#574): the header (R10.22), the hash router (R10.26), the sources (R10.23), the states
 // (R10.27) and Runs (R10.25). The other screens follow in the next pull requests; until then they show
 // the state "not built yet". Every state change goes through the action list of state/viewer.js (R10.7).
-import { computed, markRaw, onBeforeUnmount, onMounted, provide, shallowRef, watch, watchEffect } from 'vue';
+import { computed, markRaw, onBeforeUnmount, onMounted, provide, watch, watchEffect } from 'vue';
 import IconTooltip from './components/ui/IconTooltip.vue';
 import EvidenceView from './components/EvidenceView.vue';
 import ExceptionsView from './components/ExceptionsView.vue';
@@ -19,7 +19,7 @@ import { lastFinished } from '../../src/report/atlas.js';
 import { artifactIndex } from '../../src/report/classify.js';
 import { resolveItem, targetOf } from './state/evidence-model.js';
 import { SIDECAR_LAYERS } from './state/layer-model.js';
-import { sidecarReader } from './state/sidecar.js';
+import { layerReader, sidecarReader } from './state/sidecar.js';
 import { holdsComponent } from './state/component-model.js';
 import { headerPath } from './state/header-path.js';
 import { chipText, reportCandidates, runningRunId } from './state/progress.js';
@@ -29,7 +29,7 @@ import { classifySource, loadSource } from './state/source.js';
 import { createViewer, runReportKey } from './state/viewer.js';
 import { adaptReport } from '../../src/report/model.js';
 import { inHistory } from './state/slower-model.js';
-import { historyKey as historyKeyOf, readHistory } from './state/tests-model.js';
+import { historyKey as historyKeyOf, readHistory, runningHistory } from './state/tests-model.js';
 
 const storage = (() => {
 	try {
@@ -169,12 +169,14 @@ const HISTORY_SCREENS = ['tests', 'component', 'page', 'layer', 'evidence'];
 const needsHistory = computed(() => HISTORY_SCREENS.includes(state.route.screen) || (state.route.screen === 'live' && state.liveUsable)
 	|| (['report', 'run'].includes(state.route.screen) && Boolean(state.index) && inHistory(state.index, shownReportId.value)));
 const historyKey = computed(() => (state.index ? historyKeyOf(state.index) : null));
+let historyReads = 0;
 watch(() => [needsHistory.value, historyKey.value], async ([needed, key]) => {
 	if (!needed || !state.index || state.adjacent || key === null) return;
 	if (state.history?.key === key) return;
-	dispatch('history-loading', key);
-	const result = await readHistory(state.index, get, historyCache);
-	dispatch('history-read', { key, history: result.history, reportsOmitted: result.reportsOmitted });
+	const read = ++historyReads;
+	dispatch('history-loading', { key, read });
+	const result = await readHistory(state.index, get, historyCache, (history) => dispatch('history-part', { read, history }));
+	dispatch('history-read', { read, history: result.history, reportsOmitted: result.reportsOmitted });
 }, { immediate: true });
 // R10.60: the report of the site layers: the last finished run, or the adjacent report.json. '' is the adjacent one.
 const layerReport = computed(() => {
@@ -188,19 +190,36 @@ const itemHistory = computed(() => {
 	return layerReport.value ? { status: 'ready', history: [layerReport.value], reportsOmitted: 0 } : null;
 });
 // R10.81, R10.82: the sidecars of a layer, read once for a report, when the person opens the layer or its column.
-async function readLayer(layer) {
+// The files that were read stay here, by layer, for a second read of the same report.
+let readSidecars = { reportId: null };
+let layerReads = 0;
+async function readLayer(layer, again = false) {
 	const source = layerReport.value;
 	if (!source || !SIDECAR_LAYERS.includes(layer)) return;
 	const { reportId, report } = source;
-	if (state.layers?.reportId === reportId && state.layers[layer]) return;
-	dispatch('layer-loading', { reportId, layer });
+	const last = state.layers?.reportId === reportId ? state.layers[layer] : null;
+	// A layer with a failed read is read again only when the person opens it again (`again`), never on a new index.
+	if (last && !(again && last.status === 'ready' && last.failed)) return;
+	const read = ++layerReads;
+	dispatch('layer-loading', { reportId, layer, read });
 	// R10.81: a contrast sidecar is read only from a report that the index of the store viewer passed. Nothing checked an
 	// adjacent report.json, so the page asks for none and says that the data is not served.
-	if (state.adjacent && layer === 'contrast') { dispatch('layer-read', { reportId, layer, values: new Map() }); return; }
+	if (state.adjacent && layer === 'contrast') { dispatch('layer-read', { layer, read, values: new Map() }); return; }
 	const base = new URL(reportId === '' ? 'report.json' : `reports/${reportId}/report.json`, window.location.href).href;
-	dispatch('layer-read', { reportId, layer, values: await readLayerSidecars(report, layer, sidecarReader(base)) });
+	if (readSidecars.reportId !== reportId) readSidecars = { reportId };
+	const reader = layerReader(sidecarReader(base), readSidecars[layer] ??= new Map());
+	const values = await readLayerSidecars(report, layer, reader.read);
+	dispatch('layer-read', { layer, read, values, failed: reader.failed() });
 }
-watch(() => [state.route.screen, state.route.id, layerReport.value?.reportId], ([screen, id]) => { if (screen === 'layer') readLayer(id); }, { immediate: true });
+// True until the opened layer has its report: the history walk can still run when the person opens the layer.
+let layerOpened = false;
+// One getter for each value: a getter of a new array calls the watcher on each check of the index.
+watch([() => state.route.screen, () => state.route.id, () => layerReport.value?.reportId], ([screen, id, reportId], [screenBefore, idBefore]) => {
+	if (screen !== screenBefore || id !== idBefore) layerOpened = true;
+	if (screen !== 'layer' || reportId === undefined) return;
+	readLayer(id, layerOpened);
+	layerOpened = false;
+}, { immediate: true });
 // R10.7: a screen that changes its own address asks here. pushState and replaceState fire no hashchange, so the action
 // `hash` follows each of them.
 // R10.63: a change of filter, viewport or search replaces the history entry. R10.17 item 5: a change on Live adds one.
@@ -222,10 +241,9 @@ const adjacentReport = computed(() => {
 	try { return markRaw(adaptReport(state.report)); } catch { return null; }
 });
 // R10.27: the Live page states no comparison while the source or the history walk is read.
-// While a new index.json is read, it keeps the last walk: the line names the time of its report, and the panel keeps the focus.
-const lastWalk = shallowRef(null);
-watch(() => state.history, (history) => { if (history?.status === 'ready') lastWalk.value = history; }, { immediate: true });
-const liveHistory = computed(() => (state.history?.status === 'ready' ? state.history : lastWalk.value));
+// While a new index.json is read, it keeps the last history: the line names the time of its report, and the panel keeps the focus.
+// The walk reads the newest report first, so the first report with the shown cell is the answer before the walk ends (R10.73).
+const liveHistory = computed(() => (state.history?.status === 'ready' ? state.history : runningHistory(state.history)));
 const liveLoading = computed(() => state.source === 'loading' || Boolean(state.index && !state.adjacent && state.history?.status !== 'ready'));
 const loadedReport = computed(() => state.reports[reportKey.value]?.report ?? null);
 // R10.22: the header path of the current item, from the loaded data. Labels are text; links come from buildRoute.
