@@ -76,14 +76,15 @@ let going = null;
 const newWindow = (event) => event.ctrlKey || event.metaKey || event.shiftKey || event.altKey;
 function follow({ key, href }, event) {
 	if (newWindow(event)) return;
-	if (window.location.hash !== href) { going = { key }; return; }
+	if (window.location.hash !== href) { going = { key, href }; return; }
 	event.preventDefault();
 	pick(key);
 }
 function arrive() {
 	const move = going;
 	going = null;
-	if (!move) return false;
+	// Another link can follow in the same instant: then the page has the link of that one, and the key does not belong to it.
+	if (!move || move.href !== window.location.hash) return false;
 	record(move.key);
 	picked.value = move.key;
 	return true;
