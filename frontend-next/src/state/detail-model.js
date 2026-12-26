@@ -266,8 +266,11 @@ export function speedView(data) {
 	const weight = { metric: WEIGHT_METRIC, a: range(data.facts?.a?.weight), b: range(data.facts?.b?.weight), budget: null };
 	// A fact can come from fewer audits than the side has runs (R6.57): then the screen says from how many.
 	const runs = (side, fact) => (fact && fact.samples < data[side].settings.runs ? `from ${fact.samples} of ${count(data[side].settings.runs, 'run')}` : null);
+	// R10.21: a comparison written before 1.8 has no facts at all, which is not the same as a fact that no audit gave.
+	const missing = data.facts ? ['a', 'b'].flatMap((side) => [['weight', 'Page weight'], ['lcpElement', 'LCP element']].filter(([key]) => !data.facts[side]?.[key]).map(([, name]) => `${name} of ${side.toUpperCase()}: not measured.`))
+		: ['Page weight and LCP element: not in this report. A comparison with test-kit 1.8 or newer adds them (1.8 D10, R6.57).'];
 	return {
-		apart, metrics,
+		apart, metrics, missing,
 		settings: ['a', 'b'].map((side) => ({ side, text: settingsText(data[side]) })),
 		weight: weight.a || weight.b ? weight : null,
 		weightRuns: ['a', 'b'].map((side) => [side, runs(side, data.facts?.[side]?.weight)]).filter(([, text]) => text).map(([side, text]) => `Weight of ${side.toUpperCase()}: ${text}.`),

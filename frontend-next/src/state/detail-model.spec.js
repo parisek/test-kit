@@ -194,11 +194,13 @@ describe('Speed (R10.34, R6.9, R6.10)', () => {
 		const [a, b] = [measured([1000, 1100, 1200]), measured([1000, 1100, 1200])];
 		const plain = view(a, b);
 		expect([plain.blocked, plain.weight, plain.elements]).toEqual([[], null, []]);
+		expect(plain.missing).toEqual([expect.stringMatching(/not in this report.*D10/)]);
 		const full = view(a, b, {}, {
 			b: { settings, metrics: b.metrics, suspect: false, blocked: [{ resourceType: 'script', origin: 'https://cdn.example.com', count: 2 }], blockedOmitted: 4 },
 			facts: { a: null, b: { weight: { median: 5000, min: 4000, max: 6000, samples: 1 }, lcpElement: { selector: 'main > img', label: '', samples: 3, agree: true } } },
 		});
 		expect(full.blocked).toEqual([{ side: 'b', groups: [{ resourceType: 'script', origin: 'https://cdn.example.com', count: 2 }], omitted: 4 }]);
+		expect(full.missing).toEqual(['Page weight of A: not measured.', 'LCP element of A: not measured.']);
 		expect(full.weight).toMatchObject({ a: null, b: { median: 5000 } });
 		expect(full.weightRuns).toEqual(['Weight of B: from 1 of 3 runs.']);
 		expect(full.elements).toEqual([expect.objectContaining({ side: 'b', runs: null })]);

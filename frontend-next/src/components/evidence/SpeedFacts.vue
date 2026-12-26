@@ -27,6 +27,7 @@ const view = computed(() => speedView(props.data));
 		<p v-for="line in view.weightRuns" :key="line" class="tk-muted" data-weight-runs>{{ line }}</p>
 	</div>
 	<p v-for="row in view.elements" :key="row.side" class="tk-muted" :data-speed-element="row.side">LCP element of {{ row.side.toUpperCase() }}: <span class="tk-record">{{ row.element.selector }}</span><template v-if="row.element.label"> “{{ row.element.label }}”</template><template v-if="row.runs">, {{ row.runs }}</template><template v-if="!row.element.agree">. The runs do not agree on it</template>.</p>
+	<p v-for="line in view.missing" :key="line" class="tk-muted" data-speed-missing>{{ line }}</p>
 	<details v-if="view.blocked.length" class="tk-folded" data-speed-blocked>
 		<summary>Blocked requests</summary>
 		<p class="tk-muted">The measurement did not load these requests: their origin is not allowed, or a block path stopped them.</p>

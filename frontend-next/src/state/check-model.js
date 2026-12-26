@@ -34,7 +34,8 @@ export function absoluteLines(target, viewportId = null) {
 }
 
 /**
- * The checks of the catalog at the item (R8.6): `fired` lists each check with a finding here, with its count, and `other`
+ * The checks of the catalog at the item (R8.6): `fired` lists each check with a finding at any
+ * viewport of the item, with its count and how many of them belong to the viewport in view, and `other`
  * the absolute checks without one, or that an override switches off (R8.2). A check that no artifact here selects shows
  * only when the report selects it somewhere else, else it says nothing about this evidence.
  */
@@ -44,16 +45,18 @@ export function catalogRows(report, target, viewportId = null) {
 	const here = cells.filter((cell) => cell === target || cell.id === viewportId).flatMap(selections);
 	const onItem = new Set(cells.flatMap(selections).flatMap((index) => index.scope.checks));
 	const inReport = new Set(report.entries.flatMap((entry) => [entry, ...entry.viewports]).flatMap(selections).flatMap((index) => index.scope.checks));
-	const counts = new Map();
+	const counts = new Map(), elsewhere = new Map();
 	for (const finding of report.findings) {
-		if (finding.targetId !== target.id || (viewportId !== null && finding.viewportId != null && finding.viewportId !== viewportId)) continue;
+		if (finding.targetId !== target.id) continue;
 		counts.set(finding.checkId, (counts.get(finding.checkId) ?? 0) + 1);
+		if (viewportId !== null && finding.viewportId != null && finding.viewportId !== viewportId) elsewhere.set(finding.checkId, (elsewhere.get(finding.checkId) ?? 0) + 1);
 	}
 	const overrides = new Map();
 	for (const item of report.overrides ?? []) if (!overrides.has(item.checkId) && (!Array.isArray(item.scope?.targets) || item.scope.targets.includes(target.id))) overrides.set(item.checkId, item);
 	const fired = [], other = [];
 	for (const [id, entry] of Object.entries(catalog)) {
 		const count = counts.get(id) ?? 0;
+		const away = elsewhere.get(id) ?? 0;
 		const override = overrides.get(id);
 		if (!count && entry?.basis !== 'absolute') continue;
 		if (!count && !override && !onItem.has(id) && !(here.length && inReport.has(id))) continue;
@@ -61,10 +64,12 @@ export function catalogRows(report, target, viewportId = null) {
 		const bad = WORST.find((state) => scoped.some((index) => index.state === state));
 		const word = [
 			count ? `${count} ${count === 1 ? 'finding' : 'findings'}` : null,
+			away ? (away === count ? 'only at other viewports' : `${away} of them at other viewports`) : null,
 			override ? 'switched off' : bad ? stateWord(bad) : null,
 		].filter(Boolean).join(' · ') || (scoped.length ? 'no finding' : onItem.has(id) ? 'no result here' : 'not selected on this item');
 		(count ? fired : other).push({
-			id: cap(id, 120),
+			// The whole ID (CHECK_ID of the catalog limits it), because a cut one could name two checks.
+			id,
 			title: cap(typeof entry?.title === 'string' ? entry.title : id, 200),
 			layer: findingLayer(report, { layer: entry?.layer }),
 			word,
