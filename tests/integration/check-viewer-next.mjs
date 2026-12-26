@@ -447,6 +447,13 @@ try {
 		await page.goBack();
 		await page.locator('[data-path] a[aria-current]').click();
 		assert.equal(await inFocus(), 'screenshot', 'the header path opens the result of its link');
+		// Two clicks in the same instant add one entry, and an image mode keeps the result.
+		await page.evaluate(() => { const row = document.querySelector('[data-result=lint]'); row.click(); row.click(); });
+		await page.evaluate(() => { for (const mode of ['difference', 'blink']) document.querySelector(`[data-mode-link=${mode}]`).click(); });
+		assert.equal(await inFocus(), 'lint', 'an image mode keeps the result in focus');
+		for (let back = 0; back < 3; back += 1) await page.goBack();
+		assert.equal(await inFocus(), 'screenshot', 'Back passes each change once');
+		assert.match(page.url(), /desktop\/screenshot$/);
 		await page.locator('[data-decisions]').focus();
 		await page.keyboard.press('2');
 		await page.waitForSelector('[data-collected-count]');

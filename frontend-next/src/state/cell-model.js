@@ -6,7 +6,7 @@ import { runStrip, stripSentence } from '../../../src/report/component.js';
 import { countCells, exceptionCells } from '../../../src/report/exceptions.js';
 import { STATE_WORDS, evidenceTabs, linkedFinding, targetOf } from './evidence-model.js';
 import { standingNotes } from './card-model.js';
-import { evidenceHref, typeLabel } from './decide-model.js';
+import { countFindings, evidenceHref, typeLabel } from './decide-model.js';
 import { checkName, checkOf, itemKey, outsideOf, sentence } from './exceptions-model.js';
 import { titleOf } from './title.js';
 
@@ -31,7 +31,10 @@ export function cellResults(report, place, items, route = {}) {
 		const plain = { targetId: target.id, title: titleOf(target), ...scope, state, cls: artifactClass(report, target, scope.viewportId, scope.artifact), findings: [] };
 		const item = listed.get(itemKey(plain)) ?? plain;
 		const standing = item.cls === 'explained' && standingNotes(report, item).all;
-		return { ...item, word: standing ? 'explained (standing)' : wordOf(item.cls, state) };
+		const row = { ...item, cls: plain.cls, decide: item.cls === 'unexplained', word: standing ? 'explained (standing)' : wordOf(item.cls, state) };
+		// R8.12: a result that is not complete has no class. Its state shows, and next to it the findings that still count.
+		if (plain.cls !== null || item === plain) return row;
+		return { ...row, word: `${wordOf(null, state)} · ${countFindings(item.findings)} ${row.decide ? 'to decide' : 'explained'}` };
 	};
 	const known = new Set(target.viewports.map((row) => row.id));
 	// A finding can name a viewport that the item has no cell for. No viewport link opens it, so each cell lists it.
@@ -43,9 +46,9 @@ export function cellResults(report, place, items, route = {}) {
 		...Object.keys(target.artifacts ?? {}).map((kind) => ({ viewportId: null, artifact: kind })),
 	].filter(noTab);
 	const unique = new Map(scopes.map((scope) => [itemKey({ targetId: target.id, ...scope }), scope]));
-	const others = [...unique.values()].map(resultOf).sort((x, y) => Number(y.cls === 'unexplained') - Number(x.cls === 'unexplained'));
+	const others = [...unique.values()].map(resultOf).sort((x, y) => Number(y.decide) - Number(x.decide));
 	const rows = [...(inView ? [resultOf({ viewportId, artifact: inView })] : []), ...others]
-		.map((item) => ({ ...item, key: itemKey(item), decide: item.cls === 'unexplained', label: `${typeLabel(item.artifact ?? 'Result')}${item.viewportId === viewportId ? '' : ` · ${item.viewportId ?? 'whole item'}`}` }));
+		.map((item) => ({ ...item, key: itemKey(item), label: `${typeLabel(item.artifact ?? 'Result')}${item.viewportId === viewportId ? '' : ` · ${item.viewportId ?? 'whole item'}`}` }));
 	const finding = linkedFinding(report, route);
 	const wanted = finding ? (row) => row.artifact === finding.artifact && (row.viewportId === (finding.viewportId ?? null) || finding.viewportId == null)
 		// The link can name an evidence type that the cell does not index: its findings still count (R8.12).
@@ -83,7 +86,7 @@ export function cellStrip(history, reportId, report, item, { adjacent = false } 
 	});
 	const note = at > 0 ? `This report is mark ${marks.length - at} of ${marks.length}.` : at < 0 && marks.length ? 'This report is not one of these runs.' : null;
 	// R8.12: a finding of an artifact that is not complete gives the scope no class, and still needs a decision.
-	const loose = at >= 0 && item.cls === 'unexplained' && artifactState(targetOf(report, item.targetId) ?? { viewports: [] }, item.viewportId, item.artifact) !== 'complete'
+	const loose = at >= 0 && item.decide && artifactState(targetOf(report, item.targetId) ?? { viewports: [] }, item.viewportId, item.artifact) !== 'complete'
 		? 'The evidence of this result is not complete, so its mark names no class. Its unexplained findings still need a decision.' : null;
 	return { marks, sentence: stripSentence(marks, at === 0 ? undefined : 'in the newest run'), note: [note, loose].filter(Boolean).join(' ') || null };
 }
