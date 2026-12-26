@@ -152,7 +152,12 @@ export function resolveItem(report, linked) {
 		else {
 			// A finding of a check without a tab (for example lint) belongs to the check list of the item.
 			const evidence = inTab(report, finding);
-			const place = { targetId: finding.targetId, viewportId: finding.viewportId ?? route.viewportId, artifact: evidence ? finding.artifact : route.artifact };
+			// R10.26: a finding of the whole item has no viewport. Its link opens the tab of its type at the linked viewport.
+			const item = targetOf(report, finding.targetId);
+			const cells = finding.viewportId == null ? viewportRow(report, item).filter((row) => row.present) : [];
+			const cell = cells.find((row) => row.id === route.viewportId) ?? cells[0];
+			const whole = !evidence && !route.artifact && Boolean(cell) && EVIDENCE_TYPES.some((type) => type.id === finding.artifact) && Boolean(artifactIndex(item, cell.id, finding.artifact));
+			const place = { targetId: finding.targetId, viewportId: finding.viewportId ?? route.viewportId, artifact: evidence || whole ? finding.artifact : route.artifact };
 			// Without a type in the link, its result opens and the link needs no notice.
 			if (!evidence && route.artifact && route.artifact !== finding.artifact) findingNotice = 'findingCheck';
 			else if (['targetId', 'viewportId', 'artifact'].some((key) => route[key] && route[key] !== place[key])) findingNotice = 'findingPlace';
