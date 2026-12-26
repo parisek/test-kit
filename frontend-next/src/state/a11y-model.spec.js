@@ -33,7 +33,9 @@ describe('Accessibility findings (R10.30, R9.9)', () => {
 	it('takes no finding of another viewport, and reads a finding without evidence', () => {
 		expect(a11yRules(report, 'home', 'mobile')).toEqual({ rules: [], review: [], gap: [] });
 		const bare = { ...report, findings: [{ id: 'x', targetId: 'home', viewportId: 'desktop', artifact: 'a11y', checkId: 'axe', evidence: 'text' }] };
-		expect(a11yRules(bare, 'home', 'desktop').rules).toMatchObject([{ rule: null, nodes: [], facts: '', message: 'The check gives no message.' }]);
+		const own = { ...bare, checks: { 'heading-outline': { title: 'Heading outline' } }, findings: [{ ...bare.findings[0], checkId: 'heading-outline' }] };
+		expect(a11yRules(own, 'home', 'desktop').rules).toMatchObject([{ check: 'Heading outline' }]);
+		expect(a11yRules(bare, 'home', 'desktop').rules).toMatchObject([{ check: null, rule: null, nodes: [], facts: '', message: 'The check gives no message.' }]);
 	});
 });
 

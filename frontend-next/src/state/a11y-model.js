@@ -2,6 +2,7 @@
 // and the contrast texts of the stored result. Report and sidecar data is untrusted: the view shows every value as text.
 import { findingIsExplained } from '../../../src/report/classify.js';
 import { targetOf } from './evidence-model.js';
+import { checkName } from './exceptions-model.js';
 import { isPlain } from '../../../src/report/catalog.js';
 import { readContrast } from '../../../src/packs/a11y/contrast.js';
 
@@ -13,7 +14,7 @@ const findingsOf = (report, targetId, viewportId) => report.findings.filter((row
 
 /**
  * The findings of a cell, one group for each axe rule: `rules` (a violation), `review` (axe could not decide, or it did
- * not check a part) and `gap` (axe did not run, with the reason), each in report order. An element has its selector and its HTML. `elements` is the count that axe
+ * not check a part) and `gap` (axe did not run, with the reason), each in report order. `check` names a check other than axe. An element has its selector and its HTML. `elements` is the count that axe
  * reports, which can be more than the report keeps.
  */
 export function a11yRules(report, targetId, viewportId) {
@@ -26,9 +27,9 @@ export function a11yRules(report, targetId, viewportId) {
 		const review = evidence.needsReview === true || evidence.truncated === true;
 		const gap = ['incomplete', 'unknown'].includes(evidence.state);
 		// A finding without a rule stands alone: a frame that axe did not enter, or a list that was cut.
-		const key = rule === null ? groups.size : `${review} ${finding.checkId} ${rule}`;
+		const key = rule === null ? groups.size : `${gap ? 'gap' : review} ${finding.checkId} ${rule}`;
 		if (!groups.has(key)) {
-			groups.set(key, { key: String(key), section: gap ? 'gap' : review ? 'review' : 'rules', reason: gap ? cut(evidence.reason, 500) : null, rule, message: cut(finding.message, 500) ?? 'The check gives no message.', impact: cut(evidence.impact, 20), help: cut(evidence.helpUrl, 500),
+			groups.set(key, { key: String(key), check: finding.checkId === 'axe' || typeof finding.checkId !== 'string' ? null : cut(checkName(report, finding.checkId), 200), section: gap ? 'gap' : review ? 'review' : 'rules', reason: gap ? cut(evidence.reason, 500) : null, rule, message: cut(finding.message, 500) ?? 'The check gives no message.', impact: cut(evidence.impact, 20), help: cut(evidence.helpUrl, 500),
 				elements: Number.isSafeInteger(evidence.nodeCount) && evidence.nodeCount >= 0 ? evidence.nodeCount : null, nodes: [], findings: 0, explained: 0 });
 		}
 		const group = groups.get(key);
