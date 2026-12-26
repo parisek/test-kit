@@ -63,10 +63,13 @@ describe('the step table (R10.32)', () => {
 		expect(open[0].word).toBe('did not finish');
 		expect(open[0].a.text).toBe('No value recorded.');
 		expect(open[0].b).toMatchObject({ word: 'did not finish', text: 'Another element covered the element of the step: <div class="cookie-bar">.', error: 'TimeoutError' });
-		expect(failureText({ cause: 'timeout', target: { top: 'div.bar', inside: false } })).toBe('The time ran out before the action ended. At its centre the page had div.bar.');
+		expect(failureText({ cause: 'timeout', target: { top: 'div.bar', inside: false } })).toBe('The time ran out before the action ended. At the centre of the element of the step the page had div.bar.');
 		expect(failureText({ cause: 'other' })).toBe(null);
 		const plain = stepRows(behavior([step('menu-1', 'skipped', { reason: 'No menu.' })], [step('menu-1', 'failed', { error: 'Boom' })]), 'failed').open[0];
 		expect([plain.a.word, plain.a.text, plain.b.text, plain.b.error]).toEqual(['skipped', 'No menu.', 'Boom', null]);
+		// Without a known cause the recorded error is the reason, and the sentence about the page follows it (R10.32).
+		const other = stepRows(behavior([step('menu-1', 'complete')], [step('menu-1', 'failed', { error: 'Error: 3 items, expected 5', failure: { cause: 'other', target: { box: { x: 0, y: 0, width: 9, height: 9 }, top: 'div.bar', inside: false } } })]), 'failed').open[0];
+		expect(other.b).toMatchObject({ text: 'Error: 3 items, expected 5', error: 'At the centre of the element of the step the page had div.bar.' });
 	});
 	it('keeps the whole value and the events of a step', () => {
 		const long = 'x'.repeat(400);
@@ -160,6 +163,9 @@ describe('HTML (R6.2, R8.4)', () => {
 		expect(htmlWindow(data, false)).toMatchObject({ lines: [], empty: 'No changed line.', omitted: 0 });
 		expect(htmlWindow(data, true)).toMatchObject({ summary: 'The changed part has 1 line of A and 2 lines of B' });
 		expect(htmlWindow({ ...data, rawWindow: undefined }, true)).toBe(null);
+		// Lines that look the same get a note, also when only the line ending differs.
+		expect(htmlWindow({ changed: true, ...lineWindow('<a>\r\n<b>', '<a>\n<b>') }, false).spaces).toBe(true);
+		expect(htmlWindow(data, true).spaces).toBe(false);
 	});
 	it('lists the rules in scope, the used ones first', () => {
 		const rule = (text, targets) => ({ text, evidence: 'Seen in both responses.', applies: { artifacts: ['html'], targets } });
