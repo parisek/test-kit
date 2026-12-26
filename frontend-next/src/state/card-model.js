@@ -8,6 +8,7 @@ import { sameOriginUrl } from '../../../src/report/safe.js';
 import { standingFor } from '../../../src/standing/model.js';
 import { findingIsExplained } from '../../../src/rules/classify.js';
 import { findingBasis } from '../../../src/report/catalog.js';
+import { formatRatio } from './runs-model.js';
 import { titleOf } from './title.js';
 
 const targetOf = (report, item) => report.entries.find((entry) => entry.id === item.targetId) ?? null;
@@ -58,7 +59,6 @@ export function causeLines(report, item) {
 	return more > 0 ? [...lines.slice(0, MAX_CAUSES), `${more} more ${more === 1 ? 'cause' : 'causes'} that this viewer does not show yet.`] : lines;
 }
 
-const percent = (value) => `${Math.round(value * 100) / 100} %`;
 /**
  * The standing known differences that explain an item (R9.15), through the shared check, never from the copy on the
  * finding. A known difference is the narrower record, so a finding that it explains shows no standing note. `all` says that
@@ -71,7 +71,7 @@ export function standingNotes(report, item) {
 		const entry = standingFor(report, finding);
 		if (!entry || causeExplains(report, finding)) continue;
 		count += 1;
-		found.set(entry.id, { id: entry.id, line: `ratio ${percent(entry.ratio)} of max ${percent(entry.maxRatio)}`, cause: entry.cause, reason: entry.reason, owner: entry.owner, ref: entry.ref, due: entry.status === 'due' });
+		found.set(entry.id, { id: entry.id, line: `ratio ${formatRatio(entry.ratio)} of max ${formatRatio(entry.maxRatio)}`, cause: entry.cause, reason: entry.reason, owner: entry.owner, ref: entry.ref, due: entry.status === 'due' });
 	}
 	return { notes: [...found.values()], all: count > 0 && count === item.findings.length };
 }

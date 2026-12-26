@@ -61,6 +61,8 @@ export function runFacts(report) {
 		return {
 			part, id, side: text(run?.side), label: text(run?.label), state: text(run?.state), at: text(run?.at), durationMs: duration(run), settingsHash: text(run?.settingsHash),
 			tools: toolsOf(report, run), ownTools: Array.isArray(run?.tools), settle: settleRows(own?.settle ?? run?.settle), overrides: overrideRows(settings.targets),
+			// An imported design has no browser capture, so it has no settle recipe (R5.5).
+			design: own?.kind === 'design',
 		};
 	});
 }

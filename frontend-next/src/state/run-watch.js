@@ -48,14 +48,18 @@ export function createRunWatch({ state, dispatch, get, readReport, reloadIndex, 
 		const token = ++watch.token;
 		const { startedAt } = state.progress[id]?.progress ?? {};
 		const check = async () => {
+			// The newest report that could not be read: it can be of this run, so Run review says so over an older one.
+			let unread = null;
+			const say = () => { if ((state.runUnread[id] ?? null) !== unread) dispatch('run-unread', { runId: id, reportId: unread }); return true; };
 			for (const row of reportCandidates(state.index?.reports, startedAt, watch.rejected)) {
-				if (again === 'newer' && row.id === state.runReport[id]) return true;
+				if (again === 'newer' && row.id === state.runReport[id]) return say();
 				let report = null;
 				try { report = await readReport(row.id); } catch { report = null; }
 				if (runs.get(id) !== watch || token !== watch.token) return true;
-				if (reportNamesRun(report, id)) { dispatch('run-report', { runId: id, reportId: row.id, report }); return true; }
+				if (reportNamesRun(report, id)) { dispatch('run-report', { runId: id, reportId: row.id, report }); return say(); }
 				// A report that was read and names another run is never the result; an unread one is tried again.
 				if (report) watch.rejected.add(row.id);
+				else unread ??= row.id;
 			}
 			return false;
 		};

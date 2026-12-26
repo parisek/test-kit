@@ -813,7 +813,7 @@ describe('Finished run and keys (R10.43, R10.29)', () => {
 		const next = await open('#r-rep2');
 		const row = next.find('[data-explained] li');
 		expect(row.find('[data-status=explained]').text()).toBe('explained (standing)');
-		expect(row.find('[data-standing]').text()).toBe('ratio 0.5 % of max 4 % · fluid-type');
+		expect(row.find('[data-standing]').text()).toBe('ratio 0.5% of max 4% · fluid-type');
 		expect(row.find('[data-standing-reason]').text()).toBe('Decided on purpose · Owner: team · Record: ADR 7');
 		next.unmount();
 	});
@@ -841,6 +841,25 @@ describe('Finished run and keys (R10.43, R10.29)', () => {
 		await flushPromises();
 		expect(document.querySelector('[data-decision-sheet]')).toBeNull();
 		await vi.waitFor(() => expect(document.activeElement, 'the focus goes back to the button').toBe(button.element));
+		wrapper.unmount();
+	});
+	it('answers a key whose action has nothing to copy with the reason, and shows no key on its button', async () => {
+		const writes = [];
+		vi.stubGlobal('navigator', { ...navigator, clipboard: { writeText: async (text) => { writes.push(text); } } });
+		serve({ ...files(), 'reports/rep2/report.json': JSON.parse(JSON.stringify(V4).replaceAll('"home"', '"home+1"')) });
+		const wrapper = await open('#r-rep2');
+		const card = wrapper.findAll('[data-card]')[0].element;
+		card.focus();
+		await flushPromises();
+		const noise = wrapper.find('[data-decisions] [data-action=noise]');
+		expect(noise.attributes('disabled')).toBeDefined();
+		expect(noise.find('kbd').exists()).toBe(false);
+		expect(noise.attributes('aria-keyshortcuts')).toBeUndefined();
+		card.dispatchEvent(new KeyboardEvent('keydown', { key: '4', bubbles: true }));
+		await flushPromises();
+		expect(wrapper.find('[data-decisions] [data-copy-status]').text()).toBe('Nothing copied: Noise or unstable. A value of this item is not a plain id, so the viewer copies no command for it.');
+		expect(writes).toEqual([]);
+		expect(wrapper.find('[data-collected-empty]').exists()).toBe(true);
 		wrapper.unmount();
 	});
 	it('shows the result of a decision key in the sheet at the mobile width (R10.45)', async () => {
@@ -1303,7 +1322,7 @@ describe('running run (R10.24, R10.27)', () => {
 		wrapper.unmount();
 	});
 	it('keeps the item in focus when another report of the run moves it', async () => {
-		const { wrapper, names } = await replaceReport(withoutFirst, async (page) => {
+		const { wrapper, names, served, refresh } = await replaceReport(withoutFirst, async (page) => {
 			page.findAll('[data-card]')[1].element.focus();
 			await flushPromises();
 			expect(page.find('[data-position]').text()).toMatch(/^2 of 2/);
@@ -1311,6 +1330,27 @@ describe('running run (R10.24, R10.27)', () => {
 		expect(wrapper.find('[data-position]').text()).toMatch(/^1 of 1/);
 		expect(document.activeElement.getAttribute('aria-label')).toBe(names[1]);
 		expect(wrapper.find('[data-report-changed]').text()).toBe('This run has another report now, and the page shows it.');
+		// The live region is on the page before the text comes, and an earlier notice goes away with its report.
+		const region = wrapper.find('[data-report-changed]').element.parentElement;
+		expect(region.getAttribute('role')).toBe('status');
+		served['index.json'] = { ...index, reports: [] };
+		await refresh();
+		await vi.waitFor(() => expect(wrapper.find('[data-report-changed]').exists()).toBe(false));
+		expect(region.isConnected).toBe(true);
+		wrapper.unmount();
+	});
+	it('says that a newer report of the run cannot be read while an older one shows (R10.24)', async () => {
+		const { wrapper, served, refresh } = await replaceReport((report) => report, async () => {});
+		expect(wrapper.find('[data-report-unread]').exists()).toBe(false);
+		served['index.json'] = { ...served['index.json'], reports: [{ ...served['index.json'].reports[0], id: 'rep11', path: 'reports/rep11/report.json', createdAt: new Date(Date.now() + 3000).toISOString() }, ...served['index.json'].reports] };
+		await refresh();
+		await vi.waitFor(() => expect(wrapper.find('[data-report-unread]').text()).toContain('rep11'));
+		expect(wrapper.find('[data-report-wait="found"]').text()).toContain('rep10');
+		served['reports/rep11/report.json'] = served['reports/rep10/report.json'];
+		served['index.json'] = { ...served['index.json'] };
+		await refresh();
+		await vi.waitFor(() => expect(wrapper.find('[data-report-wait="found"]').text()).toContain('rep11'));
+		expect(wrapper.find('[data-report-unread]').exists()).toBe(false);
 		wrapper.unmount();
 	});
 	it('moves the focus from the open sheet to the run when the report is gone', async () => {

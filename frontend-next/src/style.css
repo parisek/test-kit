@@ -167,10 +167,10 @@
 
 /* R10.28, PRODUCT.md: every control has a 2.75rem touch area on a coarse pointer. */
 /* As in 1.x: the visible size stays, a transparent ::after gives the hit area. */
-.tk-nav a, .tk-icon-button, .tk-filter, .tk-row-title, .tk-chip, .tk-tab, .tk-toggle, .tk-list a { position: relative; }
+.tk-nav a, .tk-icon-button, .tk-filter, .tk-row-title, .tk-chip, .tk-tab, .tk-toggle, .tk-list a, [data-report-wait] a, [data-state=no-progress] a { position: relative; }
 @media (pointer: coarse) {
 	.tk-slider input[type=range] { height: 2.75rem; }
-	.tk-nav a::after, .tk-icon-button::after, .tk-filter::after, a.tk-row-title::after, .tk-chip::after, .tk-path a::after, .tk-tab::after, .tk-toggle::after, .tk-list a::after, [data-folded] a::after, [data-folded-other] a::after { content: ""; position: absolute; left: 50%; top: 50%; width: max(100%, 2.75rem); height: max(100%, 2.75rem); transform: translate(-50%, -50%); }
+	.tk-nav a::after, .tk-icon-button::after, .tk-filter::after, a.tk-row-title::after, .tk-chip::after, .tk-path a::after, .tk-tab::after, .tk-toggle::after, .tk-list a::after, [data-report-wait] a::after, [data-state=no-progress] a::after, [data-folded] a::after, [data-folded-other] a::after { content: ""; position: absolute; left: 50%; top: 50%; width: max(100%, 2.75rem); height: max(100%, 2.75rem); transform: translate(-50%, -50%); }
 	/* The bottom border of a tab sits outside its padding box: the hit area moves down by half of it to stay centered. */
 	.tk-tab::after { top: calc(50% + 1px); }
 }

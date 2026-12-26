@@ -178,6 +178,9 @@ export function decisionGroup(report, item, { source = null, page = '', reportId
 // "3 lines": the box says how many lines it copies (R10.41).
 export const linesText = (count) => `${count} ${count === 1 ? 'line' : 'lines'}`;
 
+// The copy status of a key whose action has nothing to copy: the reason, so the key never does nothing without a word.
+export const blockedText = (entry) => `Nothing copied: ${entry.label.replace('…', '')}. ${entry.reason}`;
+
 // The Collected tray by kind (DESIGN.md): "1 record-known · 2 link".
 export function collectedText(entries) {
 	const counts = new Map();

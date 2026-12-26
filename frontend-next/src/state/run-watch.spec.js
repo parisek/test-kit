@@ -119,13 +119,16 @@ describe('createRunWatch (R10.24)', () => {
 		h.watch.track(['run1']);
 		await settle();
 		expect(h.state.runReport.run1).toBe('rep2');
+		expect(h.state.runUnread.run1, 'a newer report could not be read').toBe('rep3');
 		h.watch.indexRead('run1');
 		await settle();
 		expect(h.state.runReport.run1, 'still unread, so the found one stays').toBe('rep2');
+		expect(h.state.runUnread.run1).toBe('rep3');
 		reports.rep3 = { schemaVersion: 4, pair: { bRunId: 'run1' } };
 		h.watch.indexRead('run1');
 		await settle();
 		expect(h.state.runReport.run1).toBe('rep3');
+		expect(h.state.runUnread.run1).toBeUndefined();
 		expect(h.reads.filter((path) => path === 'report:rep2'), 'the found report is not read again').toHaveLength(1);
 		expect(h.pending()).toEqual([]);
 	});

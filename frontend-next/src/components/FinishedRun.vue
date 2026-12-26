@@ -19,7 +19,7 @@ import CardThumb from './CardThumb.vue';
 import ItemNotes from './ItemNotes.vue';
 import RunDetails from './RunDetails.vue';
 import { cardThumb, standingNotes } from '../state/card-model.js';
-import { collectedText, decisionGroup, linesText } from '../state/commands.js';
+import { blockedText, collectedText, decisionGroup, linesText } from '../state/commands.js';
 import { copyText } from '../state/copy.js';
 import { slowerSentence, slowerView } from '../state/slower-model.js';
 import { clockTime } from '../state/time.js';
@@ -48,8 +48,9 @@ const slowerText = computed(() => slowerSentence(slower.value));
 // or a match outside a matching cell is in no list and not in the count of cells, so it has its own count.
 const foldedOther = computed(() => {
 	const count = (n, word) => (n ? `${n} ${word} ${n === 1 ? 'result' : 'results'}` : null);
-	const parts = [count(items.value?.matchOther, 'other match'), count(items.value?.oracle, 'oracle'), count(items.value?.unclassified, 'unclassified')].filter(Boolean);
-	return parts.length ? `${parts.join(' · ')} ${(items.value.matchOther + items.value.oracle + items.value.unclassified) === 1 ? 'is' : 'are'} not listed.` : null;
+	const parts = [count(items.value?.matchOther, 'other match'), count(items.value?.oracle, 'oracle'), count(items.value?.unclassified, 'unclassified'),
+		count(items.value?.matchIncomplete, 'complete')].map((part, i) => (part && i === 3 ? `${part} of cells that are not complete` : part)).filter(Boolean);
+	return parts.length ? `${parts.join(' · ')} ${(items.value.matchOther + items.value.oracle + items.value.unclassified + items.value.matchIncomplete) === 1 ? 'is' : 'are'} not listed.` : null;
 });
 const title = computed(() => report.value?.meta?.title ?? 'Finished run');
 // R10.21: the 1.x report header line (scope, noFixture, capture warnings) is the run sentence area of Finished run.
@@ -73,11 +74,16 @@ const status = ref({});
 // An action copies its lines and adds them to Collected. An action with "…" opens the command box; a refused copy
 // opens it too, so the person can select the text.
 const act = async (index, action) => {
-	if (!action?.lines.length) return;
+	if (!action) return;
 	const item = items.value.toDecide[index];
 	const from = report.value;
 	// An empty status first: the same text again is then a change that a screen reader announces.
 	status.value = { ...status.value, [index]: null };
+	if (!action.lines.length) {
+		await nextTick();
+		if (report.value === from) status.value = { ...status.value, [index]: blockedText(action) };
+		return;
+	}
 	collect({ kind: action.kind, label: action.label, item: `${item.title} · ${placeText(item)}`, lines: action.lines });
 	const copied = await copyText(action.lines.join('\n'));
 	// Another report came during the copy: the index names another item now.
