@@ -104,7 +104,7 @@ function checkSentences(report, entry, found) {
 	if (!found && ran) lines.push(unmeasured.length || unrecorded.length || gaps.length ? 'No finding in the absolute checks with a complete result.' : 'No finding of an absolute check on this page in this run.');
 	if (!found && !ran && !unmeasured.length && !unrecorded.length && !gaps.length) lines.push('This run had no absolute check on this page.');
 	if (unmeasured.length) lines.push(`Not complete, so findings can be absent from this list: ${unmeasured.map(name).join(', ')}.`);
-	for (const { viewportId, state, kinds } of gaps) lines.push(`${viewportId} has no result of ${kinds.map((kind) => TYPE_LABEL[kind] ?? kind).join(', ')}, and its measurement is ${state}, so findings can be absent from this list.`);
+	for (const { viewportId, state, kinds } of gaps) lines.push(`${viewportId} has no result of ${kinds.map((kind) => TYPE_LABEL[kind] ?? kind).join(', ')}${state === 'complete' ? '' : `, and its measurement is ${state}`}, so findings can be absent from this list.`);
 	if (unrecorded.length) lines.push(`The report does not record which checks ran: ${unrecorded.map(name).join(', ')}.`);
 	return lines;
 }

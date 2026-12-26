@@ -14,8 +14,8 @@ const stateOf = ({ kind, index }) => (index.state === 'complete' && noneRan(kind
 const cap = (value, max) => (value.length > max ? `${value.slice(0, max)}…` : value);
 const stateWord = (state) => (state === NOT_RUN ? 'without an executed check' : STATE_WORDS[state]) ?? 'unknown state';
 
-// The artifacts of the item or of a cell that say which checks they select (R9.10), of any kind: { kind, index }.
-const selections = (cell) => Object.entries(cell.artifacts ?? {}).filter(([, index]) => Array.isArray(index?.scope?.checks)).map(([kind, index]) => ({ kind, index }));
+// The artifacts of the item or of a cell that say which checks they select (R9.10), of any kind: { kind, index, where }.
+const selections = (cell) => Object.entries(cell.artifacts ?? {}).filter(([, index]) => Array.isArray(index?.scope?.checks)).map(([kind, index]) => ({ kind, index, where: cell.viewports ? null : cell.id }));
 // The overrides of a check on an item. A list in the scope limits its axis, and a scope with another axis or without a list
 // has no effect (R8.2, R8.5), as in src/packs/run.js. The axis `artifacts` can leave results of the item in force, so the
 // caller reads it for each result.
@@ -107,13 +107,19 @@ export function catalogRows(report, target, viewportId = null) {
 		// failed before its checks leaves none (R8.7).
 		const cellKinds = all ? target.viewports.flatMap(selections).filter(selects).map(({ kind }) => kind) : [];
 		const absent = cellKinds.length ? target.viewports.filter((cell) => !cellKinds.some((kind) => cell.artifacts?.[kind])).map((cell) => cell.id) : [];
+		// With every viewport in view, a state names its viewports, and the result of another viewport stays readable.
+		const places = (list) => [...new Set(list.map(({ where }) => where ?? 'the whole item'))];
+		const broken = selected.filter((item) => WORST.includes(stateOf(item)));
+		const badText = !bad ? null : !all ? stateWord(bad) : WORST.flatMap((state) => { const at = places(broken.filter((item) => stateOf(item) === state)); return at.length ? [`${stateWord(state)} at ${at.join(', ')}`] : []; }).join(' · ');
+		const cleanAt = all && bad && !count ? places(scoped.filter((item) => stateOf(item) === 'complete')).filter((place) => !places(broken).includes(place)) : [];
 		const word = [
 			count ? `${count} ${count === 1 ? 'finding' : 'findings'}` : null,
 			away ? (away === count ? 'only at other viewports' : `${away} of them at other viewports`) : null,
 			whole ? 'switched off' : off.length ? `switched off for ${off.map(typeLabel).join(', ')}` : null,
-			bad ? stateWord(bad) : null,
+			badText,
 			badAway ? `${stateWord(badAway)} at another viewport` : null,
 			absent.length ? `no result at ${absent.join(', ')}` : null,
+			cleanAt.length ? `no finding at ${cleanAt.join(', ')}` : null,
 			// R8.6: a check with an incomplete result never reads as a clean one, so the clean part names its place.
 			!count && !bad && scoped.length ? (all && scoped.some(({ kind }) => silentHere.has(kind)) ? 'no finding where the report says that it ran' : absent.length ? 'no finding where it ran' : badAway || scoped.some(({ kind }) => silentAway.has(kind)) ? `no finding at ${viewportId ?? 'the item itself'}` : 'no finding') : null,
 			!count && !bad && !scoped.length ? (elsewhereOn.length ? (elsewhereOn.some(({ kind }) => silentHere.has(kind)) ? 'the report does not say if it ran here' : 'no result here') : rules.length ? null : 'not selected on this item') : null,

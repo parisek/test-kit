@@ -150,7 +150,9 @@ test('absoluteCoverage tells a measured absolute check from one that is not meas
 	const single = { ...page({ content: { state: 'complete', result: { checks: 1, violations: false } }, behavior: { state: 'failed' } }) };
 	assert.deepEqual(absoluteCoverage({ ...report({ entries: [single], checks }), pair: undefined, subject: { runId: 'b' } }, single), { ran: 1, unmeasured: [{ kind: 'behavior', viewportId: 'desktop', state: 'failed' }], unrecorded: [], gaps: [] }, 'every result of one run is absolute (R9.9)');
 	assert.deepEqual(failed({}), [], 'without an absolute check in the run nothing is absent');
-	assert.deepEqual(failed({ content: content('complete', ['lang']) }, 'complete'), []);
+	assert.deepEqual(failed({ content: content('complete', ['lang']) }, 'complete'), [{ viewportId: 'mobile', state: 'complete', kinds: ['content'] }], 'a complete viewport can lack a result that another one holds');
+	const calm = { id: 'home', kind: 'page', title: 'Home', viewports: [{ id: 'desktop', artifacts: {} }] };
+	assert.deepEqual(absoluteCoverage(report({ entries: [calm, about], checks }), calm).gaps, [], 'the run can leave a check out for a whole item');
 });
 
 test('the Page facts: styleguide result, contract on the page, absolute findings, whole IDs in the viewer map (R10.65)', async () => {

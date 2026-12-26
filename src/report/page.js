@@ -73,7 +73,7 @@ function absoluteKind(report, kind, artifact) {
 // R8.6, R8.7: what an empty list of absolute findings can say. `ran` counts the results that hold an absolute check and
 // are `complete` with an executed check; `unmeasured` lists the ones that are not, so a finding of them can be absent (R8.12, R9.10); `unrecorded` lists the results of a report
 // that does not record its checks (`scope.checks`, R9.10), so nothing is claimed about them. `gaps` lists the viewports that
-// are not complete and lack a result of `kinds`: the state is the one of the viewport, not of a result (R10.61).
+// lack a result of `kinds`: the state is the one of the viewport, not of a result (R10.61).
 export function absoluteCoverage(report, entry) {
 	const coverage = { ran: 0, unmeasured: [], unrecorded: [], gaps: [] };
 	const scopes = [...entry.viewports.map((row) => [row.id, row.artifacts]), [null, entry.artifacts]];
@@ -88,15 +88,15 @@ export function absoluteCoverage(report, entry) {
 		}
 	}
 	// A capture that failed before a check leaves no artifact of it at the cell. The kinds that hold an absolute check at a
-	// viewport anywhere in the report are the ones that can be absent there (R8.7).
-	const lost = entry.viewports.filter((row) => (row.state ?? (row.error ? 'failed' : 'complete')) !== 'complete');
-	if (lost.length) {
-		const kinds = new Set(report.entries.flatMap((item) => item.viewports).flatMap((row) => Object.entries(row.artifacts ?? {}))
-			.filter(([kind, artifact]) => absoluteKind(report, kind, artifact) === 'absolute').map(([kind]) => kind));
-		for (const row of lost) {
-			const absent = [...kinds].filter((kind) => !row.artifacts?.[kind]);
-			if (absent.length) coverage.gaps.push({ viewportId: row.id, state: row.state ?? 'failed', kinds: absent });
-		}
+	// viewport anywhere in the report are the ones that can be absent there (R8.7). At a complete viewport only the kinds of
+	// the other viewports of the entry count: the run can leave a check out for a whole entry.
+	const kindsOf = (rows) => [...new Set(rows.flatMap((row) => Object.entries(row.artifacts ?? {})).filter(([kind, artifact]) => absoluteKind(report, kind, artifact) === 'absolute').map(([kind]) => kind))];
+	const own = kindsOf(entry.viewports);
+	let any = null;
+	for (const row of entry.viewports) {
+		const state = row.state ?? (row.error ? 'failed' : 'complete');
+		const kinds = (state === 'complete' ? own : any ??= kindsOf(report.entries.flatMap((item) => item.viewports))).filter((kind) => !row.artifacts?.[kind]);
+		if (kinds.length) coverage.gaps.push({ viewportId: row.id, state, kinds });
 	}
 	return coverage;
 }

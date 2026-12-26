@@ -65,6 +65,10 @@ describe('Page screen (R10.65)', () => {
 		expect(notes(view)).toEqual(['No finding in the absolute checks with a complete result.', 'mobile has no result of Content, and its measurement is failed, so findings can be absent from this list.']);
 		expect(view.find('[data-catalog-check=lang]').text()).toContain('no result at mobile · no finding where it ran');
 	});
+	it('names a complete viewport that lacks a result (R8.7)', async () => {
+		const view = await tests({ content: { state: 'complete', scope: { checks: ['lang'] }, diff: { checks: 1 } }, extra: [{ id: 'mobile', state: 'complete', artifacts: {} }] });
+		expect(notes(view)).toEqual(['No finding in the absolute checks with a complete result.', 'mobile has no result of Content, so findings can be absent from this list.']);
+	});
 	it('says "no finding" only for a check that was measured (R8.6, R8.7)', async () => {
 		expect(notes(await tests({ content: { state: 'complete', scope: { checks: ['lang'] }, diff: { checks: 1 } } }))).toEqual(['No finding of an absolute check on this page in this run.']);
 		expect(notes(await tests({ content: { state: 'complete', scope: { checks: ['lang'] }, diff: { checks: 0 } } })), 'a check that did not run is not "no finding"').toEqual(['Not complete, so findings can be absent from this list: Content desktop without an executed check.']);
