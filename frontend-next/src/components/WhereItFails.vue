@@ -12,6 +12,8 @@ import { useSteps } from './use-steps.js';
 
 const PART = 50;
 const props = defineProps({ report: { type: Object, required: true }, item: { type: Object, required: true }, toDecide: { type: Array, required: true }, source: { type: String, default: null }, reportId: { type: String, default: null }, adjacent: { type: Boolean, default: false } });
+// A click on a cell: the Evidence screen then puts its result in focus, also when the link cannot name it.
+defineEmits(['follow']);
 const checks = computed(() => openChecks(props.report, props.item));
 const picked = ref(null);
 const current = computed(() => checks.value.find((row) => row.check === picked.value) ?? checks.value[0]);
@@ -53,7 +55,7 @@ const count = (n) => `${n} ${n === 1 ? 'finding' : 'findings'}`;
 						<tr v-for="row in view.rows.slice(0, limit)" :key="row.targetId" :data-where-row="row.targetId" :aria-current="row.current ? 'true' : undefined">
 							<th scope="row">{{ row.title }}<span v-if="row.current" class="tk-muted"> (this item)</span></th>
 							<td v-for="(cell, i) in row.cells" :key="i">
-								<component :is="cell.href ? 'a' : 'span'" v-if="cell" :href="cell.href ?? undefined" class="tk-cell" :data-where-cell="cell.word"><span class="tk-verdict" :data-status="cell.status"><span class="tk-dot" aria-hidden="true"></span>{{ cell.word }}</span></component>
+								<component :is="cell.href ? 'a' : 'span'" v-if="cell" :href="cell.href ?? undefined" class="tk-cell" :data-where-cell="cell.word" @click="cell.href && $emit('follow', cell, $event)"><span class="tk-verdict" :data-status="cell.status"><span class="tk-dot" aria-hidden="true"></span>{{ cell.word }}</span></component>
 								<span v-else class="tk-muted" title="The report has no instance of the check here">—</span>
 							</td>
 						</tr>
