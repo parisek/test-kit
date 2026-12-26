@@ -91,13 +91,14 @@ const queueHref = (to) => evidenceHref(to, props.route.reportId, { report: repor
 const heading = ref(null);
 let waiting = false;
 const focusLine = (always) => nextTick(() => {
+	waiting = false;
 	if (!always && document.activeElement && document.activeElement !== document.body) return;
-	// The page of another report has no line and no title until the report is read. A run without an item to decide has no line.
+	// The page of another report has no line and no title until the report is read. A failed read has its own title, and a run without an item to decide has no line.
 	const place = queueLine.value ?? heading.value;
 	waiting = !place;
 	place?.focus();
 });
-watch(() => props.entry?.status, (status) => { if (waiting && status === 'ready') focusLine(false); });
+watch(() => props.entry?.status, (status) => { if (waiting && ['ready', 'error'].includes(status)) focusLine(false); });
 // Without an event a key acted. A click that opens another tab or window leaves this page alone.
 function goTo(to, event = null) {
 	const href = queueHref(to);
@@ -151,7 +152,7 @@ const label = (id) => EVIDENCE_TYPES.find((type) => type.id === id)?.label ?? id
 			<div v-for="n in 3" :key="n" class="tk-skeleton" aria-hidden="true"></div>
 		</div>
 		<div v-else-if="entry.status === 'error'" class="tk-state" data-state="error">
-			<h1>The report cannot be read</h1>
+			<h1 ref="heading" tabindex="-1">The report cannot be read</h1>
 			<p>{{ entry.error }}</p>
 		</div>
 		<div v-else-if="item && !item.missing" class="tk-columns">
