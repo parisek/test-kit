@@ -66,7 +66,7 @@ export function catalogRows(report, target, viewportId = null) {
 	const kindsOf = new Map();
 	for (const { kind, index } of report.entries.flatMap((entry) => [entry, ...entry.viewports]).flatMap(selections)) for (const id of index.scope.checks) kindsOf.set(id, (kindsOf.get(id) ?? new Set()).add(kind));
 	const silentKinds = (list) => new Set(list.flatMap((cell) => Object.entries(cell.artifacts ?? {})).filter(([, index]) => index && !Array.isArray(index.scope?.checks)).map(([kind]) => kind));
-	const silent = silentKinds(cells), silentHere = silentKinds(cells.filter((cell) => cell === target || cell.id === viewportId));
+	const silent = silentKinds(cells), silentHere = silentKinds(cells.filter((cell) => cell === target || cell.id === viewportId)), silentAway = silentKinds(cells.filter((cell) => cell !== target && cell.id !== viewportId));
 	const unselected = (id) => { const kinds = [...(kindsOf.get(id) ?? [])]; return here.some(({ kind }) => kinds.includes(kind)) && !kinds.some((kind) => silent.has(kind)); };
 	const counts = new Map(), elsewhere = new Map();
 	for (const finding of report.findings) {
@@ -100,7 +100,7 @@ export function catalogRows(report, target, viewportId = null) {
 			bad ? stateWord(bad) : null,
 			badAway ? `${stateWord(badAway)} at another viewport` : null,
 			// R8.6: a check with an incomplete result never reads as a clean one, so the clean part names its place.
-			!count && !bad && scoped.length ? (badAway ? `no finding at ${viewportId ?? 'the item itself'}` : 'no finding') : null,
+			!count && !bad && scoped.length ? (badAway || scoped.some(({ kind }) => silentAway.has(kind)) ? `no finding at ${viewportId ?? 'the item itself'}` : 'no finding') : null,
 			!count && !bad && !scoped.length ? (elsewhereOn.length ? (elsewhereOn.some(({ kind }) => silentHere.has(kind)) ? 'the report does not say if it ran here' : 'no result here') : rules.length ? null : 'not selected on this item') : null,
 		].filter(Boolean).join(' · ');
 		(count ? fired : other).push({

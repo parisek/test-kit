@@ -2,7 +2,7 @@
 // Wave 2.0-1 Shell (#574): the header (R10.22), the hash router (R10.26), the sources (R10.23), the states
 // (R10.27) and Runs (R10.25). The other screens follow in the next pull requests; until then they show
 // the state "not built yet". Every state change goes through the action list of state/viewer.js (R10.7).
-import { computed, markRaw, onBeforeUnmount, onMounted, provide, watch, watchEffect } from 'vue';
+import { computed, markRaw, onBeforeUnmount, onMounted, provide, shallowRef, watch, watchEffect } from 'vue';
 import IconTooltip from './components/ui/IconTooltip.vue';
 import EvidenceView from './components/EvidenceView.vue';
 import ExceptionsView from './components/ExceptionsView.vue';
@@ -243,6 +243,10 @@ const adjacentReport = computed(() => {
 // R10.27: the Live page states no comparison while the source or the history walk is read.
 // While a new index.json is read, it keeps the last history: the line names the time of its report, and the panel keeps the focus.
 // The walk reads the newest report first, so the first report with the shown cell is the answer before the walk ends (R10.73).
+// R10.66: the run strip counts the runs, so it takes only a walk that ended: the last one while a new one runs.
+const lastWalk = shallowRef(null);
+watch(() => state.history, (history) => { if (history?.status === 'ready') lastWalk.value = history; }, { immediate: true });
+const evidenceHistory = computed(() => (state.history?.status === 'ready' ? state.history : lastWalk.value));
 const liveHistory = computed(() => (state.history?.status === 'ready' ? state.history : runningHistory(state.history)));
 const liveLoading = computed(() => state.source === 'loading' || Boolean(state.index && !state.adjacent && state.history?.status !== 'ready'));
 const loadedReport = computed(() => state.reports[reportKey.value]?.report ?? null);
@@ -338,7 +342,7 @@ const view = computed(() => {
 		<ComponentView v-else-if="view === 'component'" :key="state.route.id" :index="state.index" :history="itemHistory" :id="state.route.id" :running="Boolean(chip)" :adjacent="state.adjacent" :error="state.adjacent ? state.reports['']?.error ?? null : null" @missing="(id) => dispatch('item-gone', id)" />
 		<PageView v-else-if="view === 'page'" :key="state.route.id" :index="state.index" :history="itemHistory" :id="state.route.id" :running="Boolean(chip)" :adjacent="state.adjacent" :error="state.adjacent ? state.reports['']?.error ?? null : null" @missing="(id) => dispatch('item-gone', id)" />
 		<LayerView v-else-if="view === 'layer'" :key="`${state.route.id}?${state.route.page}`" :index="state.index" :history="state.history" :route="state.route" :source="layerReport" :layers="state.layers" :adjacent="state.adjacent" :error="state.adjacent ? state.reports['']?.error ?? null : null" :running="Boolean(chip)" />
-		<EvidenceView v-else-if="view === 'evidence'" :route="state.route" :entry="state.reports[reportKey] ?? null" :source="reportSource" :adjacent="state.adjacent" :history="liveHistory" :index="state.index" :picked="state.result" @open="openResult" @gone="(notice) => dispatch('evidence-gone', notice)" />
+		<EvidenceView v-else-if="view === 'evidence'" :route="state.route" :entry="state.reports[reportKey] ?? null" :source="reportSource" :adjacent="state.adjacent" :history="evidenceHistory" :index="state.index" :picked="state.result" @open="openResult" @gone="(notice) => dispatch('evidence-gone', notice)" />
 		<ExceptionsView v-else-if="view === 'exceptions'" :key="reportKey" :route="state.route" :entry="state.reports[reportKey] ?? null" :source="reportSource" :adjacent="state.adjacent" />
 		<LiveView v-else-if="view === 'live'" :history="liveHistory" :adjacent="state.adjacent" :adjacent-report="adjacentReport" :loading="liveLoading" :sidebar="state.sidebar" @navigate="writeHash" @usable="dispatch('live-usable')" @sidebar="dispatch('sidebar')" />
 		<FinishedRun v-else-if="view === 'report'" :key="reportKey" :route="state.route" :entry="state.reports[reportKey] ?? null" :adjacent="state.adjacent" :newest="newestReport === state.route.reportId" :tests-known="!needsHistory || state.history?.status === 'ready'" :index="state.index" :history="state.history" :source="reportSource" />
