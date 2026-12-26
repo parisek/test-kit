@@ -4,6 +4,7 @@ import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync
 import { spawnSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { SECONDS, SKIPPED, listChecks, parseShard, planShards } from '../../scripts/process/integration-checks.mjs';
 
 // The expected list does not use the filter of the runner.
@@ -57,8 +58,8 @@ function runner(t, files) {
   const script = 'scripts/process/integration-checks.mjs';
   copyFileSync(new URL(`../../${script}`, import.meta.url), join(folder, script));
   for (const [name, code] of Object.entries(files)) writeFileSync(join(folder, 'tests/integration', name), `console.log('ran ${name}');\n${code}`);
-  return (args = [], path = join(folder, script), GITHUB_ACTIONS = '') => {
-    const { status, stdout } = spawnSync(process.execPath, [path, ...args], { encoding: 'utf8', env: { ...process.env, GITHUB_ACTIONS } });
+  return (args = [], path = join(folder, script), GITHUB_ACTIONS = '', options = []) => {
+    const { status, stdout } = spawnSync(process.execPath, [...options, path, ...args], { encoding: 'utf8', env: { ...process.env, GITHUB_ACTIONS } });
     return { status, ran: [...stdout.matchAll(/^ran (\S+)$/gm)].map(match => match[1]).sort(), stdout, folder };
   };
 }
@@ -104,5 +105,9 @@ test('a wrong argument or an empty part is an error, and a path through a symbol
   for (const args of [['--shard', '3/2'], ['--shard'], ['--all'], ['--shard', '2/2']]) assert.equal(run(args).status, 2, args.join(' '));
   const { folder } = run(['--list']);
   symlinkSync(folder, join(folder, 'link'));
-  assert.equal(run([], join(folder, 'link/scripts/process/integration-checks.mjs')).status, 1);
+  // Node resolves the link of the started file, or keeps it with the option.
+  for (const options of [[], ['--preserve-symlinks-main'], ['--preserve-symlinks', '--preserve-symlinks-main']]) {
+    assert.equal(run([], join(folder, 'link/scripts/process/integration-checks.mjs'), '', options).status, 1, options.join(' '));
+  }
+  assert.notEqual(run([], pathToFileURL(join(folder, 'scripts/process/integration-checks.mjs')).href, '', ['--entry-url']).status, 0, 'a start by URL');
 });
