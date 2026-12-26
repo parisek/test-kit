@@ -83,12 +83,12 @@ function stepSide(result) {
 	const message = words(result.error ?? result.reason, 2000);
 	// Only a known cause is the reason. Without one the recorded message is, and the sentence about the page follows it (R10.32).
 	const known = result.failure?.cause === 'intercepted' || Object.hasOwn(FAILURE_WORDS, result.failure?.cause);
-	const [first, second] = known || !message ? [why, message] : [message, why];
+	const [first, second] = known ? [why, message] : [message ?? 'The run recorded no reason.', why];
 	return {
 		word: STEP_WORDS[result.state],
-		text: result.state === 'complete' ? (valueText(result.result) ?? 'No value recorded.') : (first ?? second ?? 'The run recorded no reason.'),
+		text: result.state === 'complete' ? (valueText(result.result) ?? 'No value recorded.') : first,
 		// The message of the tool stays next to the sentence that explains it.
-		error: first ? second : null,
+		error: second,
 		ms: result.ms ?? null,
 		image: relativePath(result.evidence?.screenshot),
 		// The whole value, and the console, network and dataLayer events of the step, as the run recorded them.
@@ -213,8 +213,8 @@ export function statusView(data) {
 /* HTML (R6.2). */
 // Longer than any text that a valid rule holds (src/rules/model.js).
 const MAX_RULE_TEXT = 2000;
-/** One window of an HTML comparison: `raw` is the response before the evidenced rules. Null when the report has none. */
 const plainSpaces = (text) => text.replace(/\s+/g, ' ').trim();
+/** One window of an HTML comparison: `raw` is the response before the evidenced rules. Null when the report has none. */
 export function htmlWindow(data, raw) {
 	const from = raw ? data.rawWindow : data;
 	if (!from) return null;
