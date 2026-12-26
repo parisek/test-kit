@@ -1,7 +1,7 @@
 <script setup>
 // The Evidence screen (R10.30): one item of one report with its viewport row, the evidence type tabs and the evidence
 // of the selected type. Report data is untrusted: only text nodes, and links built by buildRoute from the route.
-import { computed, inject, onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import { computed, inject, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { artifactIndex } from '../../../src/report/classify.js';
 import { liveLinkOf } from '../state/live-link.js';
 import { EVIDENCE_NOTICES, EVIDENCE_TYPES, availabilityText, cellFacts, allowlistRows, evidenceTabsWithClass, checkList, checksElsewhere, resolveItem, sideNames, viewportRow } from '../state/evidence-model.js';
@@ -63,6 +63,8 @@ const results = computed(() => (item.value?.target ? cellResults(report.value, i
 const result = computed(() => results.value.rows.find((row) => row.key === props.picked) ?? results.value.rows[results.value.start] ?? null);
 // The shown place: its evidence file is read again for another cell or type.
 const placeKey = computed(() => JSON.stringify([props.route.reportId, item.value?.target?.id ?? null, item.value?.viewportId ?? null, item.value?.artifact ?? null]));
+// The link of a result without a tab names no type (R10.14), so it opens the first type of the cell.
+const movesTo = computed(() => (item.value.artifact && item.value.artifact !== tabs.value[0]?.id && results.value.rows.some((row) => !isInView(row) && hrefOf(row)) ? label(tabs.value[0].id) : null));
 const isInView = (row) => row.artifact === item.value.artifact && row.viewportId === item.value.viewportId;
 // R10.7: the App changes the address and the result in focus. A link of this page names its result, so the browser does not
 // follow it; a click for another tab or window stays with the browser.
@@ -72,7 +74,11 @@ function follow({ key, href }, event) {
 	if (newWindow(event)) return;
 	event.preventDefault();
 	open(key, href);
+	focusLine();
 }
+// The link that acted can go away with the last result: the focus then moves to the title, not to the page.
+const heading = ref(null);
+const focusLine = () => nextTick(() => { if (!document.activeElement || document.activeElement === document.body) heading.value?.focus(); });
 // Every other link of the page to itself, such as the tab in view, the viewport or the header path, opens the result that it
 // opens in a new window. The browser would keep the history entry with its result.
 function onClick(event) {
@@ -119,7 +125,7 @@ const label = (id) => EVIDENCE_TYPES.find((type) => type.id === id)?.label ?? id
 		<div v-else-if="item && !item.missing" class="tk-columns">
 			<div class="tk-main-column">
 				<p v-for="notice in item.notices" :key="notice" class="tk-notice" role="status" data-notice>{{ EVIDENCE_NOTICES[notice] }}</p>
-				<h1>{{ title }}</h1>
+				<h1 ref="heading" tabindex="-1">{{ title }}</h1>
 				<p v-if="item.target.path" class="tk-record tk-muted">{{ item.target.path }}</p>
 				<p v-if="itemHref"><a :href="itemHref" class="tk-layer-link" data-item-link>Open the {{ item.target.kind }}</a></p>
 				<p v-if="liveHref" class="tk-open-live"><a :href="liveHref" data-open-live>Open in Live</a></p>
@@ -155,11 +161,11 @@ const label = (id) => EVIDENCE_TYPES.find((type) => type.id === id)?.label ?? id
 				<p v-if="tabs.length" class="tk-muted" data-checks-note>Only the checks set up in the config run. Nothing runs by default.</p>
 				<p class="tk-muted" data-later>Not built yet on this screen: the Accessibility and Design tabs, the short count of a tab, the keys j and k between the items, and the parts of the check list besides the findings and the allowlist (the state line of each lint or accessibility result, the "no finding" sentence, the overrides and the other checks of the catalog). They arrive in later steps of the 2.0 viewer; the 1.x viewer shows the whole check list today.</p>
 				<div v-if="results.rows.length > (item.artifact ? 1 : 0)" class="tk-filters" role="group" aria-label="Result in focus" data-results>
-					<component :is="hrefOf(row) ? 'a' : 'button'" v-for="row in results.rows" :key="row.key" :href="hrefOf(row) ?? undefined" :type="hrefOf(row) ? undefined : 'button'" class="tk-filter tk-button" :aria-current="hrefOf(row) && row === result ? 'true' : undefined" :aria-pressed="hrefOf(row) ? undefined : row === result ? 'true' : 'false'" :data-result="row.artifact" @click="hrefOf(row) ? follow({ key: row.key, href: hrefOf(row) }, $event) : open(row.key)">
+					<component :is="hrefOf(row, route.mode) ? 'a' : 'button'" v-for="row in results.rows" :key="row.key" :href="hrefOf(row, route.mode) ?? undefined" :type="hrefOf(row, route.mode) ? undefined : 'button'" class="tk-filter tk-button" :aria-current="hrefOf(row, route.mode) && row === result ? 'true' : undefined" :aria-pressed="hrefOf(row, route.mode) ? undefined : row === result ? 'true' : 'false'" :data-result="row.artifact" @click="hrefOf(row, route.mode) ? follow({ key: row.key, href: hrefOf(row, route.mode) }, $event) : open(row.key)">
 						<span class="tk-verdict" :data-status="row.cls ?? 'none'"><span class="tk-dot" aria-hidden="true"></span>{{ row.label }} · {{ row.word }}</span>
 					</component>
 				</div>
-				<p v-if="results.rows.length > (item.artifact ? 1 : 0)" class="tk-muted" data-results-note>This list holds the type in view and each result without a tab. The selected one is the subject of Decide, Where it fails and Runs of this result.</p>
+				<p v-if="results.rows.length > (item.artifact ? 1 : 0)" class="tk-muted" data-results-note>This list holds the type in view and each result without a tab. The selected one is the subject of Decide, Where it fails and Runs of this result.<template v-if="movesTo"> The link of a result without a tab opens its item with the {{ movesTo }} evidence.</template></p>
 				<ScreenshotComparison v-if="item.artifact === 'screenshot'" :screenshot="selected" :source="source" :item="title" :viewport-id="item.viewportId" :sides="sides" :limit="report.meta?.matchBelow ?? null" :mode="route.mode" :modes="modes" @follow="(mode, event) => result && follow({ key: result.key, href: mode.href }, event)" />
 				<EvidenceDetail v-else-if="DETAIL_TYPES.includes(item.artifact)" :key="`${route.reportId} ${placeKey}`" :report="report" :target-id="item.target.id" :kind="item.artifact" :label="label(item.artifact)" :artifact="selected" :source="source" :sides="sides" />
 				<div v-else-if="item.artifact" class="tk-state" data-state="not-built">

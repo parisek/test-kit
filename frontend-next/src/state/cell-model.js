@@ -32,7 +32,9 @@ export function cellResults(report, place, items, route = {}) {
 		const row = { ...item, cls: plain.cls, decide: item.cls === 'unexplained', word: standing ? 'explained (standing)' : wordOf(item.cls, state) };
 		// R8.12: a result that is not complete has no class. Its state shows, and next to it the findings that still count.
 		if (plain.cls !== null || item === plain) return row;
-		return { ...row, word: `${wordOf(null, state)} · ${countFindings(item.findings)} ${row.decide ? 'to decide' : 'explained'}` };
+		const open = item.findings.filter((finding) => !findingIsExplained(report, finding));
+		const rest = item.findings.length - open.length;
+		return { ...row, word: `${wordOf(null, state)} · ${row.decide ? `${countFindings(open)} to decide${rest ? `, ${rest} explained` : ''}` : `${countFindings(item.findings)} explained`}` };
 	};
 	const known = new Set(target.viewports.map((row) => row.id));
 	// A finding can name a viewport that the item has no cell for. No viewport link opens it, so each cell lists it.
@@ -74,7 +76,7 @@ export function cellStrip(history, reportId, report, item, { adjacent = false } 
 		const entry = targetOf(other, item.targetId);
 		if (!entry) return undefined;
 		const cls = artifactClass(other, entry, item.viewportId, item.artifact);
-		const held = artifactIndex(entry, item.viewportId, item.artifact) || artifactState(entry, item.viewportId, item.artifact) !== 'missing';
+		const held = artifactIndex(entry, item.viewportId, item.artifact) || artifactState(entry, item.viewportId, item.artifact) !== 'missing' || scopeFindings(other, item).length > 0;
 		return cls === null && !held ? undefined : cls;
 	}).map((mark) => {
 		if (mark.mark !== 'class') return { ...mark, href: null, current: mark.reportId === reportId };
