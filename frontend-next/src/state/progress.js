@@ -2,7 +2,7 @@
 // are the ones of the capture code, so the writer and the reader keep one rule. The file checks of R6.46 (regular
 // file, no symbolic link) belong to the index writer (R10.13).
 import { acceptProgress, derivedState, MAX_PROGRESS_BYTES } from '../../../src/capture/progress.js';
-import { adaptToCurrent } from '../../../src/report/model.js';
+import { adaptReport, adaptToCurrent } from '../../../src/report/model.js';
 import { progressPath } from './index-list.js';
 import { validId } from './route.js';
 import { formatDuration } from './runs-model.js';
@@ -66,6 +66,12 @@ const namesRun = (report, runId) => report.pair?.bRunId === runId || report.subj
 export function reportNamesRun(report, runId) {
 	if (!report || typeof report !== 'object' || !validId(runId) || !namesRun(report, runId)) return false;
 	try { return namesRun(adaptToCurrent(report), runId); } catch { return true; }
+}
+/** Tells whether a report.json that does not name the run belongs to another one for certain: it names a run, or it is a valid report with an entry (an empty object reads as a valid report of version 1). */
+export function reportNamesOther(report, runId) {
+	if (!report || typeof report !== 'object' || reportNamesRun(report, runId)) return false;
+	if ([report.pair?.bRunId, report.subject?.runId].some(validId)) return true;
+	try { return adaptReport(report).entries.length > 0; } catch { return false; }
 }
 
 // The share of the cells that ended, in whole percent, rounded down so 100 % means every cell ended.

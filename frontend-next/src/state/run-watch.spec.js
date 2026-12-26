@@ -210,6 +210,23 @@ describe('createRunWatch (R10.24)', () => {
 		expect(h.state.runReport.run1).toBe(shown);
 		expect(h.state.runUnread.run1).toBe(unread);
 	});
+	it.each([['an empty object', {}], ['an object that names no run', { schemaVersion: 4 }], ['a list', []]])('reads a newer report again that was %s at first', async (_, broken) => {
+		const reports = { rep2: broken, rep1: { schemaVersion: 4, pair: { bRunId: 'run1' } } };
+		const h = harness({ files: { 'runs/run1/progress.json': progress({ state: 'complete' }) }, reports });
+		h.state.index = { reports: [
+			{ id: 'rep2', available: true, createdAt: '2026-12-18T09:45:00.000Z' },
+			{ id: 'rep1', available: true, createdAt: '2026-12-18T09:44:00.000Z' },
+		], runs: [] };
+		h.watch.track(['run1']);
+		await settle();
+		expect(h.state.runReport.run1).toBe('rep1');
+		expect(h.state.runUnread.run1).toBe('rep2');
+		reports.rep2 = { schemaVersion: 4, pair: { bRunId: 'run1' } };
+		h.watch.indexRead('run1');
+		await settle();
+		expect(h.state.runReport.run1).toBe('rep2');
+		expect(h.state.runUnread.run1).toBeUndefined();
+	});
 	it('reaches a matching report behind more than 20 newer reports that cannot be read', async () => {
 		const h = harness({
 			files: { 'runs/run1/progress.json': progress({ state: 'complete' }) },

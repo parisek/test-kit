@@ -1,7 +1,7 @@
 // Follows running runs (R10.24): reads each progress file again while its state is running or stalled, and waits for
 // the report of a run of `after`. Timers, the clock and the reads are parameters, so the order is testable. Every
 // state change goes through `dispatch` (R10.7).
-import { pollDelay, progressPath, reportCandidates, reportNamesRun, reportWaitDelay, writesReport } from './progress.js';
+import { pollDelay, progressPath, reportCandidates, reportNamesOther, reportNamesRun, reportWaitDelay, writesReport } from './progress.js';
 import { validId } from './route.js';
 
 /**
@@ -57,8 +57,8 @@ export function createRunWatch({ state, dispatch, get, readReport, reloadIndex, 
 				try { report = await readReport(row.id); } catch { report = null; }
 				if (runs.get(id) !== watch || token !== watch.token) return true;
 				if (reportNamesRun(report, id)) { dispatch('run-report', { runId: id, reportId: row.id, report }); return say(); }
-				// A report that was read and names another run is never the result; an unread one is tried again.
-				if (report) watch.rejected.add(row.id);
+				// A report of another run is never the result. One that cannot be read, or that names no run, is tried again.
+				if (reportNamesOther(report, id)) watch.rejected.add(row.id);
 				else unread ??= row.id;
 			}
 			// The shown report stays: it is not newer than itself, and its own line says that it cannot be read.

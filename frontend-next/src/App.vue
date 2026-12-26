@@ -53,15 +53,13 @@ provide('setShortcuts', (on) => dispatch('shortcuts', on));
 provide('collected', computed(() => state.collected));
 provide('collect', (entry) => dispatch('collect', entry));
 
-const get = async (path, signal) => {
-	const response = await fetch(path, { cache: 'no-store', signal });
+const get = async (path) => {
+	const response = await fetch(path, { cache: 'no-store' });
 	return { status: response.status, text: await response.text() };
 };
 // The report.json of a Runs row, built from the validated id (R10.13), never from `path`.
-// A read that never ends counts as a failed one, so it does not stop the reads of the next minutes.
-const REPORT_READ_MS = 60000;
 const readReport = async (id) => {
-	const response = await get(`reports/${id}/report.json`, AbortSignal.timeout(REPORT_READ_MS));
+	const response = await get(`reports/${id}/report.json`);
 	const result = classifySource(response.status, response.text);
 	return result.kind === 'data' ? result.data : null;
 };
