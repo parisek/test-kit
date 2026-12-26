@@ -47,23 +47,30 @@ describe('Results of a cell (R10.30, R10.40)', () => {
 		for (const each of [report, loose]) {
 			const all = runItems(each);
 			for (const item of all.toDecide) {
-				const link = parseRoute(evidenceHref(item, 'r1'));
+				const link = parseRoute(evidenceHref(item, 'r1', { report: each }));
 				const { rows: list, start } = cellResults(each, place(each, link), all, link);
 				expect(list[start].key).toBe(itemKey(item));
 			}
 		}
 	});
-	it('lists a finding at a viewport without a cell, and tells two findings with one ID apart (R10.40, R10.14)', () => {
+	it('lists a finding at a viewport without a cell (R10.40), and names only a finding that its link selects (R10.14)', () => {
 		const odd = reportOf([page('home', [cell('desktop', { screenshot: shot(), a11y: a11y() }), cell('mobile', { a11y: a11y() })])], [
 			finding('dup', 'home', 'desktop', 'screenshot'), finding('dup', 'home', 'desktop', 'a11y', 'heading'), finding('dup', 'home', 'mobile', 'a11y', 'heading'),
 			finding('t1', 'home', 'tablet', 'content'), finding('t2', 'home', 'tablet', 'a11y', 'heading')]);
 		const all = runItems(odd);
 		expect(all.toDecide).toHaveLength(5);
 		for (const item of all.toDecide) {
-			const link = parseRoute(evidenceHref(item, 'r1'));
-			const { rows: list, start } = cellResults(odd, place(odd, link), all, link);
+			const link = parseRoute(evidenceHref(item, 'r1', { report: odd }));
+			const at = place(odd, link);
+			if (item.artifact === 'a11y' && item.viewportId !== 'tablet') {
+				// The first finding with the ID is the screenshot: the link stays at the viewport of the item.
+				expect([link.findingId ?? null, at.viewportId, at.notices]).toEqual([null, item.viewportId, []]);
+				continue;
+			}
+			const { rows: list, start } = cellResults(odd, at, all, link);
 			expect(list[start].key).toBe(itemKey(item));
 		}
+		expect(place(odd, { targetId: 'home', viewportId: 'mobile', findingId: 'dup' }), 'the first finding wins, with a notice').toMatchObject({ viewportId: 'desktop', notices: ['findingPlace'] });
 	});
 	it('says "explained (standing)" on the tab only when a standing record explains the whole result (R9.15)', () => {
 		const entry = { id: 's1', kind: 'update', sideA: 'local', sideB: 'stage', targetId: 'home', viewportId: 'desktop', artifact: 'screenshot', maxRatio: 4, cause: 'fluid-type', reason: 'Decided', ref: 'ADR 7', owner: 'team', status: 'active', ratio: 3.1 };

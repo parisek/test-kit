@@ -38,7 +38,7 @@ const LINK_SAFE = /^https?:\/\/[A-Za-z0-9.:-]+\/[A-Za-z0-9._~/%-]*#[A-Za-z0-9._~
 
 // The origin and the path of the page (no query, no hash), plus the hash of the evidence of the item. A page that is not
 // http or https, or a link with any other character, gives no link.
-export function itemLink(item, { reportId = null, adjacent = false, page = '' } = {}) {
+export function itemLink(item, { report = null, reportId = null, adjacent = false, page = '' } = {}) {
 	if (typeof page !== 'string') return null;
 	let url;
 	try {
@@ -48,7 +48,7 @@ export function itemLink(item, { reportId = null, adjacent = false, page = '' } 
 	}
 	if (url.protocol !== 'http:' && url.protocol !== 'https:') return null;
 	// The link that names the result, else the link of its cell: a finding ID can hold a character that a shell reads.
-	for (const hash of [evidenceHref(item, reportId, { adjacent }), buildRoute(evidenceRoute(item, reportId), { adjacent })]) {
+	for (const hash of [evidenceHref(item, reportId, { report, adjacent }), buildRoute(evidenceRoute(item, reportId), { adjacent })]) {
 		const link = hash === null ? null : `${url.origin}${url.pathname}${hash || '#'}`;
 		if (link !== null && LINK_SAFE.test(link)) return link;
 	}
@@ -89,7 +89,7 @@ export function decisionGroup(report, item, { source = null, page = '', reportId
 	const atViewport = relative.filter((finding) => item.viewportId != null && finding.viewportId === item.viewportId);
 	const layout = item?.artifact === 'layout';
 	const reportArg = reportArgument(source, page);
-	const link = itemLink(item ?? {}, { reportId, adjacent, page });
+	const link = itemLink(item ?? {}, { report, reportId, adjacent, page });
 	const unsafe = 'A value of this item is not a plain id, so the viewer copies no command for it.';
 	const incomplete = 'The evidence of this item is not complete, so nothing can be recorded. Run the check again.';
 

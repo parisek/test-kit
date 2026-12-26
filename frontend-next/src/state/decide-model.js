@@ -227,12 +227,24 @@ export const evidenceRoute = (item, reportId) => ({
 	artifact: item.viewportId && ARTIFACTS.includes(item.artifact) ? item.artifact : null,
 });
 
+// The first finding of each ID, once for the findings of a report.
+const firstIds = new WeakMap();
+function isFirst(findings, finding) {
+	if (!firstIds.has(findings)) {
+		const first = new Map();
+		for (const row of findings) if (!first.has(row.id)) first.set(row.id, row);
+		firstIds.set(findings, first);
+	}
+	return firstIds.get(findings).get(finding.id) === finding;
+}
+
 /**
- * The Evidence link of an item, or null. An item whose type has no value in the hash (R10.14) names its first finding, so the
- * page opens that result and not another one of the cell. A finding ID that no link can hold leaves the link of the cell.
+ * The Evidence link of an item, or null. An item whose type has no value in the hash (R10.14) names one of its findings, so
+ * the page opens that result and not another one of the cell. A link selects the first finding with its ID in report order,
+ * so it names only such a finding of `report`. Without one, or with an ID that no link can hold, it is the link of the cell.
  */
-export function evidenceHref(item, reportId, options = {}) {
+export function evidenceHref(item, reportId, { report = null, adjacent = false } = {}) {
 	const route = evidenceRoute(item, reportId);
-	const finding = route.artifact === null ? (item.findings ?? []).find((row) => typeof row.id === 'string') : null;
-	return (finding ? buildRoute({ ...route, findingId: finding.id }, options) : null) ?? buildRoute(route, options);
+	const finding = route.artifact === null && report ? (item.findings ?? []).find((row) => typeof row.id === 'string' && isFirst(report.findings, row)) : null;
+	return (finding ? buildRoute({ ...route, findingId: finding.id }, { adjacent }) : null) ?? buildRoute(route, { adjacent });
 }

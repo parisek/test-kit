@@ -77,7 +77,7 @@ export function cellStrip(history, reportId, report, item, { adjacent = false } 
 		if (mark.mark !== 'class') return { ...mark, href: null, current: mark.reportId === reportId };
 		const other = reports.get(mark.reportId);
 		const state = artifactState(targetOf(other, item.targetId), item.viewportId, item.artifact);
-		return { ...mark, word: wordOf(mark.class, state), status: mark.class ?? 'unclassified', current: mark.reportId === reportId, href: evidenceHref({ ...item, findings: scopeFindings(other, item) }, mark.reportId, { adjacent }) };
+		return { ...mark, word: wordOf(mark.class, state), status: mark.class ?? 'unclassified', current: mark.reportId === reportId, href: evidenceHref({ ...item, findings: scopeFindings(other, item) }, mark.reportId, { report: other, adjacent }) };
 	});
 	const note = at > 0 ? `This report is mark ${marks.length - at} of ${marks.length}.` : at < 0 && marks.length ? 'This report is not one of these runs.' : null;
 	// R8.12: a finding of an artifact that is not complete gives the scope no class, and still needs a decision.
@@ -131,7 +131,7 @@ export function whereView(report, check, { targetId, reportId, toDecide = [], ad
 		failing: [...own.values()].filter((cell) => cell.group === 'failing').length,
 		cells: columns.map((viewportId) => {
 			const cell = own.get(viewportId);
-			return cell ? { ...cellWord(report, cell), href: evidenceHref({ targetId: entry.id, viewportId, artifact: cell.artifact, findings: cell.own }, reportId, { adjacent }) } : null;
+			return cell ? { ...cellWord(report, cell), href: evidenceHref({ targetId: entry.id, viewportId, artifact: cell.artifact, findings: cell.own }, reportId, { report, adjacent }) } : null;
 		}),
 	}));
 	const first = (row) => Number(row.current && row.failing > 0);

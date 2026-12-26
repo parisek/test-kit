@@ -26,7 +26,7 @@ const report = computed(() => (props.entry?.status === 'ready' ? props.entry.rep
 const model = computed(() => (report.value ? exceptionRows(report.value) : null));
 const newness = computed(() => newnessNote(report.value?.delta));
 const runHref = computed(() => buildRoute({ screen: 'report', reportId: props.route.reportId, view: 'overview' }, { adjacent: props.adjacent }) || '#');
-const evidence = (item) => evidenceHref(item, props.route.reportId, { adjacent: props.adjacent });
+const evidence = (item) => evidenceHref(item, props.route.reportId, { report: report.value, adjacent: props.adjacent });
 
 // The check in focus and its item in focus. The focus is not part of the hash (R10.44, rule 6).
 const focusCheck = ref(null);
