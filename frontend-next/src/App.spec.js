@@ -1467,7 +1467,7 @@ describe('Evidence (R10.30, R10.31)', () => {
 		wrapper.unmount();
 	});
 	it('reads the comparison file of the type in view, and says when it cannot (R10.4, R10.30)', async () => {
-		const data = compareContentSnapshots(SNAPSHOT('Old price'), SNAPSHOT('New price'), { checks: ['text-difference'] });
+		const data = compareContentSnapshots(SNAPSHOT('Old price'), SNAPSHOT('New price'), { checks: ['text-difference', 'lang'], expectedLanguage: 'en' });
 		serve(files());
 		const before = fetch;
 		let detail = new Response('', { status: 404 });
@@ -1479,6 +1479,10 @@ describe('Evidence (R10.30, R10.31)', () => {
 		await vi.waitFor(() => expect(wrapper.find('[data-content-check=text-difference]').exists()).toBe(true));
 		expect(wrapper.find('[data-only-in=A] li').text()).toBe('Old price');
 		expect(wrapper.find('[data-only-in=B] li').text()).toBe('New price');
+		expect(wrapper.find('details[data-content-quiet]').element.open, 'a check without a finding folds (R8.6)').toBe(false);
+		expect(wrapper.find('[data-content-quiet] summary').text()).toBe('1 check without a finding');
+		expect(wrapper.find('[data-content-quiet] [data-content-check=lang]').exists()).toBe(true);
+		expect(wrapper.find('[data-content-quiet] [data-content-check=text-difference]').exists()).toBe(false);
 		expect(wrapper.find('[data-context] [data-decisions]').exists(), 'the unexplained content result can be decided here').toBe(true);
 		wrapper.unmount();
 	});

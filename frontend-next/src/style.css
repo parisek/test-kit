@@ -387,6 +387,8 @@ button.tk-tab[aria-selected=true] { color: var(--ui-text); border-bottom-color: 
 .tk-atlas .tk-facts-small dd { margin-bottom: 4px; }
 .tk-trace { display: grid; justify-items: start; gap: 8px; margin: 0 0 8px; }
 .tk-trace .tk-pre { width: 100%; }
+/* A recorded text keeps its spaces and line breaks, because they can be the difference. */
+.tk-exact, .tk-lines li { white-space: pre-wrap; overflow-wrap: anywhere; }
 .tk-lines { margin: 0 0 8px; padding: 0 0 0 16px; list-style: disc; }
 .tk-pre { max-width: 100%; max-height: 20rem; overflow: auto; margin: 8px 0 0; padding: 8px; border: 1px solid var(--ui-border); border-radius: 0.25rem; background: var(--ui-surface); font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.75rem; line-height: 1.4; white-space: pre-wrap; overflow-wrap: anywhere; }
 .tk-detail-files { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 16px; margin: 16px 0 0; font-size: 0.8125rem; }

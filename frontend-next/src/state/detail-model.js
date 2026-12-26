@@ -9,6 +9,7 @@ import { TWO_ENVIRONMENTS, WEIGHT_METRIC } from '../../../src/report/site-layers
 import { formatMeasure, metricLabel } from './layer-model.js';
 import { ruleApplies } from '../../../src/rules/model.js';
 import { isPlain } from '../../../src/report/catalog.js';
+import { STATE_WORDS } from './evidence-model.js';
 
 // The types this file shows.
 export const DETAIL_TYPES = ['content', 'status', 'lighthouse', 'html', 'behavior'];
@@ -127,7 +128,12 @@ export function stepRows(data, state) {
 		b: stepSide(step.resultB),
 	}));
 	// A cut text can read the same on both sides, so the row says where the difference is.
-	for (const row of rows) row.alike = row.word === 'different' && row.a.text === row.b.text;
+	// Spaces show as recorded, but a person does not see them: a difference of only spaces says so too.
+	const plain = (text) => text.replace(/\s+/g, ' ').trim();
+	for (const row of rows) {
+		row.alike = row.word === 'different' && row.a.text === row.b.text;
+		row.spaces = row.word === 'different' && !row.alike && plain(row.a.text) === plain(row.b.text);
+	}
 	return { open: rows.filter((row) => !['same', 'skipped'].includes(row.word)), skipped: rows.filter((row) => row.word === 'skipped'), same: rows.filter((row) => row.word === 'same') };
 }
 /** The commands that open the traces. A value that reaches a shell must be a plain relative path (AGENTS.md). */
@@ -138,11 +144,14 @@ export const traceCommands = (data) => ['a', 'b'].flatMap((side) => {
 
 /* Content (R7.1). */
 const count = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
-function contentSide(side, reference) {
+// `gap` is the state of an artifact that is not complete, in words: then a check without a finding never reads "no finding"
+// (R8.6), and a recorded finding shows next to that state.
+function contentSide(side, reference, gap) {
 	const total = side.findings.length + side.omitted;
+	const passed = gap ?? 'no finding';
 	return {
-		word: reference ? 'the reference' : side.state === 'passed' ? 'no finding' : side.state === 'incomplete' ? 'incomplete' : count(total, 'finding'),
-		incomplete: side.state === 'incomplete',
+		word: reference ? 'the reference' : side.state === 'passed' ? passed : side.state === 'incomplete' ? 'incomplete' : [count(total, 'finding'), gap].filter(Boolean).join(' · '),
+		incomplete: side.state === 'incomplete' || (!reference && gap !== null),
 		findings: side.findings.map((finding) => ({ message: cut(finding.message, 500), severity: finding.severity, ...lineLists(finding.evidence), facts: recordFacts(finding.evidence, LINE_KEYS) })),
 		omitted: side.omitted,
 	};
@@ -168,12 +177,17 @@ export function missingChecks(report, artifact, data) {
 	const catalog = isPlain(report?.checks) ? report.checks : {};
 	return selected.filter((id) => typeof id === 'string' && !seen.has(id)).map((id) => ({ id, title: (Object.hasOwn(catalog, id) ? words(catalog[id]?.title) : null) ?? id }));
 }
-/** The checks of a content comparison: the ones with a finding on B first, then the incomplete ones, then the rest. */
-export function contentRows(data) {
+/**
+ * The checks of a content comparison: the ones with a finding on B first, then the incomplete ones, then the rest. `quiet`
+ * marks a completed check without a finding on a side, which the view folds (R8.6). `state` is the state of the artifact.
+ */
+export function contentRows(data, state = 'complete') {
+	const gap = state === 'complete' ? null : (STATE_WORDS[state] ?? 'state unknown');
 	const rank = (check) => (check.b.state === 'failed' ? 0 : check.b.state === 'incomplete' || check.a.state === 'incomplete' ? 1 : check.a.state === 'failed' ? 2 : 3);
 	return [...data.checks].sort((x, y) => rank(x) - rank(y))
 		// `text-difference` compares B with A, so A has no result of its own.
-		.map((check) => ({ id: check.id, title: check.title, a: contentSide(check.a, check.id === 'text-difference'), b: contentSide(check.b, false) }));
+		.map((check) => ({ id: check.id, title: check.title, a: contentSide(check.a, check.id === 'text-difference', gap), b: contentSide(check.b, false, gap) }))
+		.map((row) => ({ ...row, quiet: [row.a, row.b].every((side) => !side.incomplete && !side.findings.length && !side.omitted) }));
 }
 
 /* HTTP (R6.13). */

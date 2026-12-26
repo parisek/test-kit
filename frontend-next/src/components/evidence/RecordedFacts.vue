@@ -12,7 +12,7 @@ const few = computed(() => props.open && props.facts.rows.length <= FEW && !prop
 	<component :is="few ? 'div' : 'details'" v-if="facts.rows.length" :class="{ 'tk-folded': !few }" data-recorded>
 		<summary v-if="!few">Recorded facts</summary>
 		<dl class="tk-facts tk-facts-small">
-			<template v-for="(fact, i) in facts.rows" :key="i"><dt>{{ fact.name }}</dt><dd class="tk-record">{{ fact.value }}</dd></template>
+			<template v-for="(fact, i) in facts.rows" :key="i"><dt>{{ fact.name }}</dt><dd class="tk-record tk-exact">{{ fact.value }}</dd></template>
 		</dl>
 		<p v-if="facts.omitted" class="tk-muted" data-recorded-omitted>{{ facts.omitted }} more {{ facts.omitted === 1 ? 'fact is' : 'facts are' }} in the stored comparison file.</p>
 	</component>
