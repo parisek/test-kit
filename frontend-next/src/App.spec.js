@@ -1674,6 +1674,19 @@ describe('Evidence (R10.30, R10.31)', () => {
 		expect(wrapper.find('h1').text()).toBe('Home');
 		wrapper.unmount();
 	});
+	it('waits with the run strip until the walk of the history ends (R10.66)', async () => {
+		serve(store(2));
+		const base = fetch, held = [];
+		vi.stubGlobal('fetch', vi.fn((path, options) => (String(path).includes(RUN(2)) ? new Promise((done) => { held.push(() => done(base(path, options))); }) : base(path, options))));
+		const wrapper = await open(`#r-${RUN(1)}/evidence/home/desktop/screenshot`);
+		await vi.waitFor(() => { expect(held.length).toBeGreaterThan(0); expect(wrapper.find('[data-cell-history]').exists()).toBe(true); });
+		await flushPromises();
+		expect(wrapper.find('[data-history-loading]').exists()).toBe(true);
+		expect(wrapper.find('[data-cell-history] [data-mark]').exists()).toBe(false);
+		for (const answer of held) answer();
+		await vi.waitFor(() => expect(wrapper.findAll('[data-cell-history] [data-mark]')).toHaveLength(2));
+		wrapper.unmount();
+	});
 	it('shows the decision group, the run strip and where the check fails for an unexplained result (R10.33, R10.40, R10.66)', async () => {
 		serve(store(2));
 		const wrapper = await open(`#r-${RUN(1)}/evidence/home/desktop/screenshot`);
