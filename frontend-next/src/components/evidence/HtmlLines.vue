@@ -34,9 +34,9 @@ const explained = computed(() => !raw.value && props.data.rawChanged && !props.d
 	<p v-else class="tk-muted" data-html-empty>{{ view.empty }}</p>
 	<p v-if="view.omitted" class="tk-muted" data-html-omitted>{{ view.omitted }} more {{ view.omitted === 1 ? 'line is' : 'lines are' }} not in the report. The stored files hold the whole text.</p>
 	<details v-if="rules.length" class="tk-folded" data-html-rules>
-		<summary>Rules in scope: {{ rules.length }}, used here: {{ rules.filter((rule) => rule.fired).length }}</summary>
+		<summary>Rules in scope: {{ rules.filter((rule) => rule.evidence).length }}, used here: {{ rules.filter((rule) => rule.fired).length }}<template v-if="rules.some((rule) => rule.reason)">, with a reason why not: {{ rules.filter((rule) => rule.reason).length }}</template></summary>
 		<ul class="tk-plain-list">
-			<li v-for="rule in rules" :key="rule.id" :data-rule="rule.id"><strong>{{ rule.id }}</strong> <span class="tk-muted">{{ rule.fired ? (rule.uses ? `used ${rule.uses} ×` : 'used') : 'not used' }}</span><p v-if="rule.text">{{ rule.text }}</p><p class="tk-muted">Evidence: {{ rule.evidence }}</p></li>
+			<li v-for="rule in rules" :key="rule.id" :data-rule="rule.id"><strong>{{ rule.id }}</strong> <span class="tk-muted">{{ rule.fired ? (rule.uses ? `used ${rule.uses} ×` : 'used') : 'not used' }}</span><p v-if="rule.reason" class="tk-incomplete" data-rule-reason>{{ rule.reason }}</p><p v-if="rule.text">{{ rule.text }}</p><p v-if="rule.evidence" class="tk-muted">Evidence: {{ rule.evidence }}</p></li>
 		</ul>
 	</details>
 </template>

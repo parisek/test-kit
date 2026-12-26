@@ -12,7 +12,9 @@ const PART = 50;
 const rows = computed(() => stepRows(props.data, props.artifact?.state));
 const showSame = ref(false);
 const limit = ref(PART);
-const all = computed(() => (showSame.value ? [...rows.value.open, ...rows.value.same] : rows.value.open));
+const all = computed(() => [...rows.value.open, ...rows.value.skipped, ...(showSame.value ? rows.value.same : [])]);
+const sentence = computed(() => [[rows.value.open.length, 'to look at'], [rows.value.skipped.length, 'skipped on both sides'], [rows.value.same.length, 'the same on both sides']]
+	.filter(([n]) => n).map(([n, text]) => `${n} ${text}`).join(', '));
 const shown = computed(() => all.value.slice(0, limit.value));
 const traces = computed(() => traceCommands(props.data));
 const image = (side) => (side.image ? sameOriginUrl(side.image, props.source) : null);
@@ -22,7 +24,7 @@ const steps = (n) => `${n} ${n === 1 ? 'step' : 'steps'}`;
 <template>
 	<p v-if="!data.steps.length" class="tk-muted" data-steps-none>The report has no step to compare.</p>
 	<template v-else>
-		<p data-steps-sentence>{{ steps(data.steps.length) }}: {{ rows.open.length ? `${rows.open.length} to look at, ` : '' }}{{ rows.same.length }} the same on both sides.</p>
+		<p data-steps-sentence>{{ steps(data.steps.length) }}: {{ sentence }}.</p>
 		<div v-if="shown.length" class="tk-table-box" tabindex="0" role="region" aria-label="Behavior steps">
 			<table class="tk-atlas tk-steps" data-step-table>
 				<thead><tr><th scope="col">Step</th><th scope="col">Expected (A · {{ sides.a }})</th><th scope="col">Seen (B · {{ sides.b }})</th><th scope="col">Result</th><th scope="col">Time</th></tr></thead>
@@ -36,7 +38,7 @@ const steps = (n) => `${n} ${n === 1 ? 'step' : 'steps'}`;
 							<a v-if="image(row[side])" :href="image(row[side])" target="_blank" rel="noreferrer" data-step-image><img :src="image(row[side])" :alt="`${side.toUpperCase()} after the step ${row.title}`" loading="lazy"></a>
 							<details v-if="row[side].recorded" class="tk-folded"><summary>Recorded evidence</summary><pre class="tk-pre" tabindex="0" data-step-recorded>{{ row[side].recorded }}</pre></details>
 						</td>
-						<td :class="{ 'tk-incomplete': row.word === 'did not finish' }">{{ row.word }}</td>
+						<td :class="{ 'tk-incomplete': !['same', 'different'].includes(row.word) }">{{ row.word }}</td>
 						<td class="tk-record"><span class="tk-kind">A {{ stepTime(row.a.ms) }}</span><span class="tk-kind">B {{ stepTime(row.b.ms) }}</span></td>
 					</tr>
 				</tbody>
@@ -47,6 +49,7 @@ const steps = (n) => `${n} ${n === 1 ? 'step' : 'steps'}`;
 			<button v-if="all.length > limit" type="button" class="tk-filter tk-button" data-steps-more @click="limit += PART">Show {{ Math.min(PART, all.length - limit) }} more</button>
 		</div>
 		<p v-if="all.length > PART" class="tk-muted" role="status">Showing {{ shown.length }} of {{ all.length }}.</p>
+		<p v-if="rows.skipped.length" class="tk-muted" data-steps-skipped>A skipped step does not prove that the behavior works.</p>
 		<p v-if="rows.open.some((row) => row.word === 'did not finish')" class="tk-muted" data-steps-incomplete>A step that did not finish proves nothing. Incomplete is not a verdict.</p>
 	</template>
 	<section v-if="traces.length" class="tk-detail-part" data-traces>

@@ -12,7 +12,7 @@ const rows = computed(() => contentRows(props.data));
 <template>
 	<p class="tk-muted" data-content-note>The checks read the stored page of each side. Only the findings of B count for the result. Version of the checks: {{ data.checkVersion }}.</p>
 	<p v-if="data.incomplete" class="tk-notice" role="status" data-content-incomplete>Some checks are incomplete. An incomplete check does not prove that the page is right.</p>
-	<p v-if="!rows.length" class="tk-muted" data-content-none>No content check is set up in the config, so there is no result.</p>
+	<p v-if="!rows.length" class="tk-muted" data-content-none>The run selected no content check, so there is no result.</p>
 	<section v-for="row in rows" :key="row.id" class="tk-detail-part" :data-content-check="row.id">
 		<h3>{{ row.title }} <span class="tk-record tk-muted">{{ row.id }}</span></h3>
 		<div class="tk-detail-sides">

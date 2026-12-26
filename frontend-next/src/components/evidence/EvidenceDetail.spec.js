@@ -60,6 +60,17 @@ describe('EvidenceDetail (R10.30, R10.32)', () => {
 		expect(wrapper.find('[data-step=menu-0] [data-step-image]').attributes('href')).toBe('http://localhost:3000/store/reports/rep2/runs/b/menu-0.png');
 		wrapper.unmount();
 	});
+	it('shows a step that both sides skipped with its reason', async () => {
+		const side = result('skipped', { reason: 'No contract marker on this target.' });
+		const data = steps(1);
+		answer({ ...data, steps: [...data.steps, { id: 'dialog', title: 'dialog', contract: 'dialog', state: 'same', resultA: side, resultB: side }] });
+		const wrapper = make('behavior');
+		await settle(wrapper);
+		expect(wrapper.find('[data-steps-sentence]').text()).toBe('2 steps: 1 skipped on both sides, 1 the same on both sides.');
+		expect(wrapper.find('[data-step=dialog]').text()).toContain('No contract marker on this target.');
+		expect(wrapper.find('[data-steps-skipped]').exists()).toBe(true);
+		wrapper.unmount();
+	});
 	it('switches the HTML text between the rules and the raw response', async () => {
 		const line = (kind, text) => ({ kind, line: 1, text, truncated: false });
 		const window = (changed, lines) => ({ changed, method: 'prefix-suffix-replacement', removedLines: lines.length / 2, addedLines: lines.length / 2, displayedLines: lines.length, omittedLines: 0, lines });

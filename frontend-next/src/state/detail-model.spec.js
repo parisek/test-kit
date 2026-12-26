@@ -7,7 +7,7 @@ import { contentRows, failureText, htmlWindow, ruleRows, stateNote, statusView, 
 
 const step = (id, state, more = {}) => ({ id, title: id, contract: 'menu', state, ...more });
 const behavior = (a, b, more = {}) => {
-	const side = (steps) => ({ settingsHash: 'x', version: '2', state: steps.some((item) => item.state === 'failed') ? 'failed' : 'complete', steps });
+	const side = (steps) => ({ settingsHash: 'x', version: '2', state: steps.some((item) => ['failed', 'incompatible'].includes(item.state)) ? 'failed' : 'complete', steps });
 	const data = compareBehavior(side(a), side(b));
 	return comparisonDetail('behavior', { ...data, changed: data.steps.some((item) => item.state !== 'same'), ...more });
 };
@@ -51,9 +51,19 @@ describe('the step table (R10.32)', () => {
 		expect(JSON.parse(open[0].a.recorded)).toEqual({ result: long });
 		expect(JSON.parse(open[0].b.recorded)).toEqual({ result: 'y', console: [{ text: 'Boom' }] });
 	});
-	it('names a step that one side lacks', () => {
+	it('never says that a missing step is absent, and names the side', () => {
 		const { open } = stepRows(behavior([step('menu-1', 'complete')], []), 'complete');
-		expect(open[0]).toMatchObject({ word: 'different', b: { word: 'no step', text: 'This side has no such step.' } });
+		expect(open[0]).toMatchObject({ word: 'missing on B', b: { word: 'missing', text: 'Step evidence is missing on this side.' } });
+		// The shape of `compare-artifact.js` when the file of A cannot be read.
+		const unread = stepRows({ state: 'failed', steps: [{ id: 'menu-1', title: 'menu-1', state: 'failed', resultA: null, resultB: step('menu-1', 'complete') }] }, 'failed').open[0];
+		expect([unread.word, unread.b.word]).toEqual(['missing on A', 'finished']);
+	});
+	it('keeps a step that both sides skipped apart from the equal steps (R7.7)', () => {
+		const skip = step('dialog', 'skipped', { reason: 'No contract marker on this target.' });
+		const { open, skipped, same } = stepRows(behavior([step('menu-1', 'complete'), skip], [step('menu-1', 'complete'), skip]), 'complete');
+		expect([open.length, skipped.map((row) => row.id), same.map((row) => row.id)]).toEqual([0, ['dialog'], ['menu-1']]);
+		expect(skipped[0].b.text).toBe('No contract marker on this target.');
+		expect(stepRows(behavior([step('x', 'incompatible', { reason: 'Old library.' })], [step('x', 'complete')]), 'failed').open[0].word).toBe('cannot run');
 	});
 	it('compares nothing when the runs are incompatible', () => {
 		const data = behavior([step('menu-1', 'complete')], [step('menu-1', 'complete')]);
@@ -110,6 +120,10 @@ describe('HTML (R6.2, R8.4)', () => {
 		const report = { pair: { kind: 'update' }, rules: { build: rule('Build ID', ['home']), nonce: rule('Nonce', ['home']), other: rule('Other', ['about']) } };
 		const rows = ruleRows(report, 'home', { diff: { firedRuleIds: ['nonce'] } }, { normalization: { fired: [{ id: 'nonce', occurrences: 2 }] } });
 		expect(rows.map(({ id, fired, uses }) => [id, fired, uses])).toEqual([['nonce', true, 2], ['build', false, null]]);
+		const refused = ruleRows(report, 'home', null, { normalization: { fired: [], diagnostics: [{ id: 'nonce', reason: 'Counts differ.' }, { id: 'rules', reason: 'Too many.' }] } });
+		expect(refused.map(({ id, reason }) => [id, reason])).toEqual([['nonce', 'Counts differ.'], ['build', null], ['rules', 'Too many.']]);
+		const long = ruleRows({ ...report, rules: { build: { ...rule('Build ID', ['home']), evidence: 'x'.repeat(900) } } }, 'home', null, null);
+		expect(long[0].evidence).toHaveLength(900);
 		expect(ruleRows({ rules: null }, 'home', null, null)).toEqual([]);
 	});
 });

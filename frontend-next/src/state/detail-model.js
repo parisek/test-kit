@@ -44,7 +44,7 @@ export function failureText(failure) {
 const STEP_WORDS = { complete: 'finished', failed: 'did not finish', skipped: 'skipped', incompatible: 'cannot run' };
 const valueText = (value) => (value === undefined || value === null ? null : cut(typeof value === 'string' ? value : JSON.stringify(value)));
 function stepSide(result) {
-	if (!result) return { word: 'no step', text: 'This side has no such step.', error: null, ms: null, image: null, recorded: null };
+	if (!result) return { word: 'missing', text: 'Step evidence is missing on this side.', error: null, ms: null, image: null, recorded: null };
 	const why = result.state === 'complete' ? null : failureText(result.failure);
 	const message = words(result.error ?? result.reason, 2000);
 	return {
@@ -60,9 +60,20 @@ function stepSide(result) {
 }
 export const stepTime = (ms) => (ms === null ? 'not recorded' : ms < 1000 ? `${ms} ms` : `${(ms / 1000).toFixed(1)} s`);
 
+// The result of one step in words. A missing side can be a step the side lacks or a file that nobody could read, so the
+// word claims neither. A step skipped on both sides ran nowhere, so it is never "the same" (R7.7).
+function stepWord(step, compared) {
+	const sides = [step.resultA, step.resultB];
+	if (!compared) return 'not compared';
+	if (sides.some((side) => side?.state === 'failed')) return 'did not finish';
+	if (sides.some((side) => side?.state === 'incompatible')) return 'cannot run';
+	if (sides.some((side) => !side)) return sides.every((side) => !side) ? 'missing' : `missing on ${step.resultA ? 'B' : 'A'}`;
+	if (sides.every((side) => side.state === 'skipped')) return 'skipped';
+	return step.state === 'same' ? 'same' : 'different';
+}
 /**
- * The step table of a comparison (R10.32): `{ open, same }`. `open` holds the steps that differ or did not finish, in
- * their order, and `same` the equal ones, which the table folds. A is the reference, so its result is what B is expected
+ * The step table of a comparison (R10.32): `{ open, skipped, same }`. `open` holds the steps that differ or give no
+ * result, `skipped` the steps that both sides skipped, and `same` the equal ones, which the table folds. A is the reference, so its result is what B is expected
  * to give: a contract stores no other expectation. A comparison that is incompatible compares nothing, so no step of it
  * reads as "same" or "different" (R6.2, principle 1).
  */
@@ -72,11 +83,11 @@ export function stepRows(data, state) {
 		id: step.id,
 		title: cut(step.title, 500),
 		contract: step.contract ?? null,
-		word: !compared ? 'not compared' : step.state === 'same' ? 'same' : step.state === 'failed' ? 'did not finish' : 'different',
+		word: stepWord(step, compared),
 		a: stepSide(step.resultA),
 		b: stepSide(step.resultB),
 	}));
-	return { open: rows.filter((row) => row.word !== 'same'), same: rows.filter((row) => row.word === 'same') };
+	return { open: rows.filter((row) => !['same', 'skipped'].includes(row.word)), skipped: rows.filter((row) => row.word === 'skipped'), same: rows.filter((row) => row.word === 'same') };
 }
 /** The commands that open the traces. A value that reaches a shell must be a plain relative path (AGENTS.md). */
 export const traceCommands = (data) => ['a', 'b'].flatMap((side) => {
@@ -134,6 +145,8 @@ export function statusView(data) {
 }
 
 /* HTML (R6.2). */
+// Longer than any text that a valid rule holds (src/rules/model.js).
+const MAX_RULE_TEXT = 2000;
 /** One window of an HTML comparison: `raw` is the response before the evidenced rules. Null when the report has none. */
 export function htmlWindow(data, raw) {
 	const from = raw ? data.rawWindow : data;
@@ -148,16 +161,25 @@ export function htmlWindow(data, raw) {
 }
 /**
  * The rules in scope of the HTML of an item, the ones that fired first, with the number of uses that the comparison
- * records.
+ * records and the reason why a rule did not apply.
  */
 export function ruleRows(report, targetId, artifact, data) {
 	const ids = Array.isArray(artifact?.diff?.firedRuleIds) ? artifact.diff.firedRuleIds : [];
 	const scope = { pairKey: report?.pair?.key, kind: report?.pair?.kind, targetId, artifact: 'html' };
-	return Object.entries(isPlain(report?.rules) ? report.rules : {}).filter(([, rule]) => isPlain(rule) && ruleApplies(rule, scope)).map(([id, rule]) => ({
-		id: cut(id, 120),
-		fired: ids.includes(id),
-		uses: data?.normalization?.fired.find((item) => item.id === id)?.occurrences ?? null,
-		text: words(rule.text, 500),
-		evidence: words(rule.evidence, 500) ?? 'Bound to the stored raw responses and the comparison policy.',
-	})).sort((x, y) => Number(y.fired) - Number(x.fired));
+	const reasons = new Map((data?.normalization?.diagnostics ?? []).map((item) => [item.id, item.reason]));
+	const rows = Object.entries(isPlain(report?.rules) ? report.rules : {}).filter(([, rule]) => isPlain(rule) && ruleApplies(rule, scope)).map(([id, rule]) => {
+		const reason = reasons.get(id) ?? null;
+		reasons.delete(id);
+		return {
+			id: cut(id, 120),
+			fired: ids.includes(id),
+			uses: data?.normalization?.fired.find((item) => item.id === id)?.occurrences ?? null,
+			reason,
+			text: words(rule.text, MAX_RULE_TEXT),
+			evidence: words(rule.evidence, MAX_RULE_TEXT),
+		};
+	});
+	// A reason that names no rule in scope still shows: the comparison recorded it (principle 1).
+	const others = [...reasons].map(([id, reason]) => ({ id, fired: false, uses: null, reason, text: null, evidence: null }));
+	return [...rows.sort((x, y) => Number(y.fired) - Number(x.fired) || Number(Boolean(y.reason)) - Number(Boolean(x.reason))), ...others];
 }
