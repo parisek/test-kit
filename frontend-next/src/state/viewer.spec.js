@@ -30,6 +30,10 @@ describe('action list (R10.7)', () => {
 		expect(stored.get('test-kit-theme')).toBe('dark');
 		dispatch('hash', '#live');
 		expect(state.screen).toBe('live');
+		dispatch('hash', { hash: '#r-r1/evidence/home', result: 'lint' });
+		expect(state).toMatchObject({ screen: 'runs', hash: '#r-r1/evidence/home', result: 'lint' });
+		dispatch('hash', '#live');
+		expect(state.result, 'a hash without a result leaves it (R10.26)').toBeNull();
 		dispatch('unknown');
 		expect(state).toMatchObject({ theme: 'dark', screen: 'live' });
 	});
