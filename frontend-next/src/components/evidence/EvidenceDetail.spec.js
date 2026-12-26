@@ -88,6 +88,22 @@ describe('EvidenceDetail (R10.30, R10.32)', () => {
 		expect(wrapper.find('[data-steps-skipped]').exists()).toBe(true);
 		wrapper.unmount();
 	});
+	it('keeps the keyboard focus when a button goes away', async () => {
+		vi.stubGlobal('fetch', vi.fn(async () => new Response('', { status: 404 })));
+		const wrapper = mount(EvidenceDetail, { attachTo: document.body, props: { report: { rules: {} }, targetId: 'home', kind: 'behavior', label: 'Behavior', artifact: index(), source: SOURCE, sides: { a: 'a', b: 'b' } } });
+		await settle(wrapper);
+		answer(steps(60));
+		wrapper.find('[data-detail-retry]').element.focus();
+		await wrapper.find('[data-detail-retry]').trigger('click');
+		await vi.waitFor(() => expect(wrapper.find('[data-steps-same]').exists()).toBe(true));
+		expect(document.activeElement).toBe(wrapper.find('[data-detail]').element);
+		await wrapper.find('[data-steps-same]').trigger('click');
+		wrapper.find('[data-steps-more]').element.focus();
+		await wrapper.find('[data-steps-more]').trigger('click');
+		await flushPromises();
+		expect(document.activeElement).toBe(wrapper.find('[aria-label="Behavior steps"]').element);
+		wrapper.unmount();
+	});
 	it('shows a selected content check without an outcome as missing (R9.10)', async () => {
 		const empty = { schemaVersion: 1, checkVersion: CHECK_VERSION, changed: false, incomplete: false, checks: [], findings: [] };
 		const seen = async (artifact) => {
