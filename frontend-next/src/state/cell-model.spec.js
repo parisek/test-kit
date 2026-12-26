@@ -127,6 +127,8 @@ describe('Run strip of a result (R10.66)', () => {
 		const strip = cellStrip([{ reportId: 'r2', report: loose }, { reportId: 'r1', report: failed }], 'r2', loose, scan);
 		expect(strip.marks.map((mark) => mark.word)).toEqual(['capture failed', 'missing']);
 		expect(strip.marks[0].href).toMatch(/\/a1$/);
+		// R10.66: a report that the history did not read is a gap, also the shown one.
+		expect(cellStrip([{ reportId: 'r1', report: null }], 'r1', failed, { ...scan, decide: true })).toMatchObject({ marks: [{ mark: 'gap', word: 'not read', href: null, current: true }], note: null });
 		expect(cellStrip([{ reportId: 'r1', report: failed }], 'r1', failed, { ...scan, decide: true }).note).toMatch(/not complete, so its mark names no class/);
 		expect(cellStrip([{ reportId: 'r1', report: failed }], 'r1', failed, { ...scan, decide: false }).note, 'nothing to decide').toBeNull();
 		expect(cellStrip([{ reportId: 'r1', report: failed }], 'old', failed, { ...scan, decide: true }).note).toBe('This report is not one of these runs.');
