@@ -7,7 +7,7 @@ import { liveLinkOf } from '../state/live-link.js';
 import { EVIDENCE_NOTICES, EVIDENCE_TYPES, availabilityText, cellFacts, allowlistRows, evidenceTabsWithClass, checkList, checksElsewhere, resolveItem, sideNames, viewportRow } from '../state/evidence-model.js';
 import { absoluteLines, catalogRows } from '../state/check-model.js';
 import { cellResults, cellStrip, decideQueue, tabWord } from '../state/cell-model.js';
-import { evidenceHref, hasAddress, placeText, resultHref, runItems } from '../state/decide-model.js';
+import { evidenceHref, exactHref, hasAddress, placeText, resultHref, runItems } from '../state/decide-model.js';
 import { itemKey } from '../state/exceptions-model.js';
 import { singleKey } from '../state/keys.js';
 import { MODE_LIST } from '../state/compare-model.js';
@@ -81,11 +81,13 @@ function follow({ key, href }, event) {
 	open(key, href);
 	focusLine(false);
 }
-// R10.29: the previous and the next item to decide of the run, as links and with the keys k and j. Not every link can name
+// R10.29: the previous and the next item to decide of the run, on the page and with the keys k and j. Not every link can name
 // its result (R10.14), so the page names the item it goes to.
 const queue = computed(() => decideQueue(items.value, result.value, (row) => hasAddress(row, props.route.reportId, { adjacent: props.adjacent })));
-const runHref = computed(() => buildRoute({ screen: 'report', reportId: props.route.reportId }, { adjacent: props.adjacent }) || '#');
 const queueLine = ref(null);
+// The parts of the line. An item that no link names exactly is a button, because its address opens another result in a new tab.
+const steps = computed(() => [['previous', 'Previous'], ['next', queue.value.index < 0 ? 'First' : 'Next']].filter(([id]) => queue.value[id])
+	.map(([id, text]) => ({ id, text, to: queue.value[id], href: exactHref(queue.value[id], props.route.reportId, { report: report.value, adjacent: props.adjacent }) })));
 const queueHref = (to) => evidenceHref(to, props.route.reportId, { report: report.value, adjacent: props.adjacent });
 // The focus moves with the item, so a key never acts on the item that was in focus before.
 const heading = ref(null);
@@ -166,10 +168,9 @@ const label = (id) => EVIDENCE_TYPES.find((type) => type.id === id)?.label ?? id
 				<p v-for="notice in item.notices" :key="notice" class="tk-notice" role="status" data-notice>{{ EVIDENCE_NOTICES[notice] }}</p>
 				<nav v-if="queue.total" ref="queueLine" class="tk-position tk-queue" tabindex="-1" aria-label="Items to decide" data-queue>
 					<p class="tk-muted" role="status" data-position>{{ queue.index < 0 ? `${queue.total} to decide in this run` : `${queue.index + 1} of ${queue.total} to decide` }}<span v-if="queue.index >= 0" class="sr-only">: {{ title }}, {{ placeText(result) }}</span><template v-if="shortcuts"> · keys j and k</template></p>
-					<a v-if="queue.previous" :href="queueHref(queue.previous)" :title="`${queue.previous.title} · ${placeText(queue.previous)}`" data-queue-previous @click="goTo(queue.previous, $event)">Previous</a>
-					<a v-if="queue.next" :href="queueHref(queue.next)" :title="`${queue.next.title} · ${placeText(queue.next)}`" data-queue-next @click="goTo(queue.next, $event)">{{ queue.index < 0 ? 'First' : 'Next' }}</a>
+					<component :is="step.href ? 'a' : 'button'" v-for="step in steps" :key="step.id" :href="step.href ?? undefined" :type="step.href ? undefined : 'button'" :title="`${step.to.title} · ${placeText(step.to)}`" :data-queue-step="step.id" @click="goTo(step.to, step.href ? $event : null)">{{ step.text }}</component>
 				</nav>
-				<p v-if="queue.passed.length" class="tk-muted" data-queue-passed>Previous and Next pass {{ queue.passed.length === 1 ? 'an item' : `${queue.passed.length} items` }} that no link can open, because an ID holds a character that a link cannot carry: <template v-for="(row, i) in queue.passed.slice(0, 5)" :key="i">{{ i ? ', ' : '' }}{{ row.title }} · <span class="tk-record">{{ placeText(row) }}</span></template><template v-if="queue.passed.length > 5"> and {{ queue.passed.length - 5 }} more</template>. <a :href="runHref">The page of the run shows {{ queue.passed.length === 1 ? 'it' : 'them' }}</a>.</p>
+				<p v-if="queue.passed.length" class="tk-muted" data-queue-passed>Previous and Next pass {{ queue.passed.length === 1 ? 'an item' : `${queue.passed.length} items` }} that no link can open, because an ID holds a character that a link cannot carry: <template v-for="(row, i) in queue.passed.slice(0, 5)" :key="i">{{ i ? ', ' : '' }}{{ row.title }} · <span class="tk-record">{{ placeText(row) }}</span></template><template v-if="queue.passed.length > 5"> and {{ queue.passed.length - 5 }} more</template>. The page of the run, in the path at the top, shows {{ queue.passed.length === 1 ? 'it' : 'them' }}.</p>
 				<h1 ref="heading" tabindex="-1">{{ title }}</h1>
 				<p v-if="item.target.path" class="tk-record tk-muted">{{ item.target.path }}</p>
 				<p v-if="itemHref"><a :href="itemHref" class="tk-layer-link" data-item-link>Open the {{ item.target.kind }}</a></p>
