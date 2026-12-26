@@ -59,7 +59,7 @@ Versions follow semver. Each release uses an immutable git tag.
 
 - `diff` refreshes the store viewer when it writes its report into `reports/<id>/` of the default store (R10.16, #566), so the Home lists the report at once. Any other `--output` folder stays outside the store and refreshes nothing.
 - Report schema 4 (R9.28, R9.29, #530): `diff` and `after` write `schemaVersion` 4. It adds `runs[].settingsHash` and a `binding` hash on each artifact index, for the delta of milestone 1.8. Every reader adapts versions 1 to 3. A viewer or reader of 1.6.0 or earlier rejects a version 4 report with a message about `schemaVersion`; the store viewer and `history --publish` copy the viewer of the installed package, so they match.
-- A link to Component and to Page of the 2.0 viewer keeps its view (R10.26, R10.64, R10.65, #646): `#component/<id>?tab=&sort=` and `#page/<id>?tab=`. A reload, a copied link and Back open the same tab and sort. A default is left out, and an unknown value shows a notice and opens the default.
+- A link to Component and to Page of the 2.0 viewer keeps its view (R10.26, R10.64, R10.65, #646): `#component/<id>?tab=&sort=` and `#page/<id>?tab=`. A reload, a copied link and Back open the same tab and sort. A default is left out, and an unknown value is not used and shows a notice.
 
 ### Fixed
 

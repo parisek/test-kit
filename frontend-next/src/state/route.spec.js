@@ -145,6 +145,10 @@ describe('the view state of Component and Page (R10.64, R10.65)', () => {
 		for (const [query, notice] of [['tab=structure', NOTICES.tab], ['tab=constructor', NOTICES.tab], ['sort=name', NOTICES.sort], ['sort=', NOTICES.sort], ['mode=blink', NOTICES.query], ['__proto__=x', NOTICES.query], ['x=https%3A%2F%2Fx', NOTICES.url], ['x=%E0%A4%A', NOTICES.unreadable]]) {
 			expect(pick(parseRoute(`#component/card?tab=where&${query}`)), query).toEqual({ screen: 'component', id: 'card', tab: 'where', notice });
 		}
+		// A key that comes twice: the last valid value counts, and the notice is true in both orders.
+		for (const query of ['tab=where&tab=structure', 'tab=structure&tab=where']) expect(pick(parseRoute(`#component/card?${query}`)), query).toEqual({ screen: 'component', id: 'card', tab: 'where', notice: NOTICES.tab });
+		for (const query of ['sort=unstable&sort=x', 'sort=x&sort=unstable']) expect(pick(parseRoute(`#component/card?${query}`)), query).toEqual({ screen: 'component', id: 'card', sort: 'unstable', notice: NOTICES.sort });
+		expect([NOTICES.tab, NOTICES.sort]).toEqual(['The link names an unknown tab. It is not used.', 'The link names an unknown sort. It is not used.']);
 		expect(pick(parseRoute('#page/home?tab='))).toEqual({ screen: 'page', id: 'home', notice: NOTICES.tab });
 		expect(pick(parseRoute('#page/home?tab=tests&sort=unstable'))).toEqual({ screen: 'page', id: 'home', tab: 'tests', notice: NOTICES.query });
 		expect(pick(parseRoute('#component/card?tab=tests&sort=unstable', adjacent))).toEqual({ screen: 'component', id: 'card', tab: 'tests', notice: NOTICES.query });

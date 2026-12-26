@@ -1589,7 +1589,7 @@ describe('Component (R10.64, R10.67)', () => {
 		page.unmount();
 		// An unknown value opens the default with a notice, and the next change removes both.
 		const wrong = await open('#page/home?tab=where');
-		expect(wrong.find('[data-notice]').text()).toBe('The link names an unknown tab. The first tab opens instead.');
+		expect(wrong.find('[data-notice]').text()).toBe('The link names an unknown tab. It is not used.');
 		expect(wrong.find('[data-tab=structure]').attributes('aria-selected')).toBe('true');
 		await wrong.find('[data-tab=tests]').trigger('click');
 		expect(wrong.find('[data-notice]').exists()).toBe(false);

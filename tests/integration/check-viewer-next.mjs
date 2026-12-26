@@ -526,6 +526,8 @@ try {
 		// R10.64: the tab and the sort stay in the link through a reload and through Back.
 		await page.click('[data-sort=unstable]');
 		assert.match(page.url(), /\?tab=tests&sort=unstable$/, 'the link of Component holds its tab and its sort (R10.64)');
+		// A reload starts a new list of violations, so the list of this load is checked first.
+		assert.deepEqual(await page.evaluate(() => window.__violations), [], `no CSP violation on Component before the reload at ${width} px`);
 		await page.reload();
 		await page.waitForSelector('[data-sort=unstable][aria-pressed=true]');
 		await page.evaluate(() => { window.location.hash = '#tests'; });
