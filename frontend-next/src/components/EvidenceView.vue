@@ -128,6 +128,16 @@ function goTo(to, event = null) {
 // The tab of the type in view puts it in focus again. Its link can be the link of the page: then the browser keeps the history
 // entry with its result, so the page changes the focus itself.
 const openInView = (href, event) => follow({ key: results.value.rows[0].key, href }, event);
+// Every other link of the page to itself, such as the viewport or the header path, opens the result that it opens in a new window.
+function onClick(event) {
+	if (event.defaultPrevented || event.button !== 0 || newWindow(event)) return;
+	const to = event.target?.closest?.('a[href]');
+	if (!to || to.target === '_blank' || to.getAttribute('href') !== window.location.hash || !results.value.rows.length) return;
+	event.preventDefault();
+	pick(results.value.rows[results.value.start].key);
+}
+onMounted(() => document.addEventListener('click', onClick));
+onBeforeUnmount(() => document.removeEventListener('click', onClick));
 // R10.14: a type without a value in the hash. A link of a run that has no finding of it can only open the item.
 const noTab = computed(() => Boolean(result.value) && (result.value.viewportId === null || !EVIDENCE_TYPES.some((type) => type.id === result.value.artifact)));
 // The type in view, or the bare cell without one: its notes hold the capture warnings, which show on every cell (R5.11).
