@@ -60,11 +60,12 @@ export async function walkHistory(items, read, { maxBytes = HISTORY_BYTES, onSte
 				const result = await read(id, maxBytes - bytes);
 				if (!result?.report || !(Number.isFinite(result.bytes) && result.bytes >= 0) || result.bytes > maxBytes - bytes) throw Object.assign(new Error('over budget'), { overBudget: result?.bytes > maxBytes - bytes });
 				bytes += result.bytes;
-				history.push({ reportId: id, report: result.report });
+				history.push({ reportId: id, report: result.report, bytes: result.bytes });
 			} catch (error) {
 				if (error?.overBudget) return { history, reportsOmitted: ids.length - index, bytes };
-				if (Number.isFinite(error?.bytes) && error.bytes > 0) bytes += error.bytes;
-				history.push({ reportId: id, gap: true });
+				const size = Number.isFinite(error?.bytes) && error.bytes > 0 ? error.bytes : 0;
+				bytes += size;
+				history.push({ reportId: id, gap: true, ...(size ? { bytes: size } : {}) });
 			}
 		}
 		onStep([...history]);
