@@ -83,7 +83,7 @@ flowchart TD
 - One way across: the navigation Tests, Runs, Live, always in the header (in the bottom bar at 390 px).
 - One way to the current run: the run chip, while a run is running.
 - j and k move to the next and previous item inside a list of items to decide. The page says "1 of 3 to decide".
-- Browser Back steps through views. A view change adds a history entry. A swap on the Live page replaces the entry. So does a change of the view state in a query: a filter of Tests (R10.63), and a tab or a sort of Component and Page (R10.64, R10.65).
+- Browser Back steps through views. A view change adds a history entry. A swap on the Live page replaces the entry. So does a change of the filter, the viewport or the search of Tests (R10.63), and of the tab or the sort of Component and Page (R10.64, R10.65).
 - The app never changes the active page or item without saying why. A run that ends does not move the person: the Run review shows "finished" and keeps the item in focus.
 - A finished result names its run: "results of the last finished run (09:12)". During a run, Tests, Component and Page show the last finished run and say so.
 
