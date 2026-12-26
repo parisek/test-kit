@@ -158,7 +158,7 @@ test('a "+" item or an ordered item counts as a field line, and tier-3-gate sees
 	assert.match(checkFields(twice, { principles, requirementIds }).errors.join(' '), /More than one "Tier" line/);
 });
 
-test('the gate workflows keep the body out of the environment and load their scripts only from the base (issue #561)', () => {
+test('the gate workflows keep the body out of the environment and load their scripts only from the default or the base branch (issue #561)', () => {
 	const prFields = read('.github/workflows/pr-fields.yml');
 	// The job pr-fields-check reads the body from the event payload with jq. No job puts the body in an environment variable.
 	// The jobs owner-paths and tier-3-gate read it from the API (tests/unit/owner-status-step.test.js).
@@ -166,10 +166,12 @@ test('the gate workflows keep the body out of the environment and load their scr
 	for (const text of [prFields, read('.github/workflows/owner-paths.yml')]) assert.doesNotMatch(text, /BODY:|github\.event\.pull_request\.body/);
 	for (const file of ['pr-fields.yml', 'owner-paths.yml', 'test-integrity.yml']) {
 		const text = read(`.github/workflows/${file}`);
-		const loads = text.match(/git show "\$BASE_SHA:[^\n]*/g) ?? [];
-		assert.ok(loads.length > 0, `${file} loads a script from the base`);
-		// A missing base file fails the job. There is no fallback to the copy of the pull request.
-		for (const load of loads) assert.match(load, /\|\| \{ echo "::error::The base branch has no [^"]+"; exit 1; \}$/, `${file}: ${load}`);
+		const loads = text.match(/git show [^\n]*/g) ?? [];
+		// The jobs that write a status trust the default branch only: the base can be any branch.
+		const sources = loads.map((load) => /^git show "([^:]+):/.exec(load)?.[1]);
+		assert.deepEqual(sources, { 'pr-fields.yml': ['$BASE_SHA', 'refs/remotes/origin/$DEFAULT_BRANCH'], 'owner-paths.yml': ['refs/remotes/origin/$DEFAULT_BRANCH'], 'test-integrity.yml': ['$BASE_SHA'] }[file], file);
+		// A missing file fails the job. There is no fallback to the copy of the pull request.
+		for (const load of loads) assert.match(load, /\|\| \{ echo "::error::The (?:base|default) branch has no [^"]+"; exit 1; \}$/, `${file}: ${load}`);
 		assert.doesNotMatch(text, /cp scripts\/process|cat scripts\/process|node scripts\/process/, `${file} runs no script of the pull request`);
 	}
 });

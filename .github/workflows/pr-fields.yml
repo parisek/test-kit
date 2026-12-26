@@ -1,9 +1,10 @@
 name: PR fields
 # pr-fields-check: the body names a tier, a principle and a requirement.
 # tier-3-gate: a Tier 3 body or an owner path needs the owner label `owner-approved` (roadmap #5, milestone 1.7, issue #491).
-# Both run the scripts, the vision, the specification and the path list of the base branch, so a pull request cannot switch them off by editing them.
+# pr-fields-check runs the scripts, the vision and the specification of the base branch, tier-3-gate the scripts and the path list of the
+# default branch. So a pull request cannot switch them off by editing them.
 # The body goes to a file, from the event payload or the API, so its size has no environment limit. It is data and never reaches a shell as code.
-# The base branch must hold each file. A missing file fails the job; the pull request never supplies its own copy (issue #553).
+# That branch must hold each file. A missing file fails the job; the pull request never supplies its own copy (issue #553).
 on:
   pull_request:
     types: [opened, edited, synchronize, reopened, ready_for_review, labeled, unlabeled]
@@ -75,6 +76,7 @@ jobs:
           REPO: ${{ github.repository }}
           NUMBER: ${{ github.event.pull_request.number }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
           FORK: ${{ github.event.pull_request.head.repo.full_name != github.repository }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
@@ -86,6 +88,12 @@ jobs:
           post() { gh api "repos/$REPO/statuses/$HEAD_SHA" -f context="$CONTEXT" -f state="$1" -f description="${2:0:140}" -f target_url="$RUN_URL" > /dev/null; }
           finished=
           trap '[ -n "$finished" ] || [ "$FORK" = true ] || post error "The check did not finish. Re-run the job $CONTEXT." || true' EXIT
+          # The scripts come from the default branch, for each pull request alike: a base branch can be any branch, and this job can write
+          # a status. A missing file fails the job; the pull request never supplies its own copy (issue #553).
+          mkdir -p "$RUNNER_TEMP/scripts/process"
+          for file in tier3-gate.mjs pr-fields.mjs records.mjs check-owner-paths.mjs owner-paths.txt; do
+            git show "refs/remotes/origin/$DEFAULT_BRANCH:scripts/process/$file" > "$RUNNER_TEMP/scripts/process/$file" || { echo "::error::The default branch has no scripts/process/$file."; exit 1; }
+          done
           fields='{ number, state: (if .head.sha == env.HEAD_SHA then .state else "moved" end), base: .base.sha, body: (.body // ""), labels: [.labels[].name] }'
           seen=
           while :; do
@@ -101,11 +109,6 @@ jobs:
               number=$(jq -r '.number' <<<"$pull")
               BASE_SHA=$(jq -r '.base' <<<"$pull")
               git cat-file -e "$BASE_SHA^{commit}" 2>/dev/null || git fetch --quiet origin "$BASE_SHA"
-              # The base branch must hold each file. A missing file fails the job; the pull request never supplies its own copy (issue #553).
-              mkdir -p "$RUNNER_TEMP/scripts/process"
-              for file in tier3-gate.mjs pr-fields.mjs records.mjs check-owner-paths.mjs owner-paths.txt; do
-                git show "$BASE_SHA:scripts/process/$file" > "$RUNNER_TEMP/scripts/process/$file" || { echo "::error::The base branch has no scripts/process/$file (pull request #$number)."; exit 1; }
-              done
               jq -j '.body' <<<"$pull" > "$RUNNER_TEMP/body.md"
               labels=$(jq -r '.labels | join(",")' <<<"$pull")
               code=0
@@ -113,7 +116,8 @@ jobs:
               printf '#%s: %s\n' "$number" "$output"
               if [ "$code" -eq 1 ] && grep -qF 'The owner can allow it with the label owner-approved.' <<<"$output"; then
                 waits="$waits #$number"
-              elif [ "$code" -ne 0 ]; then
+              elif [ "$code" -ne 0 ] || [ -z "$output" ]; then
+                # A check that passes says so. No text means that it did not run.
                 echo "::error::$CHECK did not finish for #$number (exit $code)."
                 exit 1
               fi

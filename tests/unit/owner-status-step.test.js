@@ -27,8 +27,9 @@ const options = { skip: missing.length ? `needs ${missing.join(', ')}` : false }
 // git in `cwd`, without the environment of the caller: GIT_DIR of a hook or a rebase would lead git to the real repository.
 const gitIn = (cwd) => (...args) => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.com', ...args], { cwd, encoding: 'utf8', env: { PATH: process.env.PATH, HOME: cwd, GIT_CONFIG_NOSYSTEM: '1' } }).trim();
 
-// A repository with the commits base and head (touches `file`). With `layered`, a commit between them touches an owner path.
-function repository(t, { file = 'src/a.js', drop, layered }) {
+// A repository with the commits base (the default branch) and head (touches `file`). With `layered`, a commit between them touches an
+// owner path. With `foreign`, another branch has gate scripts that allow everything.
+function repository(t, { file = 'src/a.js', drop, blank, layered, foreign }) {
 	const dir = mkdtempSync(join(tmpdir(), 'owner-status-'));
 	t.after(() => rmSync(dir, { recursive: true, force: true }));
 	const repo = join(dir, 'repo');
@@ -43,10 +44,18 @@ function repository(t, { file = 'src/a.js', drop, layered }) {
 	mkdirSync(join(dir, 'bin'), { recursive: true });
 	cpSync(join(root, 'scripts/process'), join(repo, 'scripts/process'), { recursive: true });
 	if (drop) rmSync(join(repo, 'scripts/process', drop));
+	if (blank) writeFileSync(join(repo, 'scripts/process', blank), '');
 	git('init', '-q');
 	const base = commit('README.md', 'x');
+	git('update-ref', 'refs/remotes/origin/main', base);
 	const layer = layered ? commit('docs/vision.md', 'layer') : base;
-	return { dir, repo, shas: { base, layer, head: commit(file, 'head') } };
+	const shas = { base, layer, head: commit(file, 'head') };
+	if (foreign) {
+		git('checkout', '-q', '-b', 'foreign', base);
+		for (const name of ['check-owner-paths.mjs', 'tier3-gate.mjs']) shas.foreign = commit(`scripts/process/${name}`, 'console.log("No owner path.");');
+		git('checkout', '-q', '--detach', shas.head);
+	}
+	return { dir, repo, shas };
 }
 
 // A commit on top of the base that only the remote of the repository holds.
@@ -65,7 +74,7 @@ function moveBase(dir, repo) {
 // others: the lists of the other open pull requests, one for each read. The list of the API holds #7 too. page2: it is on the second page.
 // fail: 'write' fails each write, 'read N' fails the read N of #7, 'cancel N' stops the step during it, 'list' fails the list, 'empty' and 'empty list' answer with nothing.
 function run(t, context, { pulls, others = [[]], fail = '', fork = false, ...setup }) {
-	const { dir, repo, shas } = repository(t, { ...setup, layered: [...pulls, ...others.flat()].some((pull) => pull.onLayer) });
+	const { dir, repo, shas } = repository(t, { ...setup, layered: [...pulls, ...others.flat()].some((pull) => pull.onLayer), foreign: pulls.some((pull) => pull.base === 'foreign') });
 	if (pulls.some((pull) => pull.base === 'moved')) shas.moved = moveBase(dir, repo);
 	const answer = ({ number = 7, state = 'open', head = shas.head, body = '- Tier (1, 2 or 3): 2', labels = [], base, onLayer }) => ({
 		number, state, head: { sha: head }, base: { sha: shas[base] ?? base ?? (onLayer ? shas.layer : shas.base) }, body, labels: labels.map((name) => ({ name })),
@@ -85,7 +94,7 @@ if [[ $2 == repos/o/r/pulls/7 && $fail != "read $n" ]]; then
 	[ -f "pull-$n.json" ] || n=${pulls.length}
 	jq -c "$filter" "pull-$n.json"
 elif [[ $2 == 'repos/o/r/pulls?state=open&per_page=100' && $fail != list ]]; then
-	n=$(cat reads)
+	n=$(cat reads 2>/dev/null || echo 1)
 	[ -f "list-$n.json" ] || n=${others.length}
 	pages='.[0]'
 	[[ " $* " != *' --paginate '* ]] || pages='.[]'
@@ -100,7 +109,7 @@ else echo "gh: HTTP 502" >&2; exit 1; fi
 		cwd: repo, encoding: 'utf8',
 		env: {
 			PATH: `${join(dir, 'bin')}:${process.env.PATH}`, HOME: dir, RUNNER_TEMP: join(dir, 'temp'), GH_TOKEN: 'x', REPO: 'o/r', NUMBER: '7', HEAD_SHA: shas.head,
-			RUN_URL: 'https://example.com', FORK: String(fork), CONTEXT: envOf(JOBS[context], 'CONTEXT'), CHECK: envOf(JOBS[context], 'CHECK'),
+			RUN_URL: 'https://example.com', FORK: String(fork), DEFAULT_BRANCH: 'main', CONTEXT: envOf(JOBS[context], 'CONTEXT'), CHECK: envOf(JOBS[context], 'CHECK'),
 		},
 	});
 	const [posts, texts] = ['posts', 'texts'].map((name) => existsSync(join(dir, name)) ? readFileSync(join(dir, name), 'utf8').trim().split('\n') : []);
@@ -175,6 +184,10 @@ test('a pull request that is closed or has a newer head does not hold an open on
 	}
 });
 
+test('the gate scripts come from the default branch, not from the base branch', options, (t) => {
+	for (const context of Object.keys(JOBS)) assert.deepEqual(states(t, context, { pulls: [{ base: 'foreign' }], file: 'AGENTS.md' }), ['pending']);
+});
+
 test('a base commit that the checkout lacks is fetched', options, (t) => {
 	for (const context of Object.keys(JOBS)) assert.deepEqual(states(t, context, { pulls: [{ base: 'moved' }], file: 'AGENTS.md' }), ['pending']);
 });
@@ -184,12 +197,14 @@ test('a check that cannot run fails the job, so an older green status does not c
 		const approved = [{ labels: ['owner-approved'] }];
 		for (const [setup, expected] of [
 			[{ fail: 'read 1' }, ['error']], [{ fail: 'write' }, []], [{ fail: 'empty' }, ['error']], [{ fail: 'list' }, ['error']], [{ fail: 'empty list' }, ['error']], [{ drop: 'check-owner-paths.mjs' }, ['error']], [{ drop: 'owner-paths.txt' }, ['error']],
+			[{ blank: envOf(JOBS[context], 'CHECK') }, ['error']],
 			// The run wrote `success`. It cannot see if a newer run wrote `pending` before that.
 			[{ fail: 'read 2' }, ['success', 'error']], [{ fail: 'cancel 2' }, ['success', 'error']],
 			// The check of another pull request with the same head cannot run.
 			[{ others: [[{ number: 8, base: 'f'.repeat(40), labels: ['owner-approved'] }]] }, ['error']],
 		]) {
-			const { code, posts } = run(t, context, { pulls: approved, ...setup });
+			const { code, posts, log } = run(t, context, { pulls: approved, ...setup });
+			if (setup.fail?.startsWith('empty')) assert.match(log, /The API gave no pull request\./, setup.fail);
 			assert.notEqual(code, 0, JSON.stringify(setup));
 			assert.deepEqual(posts, expected.map((state) => `${context} ${state}`), JSON.stringify(setup));
 		}
@@ -227,6 +242,7 @@ test('both jobs run the same step, name their status as themselves and keep the 
 		assert.match(text, new RegExp(`^ {4}name: ${context}$`, 'm'));
 		assert.equal(envOf(text, 'CONTEXT'), context);
 		for (const name of ['HEAD_SHA', 'ref']) assert.match(text, new RegExp(`^ {10}${name}: \\$\\{\\{ github\\.event\\.pull_request\\.head\\.sha \\}\\}$`, 'm'));
+		assert.equal(envOf(text, 'DEFAULT_BRANCH'), '${{ github.event.repository.default_branch }}');
 		assert.equal(envOf(text, 'FORK'), '${{ github.event.pull_request.head.repo.full_name != github.repository }}');
 		assert.doesNotMatch(text, /continue-on-error/);
 	}

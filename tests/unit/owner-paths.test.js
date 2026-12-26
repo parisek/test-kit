@@ -111,3 +111,12 @@ test('a gate script checks also when its path holds a symbolic link', (t) => {
 		assert.match(stderr, /^Usage: /, name);
 	}
 });
+
+test('a program from the standard input can import a gate script', () => {
+	// Node gives "-" as the name of the program. That is no file.
+	for (const name of ['check-owner-paths.mjs', 'tier3-gate.mjs', 'pr-fields.mjs']) {
+		const url = new URL(`../../scripts/process/${name}`, import.meta.url).href;
+		const { status, stderr } = spawnSync(process.execPath, ['--input-type=module', '-'], { encoding: 'utf8', input: `import ${JSON.stringify(url)};` });
+		assert.equal(status, 0, stderr);
+	}
+});
