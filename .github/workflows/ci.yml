@@ -55,9 +55,10 @@ jobs:
       - name: The command line starts
         run: node bin/cli.js --help
 
-  browser:
-    name: Local screenshot pipeline
+  viewer:
+    name: Viewer build and unit tests
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
@@ -71,55 +72,68 @@ jobs:
       - run: npm ci --prefix frontend-next
       - run: npm run test:viewer-next
       - run: npm run build:viewer-next
-      - run: node tests/integration/check-consumer-install.mjs
+
+  # The integration checks, in parts of about equal time on separate machines. scripts/process/integration-checks.mjs finds the
+  # checks, so a new check needs no change here. Four jobs, not a matrix: a matrix has one result for all its parts, and it is not
+  # documented what that result is after a re-run of one part.
+  integration-1:
+    name: Integration checks 1/4
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      SHARD: 1/4
+    steps: &integration-steps
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '22'
+      - run: npm ci
+      # check-viewer-next.mjs serves this build.
+      - run: npm ci --prefix frontend-next
+      - run: npm run build:viewer-next
+      - run: npx playwright install --with-deps chromium
+      - run: node scripts/process/integration-checks.mjs --shard "$SHARD"
         env:
           TEST_KIT_CONSUMER_ALLOW_NETWORK: 1
-      - run: npx playwright install --with-deps chromium
-      - run: node tests/integration/check-viewer-next.mjs
-      - run: node tests/integration/check-example-site.mjs
-      - run: node tests/integration/check-capture-guards.mjs
-      - run: node tests/integration/check-capture-remote.mjs
-      - run: node tests/integration/check-capture-allow-origins.mjs
-      - run: node tests/integration/check-capture-third-party.mjs
-      - run: node tests/integration/check-capture-scopes.mjs
-      - run: node tests/integration/check-styleguide-targets.mjs
-      - run: node tests/integration/check-design-files.mjs
-      - run: node tests/integration/check-design-claude-design.mjs
-      - run: node tests/integration/check-capture-selection.mjs
-      - run: node tests/integration/check-consent-contract.mjs
-      - run: node tests/integration/check-compare-selection.mjs
-      - run: node tests/integration/check-a11y-runner.mjs
-      - run: node tests/integration/check-a11y-frames.mjs
-      - run: node tests/integration/check-capture-packs.mjs
-      - run: node tests/integration/check-capture-settlement.mjs
-      - run: node tests/integration/check-capture-lazy-images.mjs
-      - run: node tests/integration/check-capture-lazy-settle.mjs
-      - run: node tests/integration/check-capture-pin.mjs
-      - run: node tests/integration/check-capture-retries.mjs
-      - run: node tests/integration/check-capture-keep.mjs
-      - run: node tests/integration/check-history.mjs
-      - run: node tests/integration/check-store-inputs.mjs
-        env:
           TEST_KIT_CHROME_PATH: /usr/bin/google-chrome
-      - run: node tests/integration/check-export-guards.mjs
-      - run: node tests/integration/check-static-export.mjs
-      - run: node tests/integration/check-pipeline.mjs
-      - run: node tests/integration/check-response-artifacts.mjs
-      - run: node tests/integration/check-status-finding.mjs
-      - run: node tests/integration/check-content-engine.mjs
-      - run: node tests/integration/check-layout-artifact.mjs
-      - run: node tests/integration/check-layers.mjs
-      - run: node tests/integration/check-design-decisions.mjs
-      - run: node tests/integration/check-compare-absolute.mjs
-      - run: node tests/integration/check-behavior-engine.mjs
-      - run: node tests/integration/check-behavior-facts.mjs
-      - run: node tests/integration/check-behavior-artifact.mjs
-      - run: node tests/integration/check-behavior-pipeline.mjs
-      - run: node tests/integration/check-site-files.mjs
-      - run: node tests/integration/check-perf-engine.mjs
+
+  integration-2:
+    name: Integration checks 2/4
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      SHARD: 2/4
+    steps: *integration-steps
+
+  integration-3:
+    name: Integration checks 3/4
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      SHARD: 3/4
+    steps: *integration-steps
+
+  integration-4:
+    name: Integration checks 4/4
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      SHARD: 4/4
+    steps: *integration-steps
+
+  # The required check of the ruleset (docs/process/ruleset-main.json). It passes only when the viewer job and every
+  # part of the integration checks pass. The Node jobs are not part of it.
+  # always(): without it a failed part skips this job, and GitHub counts a skipped job as passed.
+  browser:
+    name: Local screenshot pipeline
+    if: always()
+    needs: [viewer, integration-1, integration-2, integration-3, integration-4]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Every part passed
         env:
-          TEST_KIT_CHROME_PATH: /usr/bin/google-chrome
-      - run: node tests/integration/check-evidenced-rules.mjs
-      - run: node tests/integration/check-viewer.mjs
-      - run: node tests/integration/check-viewer-workspace.mjs
-      - run: node tests/integration/check-viewer-package.mjs
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+        run: |
+          echo "Results: $RESULTS"
+          [ "$RESULTS" = 'success success success success success' ]
