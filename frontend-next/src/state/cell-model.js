@@ -65,12 +65,13 @@ const scopeFindings = (report, { targetId, viewportId, artifact }) => findingsFo
 
 /**
  * The run strip of one result (R10.66): one mark for each report of the history, oldest at the left. The shown report gives
- * its mark from the content on the page, never from the history's own read of the file (R10.24). A result without a class
+ * its mark from the content on the page, never from the history's own read of the file (R10.24). A report that the history
+ * did not read stays a gap, the shown one too. A result without a class
  * names its state, as the tab does. `note` places the shown report when it is not the newest mark.
  */
 export function cellStrip(history, reportId, report, item, { adjacent = false } = {}) {
 	const at = history.findIndex((row) => row.reportId === reportId);
-	const rows = history.map((row, index) => (index === at ? { reportId, report } : row));
+	const rows = history.map((row, index) => (index === at && row.report ? { reportId, report } : row));
 	const reports = new Map(rows.map((row) => [row.reportId, row.report]));
 	const marks = runStrip(rows, (other) => {
 		const entry = targetOf(other, item.targetId);
@@ -86,7 +87,7 @@ export function cellStrip(history, reportId, report, item, { adjacent = false } 
 	});
 	const note = at > 0 ? `This report is mark ${marks.length - at} of ${marks.length}.` : at < 0 && marks.length ? 'This report is not one of these runs.' : null;
 	// R8.12: a finding of an artifact that is not complete gives the scope no class, and still needs a decision.
-	const loose = at >= 0 && item.decide && artifactState(targetOf(report, item.targetId) ?? { viewports: [] }, item.viewportId, item.artifact) !== 'complete'
+	const loose = at >= 0 && history[at].report && item.decide && artifactState(targetOf(report, item.targetId) ?? { viewports: [] }, item.viewportId, item.artifact) !== 'complete'
 		? 'The evidence of this result is not complete, so its mark names no class. Its unexplained findings still need a decision.' : null;
 	return { marks, sentence: stripSentence(marks, at === 0 ? undefined : 'in the newest run'), note: [note, loose].filter(Boolean).join(' ') || null };
 }
