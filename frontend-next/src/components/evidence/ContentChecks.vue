@@ -3,11 +3,13 @@
 // no new capture is behind them. Report data is untrusted: only text nodes.
 import { computed } from 'vue';
 import { contentRows, missingChecks } from '../../state/detail-model.js';
-import RecordedFacts from './RecordedFacts.vue';
+import ContentCheck from './ContentCheck.vue';
 
 defineOptions({ inheritAttrs: false });
 const props = defineProps({ data: { type: Object, required: true }, sides: { type: Object, required: true }, report: { type: Object, default: null }, artifact: { type: Object, default: null } });
-const rows = computed(() => contentRows(props.data));
+const rows = computed(() => contentRows(props.data, props.artifact?.state));
+const loud = computed(() => rows.value.filter((row) => !row.quiet));
+const quiet = computed(() => rows.value.filter((row) => row.quiet));
 const missing = computed(() => missingChecks(props.report, props.artifact, props.data));
 </script>
 
@@ -20,24 +22,10 @@ const missing = computed(() => missingChecks(props.report, props.artifact, props
 		<h3>{{ check.title }} <span class="tk-record tk-muted">{{ check.id }}</span></h3>
 		<p><strong class="tk-incomplete">missing</strong> <span class="tk-muted">The run selected this check, and the comparison holds no result of it. This is not a verdict.</span></p>
 	</section>
-	<section v-for="row in rows" :key="row.id" class="tk-detail-part" :data-content-check="row.id">
-		<h3>{{ row.title }} <span class="tk-record tk-muted">{{ row.id }}</span></h3>
-		<div class="tk-detail-sides">
-			<div v-for="side in ['a', 'b']" :key="side" :data-side="side">
-				<p><span class="tk-muted">{{ side.toUpperCase() }} · {{ sides[side] }}:</span>{{ ' ' }}<strong :class="{ 'tk-incomplete': row[side].incomplete }">{{ row[side].word }}</strong></p>
-				<ul v-if="row[side].findings.length" class="tk-plain-list">
-					<li v-for="(finding, i) in row[side].findings" :key="i" data-content-finding>
-						<p>{{ finding.message }} <span class="tk-muted">{{ finding.severity }}</span></p>
-						<div v-for="list in finding.lists" :key="list.side" :data-only-in="list.side">
-							<p class="tk-muted">Only in {{ list.side }}:</p>
-							<ul class="tk-lines"><li v-for="(line, n) in list.lines" :key="n" class="tk-record">{{ line }}</li></ul>
-							<p v-if="list.omitted" class="tk-muted">{{ list.omitted }} more {{ list.omitted === 1 ? 'line is' : 'lines are' }} not in the report.</p>
-						</div>
-						<RecordedFacts :facts="finding.facts" open />
-					</li>
-				</ul>
-				<p v-if="row[side].omitted" class="tk-incomplete">{{ row[side].omitted }} more {{ row[side].omitted === 1 ? 'finding is' : 'findings are' }} not in the report, so this check is incomplete.</p>
-			</div>
-		</div>
-	</section>
+	<ContentCheck v-for="row in loud" :key="row.id" :row="row" :sides="sides" />
+	<!-- R8.6, PRODUCT.md: exceptions first. The completed checks without a finding fold behind their count. -->
+	<details v-if="quiet.length" class="tk-folded" data-content-quiet>
+		<summary>{{ quiet.length }} {{ quiet.length === 1 ? 'check' : 'checks' }} without a finding</summary>
+		<ContentCheck v-for="row in quiet" :key="row.id" :row="row" :sides="sides" />
+	</details>
 </template>

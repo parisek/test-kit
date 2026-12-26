@@ -366,6 +366,8 @@ try {
 		assert.equal(await page.locator('[data-speed-reports] a').first().getAttribute('download'), 'lighthouse-b-1.html', 'an HTML report is a download, not a page of the viewer');
 		await page.locator('[data-tab=behavior]').click();
 		await page.waitForSelector('[data-trace=b]');
+		// A difference of only spaces must be visible (R10.32).
+		for (const part of ['[data-step=menu-1] [data-step-side=b] [data-step-text]', '[data-step-side] [data-recorded] dd >> nth=0']) assert.equal(await page.locator(`[data-detail=behavior] ${part}`).evaluate((el) => getComputedStyle(el).whiteSpace), 'pre-wrap', `${part} keeps the recorded spaces`);
 		assert.equal(await page.locator('[data-trace=b]').textContent(), 'npx playwright show-trace runs/b/trace.zip');
 		assert.deepEqual(await page.evaluate(() => window.__violations), [], `no CSP violation on the evidence of a comparison file at ${width} px`);
 		await page.close();
