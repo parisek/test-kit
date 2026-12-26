@@ -128,6 +128,16 @@ describe('Results of a cell (R10.30, R10.40)', () => {
 			expect([href, rows[start].label, rows[start].decide]).toEqual([href, 'Accessibility', true]);
 		}
 	});
+	it('puts the screenshot in focus on the Design tab of a design pair without parts, and keeps a layout finding listed (R10.35)', () => {
+		const pair = { ...reportOf([page('home', [cell('desktop', { html: shot(), screenshot: shot() })])], [finding('p1', 'home', 'desktop', 'layout')]),
+			pair: { aRunId: 'a', bRunId: 'b' }, runs: [{ id: 'a', side: 'figma', settings: { sides: { figma: { kind: 'design' } } } }, { id: 'b', side: 'site', settings: { sides: { site: {} } } }] };
+		const link = parseRoute('#r-r1/evidence/home/desktop/layout');
+		const at = place(pair, link);
+		expect([at.artifact, at.notices]).toEqual(['layout', []]);
+		const { rows } = cellResults(pair, at, runItems(pair), link);
+		expect(rows.map((row) => row.artifact)).toEqual(['screenshot', 'layout']);
+		expect(checksElsewhere(pair, 'home', 'mobile')).toMatchObject({ count: 1 });
+	});
 	it('names at most 10 other viewports', () => {
 		const many = { findings: Array.from({ length: 12 }, (_, i) => finding(`f${i}`, 'home', `v${i}`, 'console')) };
 		expect(checksElsewhere(many, 'home', 'desktop')).toMatchObject({ count: 12, omitted: 2 });

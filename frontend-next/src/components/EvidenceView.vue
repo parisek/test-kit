@@ -23,6 +23,7 @@ import KeyHelp from './KeyHelp.vue';
 import RunStrip from './RunStrip.vue';
 import WhereItFails from './WhereItFails.vue';
 import AccessibilityEvidence from './evidence/AccessibilityEvidence.vue';
+import DesignEvidence from './evidence/DesignEvidence.vue';
 import EvidenceDetail from './evidence/EvidenceDetail.vue';
 import ScreenshotComparison from './evidence/ScreenshotComparison.vue';
 
@@ -50,7 +51,11 @@ const catalog = computed(() => (item.value?.target ? catalogRows(report.value, i
 const link = (viewportId, artifact, mode = null) => buildRoute({ screen: 'evidence', reportId: props.route.reportId, targetId: item.value.target.id, viewportId, artifact, mode }, { adjacent: props.adjacent }) ?? '#';
 // R10.31: each mode is a link, so the hash holds it (R10.26) and a shared link opens the same mode. It also names the result
 // in focus, so the link opens the same decision.
-const hrefOf = (row, mode = null) => (isInView(row) ? link(item.value.viewportId, item.value.artifact, mode) : resultHref(row, props.route.reportId, { report: report.value, viewportId: item.value.viewportId, mode, adjacent: props.adjacent }));
+// The link of the type in view. On the Design tab of a pair without parts the row shows the screenshots: a layout finding in the
+// list then owns the link of the tab (R10.35), so one link never opens two results.
+const ofTab = computed(() => results.value.rows.find((row) => row.artifact === item.value.artifact && row.viewportId === item.value.viewportId) ?? results.value.rows[0]);
+const inViewType = (row) => (row.key === ofTab.value.key ? item.value.artifact : row.artifact);
+const hrefOf = (row, mode = null) => (isInView(row) ? link(item.value.viewportId, inViewType(row), mode) : resultHref(row, props.route.reportId, { report: report.value, viewportId: item.value.viewportId, mode, adjacent: props.adjacent }));
 const modes = computed(() => (item.value?.artifact === 'screenshot' ? MODE_LIST.map((mode) => {
 	const value = mode.id === 'side-by-side' ? null : mode.id;
 	return { ...mode, href: (result.value && hrefOf(result.value, value)) ?? link(item.value.viewportId, 'screenshot', value) };
@@ -68,9 +73,10 @@ const results = computed(() => (item.value?.target ? cellResults(report.value, i
 const result = computed(() => results.value.rows.find((row) => row.key === props.picked) ?? results.value.rows[results.value.start] ?? null);
 // The shown place: its evidence file is read again for another cell or type.
 const placeKey = computed(() => JSON.stringify([props.route.reportId, item.value?.target?.id ?? null, item.value?.viewportId ?? null, item.value?.artifact ?? null]));
+// The first row belongs to the type in view, also when the Design tab of a pair without parts shows the screenshots (R10.35).
+const isInView = (row) => Boolean(item.value.artifact) && row.key === results.value.rows[0].key;
 // The link of a result without a tab names no type (R10.14), so it opens the first type of the cell.
 const movesTo = computed(() => (item.value.artifact && item.value.artifact !== tabs.value[0]?.id && results.value.rows.some((row) => !isInView(row) && hrefOf(row)) ? label(tabs.value[0].id) : null));
-const isInView = (row) => row.artifact === item.value.artifact && row.viewportId === item.value.viewportId;
 // R10.7: the App changes the address and the result in focus. A link of this page names its result, so the browser does not
 // follow it; a click for another tab or window stays with the browser.
 const open = (key, hash = window.location.hash) => emit('open', { hash, key, shown: result.value?.key ?? null });
@@ -206,7 +212,6 @@ const label = (id) => EVIDENCE_TYPES.find((type) => type.id === id)?.label ?? id
 					<AllowlistRows v-if="allowed.length" :items="allowed" />
 				</section>
 				<p v-if="tabs.length" class="tk-muted" data-checks-note>Only the checks set up in the config run. Nothing runs by default.</p>
-				<p class="tk-muted" data-later>Not built yet on this screen: the Design tab. It arrives in the next step of the 2.0 viewer. When the run has design results, their findings are in Checks and each result is in the list of results.</p>
 				<div v-if="results.rows.length > (item.artifact ? 1 : 0)" class="tk-filters" role="group" aria-label="Result in focus" data-results>
 					<component :is="hrefOf(row, route.mode) ? 'a' : 'button'" v-for="row in results.rows" :key="row.key" :href="hrefOf(row, route.mode) ?? undefined" :type="hrefOf(row, route.mode) ? undefined : 'button'" class="tk-filter tk-button" :aria-current="hrefOf(row, route.mode) && row === result ? 'true' : undefined" :aria-pressed="hrefOf(row, route.mode) ? undefined : row === result ? 'true' : 'false'" :data-result="row.artifact" @click="hrefOf(row, route.mode) ? follow({ key: row.key, href: hrefOf(row, route.mode) }, $event) : open(row.key)">
 						<span class="tk-verdict" :data-status="row.cls ?? 'none'"><span class="tk-dot" aria-hidden="true"></span>{{ row.label }} · {{ row.word }}</span>
@@ -215,6 +220,7 @@ const label = (id) => EVIDENCE_TYPES.find((type) => type.id === id)?.label ?? id
 				<p v-if="results.rows.length > (item.artifact ? 1 : 0)" class="tk-muted" data-results-note>This list holds the type in view and each result without a tab. The selected one is the subject of Decide, Where it fails and Runs of this result.<template v-if="movesTo"> The link of a result without a tab opens its item with the {{ movesTo }} evidence.</template></p>
 				<ScreenshotComparison v-if="item.artifact === 'screenshot'" :screenshot="selected" :source="source" :item="title" :viewport-id="item.viewportId" :sides="sides" :limit="report.meta?.matchBelow ?? null" :mode="route.mode" :modes="modes" @follow="(mode, event) => result && follow({ key: result.key, href: mode.href }, event)" />
 				<AccessibilityEvidence v-else-if="item.artifact === 'a11y'" :key="`${route.reportId} ${placeKey}`" :report="report" :target-id="item.target.id" :viewport-id="item.viewportId" :artifact="selected" :source="source" :adjacent="adjacent" />
+				<DesignEvidence v-else-if="item.artifact === 'layout'" :key="`${route.reportId} ${placeKey}`" :report="report" :target-id="item.target.id" :viewport-id="item.viewportId" :item="title" :layout="selected ?? null" :screenshot="artifactIndex(item.target, item.viewportId, 'screenshot') ?? null" :source="source" :sides="sides" />
 				<EvidenceDetail v-else-if="item.artifact" :key="`${route.reportId} ${placeKey}`" :report="report" :target-id="item.target.id" :kind="item.artifact" :label="label(item.artifact)" :artifact="selected" :source="source" :sides="sides" />
 				<section v-if="result" aria-labelledby="tk-strip-title" data-cell-history>
 					<h2 id="tk-strip-title">Runs of this result</h2>
@@ -225,7 +231,7 @@ const label = (id) => EVIDENCE_TYPES.find((type) => type.id === id)?.label ?? id
 						<p v-if="strip.note" class="tk-muted" data-strip-note>{{ strip.note }}</p>
 						<p v-if="history.reportsOmitted" class="tk-muted" data-omitted>{{ history.reportsOmitted }} older {{ history.reportsOmitted === 1 ? 'report was' : 'reports were' }} not read: the history reads at most 64 MiB of reports.</p>
 					</template>
-					<p v-if="noTab" class="tk-muted" data-no-tab-note>{{ result.label }} has no tab yet. A copied link to a run or an item without a finding of it opens the item, with another result in focus when it has one.</p>
+					<p v-if="noTab" class="tk-muted" data-no-tab-note>{{ result.label }} has no tab. A copied link to a run or an item without a finding of it opens the item, with another result in focus when it has one.</p>
 				</section>
 				<WhereItFails v-if="result?.decide" :key="`${route.reportId} ${result.key}`" :report="report" :item="result" :to-decide="items.toDecide" :source="source" :report-id="route.reportId" :adjacent="adjacent" @follow="follow" />
 			</div>

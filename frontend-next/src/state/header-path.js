@@ -5,7 +5,7 @@ import { buildRoute } from './route.js';
 
 const ISO = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/;
 // The names of the evidence types (R10.30).
-export const ARTIFACT_LABELS = { screenshot: 'Visual', html: 'HTML', status: 'HTTP', content: 'Content', behavior: 'Behavior', lighthouse: 'Speed', a11y: 'Accessibility' };
+export const ARTIFACT_LABELS = { screenshot: 'Visual', html: 'HTML', status: 'HTTP', content: 'Content', behavior: 'Behavior', lighthouse: 'Speed', a11y: 'Accessibility', layout: 'Design' };
 
 // The time a report was made: its row of index.json, or `meta.generated` of an adjacent report.json (R10.13).
 function reportTime(route, { index, report, adjacent }) {

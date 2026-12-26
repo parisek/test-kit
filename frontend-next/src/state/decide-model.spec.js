@@ -121,7 +121,7 @@ describe('Finished run model (R10.43)', () => {
 		const link = (item) => buildRoute(evidenceRoute(item, 'rep2'));
 		expect(link({ targetId: 'home', viewportId: 'desktop', artifact: 'screenshot' })).toBe('#r-rep2/evidence/home/desktop/screenshot');
 		expect(link({ targetId: 'home', viewportId: 'desktop', artifact: 'console' })).toBe('#r-rep2/evidence/home/desktop');
-		expect(link({ targetId: 'home', viewportId: 'desktop', artifact: 'layout' })).toBe('#r-rep2/evidence/home/desktop');
+		expect(link({ targetId: 'home', viewportId: 'desktop', artifact: 'layout' })).toBe('#r-rep2/evidence/home/desktop/layout');
 		expect(link({ targetId: 'home', viewportId: null, artifact: 'lint' })).toBe('#r-rep2/evidence/home');
 	});
 	it('names the place of an item, also at target scope', () => {

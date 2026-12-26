@@ -16,8 +16,7 @@ import LiveView from './components/LiveView.vue';
 import LayerView from './components/LayerView.vue';
 import { readLayerSidecars } from '../../src/report/site-layers.js';
 import { lastFinished } from '../../src/report/atlas.js';
-import { artifactIndex } from '../../src/report/classify.js';
-import { resolveItem, targetOf } from './state/evidence-model.js';
+import { evidenceTabs, resolveItem, targetOf } from './state/evidence-model.js';
 import { SIDECAR_LAYERS } from './state/layer-model.js';
 import { layerReader, sidecarReader } from './state/sidecar.js';
 import { holdsComponent } from './state/component-model.js';
@@ -273,7 +272,7 @@ const path = computed(() => headerPath(pathRoute.value, {
 	},
 	hasArtifact: (targetId, viewportId, artifact) => {
 		const target = targetOf(loadedReport.value, targetId);
-		return Boolean(target && artifact && artifactIndex(target, viewportId, artifact));
+		return Boolean(target && artifact && evidenceTabs(loadedReport.value, target, viewportId).some((tab) => tab.id === artifact));
 	},
 	progress: state.route.screen === 'run' ? state.progress[state.route.runId]?.progress ?? null : null,
 }));

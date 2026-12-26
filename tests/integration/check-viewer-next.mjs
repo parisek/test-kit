@@ -112,7 +112,8 @@ const ATLAS_SIDECARS = (() => {
 		'diff/lh.json': JSON.stringify(speed),
 	};
 })();
-// R10.30, R10.32: /detail/ holds an adjacent report with a comparison file for each of Content, HTTP, Speed, HTML and Behavior.
+// R10.30, R10.32: /detail/ holds an adjacent report with a comparison file for each of Content, HTTP, Speed, HTML,
+// Behavior and Design (R10.35).
 const DETAIL = (() => {
 	const report = JSON.parse(REPORT);
 	const cell = report.entries[0].viewports[0];
@@ -125,7 +126,10 @@ const DETAIL = (() => {
 		{ settingsHash: SETTINGS, version: '2', state: 'complete', steps: [step('menu-1', 'complete', { result: { open: true } }), step('menu-2', 'complete', { result: { open: true } })] },
 		{ settingsHash: SETTINGS, version: '2', state: 'failed', steps: [step('menu-1', 'failed', { error: `TimeoutError: ${long}`, failure: { cause: 'intercepted', covering: '<div class="cookie-bar">' }, evidence: { screenshot: 'runs/b/menu-1.png' } }), step('menu-2', 'complete', { result: { open: true } })] },
 	);
-	for (const kind of ['content', 'status', 'lighthouse', 'html', 'behavior']) cell.artifacts[kind] = index(kind);
+	for (const kind of ['content', 'status', 'lighthouse', 'html', 'behavior', 'layout']) cell.artifacts[kind] = index(kind);
+	cell.artifacts.screenshot.diff.size = { a: { width: 800, height: 600 }, b: { width: 800, height: 900 } };
+	const reference = report.runs.find((run) => run.id === report.pair.aRunId);
+	reference.settings = { ...reference.settings, sides: { [reference.side]: { kind: 'design' } } };
 	cell.artifacts.lighthouse.b.reports = [{ html: { src: 'runs/b/lh-1.html' }, json: { src: 'runs/b/lh-1.json' } }];
 	Object.assign(cell.artifacts.behavior, { state: 'failed', diagnostic: 'Behavior evidence is missing, failed, or incompatible.' });
 	return {
@@ -134,6 +138,8 @@ const DETAIL = (() => {
 		'diff/status.json': JSON.stringify({ changed: true, a: http(200, '/'), b: http(404, `/${long}`) }),
 		'diff/lighthouse.json': ATLAS_SIDECARS['diff/lh.json'],
 		'diff/html.json': JSON.stringify({ changed: true, ...lineWindow('<h1>Old</h1>', `<h1>New</h1>\n<p class="${long}">`) }),
+		'diff/layout.json': JSON.stringify({ changed: true, counts: { parts: 2, match: 1, differs: 1, missing: 0, count: 0, differences: 2 }, differencesOmitted: 0, parts: [{ id: 'nav', state: 'match' }, { id: 'h'.repeat(64), state: 'differs' }], differences: [
+			{ part: 'h'.repeat(64), property: 'box.width', kind: 'differs', a: 780, b: 760 }, { part: 'h'.repeat(64), property: 'type.family', kind: 'differs', a: 'Inter', b: 'F'.repeat(200), tokenA: `--${'t'.repeat(100)}` }] }),
 		'diff/behavior.json': JSON.stringify({ ...steps, changed: true, traceB: 'runs/b/trace.zip' }),
 	};
 })();
@@ -353,6 +359,7 @@ try {
 			['lighthouse', '[data-speed-apart]', /^Two environments: no speed comparison\./],
 			['html', '[data-line=removed] code', /^<h1>Old<\/h1>$/],
 			['behavior', '[data-step=menu-1] [data-step-side=b] p >> nth=0', /^Another element covered the element of the step: <div class="cookie-bar">\.$/],
+			['layout', '[data-difference] td >> nth=0', /^width$/],
 		]) {
 			await page.locator(`[data-tab=${kind}]`).click();
 			await page.waitForSelector(`[data-detail=${kind}] ${part}`);
@@ -361,6 +368,14 @@ try {
 			assert.ok(scroll <= 0, `no horizontal page scroll on ${kind} evidence at ${width} px, got ${scroll}`);
 			if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/detail-${kind}-${width}.png`, fullPage: true });
 		}
+		// R10.35: the overlay lays the two images on one canvas, and the frame scrolls, not the page.
+		await page.locator('[data-tab=layout]').click();
+		await page.locator('[data-design-view=overlay]').click();
+		await page.waitForSelector('[data-side=overlay] img >> nth=1');
+		const over = await page.evaluate(() => { const [a, b] = [...document.querySelectorAll('[data-side=overlay] img')]; return { opacity: getComputedStyle(b).opacity, left: a.getBoundingClientRect().left - b.getBoundingClientRect().left, width: a.getBoundingClientRect().width - b.getBoundingClientRect().width, page: document.documentElement.scrollWidth - document.documentElement.clientWidth }; });
+		assert.deepEqual([over.opacity, over.left, over.width], ['0.5', 0, 0], 'B lies over A at half strength (R10.35)');
+		assert.ok(over.page <= 0, `no horizontal page scroll on the overlay at ${width} px, got ${over.page}`);
+		if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/detail-overlay-${width}.png`, fullPage: true });
 		await page.locator('[data-tab=lighthouse]').click();
 		await page.waitForSelector('[data-speed-metrics]');
 		assert.equal(await page.locator('[data-speed-change]').count(), 0, 'two environments show no change (R10.34)');

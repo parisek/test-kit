@@ -14,7 +14,7 @@ const wordOf = (cls, state) => cls ?? STATE_WORDS[state] ?? state;
 
 /**
  * The results that the page can put in focus for the shown cell: the evidence type in view first, then each result of the
- * cell or of the whole item that has no tab of its own (for example `a11y`, `layout` or `lint`), the results to decide
+ * cell or of the whole item that has no tab of its own (for example `console` or `lint`), the results to decide
  * first, so no decision is hidden (principle 1). Another evidence type with a tab is one click away in the tabs. `items` is
  * `runItems(report)`, `place` the resolved item of the route. `start` is the index that opens: the scope of the finding of
  * the link, else the type in view, else the first result to decide when the link names no type and the type in view needs
@@ -22,7 +22,9 @@ const wordOf = (cls, state) => cls ?? STATE_WORDS[state] ?? state;
  */
 export function cellResults(report, place, items, route = {}) {
 	const { target, viewportId, artifact } = place;
-	const tabs = new Set(evidenceTabs(target, viewportId).map((tab) => tab.id));
+	const tabs = new Set(evidenceTabs(report, target, viewportId).map((tab) => tab.id).filter((id) => artifactIndex(target, viewportId, id)));
+	// The Design tab of a pair without layout parts shows the screenshots (R10.35), so their result is in focus.
+	const inView = artifact === null || tabs.has(artifact) ? artifact : 'screenshot';
 	const listed = new Map([...items.toDecide, ...items.explained].filter((item) => item.targetId === target.id).map((item) => [itemKey(item), item]));
 	const resultOf = (scope) => {
 		const state = artifactState(target, scope.viewportId, scope.artifact);
@@ -47,7 +49,7 @@ export function cellResults(report, place, items, route = {}) {
 	].filter(noTab);
 	const unique = new Map(scopes.map((scope) => [itemKey({ targetId: target.id, ...scope }), scope]));
 	const others = [...unique.values()].map(resultOf).sort((x, y) => Number(y.decide) - Number(x.decide));
-	const rows = [...(artifact ? [resultOf({ viewportId, artifact })] : []), ...others]
+	const rows = [...(inView ? [resultOf({ viewportId, artifact: inView })] : []), ...others]
 		.map((item) => ({ ...item, key: itemKey(item), label: `${typeLabel(item.artifact ?? 'Result')}${item.viewportId === viewportId ? '' : ` · ${item.viewportId ?? 'whole item'}`}` }));
 	const finding = linkedFinding(report, route);
 	const wanted = finding ? (row) => row.artifact === finding.artifact && (row.viewportId === (finding.viewportId ?? null) || finding.viewportId == null)

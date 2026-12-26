@@ -220,7 +220,7 @@ export const placeText = (item) => [item.viewportId ?? 'whole item', item.artifa
 
 /**
  * The route of "Open evidence" for an item (R10.43): its cell and type. A type without an evidence tab of the hash
- * (layout, a site layer) opens the cell with an empty type, as R10.63 does; a scope at target scope opens the item.
+ * (`lint`, a site layer) opens the cell with an empty type, as R10.63 does; a scope at target scope opens the item.
  */
 export const evidenceRoute = (item, reportId) => ({
 	screen: 'evidence', reportId, targetId: item.targetId, viewportId: item.viewportId ?? null,

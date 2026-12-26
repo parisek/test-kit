@@ -15,6 +15,7 @@ export const EVIDENCE_TYPES = [
 	{ id: 'lighthouse', label: 'Speed' },
 	{ id: 'html', label: 'HTML' },
 	{ id: 'behavior', label: 'Behavior' },
+	{ id: 'layout', label: 'Design' },
 ];
 // The class in words (verdict wording of 1.x). A cell without a class names its state, never a class (R10.27).
 const CLASS_WORDS = { unexplained: 'unexplained', explained: 'explained', oracle: 'oracle', match: 'match' };
@@ -98,10 +99,10 @@ export function checkRow(report, finding, index) {
 	};
 }
 
-// A finding shows in the tab of its type. An accessibility finding needs that tab at its own viewport: without one it lists
+// A finding shows in the tab of its type. An accessibility or a layout finding needs that tab at its own viewport: without one it lists
 // under Checks, so a finding never disappears (principle 1).
 const inTab = (report, finding) => EVIDENCE_TYPES.some((type) => type.id === finding.artifact)
-	&& (finding.artifact !== 'a11y' || (finding.viewportId != null && Boolean(targetOf(report, finding.targetId)?.viewports.find((row) => row.id === finding.viewportId)?.artifacts?.a11y)));
+	&& (!['a11y', 'layout'].includes(finding.artifact) || (finding.viewportId != null && Boolean(targetOf(report, finding.targetId)?.viewports.find((row) => row.id === finding.viewportId)?.artifacts?.[finding.artifact])));
 
 /**
  * The check list of an item (R10.30): the findings outside the evidence types (for example `lint`), of the whole item
@@ -128,10 +129,24 @@ export function checksElsewhere(report, targetId, viewportId) {
 	return others.length ? { count: others.length, viewports: ids.slice(0, MAX_NAMES), omitted: Math.max(0, ids.length - MAX_NAMES) } : null;
 }
 
-// The tabs of a cell: only the evidence types the report indexes for it (R10.30, R10.4).
-export function evidenceTabs(target, viewportId) {
+// The sides of the pair that are a design file (R8.15): the stored settings of the run decide. This is the rule of
+// src/design/compare.js, which reads image files and so does not run in a browser.
+export function designSides(report) {
+	const isDesign = (id) => {
+		const run = typeof id === 'string' && Array.isArray(report?.runs) ? report.runs.find((item) => item?.id === id) : null;
+		const sides = isPlain(run?.settings) && isPlain(run.settings.sides) ? run.settings.sides : {};
+		return typeof run?.side === 'string' && Object.hasOwn(sides, run.side) && sides[run.side]?.kind === 'design';
+	};
+	return { a: isDesign(report?.pair?.aRunId), b: isDesign(report?.pair?.bRunId) };
+}
+
+// The tabs of a cell: only the evidence types the report indexes for it (R10.30, R10.4). A design pair also has the Design tab
+// when it compared screenshots and no layout parts (R10.35): a design side of files or Figma has images only (R8.15).
+export function evidenceTabs(report, target, viewportId) {
 	if (!target || !viewportId) return [];
-	return EVIDENCE_TYPES.filter((type) => artifactIndex(target, viewportId, type.id));
+	const sides = designSides(report);
+	const images = (sides.a || sides.b) && Boolean(artifactIndex(target, viewportId, 'screenshot'));
+	return EVIDENCE_TYPES.filter((type) => artifactIndex(target, viewportId, type.id) || (type.id === 'layout' && images));
 }
 
 // The finding that a link names: the first one with that ID in report order (R10.14), or null.
@@ -184,7 +199,7 @@ function resolvePlace(report, route) {
 		if (route.viewportId) notice = 'viewport';
 		viewportId = row[0]?.id ?? null;
 	}
-	const tabs = evidenceTabs(target, viewportId);
+	const tabs = evidenceTabs(report, target, viewportId);
 	let artifact = tabs.find((tab) => tab.id === route.artifact)?.id ?? null;
 	if (!artifact) {
 		if (route.artifact && !notice) notice = 'artifact';
@@ -205,7 +220,9 @@ export const EVIDENCE_NOTICES = {
 
 // The tabs with the class of each evidence type in words, or null when the type has no class (DESIGN.md, tabs).
 export function evidenceTabsWithClass(report, target, viewportId) {
-	return evidenceTabs(target, viewportId).map((tab) => {
+	return evidenceTabs(report, target, viewportId).map((tab) => {
+		// The Design tab of a pair without layout parts shows the screenshots: it has no class of its own.
+		if (!artifactIndex(target, viewportId, tab.id)) return { ...tab, cls: null, word: null };
 		const cls = artifactClass(report, target, viewportId, tab.id);
 		const state = artifactState(target, viewportId, tab.id);
 		// A type with no class names its state in words, never a class (R10.27).
