@@ -35,9 +35,9 @@ describe('Accessibility findings (R10.30, R9.9)', () => {
 		const own = { ...report, checks: { headings: { title: 'Headings' } }, findings: [
 			row('a', 'Missing heading', { selector: '#hero' }), row('b', 'Skipped heading', { file: 'a.css', line: 3 }),
 			// The same rule: two findings with their own words are two rows.
-			row('c', 'One', { selector: '#c' }, { evidence: { ruleId: 'h' } }), row('d', 'Two', { selector: '#d' }, { evidence: { ruleId: 'h' } }),
+			row('c', 'One', { selector: '#c' }, { evidence: { ruleId: 'h', html: '<h3>' } }), row('d', 'Two', { selector: '#d' }, { evidence: { ruleId: 'h' } }), row('e', 'Three', { selector: '#e' }, { evidence: { selector: '#e' } }),
 		] };
-		expect(a11yRules(own, 'home', 'desktop').rules.map(({ message, place }) => [message, place])).toEqual([['Missing heading', '#hero'], ['Skipped heading', 'a.css:3'], ['One', '#c'], ['Two', '#d']]);
+		expect(a11yRules(own, 'home', 'desktop').rules.map(({ message, place }) => [message, place])).toEqual([['Missing heading', '#hero'], ['Skipped heading', 'a.css:3'], ['One', '#c'], ['Two', '#d'], ['Three', null]]);
 	});
 	it('takes no finding of another viewport, and reads a finding without evidence', () => {
 		expect(a11yRules(report, 'home', 'mobile')).toEqual({ rules: [], review: [], gap: [] });

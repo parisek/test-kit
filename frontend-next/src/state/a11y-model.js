@@ -44,7 +44,8 @@ export function a11yRules(report, targetId, viewportId) {
 			const html = cut(node?.html, 300);
 			if (selector || html) group.nodes.push({ selector, html, explained });
 		}
-		if (!group.nodes.length) group.place ??= placeOf(finding.location);
+		// The place that the finding records, unless an element of the list already names it.
+		if (!group.nodes.some((node) => node.selector === cut(finding.location?.selector, 300))) group.place ??= placeOf(finding.location);
 	}
 	const all = [...groups.values()].map((group) => ({
 		...group,

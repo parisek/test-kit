@@ -103,6 +103,9 @@ describe('Evidence model (R10.30)', () => {
 		const withCheck = { ...report, findings: [...report.findings, { id: 'a11y-1', targetId: 'home', viewportId: 'desktop', artifact: 'a11y' }] };
 		expect(resolveItem(withCheck, { targetId: 'home', viewportId: 'desktop', artifact: null, findingId: 'a11y-1' })).toMatchObject({ artifact: 'screenshot', notice: null });
 		expect(resolveItem(withCheck, { targetId: 'home', viewportId: 'desktop', artifact: 'content', findingId: 'a11y-1' })).toMatchObject({ artifact: 'content', notice: 'findingCheck' });
+		// The type of the link is the type of the finding, so nothing needs a notice.
+		const whole = { ...withCheck, findings: withCheck.findings.map((row) => (row.id === 'a11y-1' ? { ...row, viewportId: undefined } : row)) };
+		expect(resolveItem(whole, { targetId: 'home', viewportId: 'desktop', artifact: 'a11y', findingId: 'a11y-1' }).notices).not.toContain('findingCheck');
 		// R10.26: the finding opens its tab when the cell has one, from the old link without a type too.
 		const tabbed = structuredClone(withCheck);
 		tabbed.entries[0].viewports.find((row) => row.id === 'desktop').artifacts.a11y = { state: 'complete' };
