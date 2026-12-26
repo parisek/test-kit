@@ -1,14 +1,18 @@
-// Pure model of the evidence that lives in a comparison file (R10.4, R10.30, R10.32): Content, HTTP, HTML and Behavior.
+// Pure model of the evidence that lives in a comparison file (R10.4, R10.30, R10.32, R10.34): Content, HTTP,
+// Speed, HTML and Behavior.
 // The input is the value that `comparisonDetail` (src/artifacts/schema.js) accepted. Report data is untrusted: this file
 // gives plain strings and numbers, and the components write them as text nodes.
 import { statusDifference } from '../../../src/artifacts/schema.js';
+import { METRICS } from '../../../src/perf/core.js';
 import { relativePath } from '../../../src/report/safe.js';
+import { TWO_ENVIRONMENTS, WEIGHT_METRIC } from '../../../src/report/site-layers.js';
+import { formatMeasure, metricLabel } from './layer-model.js';
 import { ruleApplies } from '../../../src/rules/model.js';
 import { isPlain } from '../../../src/report/catalog.js';
 import { STATE_WORDS } from './evidence-model.js';
 
-// The types this file shows. The speed evidence has its own rules (R10.34) and comes in a later step.
-export const DETAIL_TYPES = ['content', 'status', 'html', 'behavior'];
+// The types this file shows.
+export const DETAIL_TYPES = ['content', 'status', 'lighthouse', 'html', 'behavior'];
 export const MAX_DETAIL_BYTES = 2 * 1024 * 1024;
 const MAX_TEXT = 300;
 export const cut = (value, max = MAX_TEXT) => (value.length > max ? `${value.slice(0, max)}…` : value);
@@ -253,3 +257,47 @@ export function ruleRows(report, targetId, artifact, data) {
 	const others = [...reasons].map(([id, reason]) => ({ id, fired: false, uses: null, reason, text: null, evidence: null }));
 	return [...rows.sort((x, y) => Number(y.fired) - Number(x.fired) || Number(Boolean(y.reason)) - Number(Boolean(x.reason))), ...others];
 }
+
+/* Speed (R6.6 to R6.10, R10.34). */
+const range = (value) => (value ? { median: value.median, min: value.min, max: value.max } : null);
+const SPEED_WORDS = { regression: 'worse on B', improvement: 'better on B', 'within-noise': 'within the noise' };
+const signed = (metric, value) => `${value > 0 ? '+' : value < 0 ? '−' : ''}${formatMeasure(metric, Math.abs(value))}`;
+const THROTTLING = { simulate: 'simulated throttling', devtools: 'DevTools throttling', provided: 'no added throttling' };
+const settingsText = ({ settings, suspect }) => [count(settings.runs, 'measured run'), settings.warmup ? 'one warm-up run not counted' : null, settings.formFactor, THROTTLING[settings.throttlingMethod], suspect ? 'the machine was under load' : null].filter(Boolean).join(' · ');
+/**
+ * The speed comparison of a cell. `apart` says why A and B are not compared (R6.9, R6.10), or is null: then each metric
+ * has its change against the noise, which is the wider range of the two sides. Without a comparison no metric has a change.
+ */
+export function speedView(data) {
+	const apart = data.compatible ? null : data.reason === TWO_ENVIRONMENTS ? 'Two environments: no speed comparison.' : `No speed comparison: ${words(data.reason, 1000)}`;
+	// A comparison written before 1.8 holds a budget only in the finding of a budget that failed (R9.26).
+	const failed = new Map(data.findings.filter((finding) => finding.cause === 'performance-budget').map((finding) => [finding.metric, finding.budget]));
+	const metrics = Object.keys(METRICS).map((metric) => {
+		const [a, b] = [data.a.metrics[metric], data.b.metrics[metric]];
+		const change = data.compatible ? data.metrics[metric] : null;
+		return {
+			measure: { metric, a: range(a), b: range(b), budget: data.budgets?.[metric] ?? failed.get(metric) ?? null },
+			word: change ? SPEED_WORDS[change.state] : null,
+			change: change ? `${signed(metric, change.delta)}, noise ${formatMeasure(metric, change.noiseFloor)}` : null,
+			over: failed.has(metric),
+			samples: [['A', a], ['B', b]].map(([side, value]) => `${side}: ${value.samples.map((sample) => formatMeasure(metric, sample)).join(', ')}`),
+		};
+	});
+	const weight = { metric: WEIGHT_METRIC, a: range(data.facts?.a?.weight), b: range(data.facts?.b?.weight), budget: null };
+	// A fact can come from fewer audits than the side has runs (R6.57): then the screen says from how many.
+	const runs = (side, fact) => (fact && fact.samples < data[side].settings.runs ? `from ${fact.samples} of ${count(data[side].settings.runs, 'run')}` : null);
+	// R10.21: a comparison written before 1.8 has no facts at all, which is not the same as a fact that no audit gave.
+	const missing = data.facts ? ['a', 'b'].flatMap((side) => [['weight', 'Page weight'], ['lcpElement', 'LCP element']].filter(([key]) => !data.facts[side]?.[key]).map(([, name]) => `${name} of ${side.toUpperCase()}: not measured.`))
+		: ['Page weight and LCP element: not in this report. A comparison with test-kit 1.8 or newer adds them (1.8 D10, R6.57).'];
+	return {
+		apart, metrics, missing,
+		settings: ['a', 'b'].map((side) => ({ side, text: settingsText(data[side]) })),
+		weight: weight.a || weight.b ? weight : null,
+		weightRuns: ['a', 'b'].map((side) => [side, runs(side, data.facts?.[side]?.weight)]).filter(([, text]) => text).map(([side, text]) => `Weight of ${side.toUpperCase()}: ${text}.`),
+		elements: ['a', 'b'].map((side) => ({ side, element: data.facts?.[side]?.lcpElement ?? null, runs: runs(side, data.facts?.[side]?.lcpElement) })).filter((row) => row.element),
+		blocked: ['a', 'b'].map((side) => ({ side, groups: data[side].blocked ?? [], omitted: data[side].blockedOmitted ?? 0 })).filter((row) => row.groups.length || row.omitted),
+	};
+}
+/** The links to the raw Lighthouse reports of each side. `link` gives a safe URL or null. */
+export const rawReports = (artifact, link) => ['a', 'b'].flatMap((side) => (Array.isArray(artifact?.[side]?.reports) ? artifact[side].reports : []).slice(0, 20)
+	.map((report, i) => ({ key: `${side}${i}`, side, name: `${side.toUpperCase()} run ${i + 1}`, file: `lighthouse-${side}-${i + 1}`, html: link(report?.html?.src), json: link(report?.json?.src) }))).filter((row) => row.html || row.json);

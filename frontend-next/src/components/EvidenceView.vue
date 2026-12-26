@@ -5,15 +5,16 @@ import { computed, inject, nextTick, onBeforeUnmount, onMounted, ref, watch } fr
 import { artifactIndex } from '../../../src/report/classify.js';
 import { liveLinkOf } from '../state/live-link.js';
 import { EVIDENCE_NOTICES, EVIDENCE_TYPES, availabilityText, cellFacts, allowlistRows, evidenceTabsWithClass, checkList, checksElsewhere, resolveItem, sideNames, viewportRow } from '../state/evidence-model.js';
+import { absoluteLines, catalogRows } from '../state/check-model.js';
 import { cellResults, cellStrip, tabWord } from '../state/cell-model.js';
 import { resultHref, runItems } from '../state/decide-model.js';
 import { singleKey } from '../state/keys.js';
-import { DETAIL_TYPES } from '../state/detail-model.js';
 import { MODE_LIST } from '../state/compare-model.js';
 import { buildRoute } from '../state/route.js';
 import { clockTime } from '../state/time.js';
 import { titleOf } from '../state/title.js';
 import AllowlistRows from './AllowlistRows.vue';
+import CheckCatalog from './CheckCatalog.vue';
 import CollectedTray from './CollectedTray.vue';
 import DecidePanel from './DecidePanel.vue';
 import ItemNotes from './ItemNotes.vue';
@@ -42,6 +43,8 @@ const availability = computed(() => availabilityText(facts.value.availability, B
 // R10.30: the check list of the item, below the tabs: findings of an absolute check outside the evidence types.
 const checks = computed(() => (item.value?.target ? checkList(report.value, item.value.target.id, item.value.viewportId ?? null) : []));
 const allowed = computed(() => (item.value?.target ? allowlistRows(report.value, item.value.target.id) : []));
+const absolute = computed(() => (item.value?.target ? absoluteLines(item.value.target, item.value.viewportId ?? null) : []));
+const catalog = computed(() => (item.value?.target ? catalogRows(report.value, item.value.target, item.value.viewportId ?? null) : { fired: [], other: [] }));
 const link = (viewportId, artifact, mode = null) => buildRoute({ screen: 'evidence', reportId: props.route.reportId, targetId: item.value.target.id, viewportId, artifact, mode }, { adjacent: props.adjacent }) ?? '#';
 // R10.31: each mode is a link, so the hash holds it (R10.26) and a shared link opens the same mode. It also names the result
 // in focus, so the link opens the same decision.
@@ -159,7 +162,7 @@ const label = (id) => EVIDENCE_TYPES.find((type) => type.id === id)?.label ?? id
 				<p v-else-if="!results.rows.length" class="tk-muted" data-no-evidence>This cell has no evidence in this report.</p>
 				<ItemNotes :report="report" :item="inView" data-cell-notes />
 				<ItemNotes v-if="result && result.key !== inView.key" :report="report" :item="result" :cell="false" data-result-notes />
-				<section v-if="checks.length || allowed.length || elsewhere" class="tk-checks" aria-labelledby="tk-checks-title" data-check-list>
+				<section v-if="checks.length || allowed.length || elsewhere || absolute.length || catalog.fired.length || catalog.other.length" class="tk-checks" aria-labelledby="tk-checks-title" data-check-list>
 					<h2 id="tk-checks-title">Checks</h2>
 					<ul v-if="checks.length" class="tk-check-rows">
 						<li v-for="finding in checks" :key="finding.key" data-check-finding>
@@ -169,10 +172,11 @@ const label = (id) => EVIDENCE_TYPES.find((type) => type.id === id)?.label ?? id
 						</li>
 					</ul>
 					<p v-if="elsewhere" class="tk-muted" data-checks-elsewhere>{{ elsewhere.count }} {{ elsewhere.count === 1 ? 'finding of a check' : 'findings of checks' }} without a tab {{ elsewhere.count === 1 ? 'is' : 'are' }} at other viewports: {{ elsewhere.viewports.join(', ') }}<template v-if="elsewhere.omitted"> and {{ elsewhere.omitted }} more</template>.</p>
+					<CheckCatalog :lines="absolute" :catalog="catalog" />
 					<AllowlistRows v-if="allowed.length" :items="allowed" />
 				</section>
 				<p v-if="tabs.length" class="tk-muted" data-checks-note>Only the checks set up in the config run. Nothing runs by default.</p>
-				<p class="tk-muted" data-later>Not built yet on this screen: the Accessibility and Design tabs, the short count of a tab, the keys j and k between the items, and the parts of the check list besides the findings and the allowlist (the state line of each lint or accessibility result, the "no finding" sentence, the overrides and the other checks of the catalog). They arrive in later steps of the 2.0 viewer; the 1.x viewer shows the whole check list today.</p>
+				<p class="tk-muted" data-later>Not built yet on this screen: the Accessibility and Design tabs, the short count of a tab, and the keys j and k between the items. They arrive in later steps of the 2.0 viewer. When the run has accessibility or design results, their findings are in Checks and each result is in the list of results.</p>
 				<div v-if="results.rows.length > (item.artifact ? 1 : 0)" class="tk-filters" role="group" aria-label="Result in focus" data-results>
 					<component :is="hrefOf(row, route.mode) ? 'a' : 'button'" v-for="row in results.rows" :key="row.key" :href="hrefOf(row, route.mode) ?? undefined" :type="hrefOf(row, route.mode) ? undefined : 'button'" class="tk-filter tk-button" :aria-current="hrefOf(row, route.mode) && row === result ? 'true' : undefined" :aria-pressed="hrefOf(row, route.mode) ? undefined : row === result ? 'true' : 'false'" :data-result="row.artifact" @click="hrefOf(row, route.mode) ? follow({ key: row.key, href: hrefOf(row, route.mode) }, $event) : open(row.key)">
 						<span class="tk-verdict" :data-status="row.cls ?? 'none'"><span class="tk-dot" aria-hidden="true"></span>{{ row.label }} · {{ row.word }}</span>
@@ -180,10 +184,7 @@ const label = (id) => EVIDENCE_TYPES.find((type) => type.id === id)?.label ?? id
 				</div>
 				<p v-if="results.rows.length > (item.artifact ? 1 : 0)" class="tk-muted" data-results-note>This list holds the type in view and each result without a tab. The selected one is the subject of Decide, Where it fails and Runs of this result.<template v-if="movesTo"> The link of a result without a tab opens its item with the {{ movesTo }} evidence.</template></p>
 				<ScreenshotComparison v-if="item.artifact === 'screenshot'" :screenshot="selected" :source="source" :item="title" :viewport-id="item.viewportId" :sides="sides" :limit="report.meta?.matchBelow ?? null" :mode="route.mode" :modes="modes" @follow="(mode, event) => result && follow({ key: result.key, href: mode.href }, event)" />
-				<EvidenceDetail v-else-if="DETAIL_TYPES.includes(item.artifact)" :key="`${route.reportId} ${placeKey}`" :report="report" :target-id="item.target.id" :kind="item.artifact" :label="label(item.artifact)" :artifact="selected" :source="source" :sides="sides" />
-				<div v-else-if="item.artifact" class="tk-state" data-state="not-built">
-					<p>The {{ label(item.artifact) }} evidence of the 2.0 viewer is not built yet. It arrives in a later step of this wave; the 1.x viewer shows it today.</p>
-				</div>
+				<EvidenceDetail v-else-if="item.artifact" :key="`${route.reportId} ${placeKey}`" :report="report" :target-id="item.target.id" :kind="item.artifact" :label="label(item.artifact)" :artifact="selected" :source="source" :sides="sides" />
 				<section v-if="result" aria-labelledby="tk-strip-title" data-cell-history>
 					<h2 id="tk-strip-title">Runs of this result</h2>
 					<p v-if="adjacent" class="tk-muted" data-needs-store>The run strip needs the store of the project.</p>
