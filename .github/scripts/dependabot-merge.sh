@@ -87,6 +87,12 @@ check() (
 			| all(.[]; .status == "completed"
 				and (.conclusion == "success" or .conclusion == "skipped" or .conclusion == "neutral")))' \
 		<<<"$runs" >/dev/null || skip "#$number has a check run that is not finished and green"
+	# The statuses `owner-paths` and `tier-3-gate` are pending until the owner sets `owner-approved` (owner-paths.yml).
+	statuses=$(api "repos/$repo/commits/$sha/status?per_page=100")
+	# Both must be there: a missing status means that its check did not run, not that nobody has to approve.
+	jq -e '(.statuses | length < 100) and all(.statuses[]; .state == "success")
+		and (["owner-paths", "tier-3-gate"] - [.statuses[].context] == [])' <<<"$statuses" >/dev/null \
+		|| skip "#$number lacks a commit status of the owner gate, or has one that is not green"
 	IFS=',' read -ra names <<<"$required"
 	for name in "${names[@]}"; do
 		jq -e --arg n "$name" '[.workflow_runs[] | select(.name == $n)] | length > 0
