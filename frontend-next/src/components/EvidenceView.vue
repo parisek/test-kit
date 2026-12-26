@@ -91,14 +91,15 @@ let going = null;
 const newWindow = (event) => event.ctrlKey || event.metaKey || event.shiftKey || event.altKey;
 function follow({ key, href }, event) {
 	if (newWindow(event)) return;
-	if (window.location.hash !== href) { going = { key }; return; }
+	if (window.location.hash !== href) { going = { key, href }; return; }
 	event.preventDefault();
 	pick(key);
 }
 function arrive() {
 	const move = going;
 	going = null;
-	if (!move) return false;
+	// Another link can follow in the same instant: then the page has the link of that one, and the key does not belong to it.
+	if (!move || move.href !== window.location.hash) return false;
 	record(move.key);
 	picked.value = move.key;
 	focusLine(move.toLine);
@@ -128,7 +129,7 @@ function goTo(to, event = null) {
 		pick(itemKey(to));
 		return focusLine(!event);
 	}
-	going = { key: itemKey(to), toLine: !event };
+	going = { key: itemKey(to), href, toLine: !event };
 	if (!event) window.location.hash = href;
 }
 // The tab of the type in view puts it in focus again. Its link can be the link of the page: then the browser keeps the history

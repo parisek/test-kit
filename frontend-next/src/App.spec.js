@@ -1710,6 +1710,15 @@ describe('Evidence (R10.30, R10.31)', () => {
 			await click(own);
 			expect(focus(), own).toEqual(['screenshot']);
 		}
+		// A second link in the same instant wins, and the result of the first one does not follow it.
+		window.location.hash = `#r-${RUN(2)}/evidence/home/desktop/screenshot`;
+		await settle();
+		wrapper.find('a[data-result=lint]').element.click();
+		const other = wrapper.find('[data-tab]:not([aria-current])');
+		const { tab, href } = { tab: other.attributes('data-tab'), href: other.attributes('href') };
+		other.element.click();
+		await settle();
+		expect([window.location.hash, focus()]).toEqual([href, [tab]]);
 		// The same for each result of the list.
 		await wrapper.find('button[data-result=lint]').trigger('click');
 		expect(focus()).toEqual(['lint']);
