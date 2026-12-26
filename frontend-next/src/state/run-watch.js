@@ -59,9 +59,10 @@ export function createRunWatch({ state, dispatch, get, readReport, reloadIndex, 
 				if (reportNamesRun(report, id)) { dispatch('run-report', { runId: id, reportId: row.id, report }); return say(); }
 				// A report that was read and names another run is never the result; an unread one is tried again.
 				if (report) watch.rejected.add(row.id);
-				// The shown report itself is not a newer one: its own line says that it cannot be read.
-				else if (row.id !== state.runReport[id]) unread ??= row.id;
+				else unread ??= row.id;
 			}
+			// The shown report stays: it is not newer than itself, and its own line says that it cannot be read.
+			if (unread === state.runReport[id]) unread = null;
 			say();
 			return false;
 		};
