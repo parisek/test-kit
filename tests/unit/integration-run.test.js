@@ -102,7 +102,7 @@ test('the parts together run each check once and pass when all checks pass', t =
 test('a wrong argument or an empty part is an error, and a path through a symbolic link still runs the checks', t => {
   const run = runner(t, { 'check-a.mjs': 'process.exit(1);' });
   // Part 2 of 2 holds no check here: a part that proves nothing does not pass.
-  for (const args of [['--shard', '3/2'], ['--shard'], ['--all'], ['--shard', '2/2']]) assert.equal(run(args).status, 2, args.join(' '));
+  for (const args of [['--shard', '3/2'], ['--shard'], ['--shard', '1/2', '--shard'], ['--shard', '1/2', '--shard', '2/2'], ['--all'], ['--shard', '2/2']]) assert.equal(run(args).status, 2, args.join(' '));
   const { folder } = run(['--list']);
   symlinkSync(folder, join(folder, 'link'));
   // Node resolves the link of the started file, or keeps it with the option.

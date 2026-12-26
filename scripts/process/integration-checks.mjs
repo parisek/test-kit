@@ -61,7 +61,7 @@ export function parseShard(value) {
 function main(argv) {
 	const at = argv.indexOf('--shard');
 	const shard = at >= 0 ? parseShard(argv[at + 1]) : { index: 1, count: 1 };
-	const known = argv.every((arg, i) => arg === '--list' || arg === '--shard' || (at >= 0 && i === at + 1));
+	const known = argv.every((arg, i) => arg === '--list' || (at >= 0 && (i === at || i === at + 1)));
 	if (!shard || !known) {
 		console.error('Usage: node scripts/process/integration-checks.mjs [--shard <n>/<count>] [--list]');
 		return 2;
