@@ -88,6 +88,8 @@ function arrive() {
 function goTo(to, event = null) {
 	// A click that opens another tab or window leaves this page alone.
 	if (event && (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey)) return;
+	// The page still shows the old item until its next route comes: a second quick key or click would count from there.
+	if (going) return event?.preventDefault();
 	const href = queueHref(to);
 	if (!href) return;
 	going = { key: itemKey(to), toLine: !event };
@@ -113,8 +115,6 @@ function onKey(event) {
 	if (!shortcuts.value || event.defaultPrevented || event.target?.closest?.('[role=dialog]')) return;
 	const key = singleKey(event);
 	if (key === 'j' || key === 'k') {
-		// The page still shows the old item until its next route comes: a second quick key would count from there.
-		if (going) return event.preventDefault();
 		const to = key === 'j' ? queue.value.next : queue.value.previous;
 		if (!to) return;
 		event.preventDefault();

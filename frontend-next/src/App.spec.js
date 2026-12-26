@@ -1440,9 +1440,9 @@ describe('Evidence (R10.30, R10.31)', () => {
 		for (let i = 0; i < 3; i += 1) { await press('k'); seen.push(position()); }
 		expect(seen.slice(4)).toEqual(['3 of 4', '2 of 4', '1 of 4']);
 		const quick = () => document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: 'j', bubbles: true, cancelable: true }));
-		quick(); quick();
+		quick(); quick(); wrapper.find('[data-queue-next]').element.click();
 		await settle();
-		expect(position(), 'a second key before the page moved does not count').toBe('2 of 4');
+		expect(position(), 'a second key or click before the page moved does not count').toBe('2 of 4');
 		await press('k');
 		expect(wrapper.find('[data-position] .sr-only').text()).toContain('Home, desktop');
 		wrapper.unmount();
