@@ -105,8 +105,12 @@ export function catalogRows(report, target, viewportId = null) {
 		const badAway = worst(selectedAway);
 		// With every viewport in view: the viewports without any result of the kinds that select this check. A capture that
 		// failed before its checks leaves none (R8.7).
-		const cellKinds = all ? target.viewports.flatMap(selections).filter(selects).map(({ kind }) => kind) : [];
-		const absent = cellKinds.length ? target.viewports.filter((cell) => !cellKinds.some((kind) => cell.artifacts?.[kind])).map((cell) => cell.id) : [];
+		const cellKinds = all ? [...new Set(target.viewports.flatMap(selections).filter(selects).map(({ kind }) => kind))] : [];
+		// A result that says that it does not select this check is no result of it. One that does not say it counts as there.
+		const lacks = (cell) => cellKinds.filter((kind) => !cell.artifacts?.[kind] || cell.artifacts[kind].scope?.checks?.includes(id) === false).length;
+		const lacking = target.viewports.filter(lacks);
+		const absent = lacking.filter((cell) => lacks(cell) === cellKinds.length).map((cell) => cell.id);
+		const partly = lacking.filter((cell) => lacks(cell) < cellKinds.length).map((cell) => cell.id);
 		// With every viewport in view, a state names its viewports, and the result of another viewport stays readable.
 		const places = (list) => [...new Set(list.map(({ where }) => where ?? 'the whole item'))];
 		const broken = selected.filter((item) => WORST.includes(stateOf(item)));
@@ -119,9 +123,10 @@ export function catalogRows(report, target, viewportId = null) {
 			badText,
 			badAway ? `${stateWord(badAway)} at another viewport` : null,
 			absent.length ? `no result at ${absent.join(', ')}` : null,
+			partly.length ? `not every result at ${partly.join(', ')}` : null,
 			cleanAt.length ? `no finding at ${cleanAt.join(', ')}` : null,
 			// R8.6: a check with an incomplete result never reads as a clean one, so the clean part names its place.
-			!count && !bad && scoped.length ? (all && scoped.some(({ kind }) => silentHere.has(kind)) ? 'no finding where the report says that it ran' : absent.length ? 'no finding where it ran' : badAway || scoped.some(({ kind }) => silentAway.has(kind)) ? `no finding at ${viewportId ?? 'the item itself'}` : 'no finding') : null,
+			!count && !bad && scoped.length ? (all && scoped.some(({ kind }) => silentHere.has(kind)) ? 'no finding where the report says that it ran' : lacking.length ? 'no finding where it ran' : badAway || scoped.some(({ kind }) => silentAway.has(kind)) ? `no finding at ${viewportId ?? 'the item itself'}` : 'no finding') : null,
 			!count && !bad && !scoped.length ? (elsewhereOn.length ? (elsewhereOn.some(({ kind }) => silentHere.has(kind)) ? 'the report does not say if it ran here' : 'no result here') : rules.length ? null : 'not selected on this item') : null,
 		].filter(Boolean).join(' · ');
 		(count ? fired : other).push({
@@ -131,7 +136,7 @@ export function catalogRows(report, target, viewportId = null) {
 			layer: findingLayer(report, { layer: entry?.layer }),
 			word,
 			// A check that has a result only at another viewport has no evidence here (R8.7).
-			incomplete: Boolean(bad || badAway || absent.length || (!count && !scoped.length && elsewhereOn.length)),
+			incomplete: Boolean(bad || badAway || lacking.length || (!count && !scoped.length && elsewhereOn.length)),
 			// Each override that acts here, with its own reason and owner (R8.2). `kinds` is null for all types.
 			overrides: rules.map(({ item, artifacts }) => ({
 				kinds: artifacts?.map(typeLabel).join(', ') ?? null,
