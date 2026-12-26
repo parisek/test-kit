@@ -1511,6 +1511,8 @@ describe('Evidence (R10.30, R10.31)', () => {
 		wrapper = await open('#r-rep2/evidence/home/desktop/layout');
 		expect(wrapper.find('[data-decide-item]').text()).toBe('Home · desktop · Design');
 		expect(wrapper.find('[data-result=screenshot]').attributes('href')).toBe('#r-rep2/evidence/home/desktop/screenshot');
+		await wrapper.find('[data-tab=layout]').trigger('click');
+		expect(wrapper.find('[data-decide-item]').text(), 'the tab opens the result that its link opens').toBe('Home · desktop · Design');
 		wrapper.unmount();
 	});
 	it('shows the accessibility findings and the contrast texts in their own tab (R10.30, R6.48)', async () => {

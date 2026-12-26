@@ -53,7 +53,8 @@ const link = (viewportId, artifact, mode = null) => buildRoute({ screen: 'eviden
 // in focus, so the link opens the same decision.
 // The link of the type in view. On the Design tab of a pair without parts the row shows the screenshots: a layout finding in the
 // list then owns the link of the tab (R10.35), so one link never opens two results.
-const inViewType = (row) => (row.artifact !== item.value.artifact && results.value.rows.some((other) => other.artifact === item.value.artifact && other.viewportId === row.viewportId) ? row.artifact : item.value.artifact);
+const ofTab = computed(() => results.value.rows.find((row) => row.artifact === item.value.artifact && row.viewportId === item.value.viewportId) ?? results.value.rows[0]);
+const inViewType = (row) => (row.key === ofTab.value.key ? item.value.artifact : row.artifact);
 const hrefOf = (row, mode = null) => (isInView(row) ? link(item.value.viewportId, inViewType(row), mode) : resultHref(row, props.route.reportId, { report: report.value, viewportId: item.value.viewportId, mode, adjacent: props.adjacent }));
 const modes = computed(() => (item.value?.artifact === 'screenshot' ? MODE_LIST.map((mode) => {
 	const value = mode.id === 'side-by-side' ? null : mode.id;
@@ -132,7 +133,7 @@ function goTo(to, event = null) {
 }
 // The tab of the type in view puts it in focus again. Its link can be the link of the page: then the browser keeps the history
 // entry with its result, so the page changes the focus itself.
-const openInView = (href, event) => follow({ key: results.value.rows[0].key, href }, event);
+const openInView = (href, event) => follow({ key: ofTab.value.key, href }, event);
 // R10.14: a type without a value in the hash. A link of a run that has no finding of it can only open the item.
 const noTab = computed(() => Boolean(result.value) && (result.value.viewportId === null || !EVIDENCE_TYPES.some((type) => type.id === result.value.artifact)));
 // The type in view, or the bare cell without one: its notes hold the capture warnings, which show on every cell (R5.11).
