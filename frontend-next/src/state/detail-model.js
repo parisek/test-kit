@@ -226,7 +226,7 @@ const range = (value) => (value ? { median: value.median, min: value.min, max: v
 const SPEED_WORDS = { regression: 'worse on B', improvement: 'better on B', 'within-noise': 'within the noise' };
 const signed = (metric, value) => `${value > 0 ? '+' : value < 0 ? '−' : ''}${formatMeasure(metric, Math.abs(value))}`;
 const THROTTLING = { simulate: 'simulated throttling', devtools: 'DevTools throttling', provided: 'no added throttling' };
-const settingsText = ({ settings, suspect }) => [count(settings.runs, 'measured run'), settings.formFactor, THROTTLING[settings.throttlingMethod], suspect ? 'the machine was under load' : null].filter(Boolean).join(' · ');
+const settingsText = ({ settings, suspect }) => [count(settings.runs, 'measured run'), settings.warmup ? 'one warm-up run not counted' : null, settings.formFactor, THROTTLING[settings.throttlingMethod], suspect ? 'the machine was under load' : null].filter(Boolean).join(' · ');
 /**
  * The speed comparison of a cell. `apart` says why A and B are not compared (R6.9, R6.10), or is null: then each metric
  * has its change against the noise, which is the wider range of the two sides. Without a comparison no metric has a change.
@@ -247,11 +247,14 @@ export function speedView(data) {
 		};
 	});
 	const weight = { metric: WEIGHT_METRIC, a: range(data.facts?.a?.weight), b: range(data.facts?.b?.weight), budget: null };
+	// A fact can come from fewer audits than the side has runs (R6.57): then the screen says from how many.
+	const runs = (side, fact) => (fact && fact.samples < data[side].settings.runs ? `from ${fact.samples} of ${count(data[side].settings.runs, 'run')}` : null);
 	return {
 		apart, metrics,
 		settings: ['a', 'b'].map((side) => ({ side, text: settingsText(data[side]) })),
 		weight: weight.a || weight.b ? weight : null,
-		elements: ['a', 'b'].map((side) => ({ side, element: data.facts?.[side]?.lcpElement ?? null })).filter((row) => row.element),
+		weightRuns: ['a', 'b'].map((side) => [side, runs(side, data.facts?.[side]?.weight)]).filter(([, text]) => text).map(([side, text]) => `Weight of ${side.toUpperCase()}: ${text}.`),
+		elements: ['a', 'b'].map((side) => ({ side, element: data.facts?.[side]?.lcpElement ?? null, runs: runs(side, data.facts?.[side]?.lcpElement) })).filter((row) => row.element),
 		blocked: ['a', 'b'].map((side) => ({ side, groups: data[side].blocked ?? [], omitted: data[side].blockedOmitted ?? 0 })).filter((row) => row.groups.length || row.omitted),
 	};
 }

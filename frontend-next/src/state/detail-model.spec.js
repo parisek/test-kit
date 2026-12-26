@@ -162,7 +162,7 @@ describe('Speed (R10.34, R6.9, R6.10)', () => {
 		expect(slow.apart).toBe(null);
 		expect(lcp(slow)).toMatchObject({ word: 'worse on B', over: true, measure: { budget: 1500, a: { median: 1100, min: 1000, max: 1200 } } });
 		expect(lcp(slow).change).toMatch(/^\+.+, noise .+/);
-		expect(slow.settings[0].text).toBe('3 measured runs · desktop · simulated throttling');
+		expect(slow.settings[0].text).toBe('3 measured runs · one warm-up run not counted · desktop · simulated throttling');
 		expect(lcp(slow).samples).toHaveLength(2);
 		expect(lcp(view(measured([2000, 2100, 2200]), measured([1000, 1100, 1200])))).toMatchObject({ word: 'better on B', change: expect.stringMatching(/^−/), over: false });
 		expect(lcp(view(measured([1000, 1100, 1200]), measured([1050, 1150, 1250])))).toMatchObject({ word: 'within the noise' });
@@ -183,11 +183,12 @@ describe('Speed (R10.34, R6.9, R6.10)', () => {
 		expect([plain.blocked, plain.weight, plain.elements]).toEqual([[], null, []]);
 		const full = view(a, b, {}, {
 			b: { settings, metrics: b.metrics, suspect: false, blocked: [{ resourceType: 'script', origin: 'https://cdn.example.com', count: 2 }], blockedOmitted: 4 },
-			facts: { a: null, b: { weight: { median: 5000, min: 4000, max: 6000, samples: 3 }, lcpElement: { selector: 'main > img', label: '', samples: 3, agree: true } } },
+			facts: { a: null, b: { weight: { median: 5000, min: 4000, max: 6000, samples: 1 }, lcpElement: { selector: 'main > img', label: '', samples: 3, agree: true } } },
 		});
 		expect(full.blocked).toEqual([{ side: 'b', groups: [{ resourceType: 'script', origin: 'https://cdn.example.com', count: 2 }], omitted: 4 }]);
 		expect(full.weight).toMatchObject({ a: null, b: { median: 5000 } });
-		expect(full.elements).toHaveLength(1);
+		expect(full.weightRuns).toEqual(['Weight of B: from 1 of 3 runs.']);
+		expect(full.elements).toEqual([expect.objectContaining({ side: 'b', runs: null })]);
 	});
 	it('links only the raw reports whose link is safe', () => {
 		const rows = rawReports({ a: { reports: [{ html: { src: 'x.html' }, json: { src: 'bad' } }, null] }, b: { reports: 'x' } }, (src) => (src === 'x.html' ? '/x.html' : null));

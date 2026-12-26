@@ -1,6 +1,6 @@
 <script setup>
-// The evidence of a comparison file (R10.30, R10.32, R10.34): Content, HTTP, Speed, HTML and Behavior. It reads the file that the report
-// names, at most 2 MiB, from inside the folder of the report (R10.6), and shows it only when the validator of the package
+// The evidence of a comparison file (R10.30, R10.32, R10.34): Content, HTTP, Speed, HTML and
+// Behavior. It reads the file that the report names, at most 2 MiB, from inside the folder of the report (R10.6), and shows it only when the validator of the package
 // accepts it. Every link stays on the page origin. The parent gives a new `key` for another cell or type.
 import { computed, onBeforeUnmount, ref } from 'vue';
 import { comparisonDetail } from '../../../../src/artifacts/schema.js';
@@ -10,6 +10,7 @@ import { sidecarReader } from '../../state/sidecar.js';
 import ContentChecks from './ContentChecks.vue';
 import HtmlLines from './HtmlLines.vue';
 import HttpFacts from './HttpFacts.vue';
+import LighthouseReports from './LighthouseReports.vue';
 import SpeedFacts from './SpeedFacts.vue';
 import StepTable from './StepTable.vue';
 
@@ -49,6 +50,7 @@ onBeforeUnmount(() => { request += 1; });
 			<button type="button" class="tk-filter tk-button" data-detail-retry @click="load">Read it again</button>
 		</div>
 		<component :is="VIEWS[kind]" v-else :data="state.data" :report="report" :target-id="targetId" :artifact="artifact" :source="source" :sides="sides" />
+		<LighthouseReports v-if="kind === 'lighthouse'" :artifact="artifact" :source="source" />
 		<p v-if="files.length" class="tk-detail-files" data-detail-files><span class="tk-muted">Stored files:</span><a v-for="file in files" :key="file.key" :href="file.href" target="_blank" rel="noreferrer" :data-file="file.key">{{ file.name }}</a></p>
 	</section>
 </template>

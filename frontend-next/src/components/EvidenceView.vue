@@ -44,7 +44,7 @@ const availability = computed(() => availabilityText(facts.value.availability, B
 const checks = computed(() => (item.value?.target ? checkList(report.value, item.value.target.id, item.value.viewportId ?? null) : []));
 const allowed = computed(() => (item.value?.target ? allowlistRows(report.value, item.value.target.id) : []));
 const absolute = computed(() => (item.value?.target ? absoluteLines(item.value.target, item.value.viewportId ?? null) : []));
-const catalog = computed(() => (item.value?.target ? catalogRows(report.value, item.value.target, item.value.viewportId ?? null) : { found: false, rows: [] }));
+const catalog = computed(() => (item.value?.target ? catalogRows(report.value, item.value.target, item.value.viewportId ?? null) : { fired: [], other: [] }));
 const link = (viewportId, artifact, mode = null) => buildRoute({ screen: 'evidence', reportId: props.route.reportId, targetId: item.value.target.id, viewportId, artifact, mode }, { adjacent: props.adjacent }) ?? '#';
 // R10.31: each mode is a link, so the hash holds it (R10.26) and a shared link opens the same mode.
 const modes = computed(() => (item.value?.artifact === 'screenshot' ? MODE_LIST.map((mode) => ({ ...mode, href: link(item.value.viewportId, 'screenshot', mode.id === 'side-by-side' ? null : mode.id) })) : []));
@@ -122,7 +122,7 @@ const label = (id) => EVIDENCE_TYPES.find((type) => type.id === id)?.label ?? id
 				<p v-else-if="!results.rows.length" class="tk-muted" data-no-evidence>This cell has no evidence in this report.</p>
 				<ItemNotes :report="report" :item="inView" data-cell-notes />
 				<ItemNotes v-if="result && result.key !== inView.key" :report="report" :item="result" :cell="false" data-result-notes />
-				<section v-if="checks.length || allowed.length || elsewhere || absolute.length || catalog.rows.length" class="tk-checks" aria-labelledby="tk-checks-title" data-check-list>
+				<section v-if="checks.length || allowed.length || elsewhere || absolute.length || catalog.fired.length || catalog.other.length" class="tk-checks" aria-labelledby="tk-checks-title" data-check-list>
 					<h2 id="tk-checks-title">Checks</h2>
 					<ul v-if="checks.length" class="tk-check-rows">
 						<li v-for="finding in checks" :key="finding.key" data-check-finding>
@@ -136,7 +136,7 @@ const label = (id) => EVIDENCE_TYPES.find((type) => type.id === id)?.label ?? id
 					<AllowlistRows v-if="allowed.length" :items="allowed" />
 				</section>
 				<p v-if="tabs.length" class="tk-muted" data-checks-note>Only the checks set up in the config run. Nothing runs by default.</p>
-				<p class="tk-muted" data-later>Not built yet on this screen: the Accessibility and Design tabs, the short count of a tab, and the keys j and k between the items. They arrive in later steps of the 2.0 viewer. The accessibility and design results are in the list below.</p>
+				<p class="tk-muted" data-later>Not built yet on this screen: the Accessibility and Design tabs, the short count of a tab, and the keys j and k between the items. They arrive in later steps of the 2.0 viewer. When the run has accessibility or design results, their findings are in Checks and each result is in the list of results.</p>
 				<div v-if="results.rows.length > (item.artifact ? 1 : 0)" class="tk-filters" role="group" aria-label="Result in focus" data-results>
 					<button v-for="row in results.rows" :key="row.key" type="button" class="tk-filter tk-button" :aria-pressed="row === result ? 'true' : 'false'" :data-result="row.artifact" @click="picked = row.key">{{ row.label }} · {{ row.word }}</button>
 				</div>

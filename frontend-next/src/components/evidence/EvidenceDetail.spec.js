@@ -46,6 +46,13 @@ describe('EvidenceDetail (R10.30, R10.32)', () => {
 		expect(wrapper.find('[data-detail-none]').exists()).toBe(true);
 		wrapper.unmount();
 	});
+	it('links the raw Lighthouse reports also without a comparison file (R10.34)', () => {
+		const wrapper = make('lighthouse', { state: 'failed', diff: null, b: { src: 'runs/b/lh.json', reports: [{ html: { src: 'runs/b/lh-1.html' }, json: { src: '../../lh-1.json' } }] } });
+		expect(wrapper.find('[data-detail-none]').exists()).toBe(true);
+		expect(wrapper.findAll('[data-speed-reports] a').map((link) => [link.text(), link.attributes('download')])).toEqual([['HTML', 'lighthouse-b-1.html']]);
+		expect(wrapper.find('[data-no-reports=a]').exists()).toBe(true);
+		wrapper.unmount();
+	});
 	it('folds the equal steps and shows a long table in parts, each value as text', async () => {
 		answer(steps(60));
 		const wrapper = make('behavior');

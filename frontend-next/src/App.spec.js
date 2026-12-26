@@ -1394,7 +1394,7 @@ describe('Evidence (R10.30, R10.31)', () => {
 		serve({ 'index.json': INDEX, 'reports/rep2/report.json': report });
 		const wrapper = await open('#r-rep2/evidence/home/desktop');
 		expect(wrapper.find('[data-absolute]').text()).toContain('1 check ran · no violation found');
-		expect(wrapper.find('[data-other-check=no-alert]').text()).toMatch(/^<b>No alert<\/b> no-alert.*no finding$/);
+		expect(wrapper.find('[data-catalog=other] [data-catalog-check=no-alert]').text()).toMatch(/^<b>No alert<\/b> no-alert.*no finding$/);
 		wrapper.unmount();
 	});
 	it('reads the comparison file of the type in view, and says when it cannot (R10.4, R10.30)', async () => {
