@@ -1544,6 +1544,14 @@ describe('Evidence (R10.30, R10.31)', () => {
 		expect(focus(), 'a new window leaves this page alone').toEqual(['a11y']);
 		expect((await click('[data-tab=screenshot]')).defaultPrevented).toBe(true);
 		expect(focus()).toEqual(['screenshot']);
+		// The viewport and the header path also have the link of the page.
+		for (const own of ['[data-viewport=desktop]', '[data-path] a[aria-current]']) {
+			await wrapper.find('[data-result=a11y]').trigger('click');
+			await click(own, { metaKey: true });
+			expect(focus(), own).toEqual(['a11y']);
+			await click(own);
+			expect(focus(), own).toEqual(['screenshot']);
+		}
 		// The same for each result of the list: here the page has the link of a finding without a tab.
 		window.location.hash = `#r-${RUN(2)}/evidence/home/desktop//home-a11y`;
 		await settle();
