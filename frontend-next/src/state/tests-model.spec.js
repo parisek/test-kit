@@ -49,8 +49,8 @@ describe('Tests atlas model (R10.60 to R10.63)', () => {
 		expect([...cache.keys()]).toEqual([ID(2)]);
 	});
 	it('links a cell of a type without a hash value with an empty artifact segment (R10.63)', () => {
-		const layout = { id: 'home', kind: 'page', title: 'Home', viewports: [row('desktop', { layout: { state: 'complete', result: { checks: 1 } } })] };
-		const view = testsView([item(1, report({ entries: [layout] }))]);
+		const quiet = { id: 'home', kind: 'page', title: 'Home', viewports: [row('desktop', { console: { state: 'complete', result: { checks: 1 } } })] };
+		const view = testsView([item(1, report({ entries: [quiet] }))]);
 		expect(view.rows[0].cells[0].href).toBe(`#r-${ID(1)}/evidence/home/desktop`);
 	});
 	it('names the newer reports that could not be read (R10.60)', () => {

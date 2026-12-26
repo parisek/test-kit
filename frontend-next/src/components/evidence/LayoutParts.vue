@@ -1,0 +1,38 @@
+<script setup>
+// "Show parts" of the Design tab (R10.35, R6.15): the declared parts and what differs in them, in words. The stored records hold
+// sizes and no positions, so the parts are a table and not lines on the image. Report data is untrusted: only text nodes.
+import { computed, ref } from 'vue';
+import { partsView } from '../../state/design-model.js';
+
+defineOptions({ inheritAttrs: false });
+const props = defineProps({ data: { type: Object, required: true }, report: { type: Object, required: true }, targetId: { type: String, required: true }, viewportId: { type: String, default: null }, sides: { type: Object, required: true } });
+const PART = 50;
+const view = computed(() => partsView(props.data, props.report, props.targetId, props.viewportId));
+const limit = ref(PART);
+const shown = computed(() => view.value.rows.slice(0, limit.value));
+</script>
+
+<template>
+	<p data-parts-sentence>{{ view.sentence }}</p>
+	<p class="tk-muted">A part has no line on the image: the report records the size of a part, not its position.</p>
+	<ul v-if="view.parts.length" class="tk-check-rows" data-parts>
+		<li v-for="part in view.parts" :key="part.id" :data-part="part.id"><span class="tk-record">{{ part.id }}</span><span :class="{ 'tk-incomplete': part.state === 'missing', 'tk-muted': part.state === 'match' }">{{ part.word }}</span></li>
+	</ul>
+	<div v-if="shown.length" class="tk-table-box" tabindex="0" role="region" aria-label="Differences of the parts">
+		<table class="tk-atlas tk-steps" data-part-differences>
+			<thead><tr><th scope="col">Part</th><th scope="col">Property</th><th scope="col">A · {{ sides.a }}</th><th scope="col">B · {{ sides.b }}</th><th scope="col">Result</th></tr></thead>
+			<tbody>
+				<tr v-for="(row, i) in shown" :key="i" data-difference>
+					<th scope="row" class="tk-record">{{ row.part }}</th>
+					<td>{{ row.property }}</td>
+					<td class="tk-wrap">{{ row.a }}</td>
+					<td class="tk-wrap">{{ row.b }}</td>
+					<td><span class="tk-verdict" :data-status="row.status"><span class="tk-dot" aria-hidden="true"></span>{{ row.word }}</span></td>
+				</tr>
+			</tbody>
+		</table>
+	</div>
+	<div v-if="view.rows.length > limit" class="tk-filters"><button type="button" class="tk-filter tk-button" data-parts-more @click="limit += PART">Show {{ Math.min(PART, view.rows.length - limit) }} more</button></div>
+	<p v-if="view.rows.length > PART" class="tk-muted" role="status">Showing {{ shown.length }} of {{ view.rows.length }}.</p>
+	<p v-if="view.omitted" class="tk-muted" data-parts-omitted>{{ view.omitted }} more {{ view.omitted === 1 ? 'difference is' : 'differences are' }} not in the stored comparison: it is at its size limit.</p>
+</template>

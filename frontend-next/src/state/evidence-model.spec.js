@@ -87,8 +87,8 @@ describe('Evidence model (R10.30)', () => {
 		expect(checkList({ ...report, allowlist: [] }, 'home', 'desktop')[0].word).toBe('unexplained');
 	});
 	it('shows a tab only for an evidence type the report indexes', () => {
-		expect(evidenceTabs(home, 'desktop').map((tab) => tab.label)).toEqual(['Visual', 'Content']);
-		expect(evidenceTabs(home, 'mobile')).toEqual([]);
+		expect(evidenceTabs(report, home, 'desktop').map((tab) => tab.label)).toEqual(['Visual', 'Content']);
+		expect(evidenceTabs(report, home, 'mobile')).toEqual([]);
 	});
 	it('resolves a link against the report and names the part it does not hold (R10.26)', () => {
 		expect(resolveItem(report, { targetId: 'home', viewportId: 'desktop', artifact: 'content' })).toMatchObject({ viewportId: 'desktop', artifact: 'content', notice: null });
