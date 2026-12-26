@@ -175,6 +175,10 @@ test('a pass checks each shared folder twice, and refuses a folder that changes 
   // Without the shared answer each folder would be checked 130 times.
   assert.deepEqual(['', 'a11y', 'a11y/home'].map(name => calls.get(join(f.store, name))), [2, 2, 2]);
   assert.ok(names.every(name => calls.get(join(f.store, name)) === 1));
+  // The reason names a file of the folder that changed: not the first file, and not a folder with a longer name.
+  await mkdir(join(f.store, 'a11y/home-2'));
+  await writeFile(join(f.store, 'a11y/home-2/p.json'), '{}');
+  report.entries.unshift({ viewports: [{ artifacts: { a11y: { evidence: { src: 'a11y/home-2/p.json' } } } }] });
   // The folder turns into a link to the same files after the first batch, in one step. Every file still looks right.
   let swapped = false;
   const swap = async path => {
