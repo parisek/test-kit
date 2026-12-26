@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { cellView, historyItems, readHistory, runningHistory, testsView, timeText, unreadNewer } from './tests-model.js';
+import { cellView, historyItems, historyKey, readHistory, runningHistory, testsView, timeText, unreadNewer } from './tests-model.js';
 
 const ID = (n) => `2026-12-18T10-00-${String(n).padStart(2, '0')}-000Z-1-abcdef0`;
 const HASH = 'sha256:' + 'a'.repeat(64);
@@ -40,6 +40,9 @@ describe('Tests atlas model (R10.60 to R10.63)', () => {
 		expect(runningHistory(rows(12, 1), [], null).history).toEqual([{ reportId: ID(9), gap: true }]);
 		expect(runningHistory(rows(8, 1), [], null)).toBe(null);
 		expect(runningHistory(rows(30, 21), [], last)).toBe(null);
+		// A report that the last walk could not read stays a gap. A report that had no file then, and has one now, waits.
+		const gaps = { key: historyKey(rows(9, 8)), history: [{ reportId: ID(9), gap: true }, { reportId: ID(8), gap: true }] };
+		expect(idsOf(runningHistory({ reports: [{ id: ID(9), available: true }, { id: ID(8), available: true }] }, [], gaps))).toEqual([ID(8)]);
 	});
 	it('reads the history through fetch, keeps a gap in place and caches each report', async () => {
 		const files = { [`reports/${ID(3)}/report.json`]: JSON.stringify({ schemaVersion: 4 }), [`reports/${ID(2)}/report.json`]: '{' };

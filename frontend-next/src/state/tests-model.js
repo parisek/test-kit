@@ -172,7 +172,9 @@ export function testsView(history, { filter = null, viewport = null, q = null } 
  */
 export function runningHistory(index, part, last) {
 	const taken = new Set(part.map((item) => item.reportId));
-	const known = new Map((last?.history ?? []).map((item) => [item.reportId, item]));
+	// A row that had no file at the last walk and has one now was never read.
+	const before = new Set((last?.key ?? '').split(','));
+	const known = new Map((last?.history ?? []).filter((item) => !before.has(`${item.reportId}:0`)).map((item) => [item.reportId, item]));
 	const rest = historyIds(historyItems(index)).filter((item) => !taken.has(item.id))
 		.map((item) => (item.gap ? { reportId: item.id, gap: true } : known.get(item.id))).filter(Boolean);
 	const history = [...part, ...rest];

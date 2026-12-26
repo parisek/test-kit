@@ -1830,6 +1830,22 @@ describe('Site layers (R10.80 to R10.86)', () => {
 		timers.mockRestore();
 		wrapper.unmount();
 	});
+	it('reads the sidecars of a new report, never those of the old one with the same path (R10.81)', async () => {
+		const NEXT = '2026-12-31T10-00-00-000Z-1-abcdef0';
+		const listed = { ...index, reports: [...index.reports] };
+		const clean = { status: 'complete', contrast: { version: 1, omitted: 0, nodes: [node('violation', 3.3, '<b>new</b>')] } };
+		serveAll({ 'index.json': listed, [`reports/${ONE}/report.json`]: withContrast(), [`reports/${NEXT}/report.json`]: withContrast() }, { [`${NEXT}/${SRC}`]: clean, [`${ONE}/${SRC}`]: sidecar });
+		const timers = vi.spyOn(window, 'setInterval');
+		const wrapper = await open('#layer/contrast');
+		await settle(wrapper);
+		expect(wrapper.find('[data-by-page]').text()).toContain('lowest ratio 2.1:1');
+		listed.reports.unshift({ ...index.reports[0], id: NEXT, path: `reports/${NEXT}/report.json` });
+		await timers.mock.calls.find(([, ms]) => ms === 30000)[0]();
+		await settle(wrapper);
+		expect(wrapper.find('[data-by-page]').text()).toContain('lowest ratio 3.3:1');
+		timers.mockRestore();
+		wrapper.unmount();
+	});
 	it('reads only the failed sidecar again, also after a visit to another layer (R10.81)', async () => {
 		const FAILED = 'runs/b/a11y/home/tablet.json';
 		const report = withContrast();
