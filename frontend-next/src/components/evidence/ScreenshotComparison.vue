@@ -15,6 +15,8 @@ import { formatRatio } from '../../state/runs-model.js';
 const shortcuts = inject('shortcuts', ref(true));
 // One id per comparison, so two comparisons on a page never share the label link of the Slider.
 const splitId = useId();
+// A click on a mode: the Evidence screen keeps the result in focus, also when the link cannot name it.
+defineEmits(['follow']);
 const props = defineProps({
 	screenshot: { type: Object, default: null }, source: { type: String, required: true }, item: { type: String, required: true },
 	viewportId: { type: String, required: true }, sides: { type: Object, required: true }, limit: { type: Number, default: null },
@@ -133,7 +135,7 @@ const scrolled = (id) => {
 		<p v-if="sizeLine" class="tk-record" data-size-signal>{{ sizeLine }}</p>
 		<div class="tk-compare-bar" data-controls>
 			<nav class="tk-segments" aria-label="Comparison mode" data-modes>
-				<a v-for="entry in modes" :key="entry.id" :href="entry.href" class="tk-filter" :aria-current="entry.id === view ? 'true' : undefined" :data-mode-link="entry.id">{{ entry.label }}</a>
+				<a v-for="entry in modes" :key="entry.id" :href="entry.href" class="tk-filter" :aria-current="entry.id === view ? 'true' : undefined" :data-mode-link="entry.id" @click="$emit('follow', entry, $event)">{{ entry.label }}</a>
 			</nav>
 			<div class="tk-segments" role="group" aria-label="Zoom" data-zoom>
 				<button v-for="entry in ZOOMS" :key="entry.id" type="button" class="tk-filter" :aria-pressed="zoomed === entry.id ? 'true' : 'false'" :disabled="!sizes && entry.id !== 'fit'" :data-zoom-level="entry.id" @click="zoom = entry.id">{{ entry.label }}</button>
