@@ -2,7 +2,7 @@
 // src/report/atlas.js, which `tests --atlas` uses too (R11.32): the viewer and the CLI show the same rows.
 // Report data is untrusted: the views put every value in as text.
 import { adaptReport } from '../../../src/report/model.js';
-import { TEST_TYPES, atlasModel, historyIds, lastFinished, timeFacts, typeCell, walkHistory } from '../../../src/report/atlas.js';
+import { HISTORY_BYTES, TEST_TYPES, atlasModel, historyIds, lastFinished, timeFacts, typeCell, walkHistory } from '../../../src/report/atlas.js';
 import { reportPath } from './index-list.js';
 import { buildRoute } from './route.js';
 import { classifySource } from './source.js';
@@ -28,7 +28,7 @@ const bytesOf = (text) => new TextEncoder().encode(text).length;
 
 // R10.60: the history walk of the viewer. `get(path)` resolves { status, text }. `cache` keeps each read report in the
 // memory of the page, by report id. Each read is the report of its validated id (R10.13), never a path of the file.
-export function readHistory(index, get, cache = new Map()) {
+export function readHistory(index, get, cache = new Map(), onStep = () => {}) {
 	// The cache keeps only the reports of the current walk (at most 10).
 	const keep = new Set(historyIds(historyItems(index)).map((item) => item.id));
 	for (const id of [...cache.keys()]) if (!keep.has(id)) cache.delete(id);
@@ -45,7 +45,7 @@ export function readHistory(index, get, cache = new Map()) {
 		cache.set(id, value);
 		return value;
 	};
-	return walkHistory(historyItems(index), read);
+	return walkHistory(historyItems(index), read, { onStep });
 }
 
 // R10.60: the newer reports of index.json than the last finished run that are gaps, with their time.
@@ -165,3 +165,24 @@ export function testsView(history, { filter = null, viewport = null, q = null } 
 	};
 }
 
+/**
+ * R10.60, R10.73: the history that Live shows while a walk runs. `walk` has the `key` of `historyKey`, the steps that it has
+ * taken (`history`), and `last` ({ key, history }): what Live showed before it, also of a walk that did not end. The answer
+ * has the steps, then the rest of the reports of this walk as they were known. A report that left the 10 newest is not in
+ * this walk, so it gives no comparison. A row without a file is a gap at once. A report that no walk has read is left out.
+ * The walk stops at `maxBytes`, so a known report that does not fit after the known sizes before it is left out too, with all
+ * that follow. The size of a report that is not read yet is not known.
+ */
+export function runningHistory(walk, { maxBytes = HISTORY_BYTES } = {}) {
+	const part = walk?.history ?? [];
+	const taken = new Set(part.map((item) => item.reportId));
+	const rows = (key) => (key ? key.split(',').map((row) => ({ id: row.slice(0, -2), gap: row.endsWith(':0') })) : []);
+	// A row that had no file before and has one now was never read.
+	const unread = new Set(rows(walk?.last?.key).filter((row) => row.gap).map((row) => row.id));
+	const known = new Map((walk?.last?.history ?? []).filter((item) => !unread.has(item.reportId)).map((item) => [item.reportId, item]));
+	const rest = rows(walk?.key).filter((row) => !taken.has(row.id)).map((row) => (row.gap ? { reportId: row.id, gap: true } : known.get(row.id))).filter(Boolean);
+	let bytes = 0;
+	const full = [...part, ...rest].findIndex((item) => (bytes += item.bytes ?? 0) > maxBytes);
+	const history = full < 0 ? [...part, ...rest] : [...part, ...rest].slice(0, full);
+	return history.length ? { status: 'ready', key: walk.key, history, reportsOmitted: 0 } : null;
+}
