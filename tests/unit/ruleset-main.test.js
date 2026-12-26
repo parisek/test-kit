@@ -4,6 +4,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
+import { spawnSync } from 'node:child_process';
 
 const root = new URL('../../', import.meta.url).pathname;
 const ruleset = JSON.parse(readFileSync(join(root, 'docs/process/ruleset-main.json'), 'utf8'));
@@ -52,4 +53,23 @@ test('each required check is a job of a workflow and comes from GitHub Actions',
 		assert.equal(check.integration_id, 15368, `${check.context} must come from GitHub Actions`);
 	}
 	assert.ok(!required.some((c) => c.context === 'review-gate'), 'review-gate stays advisory');
+});
+
+test('the required check "Local screenshot pipeline" passes only when each part passes', { skip: spawnSync('bash', ['-c', 'true']).status === 0 ? false : 'needs bash' }, () => {
+	const ci = readFileSync(join(root, '.github/workflows/ci.yml'), 'utf8');
+	const job = ci.slice(ci.indexOf('\n  browser:\n'));
+	assert.match(job, /^ {4}name: Local screenshot pipeline$/m);
+	assert.deepEqual(job.match(/^ *(?:- )?if:.*$/gm), ['    if: always()'], 'GitHub counts a skipped job as passed, and a skipped step does not fail the job');
+	assert.doesNotMatch(ci, /continue-on-error/);
+	const needs = /^ {4}needs: \[(.+)\]$/m.exec(job)[1].split(', ');
+	const jobs = [...ci.slice(ci.search(/^jobs:/m)).matchAll(/^  ([A-Za-z0-9_-]+):$/gm)].map((m) => m[1]);
+	assert.deepEqual(needs, jobs.filter((id) => !['test', 'browser'].includes(id)), 'only the Node jobs report on their own');
+	assert.match(job, /^ {10}RESULTS: \$\{\{ join\(needs\.\*\.result, ' '\) \}\}$/m, 'the job reads the result of each part');
+	const script = job.slice(job.indexOf('run: |\n') + 7).split('\n').map((line) => line.slice(10)).join('\n');
+	const passes = (results) => spawnSync('bash', ['-e', '-c', script], { env: { PATH: process.env.PATH, RESULTS: results.join(' ') } }).status === 0;
+	const green = needs.map(() => 'success');
+	assert.equal(passes(green), true);
+	assert.equal(passes(green.slice(1)), false, 'a part without a result');
+	assert.equal(passes([]), false);
+	for (const [i] of needs.entries()) for (const result of ['failure', 'cancelled', 'skipped', '']) assert.equal(passes(green.with(i, result)), false, `${needs[i]}: ${result || 'empty'}`);
 });

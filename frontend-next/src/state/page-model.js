@@ -25,13 +25,19 @@ function structureOf(report, entry) {
 		if (!results.has(id)) results.set(id, styleguideResult(report, id));
 		return results.get(id);
 	};
+	// The contract is one class for the whole page (R10.65 item 1), so it is read once for each component too.
+	const contracts = new Map();
+	const contractOf = (id) => {
+		if (!contracts.has(id)) contracts.set(id, pageContract(report, entry, id));
+		return contracts.get(id);
+	};
 	return pageMap(report, entry, { cut: whole, limit: Infinity }).map((side) => {
 		const measured = side.state === 'complete';
 		return {
 			viewportId: side.viewportId, side: side.side, label: SIDE_LABEL[side.side], state: side.state, measured, omitted: side.omitted ?? 0,
 			items: (side.items ?? []).map((item) => {
 				const result = resultOf(item.id);
-				const contract = pageContract(report, entry, item.id);
+				const contract = contractOf(item.id);
 				return {
 					id: item.id, count: item.count,
 					href: MAP_COMPONENT_ID.test(item.id) ? buildRoute({ screen: 'component', id: item.id }) : null,

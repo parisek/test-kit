@@ -14,6 +14,7 @@ import { join } from 'node:path';
 import { tmpdir, networkInterfaces } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
+import { SKIPPED } from '../../scripts/process/integration-checks.mjs';
 
 const ADDRESS = Object.values(networkInterfaces()).flat().find(item => item && item.family === 'IPv4' && !item.internal)?.address;
 const here = fileURLToPath(import.meta.url);
@@ -194,7 +195,7 @@ if (process.env.ALLOW_ORIGINS_CHILD) {
   process.exit(0);
 }
 
-if (!ADDRESS) { console.log('allowOrigins check skipped: no non-loopback IPv4 address.'); process.exit(0); }
+if (!ADDRESS) { console.log('allowOrigins check skipped: no non-loopback IPv4 address.'); process.exit(SKIPPED); }
 const directory = await mkdtemp(join(tmpdir(), 'test-kit-allow-'));
 try {
   const key = join(directory, 'key.pem');
