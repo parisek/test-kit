@@ -243,10 +243,16 @@ const adjacentReport = computed(() => {
 // R10.27: the Live page states no comparison while the source or the history walk is read.
 // While a new index.json is read, it keeps the last history: the line names the time of its report, and the panel keeps the focus.
 // The walk reads the newest report first, so the first report with the shown cell is the answer before the walk ends (R10.73).
-// R10.66: the run strip counts the runs, so it takes only a walk that ended: the last one while a new one runs.
+// R10.66: the run strip counts the runs, so it takes only a walk that ended: the last one while a new one runs, but not for a
+// report that only the new walk holds.
 const lastWalk = shallowRef(null);
 watch(() => state.history, (history) => { if (history?.status === 'ready') lastWalk.value = history; }, { immediate: true });
-const evidenceHistory = computed(() => (state.history?.status === 'ready' ? state.history : lastWalk.value));
+const evidenceHistory = computed(() => {
+	if (state.history?.status === 'ready') return state.history;
+	const id = state.route.reportId;
+	const old = lastWalk.value?.history.some((item) => item.reportId === id);
+	return !old && (state.history?.key ?? '').split(',').some((row) => row.slice(0, -2) === id) ? null : lastWalk.value;
+});
 const liveHistory = computed(() => (state.history?.status === 'ready' ? state.history : runningHistory(state.history)));
 const liveLoading = computed(() => state.source === 'loading' || Boolean(state.index && !state.adjacent && state.history?.status !== 'ready'));
 const loadedReport = computed(() => state.reports[reportKey.value]?.report ?? null);
