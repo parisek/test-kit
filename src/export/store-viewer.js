@@ -111,7 +111,7 @@ export async function contrastProblem(root, report, { stat } = {}) {
     const bad = part[(await Promise.all(part.map(fails))).indexOf(true)];
     if (bad !== undefined) return reason(bad);
   }
-  const changed = await plain.changedFolder();
+  const changed = await plain.changedFolder(CHECKS_AT_ONCE);
   return changed === null ? null : reason(paths.find(src => resolve(root, src).startsWith(changed + sep)));
 }
 

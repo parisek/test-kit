@@ -193,6 +193,26 @@ test('a pass checks each shared folder twice, and refuses a folder that changes 
   assert.equal(swapped, true);
 });
 
+test('a pass runs a bounded number of checks at once, also with one folder for each sidecar (R10.81, #646)', async t => {
+  const f = await fixture(t);
+  const names = Array.from({ length: 200 }, (_, n) => `a11y/p${n}/mobile.json`);
+  await Promise.all(names.map(async name => { await mkdir(join(f.store, name, '..'), { recursive: true }); await writeFile(join(f.store, name), '{}'); }));
+  const report = { entries: names.map(src => ({ viewports: [{ artifacts: { a11y: { evidence: { src } } } }] })) };
+  let open = 0, most = 0, folderChecks = 0;
+  const stat = async path => {
+    most = Math.max(most, ++open);
+    if (!path.endsWith('.json')) folderChecks++;
+    try { return await lstat(path); } finally { open--; }
+  };
+  assert.equal(await contrastProblem(f.store, report, { stat }), null);
+  assert.ok(most <= 64, `at most 64 checks at once, got ${most}`);
+  // The root, a11y and the 200 folders, twice each: the last part of the folders is checked again too.
+  assert.equal(folderChecks, 2 * 202);
+  const last = join(f.store, 'a11y/p199');
+  let seen = 0;
+  assert.match(await contrastProblem(f.store, report, { stat: path => (path === last && ++seen === 2 ? Promise.reject(new Error('gone')) : lstat(path)) }), /\(a11y\/p199\/mobile\.json\)/);
+});
+
 test('the next refresh finds a sidecar folder that became a symbolic link (R10.81, #646)', async t => {
   const f = await fixture(t);
   await f.addReport('rep-1');

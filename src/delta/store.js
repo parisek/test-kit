@@ -36,7 +36,7 @@ export async function plainPath(root, file) {
 }
 
 // The check of `plainPath` for many files of one root in one pass. Each file gets its own lstat. A folder that several
-// files share gets one lstat for the pass, and one more from `changedFolder()`, which the caller asks after the last file:
+// files share gets one lstat for the pass, and one more from `changedFolder(atOnce)`, which the caller asks after the last file:
 // it returns the first folder of the pass that is no longer plain, or null. Without it a folder that became a symbolic
 // link during the pass would stay accepted. Make a new checker for each pass. `stat` is for tests.
 export function plainPaths(base, { stat = lstat } = {}) {
@@ -52,10 +52,14 @@ export function plainPaths(base, { stat = lstat } = {}) {
 		await folder(dirname(file));
 		return plainEntry(file, true, stat);
 	};
-	check.changedFolder = async () => {
+	check.changedFolder = async (atOnce) => {
 		const paths = [...folders.keys()];
-		const plain = await Promise.all(paths.map((path) => plainEntry(path, false, stat).then(() => true, () => false)));
-		return paths[plain.indexOf(false)] ?? null;
+		for (let at = 0; at < paths.length; at += atOnce) {
+			const part = paths.slice(at, at + atOnce);
+			const plain = await Promise.all(part.map((path) => plainEntry(path, false, stat).then(() => true, () => false)));
+			if (plain.includes(false)) return part[plain.indexOf(false)];
+		}
+		return null;
 	};
 	return check;
 }
