@@ -150,6 +150,9 @@ describe('Decision group (R10.40, R10.41)', () => {
 		expect(itemLink({ targetId: 'home', viewportId: null, artifact: 'lint', findings: odd.findings }, { report: odd, adjacent: true, page })).toBeNull();
 		const refused = decisionGroup(odd, { targetId: 'home', viewportId: null, artifact: 'lint', findings: odd.findings }, { ...opts, page });
 		expect(action(refused, 'fix')).toMatchObject({ lines: [], reason: expect.stringMatching(/a character that the viewer does not copy/) });
+		// A finding whose ID no link can hold leaves the next one.
+		const next = { ...report, findings: ['x:y', 'ok'].map((id) => ({ id, targetId: 'home', artifact: 'lint', checkId: 'tidy' })) };
+		expect(itemLink({ targetId: 'home', viewportId: null, artifact: 'lint', findings: next.findings }, { report: next, adjacent: true, page })).toMatch(/\/ok$/);
 		// An ID that names another result first gives no link, and the action says why.
 		const twice = { ...report, findings: [{ id: 'same', targetId: 'home', viewportId: 'desktop', artifact: 'screenshot' }, { id: 'same', targetId: 'home', artifact: 'lint', checkId: 'tidy' }] };
 		const lint = { targetId: 'home', viewportId: null, artifact: 'lint', findings: [twice.findings[1]] };
