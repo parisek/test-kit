@@ -45,6 +45,6 @@ const shown = computed(() => view.value.rows.slice(0, limit.value));
 		</ul>
 		<button v-if="view.others.length > othersLimit" type="button" class="tk-filter tk-button" data-parts-others-more @click="keepFocus($event, () => { othersLimit += PART; }, () => list)">Show {{ Math.min(PART, view.others.length - othersLimit) }} more</button>
 	</template>
-	<p v-if="view.decisionsOmitted" class="tk-muted" data-decisions-omitted>The report leaves out {{ view.decisionsOmitted }} {{ view.decisionsOmitted === 1 ? 'decision' : 'decisions' }} of its items: it is at its limit. A row here can have a decision that does not show.</p>
+	<p v-if="view.decisionsOmitted && view.rows.length" class="tk-muted" data-decisions-omitted>The report leaves out {{ view.decisionsOmitted }} {{ view.decisionsOmitted === 1 ? 'decision' : 'decisions' }} of its items: it is at its limit. A row here can have a decision that does not show.</p>
 	<p v-if="view.omitted" class="tk-muted" data-parts-omitted>{{ view.omitted }} more {{ view.omitted === 1 ? 'difference is' : 'differences are' }} not in the stored comparison: it is at its size limit.</p>
 </template>
