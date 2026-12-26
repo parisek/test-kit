@@ -2,9 +2,10 @@
 // Component (R10.64, R10.66, R10.67, #577): one component of the last finished run, with the tabs Overview, Tests and
 // Where used. The facts come from src/report/component.js, which `tests --component` and `query --components` use too.
 // Report data is untrusted text: only text nodes. Links come from buildRoute.
-import { computed, ref, watch } from 'vue';
+import { computed, watch } from 'vue';
 import { clockTime } from '../state/time.js';
 import { SORTS, componentView } from '../state/component-model.js';
+import { buildRoute } from '../state/route.js';
 import { unreadNewer } from '../state/tests-model.js';
 import RunStrip from './RunStrip.vue';
 
@@ -17,15 +18,20 @@ const props = defineProps({
 	running: { type: Boolean, default: false },
 	adjacent: { type: Boolean, default: false },
 	error: { type: String, default: null },
+	// The view state of the hash (R10.26). Null is the default.
+	tab: { type: String, default: null },
+	sort: { type: String, default: null },
 });
 
 const TABS = [['overview', 'Overview'], ['tests', 'Tests'], ['where', 'Where used']];
-const tab = ref('overview');
-const sort = ref('type');
+const tab = computed(() => props.tab ?? TABS[0][0]);
+const sort = computed(() => props.sort ?? SORTS[0][0]);
 const ready = computed(() => props.history?.status === 'ready');
 const view = computed(() => (ready.value ? componentView(props.history.history, props.id, { sort: sort.value }) : null));
 // R10.67: an id that the last finished run does not hold opens Tests with a notice.
-const emit = defineEmits(['missing']);
+const emit = defineEmits(['missing', 'query']);
+// R10.64: a change of the tab or the sort replaces the hash, so a link and Back open the same view.
+const open = (fields) => emit('query', buildRoute({ screen: 'component', id: props.id, tab: props.tab, sort: props.sort, ...fields }, { adjacent: props.adjacent }));
 watch(() => view.value?.missing, (missing) => { if (missing) emit('missing', props.id); }, { immediate: true });
 // R10.60: a newer report that could not be read is named above the result.
 const unread = computed(() => (ready.value ? unreadNewer(props.index, props.history.history) : []));
@@ -38,8 +44,9 @@ function tabKey(event) {
 	const next = { ArrowRight: at + 1, ArrowLeft: at - 1, Home: 0, End: keys.length - 1 }[event.key];
 	if (next === undefined) return;
 	event.preventDefault();
-	tab.value = keys[(next + keys.length) % keys.length];
-	event.currentTarget.querySelector(`[data-tab=${tab.value}]`)?.focus();
+	const key = keys[(next + keys.length) % keys.length];
+	open({ tab: key });
+	event.currentTarget.querySelector(`[data-tab=${key}]`)?.focus();
 }
 const timeOf = (reportId) => {
 	const at = props.index?.reports.find((row) => row.id === reportId)?.createdAt;
@@ -70,7 +77,7 @@ const timeOf = (reportId) => {
 			<p v-if="history.reportsOmitted" class="tk-notice" role="status" data-omitted>{{ history.reportsOmitted }} older {{ history.reportsOmitted === 1 ? 'report was' : 'reports were' }} not read: the history reads at most 64 MiB of reports.</p>
 			<p class="tk-muted" data-source-note>From the reports; the configuration is not loaded.</p>
 			<div class="tk-tabs" role="tablist" aria-label="Component view" data-tabs @keydown="tabKey">
-				<button v-for="[key, label] in TABS" :id="`component-tab-${key}`" :key="key" type="button" role="tab" class="tk-tab" :aria-selected="tab === key ? 'true' : 'false'" aria-controls="component-panel" :tabindex="tab === key ? 0 : -1" :data-tab="key" @click="tab = key">{{ label }}</button>
+				<button v-for="[key, label] in TABS" :id="`component-tab-${key}`" :key="key" type="button" role="tab" class="tk-tab" :aria-selected="tab === key ? 'true' : 'false'" aria-controls="component-panel" :tabindex="tab === key ? 0 : -1" :data-tab="key" @click="open({ tab: key })">{{ label }}</button>
 			</div>
 			<div id="component-panel" role="tabpanel" :aria-labelledby="`component-tab-${tab}`">
 
@@ -110,7 +117,7 @@ const timeOf = (reportId) => {
 					</ul>
 					<!-- Least stable compares the runs of the history, so an adjacent report has no sort. -->
 					<div v-if="!adjacent" class="tk-filters" role="group" aria-label="Sort">
-						<button v-for="[key, label] in SORTS" :key="key" type="button" class="tk-filter" :aria-pressed="sort === key ? 'true' : 'false'" :data-sort="key" @click="sort = key">{{ label }}</button>
+						<button v-for="[key, label] in SORTS" :key="key" type="button" class="tk-filter" :aria-pressed="sort === key ? 'true' : 'false'" :data-sort="key" @click="open({ sort: key })">{{ label }}</button>
 					</div>
 					<div class="tk-table-box">
 						<table class="tk-atlas tk-test-list" data-test-list>

@@ -709,7 +709,21 @@ try {
 		await page.click('[data-tab=tests]');
 		await page.waitForSelector('[data-test-list]');
 		await checkPage('Tests');
-		await page.click('[data-tab=where]');
+		// R10.64: the tab and the sort stay in the link through a reload and through Back.
+		await page.click('[data-sort=unstable]');
+		assert.match(page.url(), /\?tab=tests&sort=unstable$/, 'the link of Component holds its tab and its sort (R10.64)');
+		// A reload starts a new list of violations, so the list of this load is checked first.
+		assert.deepEqual(await page.evaluate(() => window.__violations), [], `no CSP violation on Component before the reload at ${width} px`);
+		await page.reload();
+		await page.waitForSelector('[data-sort=unstable][aria-pressed=true]');
+		await page.evaluate(() => { window.location.hash = '#tests'; });
+		await page.waitForSelector('[data-screen=tests]');
+		await page.goBack();
+		await page.waitForSelector('[data-sort=unstable][aria-pressed=true]');
+		await page.focus('[data-tab=tests]');
+		await page.keyboard.press('ArrowRight');
+		assert.equal(await page.evaluate(() => document.activeElement?.getAttribute('data-tab')), 'where', 'an arrow key moves the focus to the next tab (R10.29)');
+		assert.match(page.url(), /\?tab=where&sort=unstable$/, 'an arrow key changes the tab of the link (R10.64)');
 		await checkPage('Where used');
 		assert.deepEqual(await page.evaluate(() => window.__violations), [], `no CSP violation on Component at ${width} px`);
 		await page.evaluate(() => { window.location.hash = '#component/nav-unknown'; });
