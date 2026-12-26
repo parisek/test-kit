@@ -2,13 +2,14 @@
 // The evidence of a comparison file (R10.30, R10.32, R10.34): Content, HTTP, Speed, HTML,
 // Behavior and the layout parts of Design. It reads the file that the report names, at most 2 MiB, from inside the folder of the report (R10.6), and shows it only when the validator of the package
 // accepts it. Every link stays on the page origin. The parent gives a new `key` for another cell or type.
-import { computed, onBeforeUnmount, ref } from 'vue';
+import { computed, nextTick, onBeforeUnmount, ref } from 'vue';
 import { comparisonDetail } from '../../../../src/artifacts/schema.js';
 import { findingsFor } from '../../../../src/report/classify.js';
 import { sameOriginUrl } from '../../../../src/report/safe.js';
 import { partRows } from '../../state/design-model.js';
 import { MAX_DETAIL_BYTES, stateNote } from '../../state/detail-model.js';
 import { sidecarReader } from '../../state/sidecar.js';
+import { keepFocus } from './keep-focus.js';
 import ContentChecks from './ContentChecks.vue';
 import HtmlLines from './HtmlLines.vue';
 import HttpFacts from './HttpFacts.vue';
@@ -43,24 +44,33 @@ async function load() {
 	}
 	if (id === request) state.value = next;
 }
+// The button goes away while the file loads: the focus stays in this section, not on the page.
+const box = ref(null);
+async function again(event) {
+	const hadFocus = document.activeElement === event.currentTarget;
+	const done = load();
+	await nextTick();
+	if (hadFocus) box.value?.focus();
+	return done;
+}
 load();
 onBeforeUnmount(() => { request += 1; });
 </script>
 
 <template>
-	<section class="tk-detail" :aria-label="`${label} evidence`" :data-detail="kind">
+	<section ref="box" class="tk-detail" tabindex="-1" :aria-label="`${label} evidence`" :data-detail="kind">
 		<p v-if="note" class="tk-notice" role="status" data-detail-state>{{ note }}</p>
 		<p v-if="state.status === 'none'" class="tk-muted" data-detail-none>The report names no comparison file for this evidence.</p>
 		<p v-else-if="state.status === 'loading'" class="tk-muted" role="status" data-detail-loading>Reading the evidence.</p>
 		<div v-else-if="state.status === 'error'" class="tk-notice" role="status" data-detail-error>
 			<p>The comparison file cannot be read: it is missing, too large or not valid. This is not a verdict.</p>
-			<button type="button" class="tk-filter tk-button" data-detail-retry @click="load">Read it again</button>
+			<button type="button" class="tk-filter tk-button" data-detail-retry @click="again">Read it again</button>
 		</div>
 		<component :is="VIEWS[kind]" v-else :data="state.data" :report="report" :target-id="targetId" :viewport-id="viewportId" :artifact="artifact" :source="source" :sides="sides" />
 		<ul v-if="findings.length" class="tk-check-rows" data-detail-findings>
 			<li v-for="finding in findings.slice(0, limit)" :key="finding.key"><span>{{ finding.message }}</span><span class="tk-verdict" :data-status="finding.status"><span class="tk-dot" aria-hidden="true"></span>{{ finding.word }}</span></li>
 		</ul>
-		<button v-if="findings.length > limit" type="button" class="tk-filter tk-button" @click="limit += PART">Show {{ Math.min(PART, findings.length - limit) }} more</button>
+		<button v-if="findings.length > limit" type="button" class="tk-filter tk-button" @click="keepFocus($event, () => { limit += PART; }, () => box)">Show {{ Math.min(PART, findings.length - limit) }} more</button>
 		<LighthouseReports v-if="kind === 'lighthouse'" :artifact="artifact" :source="source" />
 		<p v-if="files.length" class="tk-detail-files" data-detail-files><span class="tk-muted">Stored files:</span><a v-for="file in files" :key="file.key" :href="file.href" target="_blank" rel="noreferrer" :data-file="file.key">{{ file.name }}</a></p>
 	</section>

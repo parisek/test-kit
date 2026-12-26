@@ -3,6 +3,7 @@
 // sizes and no positions, so the parts are a table and not lines on the image. Report data is untrusted: only text nodes.
 import { computed, ref } from 'vue';
 import { partsView } from '../../state/design-model.js';
+import { keepFocus } from './keep-focus.js';
 
 defineOptions({ inheritAttrs: false });
 const props = defineProps({ data: { type: Object, required: true }, report: { type: Object, required: true }, targetId: { type: String, required: true }, viewportId: { type: String, default: null }, sides: { type: Object, required: true } });
@@ -10,6 +11,8 @@ const PART = 50;
 const view = computed(() => partsView(props.data, props.report, props.targetId, props.viewportId));
 const limit = ref(PART);
 const othersLimit = ref(PART);
+const table = ref(null);
+const list = ref(null);
 const shown = computed(() => view.value.rows.slice(0, limit.value));
 </script>
 
@@ -19,7 +22,7 @@ const shown = computed(() => view.value.rows.slice(0, limit.value));
 	<ul v-if="view.parts.length" class="tk-check-rows" data-parts>
 		<li v-for="part in view.parts" :key="part.id" :data-part="part.id"><span class="tk-record">{{ part.id }}</span><span :class="{ 'tk-incomplete': part.state === 'missing', 'tk-muted': part.state === 'match' }">{{ part.word }}</span></li>
 	</ul>
-	<div v-if="shown.length" class="tk-table-box" tabindex="0" role="region" aria-label="Differences of the parts">
+	<div v-if="shown.length" ref="table" class="tk-table-box" tabindex="0" role="region" aria-label="Differences of the parts">
 		<table class="tk-atlas tk-steps" data-part-differences>
 			<thead><tr><th scope="col">Part</th><th scope="col">Property</th><th scope="col">A · {{ sides.a }}</th><th scope="col">B · {{ sides.b }}</th><th scope="col">Result</th></tr></thead>
 			<tbody>
@@ -33,14 +36,14 @@ const shown = computed(() => view.value.rows.slice(0, limit.value));
 			</tbody>
 		</table>
 	</div>
-	<div v-if="view.rows.length > limit" class="tk-filters"><button type="button" class="tk-filter tk-button" data-parts-more @click="limit += PART">Show {{ Math.min(PART, view.rows.length - limit) }} more</button></div>
+	<div v-if="view.rows.length > limit" class="tk-filters"><button type="button" class="tk-filter tk-button" data-parts-more @click="keepFocus($event, () => { limit += PART; }, () => table)">Show {{ Math.min(PART, view.rows.length - limit) }} more</button></div>
 	<p v-if="view.rows.length > PART" class="tk-muted" role="status">Showing {{ shown.length }} of {{ view.rows.length }}.</p>
 	<template v-if="view.others.length">
 		<p class="tk-muted">{{ view.others.length === 1 ? 'This finding names' : 'These findings name' }} no difference of the table.</p>
-		<ul class="tk-check-rows" data-parts-others>
+		<ul ref="list" class="tk-check-rows" tabindex="-1" data-parts-others>
 			<li v-for="finding in view.others.slice(0, othersLimit)" :key="finding.key"><span>{{ finding.message }}</span><span class="tk-verdict" :data-status="finding.status"><span class="tk-dot" aria-hidden="true"></span>{{ finding.word }}</span></li>
 		</ul>
-		<button v-if="view.others.length > othersLimit" type="button" class="tk-filter tk-button" data-parts-others-more @click="othersLimit += PART">Show {{ Math.min(PART, view.others.length - othersLimit) }} more</button>
+		<button v-if="view.others.length > othersLimit" type="button" class="tk-filter tk-button" data-parts-others-more @click="keepFocus($event, () => { othersLimit += PART; }, () => list)">Show {{ Math.min(PART, view.others.length - othersLimit) }} more</button>
 	</template>
 	<p v-if="view.omitted" class="tk-muted" data-parts-omitted>{{ view.omitted }} more {{ view.omitted === 1 ? 'difference is' : 'differences are' }} not in the stored comparison: it is at its size limit.</p>
 </template>

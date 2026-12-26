@@ -1506,6 +1506,12 @@ describe('Evidence (R10.30, R10.31)', () => {
 		expect(wrapper.find('[data-mode-fallback]').text()).toContain('Overlay needs both images');
 		expect(wrapper.find('[data-design-view=side-by-side]').attributes('aria-pressed'), 'the switch marks the view on the page').toBe('true');
 		wrapper.unmount();
+		// A layout finding without a layout result owns the link of the tab, so the screenshots have their own.
+		report.findings.push({ id: 'part-1', targetId: 'home', viewportId: 'desktop', artifact: 'layout', checkId: 'layout', message: 'Layout part hero box.width: A 10, B 20.', part: 'hero', property: 'box.width' });
+		wrapper = await open('#r-rep2/evidence/home/desktop/layout');
+		expect(wrapper.find('[data-decide-item]').text()).toBe('Home · desktop · Design');
+		expect(wrapper.find('[data-result=screenshot]').attributes('href')).toBe('#r-rep2/evidence/home/desktop/screenshot');
+		wrapper.unmount();
 	});
 	it('shows the accessibility findings and the contrast texts in their own tab (R10.30, R6.48)', async () => {
 		const src = 'runs/b/a11y/home/desktop.json';
@@ -1682,6 +1688,18 @@ describe('Evidence (R10.30, R10.31)', () => {
 		window.history.forward();
 		await settle();
 		expect(focus()).toEqual(['lint']);
+		// The link of the type in view is the link of the page: the click takes over, but not for a new window.
+		const click = async (selector, more = {}) => { const event = new MouseEvent('click', { bubbles: true, cancelable: true, ...more }); wrapper.find(selector).element.dispatchEvent(event); await settle(); return event; };
+		window.location.hash = `#r-${RUN(1)}/evidence/home/desktop/screenshot`;
+		await settle();
+		await wrapper.find('[data-result=lint]').trigger('click');
+		await click('[data-mode-link=difference]');
+		expect(focus(), 'an image mode keeps the result').toEqual(['lint']);
+		await click('[data-mode-link=side-by-side]');
+		await click('[data-tab=screenshot]', { ctrlKey: true });
+		expect(focus(), 'a new window leaves this page alone').toEqual(['lint']);
+		expect((await click('[data-tab=screenshot]')).defaultPrevented).toBe(true);
+		expect(focus()).toEqual(['screenshot']);
 		wrapper.unmount();
 	});
 	it('says that the run strip needs the store next to an adjacent report.json (R10.60)', async () => {

@@ -42,6 +42,10 @@ describe('the checks of the catalog without a finding (R8.6, R8.7, R9.10)', () =
 		expect(fired('mobile')).toEqual(['1 finding · only at other viewports']);
 		expect(fired('mobile', 'desktop')).toEqual(['2 findings · 1 of them at other viewports']);
 	});
+	it('says that a check has no complete result at another viewport (R8.7)', () => {
+		const home = { id: 'home', artifacts: {}, viewports: [{ id: 'desktop', artifacts: { a11y: lint() } }, { id: 'mobile', artifacts: { a11y: lint({ state: 'failed' }) } }] };
+		expect(catalogRows(make([home]), home, 'desktop').other[0]).toMatchObject({ word: 'no finding · capture failed at another viewport', incomplete: true });
+	});
 	it('keeps the whole ID of a check', () => {
 		const ids = ['a', 'b'].map((end) => `${'x'.repeat(127)}${end}`);
 		const home = entry('home', { lint: lint({ scope: { checks: ids } }) });

@@ -2,7 +2,7 @@
 // The accessibility evidence of a cell (R10.30, R6.47, R6.48): the findings of axe by rule, the results that need a look, and
 // the contrast texts on the ratio scale. The contrast data sits in the stored result of side B, which only the store viewer
 // serves (R10.81). Report data is untrusted: only text nodes. The parent gives a new `key` for another cell.
-import { computed, onBeforeUnmount, ref } from 'vue';
+import { computed, nextTick, onBeforeUnmount, ref } from 'vue';
 import { a11yRules, contrastText, contrastView } from '../../state/a11y-model.js';
 import { MAX_DETAIL_BYTES, stateNote } from '../../state/detail-model.js';
 import { sidecarReader } from '../../state/sidecar.js';
@@ -42,6 +42,15 @@ async function load() {
 	}
 	if (id === request) state.value = next;
 }
+// A button can go away with its action: the focus then stays in the contrast part, not on the page.
+const box = ref(null);
+async function keepFocus(event, action) {
+	const button = event.currentTarget;
+	const hadFocus = document.activeElement === button;
+	action();
+	await nextTick();
+	if (hadFocus && !button.isConnected) box.value?.focus();
+}
 load();
 onBeforeUnmount(() => { request += 1; });
 </script>
@@ -56,6 +65,7 @@ onBeforeUnmount(() => { request += 1; });
 			<ul class="tk-check-rows">
 				<li v-for="group in section.groups" :key="group.key" data-a11y-rule>
 					<span>{{ group.message }}</span>
+					<span v-if="group.check" class="tk-muted" data-a11y-check>{{ group.check }}</span>
 					<span v-if="group.reason" class="tk-muted">{{ group.reason }}</span>
 					<span v-if="group.facts" class="tk-muted">{{ group.facts }}</span>
 					<span class="tk-verdict" :data-status="group.status"><span class="tk-dot" aria-hidden="true"></span>{{ group.word }}</span>
@@ -69,13 +79,13 @@ onBeforeUnmount(() => { request += 1; });
 				</li>
 			</ul>
 		</section>
-		<section v-if="src" class="tk-detail-part" data-contrast>
+		<section v-if="src" ref="box" class="tk-detail-part" tabindex="-1" aria-label="Contrast" data-contrast>
 			<h2>Contrast</h2>
 			<p v-if="state.status === 'not-served'" class="tk-muted" data-contrast-not-served>The contrast data is not served in this view. Open the store viewer.</p>
 			<p v-else-if="state.status === 'loading'" class="tk-muted" role="status" data-detail-loading>Reading the contrast data.</p>
 			<div v-else-if="state.status === 'error'" class="tk-notice" role="status" data-detail-error>
 				<p>The stored result cannot be read: it is missing, too large or not valid. A published history does not serve it, the store viewer does. This is not a verdict.</p>
-				<button type="button" class="tk-filter tk-button" data-detail-retry @click="load">Read it again</button>
+				<button type="button" class="tk-filter tk-button" data-detail-retry @click="keepFocus($event, load)">Read it again</button>
 			</div>
 			<p v-else-if="!state.view" class="tk-muted" data-contrast-none>The stored result records no contrast data. This is not a pass.</p>
 			<template v-else>
@@ -87,7 +97,7 @@ onBeforeUnmount(() => { request += 1; });
 					<ul class="tk-check-rows" :data-contrast-list="list.id">
 						<li v-for="(node, i) in list.rows.slice(0, limits[list.id])" :key="i"><RatioScale v-if="node.ratio !== null" :ratio="node.ratio" :limit="node.expected" /><span>{{ contrastText(node) }}</span><span class="tk-record tk-muted">{{ node.selector }}</span></li>
 					</ul>
-					<button v-if="list.rows.length > limits[list.id]" type="button" class="tk-filter tk-button" :data-contrast-more="list.id" @click="limits[list.id] += PART">Show {{ Math.min(PART, list.rows.length - limits[list.id]) }} more</button>
+					<button v-if="list.rows.length > limits[list.id]" type="button" class="tk-filter tk-button" :data-contrast-more="list.id" @click="keepFocus($event, () => { limits[list.id] += PART; })">Show {{ Math.min(PART, list.rows.length - limits[list.id]) }} more</button>
 				</template>
 			</template>
 		</section>

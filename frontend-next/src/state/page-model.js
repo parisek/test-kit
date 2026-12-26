@@ -8,12 +8,12 @@ import { MAP_COMPONENT_ID } from '../../../src/report/component.js';
 import { absoluteCoverage, absoluteFindings, pageContract, pageMap, styleguideResult } from '../../../src/report/page.js';
 import { allowlistRows, checkRow } from './evidence-model.js';
 import { liveLinkOf } from './live-link.js';
-import { buildRoute } from './route.js';
+import { ARTIFACTS, buildRoute } from './route.js';
 import { SIDE_LABEL, strip } from './component-model.js';
 import { ADJACENT, TYPE_LABEL, cellHref, cellView, timeText } from './tests-model.js';
 
 // The evidence types that have a value in the hash of R10.14 (R10.26).
-const HASH_ARTIFACTS = new Set(['screenshot', 'html', 'status', 'content', 'behavior', 'lighthouse']);
+const HASH_ARTIFACTS = new Set(ARTIFACTS);
 const whole = (id) => id;
 const pageOf = (report, id) => report.entries.find((entry) => entry.kind === 'page' && entry.id === id) ?? null;
 
@@ -76,7 +76,8 @@ function checkList(reportId, report, entry) {
 		return {
 			...row, word: oracle ? 'oracle' : row.word, status: oracle ? 'oracle' : row.explained ? 'explained' : 'unexplained',
 			href: typeof finding.id === 'string' ? buildRoute({ screen: 'evidence', reportId, targetId: entry.id, viewportId,
-				artifact: HASH_ARTIFACTS.has(finding.artifact) ? finding.artifact : null, findingId: finding.id }, { adjacent: reportId === ADJACENT }) : null,
+				// A tab belongs to a viewport, so a finding of the whole item names no type.
+				artifact: finding.viewportId != null && HASH_ARTIFACTS.has(finding.artifact) ? finding.artifact : null, findingId: finding.id }, { adjacent: reportId === ADJACENT }) : null,
 		};
 	});
 }
