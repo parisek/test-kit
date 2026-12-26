@@ -241,15 +241,21 @@ function isFirst(findings, finding) {
 // The finding that names an item in a link: the first one whose ID selects it (R10.14), or null.
 const namedFinding = (item, report) => (item.findings ?? []).find((row) => typeof row.id === 'string' && isFirst(report.findings, row)) ?? null;
 
+/** The Evidence link that opens exactly this item, or null when no link names it (R10.14): its type, or one of its findings. */
+export function exactHref(item, reportId, { report = null, adjacent = false } = {}) {
+	const route = evidenceRoute(item, reportId);
+	if (route.artifact !== null) return buildRoute(route, { adjacent });
+	const finding = report ? namedFinding(item, report) : null;
+	return finding ? buildRoute({ ...route, findingId: finding.id }, { adjacent }) : null;
+}
+
 /**
  * The Evidence link of an item, or null. An item whose type has no value in the hash (R10.14) names one of its findings, so
  * the page opens that result and not another one of the cell. A link selects the first finding with its ID in report order,
  * so it names only such a finding of `report`. Without one, or with an ID that no link can hold, it is the link of the cell.
  */
 export function evidenceHref(item, reportId, { report = null, adjacent = false } = {}) {
-	const route = evidenceRoute(item, reportId);
-	const finding = route.artifact === null && report ? namedFinding(item, report) : null;
-	return (finding ? buildRoute({ ...route, findingId: finding.id }, { adjacent }) : null) ?? buildRoute(route, { adjacent });
+	return exactHref(item, reportId, { report, adjacent }) ?? buildRoute(evidenceRoute(item, reportId), { adjacent });
 }
 
 /** Whether a link can open the item: an id that the hash cannot carry gets no link (R10.14). */
