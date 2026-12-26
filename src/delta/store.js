@@ -52,7 +52,7 @@ export function plainPaths(base, { stat = lstat } = {}) {
 		await folder(dirname(file));
 		return plainEntry(file, true, stat);
 	};
-	check.changedFolder = async (atOnce) => {
+	check.changedFolder = async (atOnce = 64) => {
 		const paths = [...folders.keys()];
 		for (let at = 0; at < paths.length; at += atOnce) {
 			const part = paths.slice(at, at + atOnce);

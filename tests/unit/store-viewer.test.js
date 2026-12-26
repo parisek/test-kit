@@ -153,6 +153,7 @@ test('a pass over many files checks each file, and a new pass sees a changed fol
   // The folder becomes a link to a folder with the same files: a new pass refuses each file in it.
   await rename(join(f.store, 'a/b'), join(f.store, 'a/real'));
   await symlink('real', join(f.store, 'a/b'));
+  assert.equal(await pass.changedFolder(), join(f.store, 'a/b'));
   const next = plainPaths(f.store);
   for (const name of ['one', 'three']) await assert.rejects(next(join(f.store, 'a/b', name)), /symbolic link/);
   await assert.rejects(plainPath(f.store, join(f.store, 'a/b/one')), /symbolic link/);

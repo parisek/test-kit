@@ -21,7 +21,7 @@ export const VIEWER_MARKER = '.test-kit-viewer';
 export const MARKER_BODY = `${JSON.stringify({ tool: 'test-kit', kind: 'store-viewer', schemaVersion: 1 })}\n`;
 const ACTIVE = /\.(?:html?|xhtml|svg|js|mjs)$/i;
 const ROUNDS = 4;
-// How many sidecars of one report the index checks at the same time.
+// How many sidecars, or folders of them, of one report the index checks at the same time.
 const CHECKS_AT_ONCE = 64;
 
 const inside = (parent, child) => {
