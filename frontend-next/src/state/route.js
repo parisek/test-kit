@@ -18,7 +18,7 @@
 import { LAYER_IDS } from '../../../src/report/site-layers.js';
 
 export const VIEWS = ['overview', 'evidence', 'findings', 'info', 'exceptions'];
-export const ARTIFACTS = ['screenshot', 'html', 'status', 'content', 'behavior', 'lighthouse'];
+export const ARTIFACTS = ['screenshot', 'html', 'status', 'content', 'behavior', 'lighthouse', 'a11y', 'layout'];
 export const MODES = ['side-by-side', 'slider', 'difference', 'blink'];
 export const ITEM_SCREENS = ['component', 'page', 'layer'];
 // R10.63: the filters of the Tests atlas, `all` first (the default), and the longest search.
@@ -50,7 +50,7 @@ export const NOTICES = {
 	parts: 'The link has too many parts. The run opens instead.',
 	artifact: 'The link names an unknown evidence type. The run opens instead.',
 	mode: 'The link names an unknown mode. Side by side opens instead.',
-	overlay: 'The overlay mode is not in this viewer. Side by side opens instead.',
+	overlay: 'An overlay has no link in this viewer. Side by side opens instead.',
 	item: 'The link names no valid item. Tests opens instead.',
 	itemReport: 'The link names no valid item. The report opens instead.',
 	layer: 'The link names an unknown layer. Tests opens instead.',

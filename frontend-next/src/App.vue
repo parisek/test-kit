@@ -2,7 +2,7 @@
 // Wave 2.0-1 Shell (#574): the header (R10.22), the hash router (R10.26), the sources (R10.23), the states
 // (R10.27) and Runs (R10.25). The other screens follow in the next pull requests; until then they show
 // the state "not built yet". Every state change goes through the action list of state/viewer.js (R10.7).
-import { computed, markRaw, onBeforeUnmount, onMounted, provide, watch, watchEffect } from 'vue';
+import { computed, markRaw, onBeforeUnmount, onMounted, provide, shallowRef, watch, watchEffect } from 'vue';
 import IconTooltip from './components/ui/IconTooltip.vue';
 import EvidenceView from './components/EvidenceView.vue';
 import ExceptionsView from './components/ExceptionsView.vue';
@@ -16,8 +16,7 @@ import LiveView from './components/LiveView.vue';
 import LayerView from './components/LayerView.vue';
 import { readLayerSidecars } from '../../src/report/site-layers.js';
 import { lastFinished } from '../../src/report/atlas.js';
-import { artifactIndex } from '../../src/report/classify.js';
-import { resolveItem, targetOf } from './state/evidence-model.js';
+import { evidenceTabs, resolveItem, targetOf } from './state/evidence-model.js';
 import { SIDECAR_LAYERS } from './state/layer-model.js';
 import { layerReader, sidecarReader } from './state/sidecar.js';
 import { holdsComponent } from './state/component-model.js';
@@ -38,8 +37,16 @@ const storage = (() => {
 		return undefined;
 	}
 })();
-const { state, dispatch } = createViewer({ storage, hash: window.location.hash, narrow: Boolean(window.matchMedia?.('(max-width: 860px)').matches) });
-const onHash = () => dispatch('hash', window.location.hash);
+// R10.26: a result that no link can name (R10.14) is kept in the history entry, so Back, Forward and a reload open it again.
+const RESULT = 'tkResult';
+const recorded = () => { const key = window.history.state?.[RESULT]; return typeof key === 'string' ? key : null; };
+const { state, dispatch } = createViewer({ storage, hash: window.location.hash, result: recorded(), narrow: Boolean(window.matchMedia?.('(max-width: 860px)').matches) });
+const onHash = () => {
+	// A navigation can fire popstate and then hashchange: the second event finds nothing to change.
+	if (window.location.hash !== state.hash || recorded() !== state.result) dispatch('hash', { hash: window.location.hash, result: recorded() });
+};
+// Two history entries of Evidence can have the same address: only popstate tells of a move between them.
+const onPop = () => { if (state.route.screen === 'evidence') onHash(); };
 // PRODUCT.md, WCAG 2.1.4: every single-key shortcut reads this view setting.
 provide('shortcuts', computed(() => state.shortcuts));
 provide('setShortcuts', (on) => dispatch('shortcuts', on));
@@ -82,12 +89,14 @@ watch(() => (reviewId.value ? state.progress[reviewId.value]?.status : null), (s
 });
 onMounted(() => {
 	window.addEventListener('hashchange', onHash);
+	window.addEventListener('popstate', onPop);
 	document.addEventListener('visibilitychange', onVisibility);
 	load();
 	timer = window.setInterval(refresh, 30000);
 });
 onBeforeUnmount(() => {
 	window.removeEventListener('hashchange', onHash);
+	window.removeEventListener('popstate', onPop);
 	document.removeEventListener('visibilitychange', onVisibility);
 	window.clearInterval(timer);
 	runWatch.stop();
@@ -152,7 +161,8 @@ watch(() => [state.route.screen, shownReportId.value, state.index], async ([, , 
 // R10.60: the history walk of the test screens. It reads at most 10 report files, only while a test screen shows,
 // and keeps each read report in the memory of the page. A new index.json reads it again.
 const historyCache = new Map();
-const HISTORY_SCREENS = ['tests', 'component', 'page', 'layer'];
+// R10.30, R10.66: Evidence shows the run strip of its cell.
+const HISTORY_SCREENS = ['tests', 'component', 'page', 'layer', 'evidence'];
 // R10.60, R10.73: the Live page shows its comparison only with a usable /live.json, so it reads no history before that.
 // R10.62: Finished run and Run review need the history for "slower than usual", and only for a report that the walk holds.
 const needsHistory = computed(() => HISTORY_SCREENS.includes(state.route.screen) || (state.route.screen === 'live' && state.liveUsable)
@@ -216,6 +226,13 @@ const writeHash = (hash, { replace = true } = {}) => {
 	window.history[replace ? 'replaceState' : 'pushState'](null, '', hash);
 	dispatch('hash', hash);
 };
+// R10.26: a change of the result in focus adds one history entry, also when the address stays the same. `shown` is the
+// result on the page. The page goes there itself, so the address and the result change in one step.
+const openResult = ({ hash, key, shown }) => {
+	if (hash === window.location.hash && key === (state.result ?? shown)) return;
+	window.history.pushState({ [RESULT]: key }, '', hash);
+	dispatch('hash', { hash, result: key });
+};
 // R10.73: the adjacent report.json is the comparison report of the Live page. Report data is untrusted: a report that
 // fails the model gives none.
 const adjacentReport = computed(() => {
@@ -225,6 +242,16 @@ const adjacentReport = computed(() => {
 // R10.27: the Live page states no comparison while the source or the history walk is read.
 // While a new index.json is read, it keeps the last history: the line names the time of its report, and the panel keeps the focus.
 // The walk reads the newest report first, so the first report with the shown cell is the answer before the walk ends (R10.73).
+// R10.66: the run strip counts the runs, so it takes only a walk that ended: the last one while a new one runs, but not for a
+// report that only the new walk holds.
+const lastWalk = shallowRef(null);
+watch(() => state.history, (history) => { if (history?.status === 'ready') lastWalk.value = history; }, { immediate: true });
+const evidenceHistory = computed(() => {
+	if (state.history?.status === 'ready') return state.history;
+	const id = state.route.reportId;
+	const old = lastWalk.value?.history.some((item) => item.reportId === id);
+	return !old && (state.history?.key ?? '').split(',').some((row) => row.slice(0, -2) === id) ? null : lastWalk.value;
+});
 const liveHistory = computed(() => (state.history?.status === 'ready' ? state.history : runningHistory(state.history)));
 const liveLoading = computed(() => state.source === 'loading' || Boolean(state.index && !state.adjacent && state.history?.status !== 'ready'));
 const loadedReport = computed(() => state.reports[reportKey.value]?.report ?? null);
@@ -245,7 +272,7 @@ const path = computed(() => headerPath(pathRoute.value, {
 	},
 	hasArtifact: (targetId, viewportId, artifact) => {
 		const target = targetOf(loadedReport.value, targetId);
-		return Boolean(target && artifact && artifactIndex(target, viewportId, artifact));
+		return Boolean(target && artifact && evidenceTabs(loadedReport.value, target, viewportId).some((tab) => tab.id === artifact));
 	},
 	progress: state.route.screen === 'run' ? state.progress[state.route.runId]?.progress ?? null : null,
 }));
@@ -320,7 +347,7 @@ const view = computed(() => {
 		<ComponentView v-else-if="view === 'component'" :key="state.route.id" :index="state.index" :history="itemHistory" :id="state.route.id" :running="Boolean(chip)" :adjacent="state.adjacent" :error="state.adjacent ? state.reports['']?.error ?? null : null" @missing="(id) => dispatch('item-gone', id)" />
 		<PageView v-else-if="view === 'page'" :key="state.route.id" :index="state.index" :history="itemHistory" :id="state.route.id" :running="Boolean(chip)" :adjacent="state.adjacent" :error="state.adjacent ? state.reports['']?.error ?? null : null" @missing="(id) => dispatch('item-gone', id)" />
 		<LayerView v-else-if="view === 'layer'" :key="`${state.route.id}?${state.route.page}`" :index="state.index" :history="state.history" :route="state.route" :source="layerReport" :layers="state.layers" :adjacent="state.adjacent" :error="state.adjacent ? state.reports['']?.error ?? null : null" :running="Boolean(chip)" />
-		<EvidenceView v-else-if="view === 'evidence'" :route="state.route" :entry="state.reports[reportKey] ?? null" :source="reportSource" :adjacent="state.adjacent" @gone="(notice) => dispatch('evidence-gone', notice)" />
+		<EvidenceView v-else-if="view === 'evidence'" :route="state.route" :entry="state.reports[reportKey] ?? null" :source="reportSource" :adjacent="state.adjacent" :history="evidenceHistory" :index="state.index" :picked="state.result" @open="openResult" @gone="(notice) => dispatch('evidence-gone', notice)" />
 		<ExceptionsView v-else-if="view === 'exceptions'" :key="reportKey" :route="state.route" :entry="state.reports[reportKey] ?? null" :source="reportSource" :adjacent="state.adjacent" />
 		<LiveView v-else-if="view === 'live'" :history="liveHistory" :adjacent="state.adjacent" :adjacent-report="adjacentReport" :loading="liveLoading" :sidebar="state.sidebar" @navigate="writeHash" @usable="dispatch('live-usable')" @sidebar="dispatch('sidebar')" />
 		<FinishedRun v-else-if="view === 'report'" :key="reportKey" :route="state.route" :entry="state.reports[reportKey] ?? null" :adjacent="state.adjacent" :newest="newestReport === state.route.reportId" :tests-known="!needsHistory || state.history?.status === 'ready'" :index="state.index" :history="state.history" :source="reportSource" />

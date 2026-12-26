@@ -7,11 +7,11 @@ import {
 	COMPONENT_ID, MAP_COMPONENT_ID, componentEntries, componentSetUp, componentTests, componentTypeClass, contractClass, inMap, mapRows, mapSides,
 	runStrip, sideMeasured, stripChanges, stripSentence, usedOn,
 } from '../../../src/report/component.js';
-import { buildRoute } from './route.js';
+import { ARTIFACTS, buildRoute } from './route.js';
 import { ADJACENT, TYPE_LABEL, cellView, timeText } from './tests-model.js';
 
-// The evidence types that have a value in the hash of R10.14 (R10.26).
-const HASH_ARTIFACTS = new Set(['screenshot', 'html', 'status', 'content', 'behavior', 'lighthouse']);
+// The evidence types that have a value in the hash (R10.26).
+const HASH_ARTIFACTS = new Set(ARTIFACTS);
 export const SORTS = [['type', 'Type'], ['unstable', 'Least stable']];
 export const SIDE_LABEL = { a: 'Side A', b: 'Side B' };
 

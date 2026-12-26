@@ -17,7 +17,7 @@ const count = (n, one, many) => `${n} ${n === 1 ? one : many}`;
 const scopeKey = (targetId, viewportId, artifact) => JSON.stringify([targetId, viewportId ?? null, artifact ?? null]);
 export const itemKey = (item) => scopeKey(item.targetId, item.viewportId, item.artifact);
 // R8.11: a finding without a `checkId` belongs to the check with the name of its artifact.
-const checkOf = (finding) => finding.checkId ?? finding.artifact;
+export const checkOf = (finding) => finding.checkId ?? finding.artifact;
 
 export function checkName(report, check) {
 	const title = Object.hasOwn(report.checks ?? {}, check) ? report.checks[check].title : null;
@@ -32,11 +32,28 @@ function deltaScopes(delta) {
 	return new Map((delta.items ?? []).filter((item) => KNOWN.includes(item?.status)).map((item) => [scopeKey(item.targetId, item.viewportId, item.artifact), item.status]));
 }
 
-function sentence(row) {
+// The part of the cells in which a check fails, in words: `row` holds `counts` of `countCells`.
+export function sentence(row) {
 	const { failing, matching } = row.counts;
 	if (failing && matching) return `Fails in ${failing} of ${failing + matching} cells that fail or match`;
 	return failing ? `Fails in ${count(failing, 'cell', 'cells')}. Nothing to compare: no cell matches` : 'Nothing to compare: no measured cell fails';
 }
+
+// R10.44 rule 2: the unexplained findings of items to decide that are in no failing cell of the check, whatever the reason.
+// `open` is a list of { item, finding }. By item and finding: a finding without a viewport belongs to each viewport, and one
+// of them can be not measured.
+function outsideCells(cells, open) {
+	const covered = new Map();
+	for (const cell of cells) if (cell.group === 'failing') for (const finding of cell.open) {
+		if (!covered.has(finding)) covered.set(finding, new Set());
+		covered.get(finding).add(scopeKey(cell.entry.id, cell.viewportId, finding.artifact));
+	}
+	return open.filter(({ item, finding }) => !covered.get(finding)?.has(itemKey(item)));
+}
+const countOutside = (loose) => new Set(loose.map(({ finding }) => finding)).size;
+/** The number of these findings for one check, as the row of Exceptions counts them. `toDecide` is a list of `runItems`. */
+export const outsideOf = (report, toDecide, check, cells) => countOutside(outsideCells(cells, toDecide.flatMap((item) => item.findings
+	.filter((finding) => checkOf(finding) === check && !findingIsExplained(report, finding)).map((finding) => ({ item, finding })))));
 
 /**
  * The rows of the page (R10.44, rules 1 to 5 and 9). A row is { check, name, counts, cells, places, outside, new, changed,
@@ -47,8 +64,6 @@ export function exceptionRows(report) {
 	const items = runItems(report);
 	const byScope = new Map(items.toDecide.map((item) => [itemKey(item), item]));
 	const known = deltaScopes(report.delta);
-	const numbers = new Map(report.findings.map((finding, index) => [finding, index]));
-	const inCell = (key, finding) => `${key} ${numbers.get(finding)}`;
 	const isOpen = (finding) => !findingIsExplained(report, finding);
 	const catalog = [...CHECKLESS, ...Object.keys(report.checks ?? {})];
 	const checks = [...new Set([...catalog, ...items.toDecide.flatMap((item) => item.findings.filter(isOpen).map(checkOf))])];
@@ -61,8 +76,6 @@ export function exceptionRows(report) {
 		const counts = countCells(cells);
 		if (counts.explained) explained.add(check);
 		const failing = cells.filter((cell) => cell.group === 'failing');
-		// By item and finding: a finding without a viewport belongs to each viewport, and one of them can be not measured.
-		const covered = new Set(failing.flatMap((cell) => cell.open.map((finding) => inCell(scopeKey(cell.entry.id, cell.viewportId, finding.artifact), finding))));
 		const places = [];
 		const fresh = { new: 0, changed: 0, unknown: 0 };
 		for (const cell of failing) {
@@ -78,14 +91,14 @@ export function exceptionRows(report) {
 			if (word) fresh[word] += 1;
 		}
 		// Rule 2: an unexplained finding of an item to decide that is in no failing cell, whatever the reason.
-		const loose = byCheck.get(check).filter(({ item, finding }) => !covered.has(inCell(itemKey(item), finding)));
+		const loose = outsideCells(cells, byCheck.get(check));
 		for (const { item, finding } of loose) {
 			const last = places.at(-1);
 			if (last?.outside && last.item === item) last.findings.push(finding);
 			else places.push({ outside: true, status: null, findings: [finding], item });
 		}
 		if (!places.length) continue;
-		const row = { check, order, name: checkName(report, check), counts, cells, places, outside: new Set(loose.map(({ finding }) => finding)).size, ...fresh };
+		const row = { check, order, name: checkName(report, check), counts, cells, places, outside: countOutside(loose), ...fresh };
 		rows.push({ ...row, comparable: counts.failing > 0 && counts.matching > 0, sentence: sentence(row) });
 	}
 	const newness = (row) => (row.new ? 0 : row.changed ? 1 : 2);

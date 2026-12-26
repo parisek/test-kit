@@ -3,19 +3,20 @@
 // "Mark changed areas" with "What changed" in words, and sync scroll for Side by side. The caption names both sides and
 // the size; "Measured" gives the ratio against its limit and the page height change. The image URLs stay on the page
 // origin and inside the report folder (R10.6). Report data is untrusted: marks are placed with numbers only, and text
-// goes in as text nodes.
+// goes in as text nodes. The Design tab uses it with its own view switch (slot `modes`) and the mode `overlay` (R10.35).
 import { computed, inject, onBeforeUnmount, onMounted, ref, useId, watch } from 'vue';
 import { sameOriginUrl } from '../../../../src/report/safe.js';
 import { sizeMismatchText } from '../../../../src/report/size.js';
 import { BLINK_MS, ZOOMS, canvasOf, isSyncKey, regionBox, regionText, regionsLeftOut, regionsOf, sameSize, syncedScroll, zoomWidth } from '../../state/compare-model.js';
 import { heightChange, reportSizes, sizeText } from '../../state/evidence-model.js';
-import KeyHelp from '../KeyHelp.vue';
 import { formatRatio } from '../../state/runs-model.js';
 
 // The key help can turn the single-key shortcuts off (PRODUCT.md, WCAG 2.1.4). Without a provider they are on.
 const shortcuts = inject('shortcuts', ref(true));
 // One id per comparison, so two comparisons on a page never share the label link of the Slider.
 const splitId = useId();
+// A click on a mode: the Evidence screen keeps the result in focus, also when the link cannot name it.
+defineEmits(['follow']);
 const props = defineProps({
 	screenshot: { type: Object, default: null }, source: { type: String, required: true }, item: { type: String, required: true },
 	viewportId: { type: String, required: true }, sides: { type: Object, required: true }, limit: { type: Number, default: null },
@@ -49,6 +50,8 @@ const measured = computed(() => {
 const wanted = computed(() => props.mode ?? 'side-by-side');
 const stacked = computed(() => ['slider', 'blink'].includes(wanted.value));
 const fallback = computed(() => {
+	if (wanted.value === 'overlay' && (!shown('a') || !shown('b'))) return 'Overlay needs both images. Side by side shows what there is.';
+	if (wanted.value === 'overlay' && !sizes.value) return 'Overlay needs the size of both images, and this report does not record it. Side by side shows them.';
 	if (!stacked.value) return null;
 	const name = wanted.value === 'slider' ? 'Slider' : 'Blink';
 	if (!shown('a') || !shown('b')) return `${name} needs both images. Side by side shows what there is.`;
@@ -56,6 +59,9 @@ const fallback = computed(() => {
 	if (!sameSize(sizes.value)) return `${name} needs two images of the same size: ${sizeText(sizes.value)}. Side by side shows them.`;
 	return null;
 });
+// Overlay lays B over A at a chosen strength. The images can have other sizes, so each keeps its place on the canvas.
+const strength = ref(50);
+const share = (side) => `${(100 * sizes.value[side].width) / canvas.value.width}%`;
 const view = computed(() => (fallback.value ? 'side-by-side' : wanted.value));
 
 // Zoom: Fit uses the column width, 100 % and 200 % the recorded pixel width.
@@ -63,7 +69,7 @@ const zoom = ref('fit');
 const canvas = computed(() => canvasOf(sizes.value));
 // 100 % and 200 % need the recorded size; without it only Fit applies, and the screen says so (principle 9).
 const zoomed = computed(() => (sizes.value ? zoom.value : 'fit'));
-const widthOf = (id) => zoomWidth(zoomed.value, id === 'diff' ? canvas.value?.width : sizes.value?.[id]?.width);
+const widthOf = (id) => zoomWidth(zoomed.value, id === 'diff' || id === 'overlay' ? canvas.value?.width : sizes.value?.[id]?.width);
 
 // "Mark changed areas" and "What changed" (R10.31, DESIGN.md "Evidence marks").
 const regions = computed(() => regionsOf(props.screenshot?.diff));
@@ -71,8 +77,8 @@ const leftOut = computed(() => regionsLeftOut(props.screenshot?.diff));
 const marking = ref(false);
 const boxes = computed(() => regions.value.map((region, index) => ({ n: index + 1, box: regionBox(region, canvas.value) })).filter((entry) => entry.box));
 const unmarked = computed(() => regions.value.map((_, index) => index + 1).filter((n) => !boxes.value.some((entry) => entry.n === n)));
-// The Difference image has the size of the canvas; A and B have it only when both sizes are equal.
-const marksOn = (id) => marking.value && (id === 'diff' || sameSize(sizes.value));
+// The Difference image and the Overlay have the size of the canvas; A and B have it only when both sizes are equal.
+const marksOn = (id) => marking.value && (id === 'diff' || id === 'overlay' || sameSize(sizes.value));
 
 // Slider: B shows left of the line, A right of it.
 const split = ref(50);
@@ -133,19 +139,19 @@ const scrolled = (id) => {
 		<p class="tk-muted" data-measured>{{ measured }} A difference measures change. It does not decide acceptance.</p>
 		<p v-if="sizeLine" class="tk-record" data-size-signal>{{ sizeLine }}</p>
 		<div class="tk-compare-bar" data-controls>
-			<nav class="tk-segments" aria-label="Comparison mode" data-modes>
-				<a v-for="entry in modes" :key="entry.id" :href="entry.href" class="tk-filter" :aria-current="entry.id === view ? 'true' : undefined" :data-mode-link="entry.id">{{ entry.label }}</a>
+			<slot name="modes" :view="view" />
+			<nav v-if="modes.length" class="tk-segments" aria-label="Comparison mode" data-modes>
+				<a v-for="entry in modes" :key="entry.id" :href="entry.href" class="tk-filter" :aria-current="entry.id === view ? 'true' : undefined" :data-mode-link="entry.id" @click="$emit('follow', entry, $event)">{{ entry.label }}</a>
 			</nav>
 			<div class="tk-segments" role="group" aria-label="Zoom" data-zoom>
 				<button v-for="entry in ZOOMS" :key="entry.id" type="button" class="tk-filter" :aria-pressed="zoomed === entry.id ? 'true' : 'false'" :disabled="!sizes && entry.id !== 'fit'" :data-zoom-level="entry.id" @click="zoom = entry.id">{{ entry.label }}</button>
 			</div>
 			<label v-if="regions.length" class="tk-toggle" data-mark><input v-model="marking" type="checkbox"> Mark changed areas</label>
 			<label v-if="view === 'side-by-side'" class="tk-toggle" data-sync><input v-model="sync" type="checkbox" :aria-keyshortcuts="shortcuts ? 's' : undefined"> Sync scroll <kbd v-if="shortcuts" class="tk-record">s</kbd></label>
-			<KeyHelp v-if="view === 'side-by-side'" />
 		</div>
 		<p v-if="!sizes" class="tk-muted" data-zoom-note>Zoom 100 % and 200 % need the image size, and this report does not record it. Fit shows the images.</p>
 		<p v-if="fallback" class="tk-notice" role="status" data-mode-fallback>{{ fallback }}</p>
-		<p v-if="marking && sizes && view !== 'difference' && !sameSize(sizes)" class="tk-muted" data-marks-diff-only>A and B differ in size, so the marks show on the Difference image only.</p>
+		<p v-if="marking && sizes && !['difference', 'overlay'].includes(view) && !sameSize(sizes)" class="tk-muted" data-marks-diff-only>A and B differ in size, so the marks show on the {{ modes.length ? 'Difference image' : 'Overlay' }} only.</p>
 		<p v-if="marking && unmarked.length" class="tk-muted" data-unmarked>No mark for area {{ unmarked.join(', ') }}: its unit is not px, it leaves the image, or the size is not recorded.</p>
 
 		<div v-if="view === 'side-by-side'" class="tk-shot-grid">
@@ -183,6 +189,18 @@ const scrolled = (id) => {
 				</div>
 			</div>
 			<p v-else class="tk-muted">{{ missingText('diff') }}</p>
+		</figure>
+
+		<figure v-else-if="view === 'overlay'" class="tk-shot" data-side="overlay">
+			<figcaption data-overlay-legend>Below: {{ label('a') }} · above it, at {{ strength }} % strength: {{ label('b') }}.<template v-if="strength > 0 && strength < 100"> A line that shows twice sits at another place in A and B.</template><template v-else> Only {{ strength === 0 ? 'A' : 'B' }} shows where both have an image.</template></figcaption>
+			<div class="tk-slider" data-overlay-strength><label :for="splitId">Strength of B</label> <input :id="splitId" v-model.number="strength" type="range" min="0" max="100" step="1" :aria-valuetext="`B at ${strength} %`"> <span class="tk-record" aria-hidden="true">B {{ strength }} %</span></div>
+			<div class="tk-frame" role="region" tabindex="0" aria-label="Overlay, scrollable">
+				<div class="tk-stage" :style="{ width: widthOf('overlay'), aspectRatio: `${canvas.width} / ${canvas.height}` }">
+					<img key="a" :src="urls.a" :alt="alt('a')" decoding="async" class="tk-over" :style="{ width: share('a') }" @error="broken('a', $event)">
+					<img key="b" :src="urls.b" :alt="alt('b')" decoding="async" class="tk-over" :style="{ width: share('b'), opacity: strength / 100 }" @error="broken('b', $event)">
+					<template v-if="marksOn('overlay')"><span v-for="entry in boxes" :key="entry.n" class="tk-area" :style="entry.box" aria-hidden="true" data-mark-box><span>{{ entry.n }}</span></span></template>
+				</div>
+			</div>
 		</figure>
 
 		<figure v-else class="tk-shot" data-side="blink">

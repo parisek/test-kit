@@ -37,11 +37,11 @@ describe('layerView: contrast (R10.80, R10.81)', () => {
 	it('lists cells worst first with their Evidence link, the color pair and the nodes without a ratio', () => {
 		const view = layerView(CONTRAST, { id: 'contrast', sidecars: VALUES, link });
 		expect(view.byPage.map((item) => [item.targetId, item.viewportId, item.text, item.notes, item.href])).toEqual([
-			['home', 'desktop', '2 nodes below the limit, lowest ratio 2:1', [], '#r-rep1/evidence/home/desktop'],
-			['home', 'mobile', 'at least 1 node below the limit, lowest ratio 2.5:1', ['7 nodes not read'], '#r-rep1/evidence/home/mobile'],
+			['home', 'desktop', '2 nodes below the limit, lowest ratio 2:1', [], '#r-rep1/evidence/home/desktop/a11y'],
+			['home', 'mobile', 'at least 1 node below the limit, lowest ratio 2.5:1', ['7 nodes not read'], '#r-rep1/evidence/home/mobile/a11y'],
 		]);
 		expect(view.byCause.map((item) => [item.title, item.nodes, item.pages, item.lowestRatio, item.expected])).toEqual([['#777777 on #ffffff', 3, 1, 2, 4.5]]);
-		expect(view.uncomputed.map((item) => [item.selector, item.href])).toEqual([['.i', '#r-rep1/evidence/shop/desktop']]);
+		expect(view.uncomputed.map((item) => [item.selector, item.href])).toEqual([['.i', '#r-rep1/evidence/shop/desktop/a11y']]);
 		expect([view.folded, view.atLeast, view.notRead, view.notServed]).toEqual(['1 page has no contrast problem in the stored nodes.', true, null, false]);
 		expect(view.omitted).toContain('7 nodes not read: past the bound of the capture (500 nodes and 2 MiB for each cell) or not valid');
 	});

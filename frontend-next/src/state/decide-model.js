@@ -3,8 +3,9 @@
 // an artifact at target scope, R9.9) and an artifact. Report data is untrusted: the view shows these values as text.
 import { artifactClass, artifactIndex, artifactState, cellClass, cellState, findingIsExplained, findingsFor } from '../../../src/report/classify.js';
 import { TARGET_SCOPE_ARTIFACTS } from '../../../src/report/catalog.js';
+import { TEST_TYPES } from '../../../src/report/atlas.js';
 import { ARTIFACT_LABELS } from './header-path.js';
-import { ARTIFACTS } from './route.js';
+import { ARTIFACTS, buildRoute } from './route.js';
 import { formatRatio } from './runs-model.js';
 import { titleOf } from './title.js';
 
@@ -13,7 +14,9 @@ const STATE_WORDS = { failed: 'capture failed', missing: 'missing', incompatible
 // The status words of a delta item (R9.22) on a card: the change against the previous run (DESIGN.md, Decision card).
 const STATUS_WORDS = { new: 'new', changed: 'changed', open: 'still open' };
 
-export const typeLabel = (artifact) => ARTIFACT_LABELS[artifact] ?? artifact;
+// The name of a type (R10.30, R10.61): `a11y` is Accessibility, `layout` is Design.
+const TYPE_LABELS = new Map(TEST_TYPES.map((type) => [type.kind, type.label]));
+export const typeLabel = (artifact) => ARTIFACT_LABELS[artifact] ?? TYPE_LABELS.get(artifact) ?? artifact;
 
 function scopesOf(target) {
 	const scopes = [];
@@ -58,7 +61,7 @@ function looseScopes(report, target, scopes) {
 	return [...loose.values()];
 }
 
-const countFindings = (findings) => `${findings.length} ${findings.length === 1 ? 'finding' : 'findings'}`;
+export const countFindings = (findings) => `${findings.length} ${findings.length === 1 ? 'finding' : 'findings'}`;
 // R9.13: the producer stops the findings of a layout artifact at a limit and counts the differences without a finding.
 export function findingsOmitted(target, viewportId, artifact) {
 	const omitted = target && artifact === 'layout' ? artifactIndex(target, viewportId, artifact)?.diff?.findingsOmitted : 0;
@@ -80,13 +83,20 @@ function changeOf(report, target, scope) {
  * outside those cells. Report order inside each list. An item to decide or explained holds the `findings` that give it
  * its class.
  */
-export function runItems(report) {
+export function runItems(whole) {
 	const result = { toDecide: [], explained: [], notMeasured: [], match: 0, oracle: 0, unclassified: 0, matchCells: 0, matchOther: 0 };
 	const addLoose = (item) => {
 		if (item.cls === 'oracle') result.oracle += 1;
 		else result[item.cls === 'explained' ? 'explained' : 'toDecide'].push(item);
 	};
-	for (const target of report?.entries ?? []) {
+	// The findings of one target at a time: a report can hold many of both.
+	const byTarget = new Map();
+	for (const finding of whole?.findings ?? []) {
+		if (!byTarget.has(finding.targetId)) byTarget.set(finding.targetId, []);
+		byTarget.get(finding.targetId).push(finding);
+	}
+	for (const target of whole?.entries ?? []) {
+		const report = { ...whole, findings: byTarget.get(target.id) ?? [] };
 		// The folded line counts cells, a target in a viewport, as DESIGN.md does ("238 match cells are not listed").
 		const matching = new Set((target.viewports ?? []).filter((row) => cellClass(report, target, row.id) === 'match').map((row) => row.id));
 		result.matchCells += matching.size;
@@ -210,9 +220,53 @@ export const placeText = (item) => [item.viewportId ?? 'whole item', item.artifa
 
 /**
  * The route of "Open evidence" for an item (R10.43): its cell and type. A type without an evidence tab of the hash
- * (layout, a site layer) opens the cell with an empty type, as R10.63 does; a scope at target scope opens the item.
+ * (`lint`, a site layer) opens the cell with an empty type, as R10.63 does; a scope at target scope opens the item.
  */
 export const evidenceRoute = (item, reportId) => ({
 	screen: 'evidence', reportId, targetId: item.targetId, viewportId: item.viewportId ?? null,
 	artifact: item.viewportId && ARTIFACTS.includes(item.artifact) ? item.artifact : null,
 });
+
+// The first finding of each ID, once for the findings of a report.
+const firstIds = new WeakMap();
+function isFirst(findings, finding) {
+	if (!firstIds.has(findings)) {
+		const first = new Map();
+		for (const row of findings) if (!first.has(row.id)) first.set(row.id, row);
+		firstIds.set(findings, first);
+	}
+	return firstIds.get(findings).get(finding.id) === finding;
+}
+
+// The finding that names an item in a link: the first one whose ID a link can hold and selects it (R10.14), or null.
+const namedFinding = (item, report) => (item.findings ?? []).find((row) => typeof row.id === 'string' && isFirst(report.findings, row)
+	&& buildRoute({ screen: 'evidence', reportId: null, targetId: null, viewportId: null, artifact: null, findingId: row.id }, { adjacent: true }) !== null) ?? null;
+
+/** The Evidence link that opens exactly this item, or null when no link names it (R10.14): its type, or one of its findings. */
+export function exactHref(item, reportId, { report = null, adjacent = false } = {}) {
+	const route = evidenceRoute(item, reportId);
+	if (route.artifact !== null) return buildRoute(route, { adjacent });
+	const finding = report ? namedFinding(item, report) : null;
+	return finding ? buildRoute({ ...route, findingId: finding.id }, { adjacent }) : null;
+}
+
+/**
+ * The Evidence link of an item, or null. An item whose type has no value in the hash (R10.14) names one of its findings, so
+ * the page opens that result and not another one of the cell. A link selects the first finding with its ID in report order,
+ * so it names only such a finding of `report`. Without one, or with an ID that no link can hold, it is the link of the cell.
+ */
+export function evidenceHref(item, reportId, { report = null, adjacent = false } = {}) {
+	return exactHref(item, reportId, { report, adjacent }) ?? buildRoute(evidenceRoute(item, reportId), { adjacent });
+}
+
+/** Whether a link can open the item: an id that the hash cannot carry gets no link (R10.14). */
+export const hasAddress = (item, reportId, { adjacent = false } = {}) => buildRoute(evidenceRoute(item, reportId), { adjacent }) !== null;
+
+/**
+ * The link that keeps a result without a tab in focus on the shown viewport, with an image mode or without: it names a
+ * finding of the result (R10.14, R10.26). Null when no link can name the result.
+ */
+export function resultHref(item, reportId, { report, viewportId, mode = null, adjacent = false }) {
+	const finding = namedFinding(item, report);
+	return finding ? buildRoute({ screen: 'evidence', reportId, targetId: item.targetId, viewportId: finding.viewportId ?? viewportId, artifact: null, findingId: finding.id, mode }, { adjacent }) : null;
+}

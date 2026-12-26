@@ -3,6 +3,8 @@ import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { adaptReport } from '../../../src/report/model.js';
 import { availabilityText, cellFacts, evidenceTabs, allowlistRows, checkList, heightChange, reportSizes, resolveItem, sideNames, sizeText, targetOf, viewportRow } from './evidence-model.js';
+import { cellResults } from './cell-model.js';
+import { runItems } from './decide-model.js';
 
 const report = adaptReport(JSON.parse(readFileSync(resolve(process.cwd(), '../tests/fixtures/reports/v4.json'), 'utf8')));
 const home = targetOf(report, 'home');
@@ -87,8 +89,8 @@ describe('Evidence model (R10.30)', () => {
 		expect(checkList({ ...report, allowlist: [] }, 'home', 'desktop')[0].word).toBe('unexplained');
 	});
 	it('shows a tab only for an evidence type the report indexes', () => {
-		expect(evidenceTabs(home, 'desktop').map((tab) => tab.label)).toEqual(['Visual', 'Content']);
-		expect(evidenceTabs(home, 'mobile')).toEqual([]);
+		expect(evidenceTabs(report, home, 'desktop').map((tab) => tab.label)).toEqual(['Visual', 'Content']);
+		expect(evidenceTabs(report, home, 'mobile')).toEqual([]);
 	});
 	it('resolves a link against the report and names the part it does not hold (R10.26)', () => {
 		expect(resolveItem(report, { targetId: 'home', viewportId: 'desktop', artifact: 'content' })).toMatchObject({ viewportId: 'desktop', artifact: 'content', notice: null });
@@ -101,7 +103,27 @@ describe('Evidence model (R10.30)', () => {
 		expect(resolveItem(report, { targetId: 'home', viewportId: 'desktop', findingId: 'none' })).toMatchObject({ notice: 'finding' });
 		expect(resolveItem(report, { targetId: 'home', viewportId: 'desktop', artifact: 'content', findingId: 'home-desktop' })).toMatchObject({ artifact: 'screenshot', notice: 'findingPlace' });
 		const withCheck = { ...report, findings: [...report.findings, { id: 'a11y-1', targetId: 'home', viewportId: 'desktop', artifact: 'a11y' }] };
-		expect(resolveItem(withCheck, { targetId: 'home', viewportId: 'desktop', artifact: null, findingId: 'a11y-1' })).toMatchObject({ artifact: 'screenshot', notice: 'findingCheck' });
+		expect(resolveItem(withCheck, { targetId: 'home', viewportId: 'desktop', artifact: null, findingId: 'a11y-1' })).toMatchObject({ artifact: 'screenshot', notice: null });
+		expect(resolveItem(withCheck, { targetId: 'home', viewportId: 'desktop', artifact: 'content', findingId: 'a11y-1' })).toMatchObject({ artifact: 'content', notice: 'findingCheck' });
+		// The type of the link is the type of the finding, so nothing needs a notice.
+		const whole = { ...withCheck, findings: withCheck.findings.map((row) => (row.id === 'a11y-1' ? { ...row, viewportId: undefined } : row)) };
+		expect(resolveItem(whole, { targetId: 'home', viewportId: 'desktop', artifact: 'a11y', findingId: 'a11y-1' }).notices).not.toContain('findingCheck');
+		// R10.26: the finding opens its tab when the cell has one, from the old link without a type too.
+		const tabbed = structuredClone(withCheck);
+		tabbed.entries[0].viewports.find((row) => row.id === 'desktop').artifacts.a11y = { state: 'complete' };
+		expect(resolveItem(tabbed, { targetId: 'home', viewportId: 'desktop', artifact: null, findingId: 'a11y-1' })).toMatchObject({ artifact: 'a11y', notice: null });
+		const both = { ...tabbed, findings: whole.findings };
+		for (const viewportId of ['desktop', null]) expect(resolveItem(both, { targetId: 'home', viewportId, artifact: null, findingId: 'a11y-1' }), 'a finding of the whole item too').toMatchObject({ viewportId: 'desktop', artifact: 'a11y', notice: null });
+		const second = structuredClone(both);
+		second.meta.viewports.push({ ...second.meta.viewports[0], id: 'mobile' });
+		const [first] = second.entries[0].viewports;
+		second.entries[0].viewports.push({ ...first, id: 'mobile', artifacts: { a11y: first.artifacts.a11y } });
+		delete first.artifacts.a11y;
+		expect(resolveItem(second, { targetId: 'home', viewportId: null, artifact: null, findingId: 'a11y-1' })).toMatchObject({ viewportId: 'mobile', artifact: 'a11y', notice: null });
+		const opened = { targetId: 'home', viewportId: 'desktop', artifact: null, findingId: 'a11y-1' };
+		const { rows, start } = cellResults(both, resolveItem(both, opened), runItems(both), opened);
+		expect(rows[start]).toMatchObject({ artifact: 'a11y', decide: true });
+		expect([checkList(withCheck, 'home', 'desktop').length, checkList(tabbed, 'home', 'desktop').length], 'a finding shows in its tab, else under Checks').toEqual([1, 0]);
 		// R10.14: an omitted item takes the first valid value, the worst item first.
 		expect(resolveItem(report, { targetId: null })).toMatchObject({ missing: false, target: { id: 'home' }, notice: null });
 	});
