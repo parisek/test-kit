@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { cellResults, cellStrip, decideQueue, openChecks, tabWord, whereView } from './cell-model.js';
-import { evidenceHref, runItems } from './decide-model.js';
+import { evidenceHref, hasAddress, runItems } from './decide-model.js';
 import { itemKey } from './exceptions-model.js';
 import { parseRoute } from './route.js';
 import { checkRow, checksElsewhere, resolveItem } from './evidence-model.js';
@@ -95,9 +95,14 @@ describe('Results of a cell (R10.30, R10.40)', () => {
 	});
 	it('gives the neighbours of a result in the list to decide (R10.29)', () => {
 		const list = ['a', 'b'].map((targetId) => ({ targetId, viewportId: 'desktop', artifact: 'screenshot' }));
-		expect(decideQueue({ toDecide: list }, list[0])).toEqual({ index: 0, total: 2, previous: null, next: list[1] });
-		expect(decideQueue({ toDecide: list }, { ...list[0], targetId: 'other' })).toEqual({ index: -1, total: 2, previous: null, next: list[0] });
-		expect(decideQueue(null, null)).toEqual({ index: -1, total: 0, previous: null, next: null });
+		expect(decideQueue({ toDecide: list }, list[0])).toEqual({ index: 0, total: 2, previous: null, next: list[1], passed: [] });
+		expect(decideQueue({ toDecide: list }, { ...list[0], targetId: 'other' })).toEqual({ index: -1, total: 2, previous: null, next: list[0], passed: [] });
+		expect(decideQueue(null, null)).toEqual({ index: -1, total: 0, previous: null, next: null, passed: [] });
+		// An item without a link is passed in both directions, and named.
+		const odd = ['a', 'b', 'c/d', 'e'].map((targetId) => ({ targetId, viewportId: 'desktop', artifact: 'screenshot' }));
+		const linked = (item) => hasAddress(item, 'r1');
+		expect(decideQueue({ toDecide: odd }, odd[1], linked)).toEqual({ index: 1, total: 4, previous: odd[0], next: odd[3], passed: [odd[2]] });
+		expect(decideQueue({ toDecide: odd }, odd[3], linked)).toMatchObject({ index: 3, previous: odd[1], next: null });
 	});
 	it('names at most 10 other viewports', () => {
 		const many = { findings: Array.from({ length: 12 }, (_, i) => finding(`f${i}`, 'home', `v${i}`, 'a11y')) };
