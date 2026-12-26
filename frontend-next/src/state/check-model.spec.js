@@ -62,9 +62,17 @@ describe('the checks of the catalog without a finding (R8.6, R8.7, R9.10)', () =
 		expect(row(home(undefined)).other[0]).toMatchObject({ word: 'no result at mobile · no finding where it ran', incomplete: true });
 		expect(row(home(lint(), { lint: lint() })).other[0].word, 'a result of the whole item is not absent at a viewport').toBe('no finding');
 		expect(row(home(lint({ result: { checks: 0 } }))).other[0]).toMatchObject({ word: 'without an executed check at mobile · no finding at desktop', incomplete: true });
-		expect(row(home(lint({ scope: { checks: ['img-alt'] } }))).other.find((item) => item.id === 'no-alert'), 'a result that does not select the check is none of it').toMatchObject({ word: 'no result at mobile · no finding where it ran', incomplete: true });
+		expect(row(home(lint({ scope: { checks: ['img-alt'] } }))).other.find((item) => item.id === 'no-alert'), 'a check outside `scope.checks` is not selected, and not lost (R9.10)').toMatchObject({ word: 'not selected at mobile · no finding where it ran', incomplete: false });
 		const two = { id: 'home', artifacts: {}, viewports: [{ id: 'desktop', artifacts: { a11y: lint(), content: lint() } }, { id: 'mobile', artifacts: { content: lint() } }] };
 		expect(row(two).other[0], 'two kinds select the check and one is lost').toMatchObject({ word: 'not every result at mobile · no finding where it ran', incomplete: true });
+		// One type leaves the check out at mobile. The other one ran it there, or is lost there.
+		const kinds = (mobile) => ({ ...two, viewports: [two.viewports[0], { id: 'mobile', artifacts: mobile }] });
+		const none = lint({ scope: { checks: ['img-alt'] } });
+		const noAlert = (page) => row(page).other.find((item) => item.id === 'no-alert');
+		expect(noAlert(kinds({ a11y: none, content: lint() }))).toMatchObject({ word: 'no finding', incomplete: false });
+		expect(noAlert(kinds({ a11y: none }))).toMatchObject({ word: 'no result at mobile · no finding where it ran', incomplete: true });
+		expect(noAlert(kinds({ a11y: none, content: none }))).toMatchObject({ word: 'not selected at mobile · no finding where it ran', incomplete: false });
+		expect(noAlert(home({ ...none, state: 'failed' })), 'a failed result says nothing about a check that it does not select').toMatchObject({ word: 'not selected at mobile · no finding where it ran', incomplete: false });
 		const finding = { id: 'f', targetId: 'home', viewportId: 'mobile', artifact: 'a11y', checkId: 'no-alert' };
 		expect(row(home(lint()), [finding]).fired[0].word, 'no viewport is an other one').toBe('1 finding');
 		expect(absoluteLines(make([]), home(lint(), { lint: lint() }), ALL_VIEWPORTS).map((line) => line.key).sort()).toEqual(['a11y desktop', 'a11y mobile', 'lint ']);
@@ -119,5 +127,8 @@ describe('the checks of the catalog without a finding (R8.6, R8.7, R9.10)', () =
 		expect(catalogRows(make([home]), home, 'desktop').other[1]).toMatchObject({ id: 'img-alt', word: 'no result here', incomplete: true });
 		const bare = { ...home, artifacts: {} };
 		expect(catalogRows(make([bare]), bare, 'desktop').other, 'the cell in view selects no check at all').toMatchObject([{ id: 'img-alt', word: 'no result here' }]);
+		// R9.10: a result of the same type here that leaves the check out is not a lost one.
+		const left = { ...bare, viewports: [{ id: 'desktop', artifacts: { a11y: lint() } }, bare.viewports[1]] };
+		expect(catalogRows(make([left]), left, 'desktop').other.find((row) => row.id === 'img-alt')).toMatchObject({ word: 'not selected here', incomplete: false });
 	});
 });
