@@ -6,7 +6,8 @@
 // The functions below are pure. Only main() reads git. Git gets arguments, never a shell string.
 // Exit: 0 pass, 1 the tests are weaker, 2 usage.
 import { execFileSync } from 'node:child_process';
-import { pathToFileURL } from 'node:url';
+import { realpathSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 
 export const APPROVAL_LABEL = 'test-change-approved';
 
@@ -136,7 +137,9 @@ function main(argv) {
 	const labels = String(value('--labels') ?? '').split(',').map((label) => label.trim()).filter(Boolean);
 	const mergeBase = git('merge-base', base, head).trim();
 	const deletedFiles = removedTestFilesZ(git('diff', '-z', '--name-status', '-M', '--diff-filter=DR', mergeBase, head));
-	const addedLines = addedTestLines(git('diff', '-U0', '--no-color', mergeBase, head, '--', ...TEST_ROOTS));
+	// --text: without it a .gitattributes file with `-diff` turns the diff into "Binary files differ" and hides the added lines.
+	// The other options do the same for the git settings of the user.
+	const addedLines = addedTestLines(git('diff', '-U0', '--no-color', '--text', '--no-ext-diff', '--no-textconv', '--src-prefix=a/', '--dst-prefix=b/', mergeBase, head, '--', ...TEST_ROOTS));
 	const result = evaluate({ deletedFiles, addedLines, baseCount: countAt(mergeBase), headCount: countAt(head), labels });
 	for (const finding of result.findings) console.log(`- ${finding}`);
 	if (!result.findings.length) console.log('The tests are not weaker.');
@@ -145,4 +148,5 @@ function main(argv) {
 	return result.ok ? 0 : 1;
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) process.exit(main(process.argv.slice(2)));
+// The real path of both sides, so a call through a symbolic link also checks. Without it the script did nothing and passed.
+if (process.argv[1] && realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url))) process.exit(main(process.argv.slice(2)));
