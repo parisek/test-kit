@@ -63,7 +63,7 @@ export function unexplainedTrend(rows) {
 }
 
 // The row verdict of 1.x (DESIGN.md "Kept from 1.x"): the worst class above zero, a word with a dot.
-// Unclassified (no class applies, DESIGN.md verdict words) ranks above every class except unexplained, the only problem signal. Null when unknown.
+// Unclassified (an item without a class, also one whose evidence is missing or failed) ranks above every class except unexplained, the only problem signal. Null when unknown.
 const ROW_ORDER = ['unexplained', 'unclassified', 'explained', 'oracle', 'match'];
 const WORDS = { unexplained: 'unexplained', unclassified: 'unclassified', explained: 'explained', oracle: 'oracle', match: 'match' };
 export function rowVerdict(summary) {
