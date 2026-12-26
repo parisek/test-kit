@@ -1,0 +1,320 @@
+diff --git a/.github/workflows/owner-paths.yml b/.github/workflows/owner-paths.yml
+index a6d9244..a06d593 100644
+--- a/.github/workflows/owner-paths.yml
++++ b/.github/workflows/owner-paths.yml
+@@ -8,7 +8,7 @@ name: Owner paths
+ #   fails while the label is missing, because the token of a fork cannot write a status.
+ # So a missing label blocks the merge, but it is no failed run: it is no defect, GitHub sends no failure mail,
+ # and the Codex queue can review the head before the owner decides.
+-# The check runs the script and the list of the base branch, so a pull request cannot switch it off by editing them.
++# The check runs the script and the list of the default branch, so a pull request cannot switch it off by editing them.
+ on:
+   pull_request:
+     types: [opened, edited, synchronize, reopened, labeled, unlabeled]
+@@ -46,6 +46,7 @@ jobs:
+           REPO: ${{ github.repository }}
+           NUMBER: ${{ github.event.pull_request.number }}
+           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
++          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+           FORK: ${{ github.event.pull_request.head.repo.full_name != github.repository }}
+           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+         run: |
+@@ -57,6 +58,12 @@ jobs:
+           post() { gh api "repos/$REPO/statuses/$HEAD_SHA" -f context="$CONTEXT" -f state="$1" -f description="${2:0:140}" -f target_url="$RUN_URL" > /dev/null; }
+           finished=
+           trap '[ -n "$finished" ] || [ "$FORK" = true ] || post error "The check did not finish. Re-run the job $CONTEXT." || true' EXIT
++          # The scripts come from the default branch, for each pull request alike: a base branch can be any branch, and this job can write
++          # a status. A missing file fails the job; the pull request never supplies its own copy (issue #553).
++          mkdir -p "$RUNNER_TEMP/scripts/process"
++          for file in tier3-gate.mjs pr-fields.mjs records.mjs check-owner-paths.mjs owner-paths.txt; do
++            git show "refs/remotes/origin/$DEFAULT_BRANCH:scripts/process/$file" > "$RUNNER_TEMP/scripts/process/$file" || { echo "::error::The default branch has no scripts/process/$file."; exit 1; }
++          done
+           fields='{ number, state: (if .head.sha == env.HEAD_SHA then .state else "moved" end), base: .base.sha, body: (.body // ""), labels: [.labels[].name] }'
+           seen=
+           while :; do
+@@ -72,11 +79,6 @@ jobs:
+               number=$(jq -r '.number' <<<"$pull")
+               BASE_SHA=$(jq -r '.base' <<<"$pull")
+               git cat-file -e "$BASE_SHA^{commit}" 2>/dev/null || git fetch --quiet origin "$BASE_SHA"
+-              # The base branch must hold each file. A missing file fails the job; the pull request never supplies its own copy (issue #553).
+-              mkdir -p "$RUNNER_TEMP/scripts/process"
+-              for file in tier3-gate.mjs pr-fields.mjs records.mjs check-owner-paths.mjs owner-paths.txt; do
+-                git show "$BASE_SHA:scripts/process/$file" > "$RUNNER_TEMP/scripts/process/$file" || { echo "::error::The base branch has no scripts/process/$file (pull request #$number)."; exit 1; }
+-              done
+               jq -j '.body' <<<"$pull" > "$RUNNER_TEMP/body.md"
+               labels=$(jq -r '.labels | join(",")' <<<"$pull")
+               code=0
+@@ -84,7 +86,8 @@ jobs:
+               printf '#%s: %s\n' "$number" "$output"
+               if [ "$code" -eq 1 ] && grep -qF 'The owner can allow it with the label owner-approved.' <<<"$output"; then
+                 waits="$waits #$number"
+-              elif [ "$code" -ne 0 ]; then
++              elif [ "$code" -ne 0 ] || [ -z "$output" ]; then
++                # A check that passes says so. No text means that it did not run.
+                 echo "::error::$CHECK did not finish for #$number (exit $code)."
+                 exit 1
+               fi
+diff --git a/.github/workflows/pr-fields.yml b/.github/workflows/pr-fields.yml
+index 826f1dc..c3b4670 100644
+--- a/.github/workflows/pr-fields.yml
++++ b/.github/workflows/pr-fields.yml
+@@ -1,9 +1,10 @@
+ name: PR fields
+ # pr-fields-check: the body names a tier, a principle and a requirement.
+ # tier-3-gate: a Tier 3 body or an owner path needs the owner label `owner-approved` (roadmap #5, milestone 1.7, issue #491).
+-# Both run the scripts, the vision, the specification and the path list of the base branch, so a pull request cannot switch them off by editing them.
++# pr-fields-check runs the scripts, the vision and the specification of the base branch, tier-3-gate the scripts and the path list of the
++# default branch. So a pull request cannot switch them off by editing them.
+ # The body goes to a file, from the event payload or the API, so its size has no environment limit. It is data and never reaches a shell as code.
+-# The base branch must hold each file. A missing file fails the job; the pull request never supplies its own copy (issue #553).
++# That branch must hold each file. A missing file fails the job; the pull request never supplies its own copy (issue #553).
+ on:
+   pull_request:
+     types: [opened, edited, synchronize, reopened, ready_for_review, labeled, unlabeled]
+@@ -75,6 +76,7 @@ jobs:
+           REPO: ${{ github.repository }}
+           NUMBER: ${{ github.event.pull_request.number }}
+           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
++          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+           FORK: ${{ github.event.pull_request.head.repo.full_name != github.repository }}
+           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+         run: |
+@@ -86,6 +88,12 @@ jobs:
+           post() { gh api "repos/$REPO/statuses/$HEAD_SHA" -f context="$CONTEXT" -f state="$1" -f description="${2:0:140}" -f target_url="$RUN_URL" > /dev/null; }
+           finished=
+           trap '[ -n "$finished" ] || [ "$FORK" = true ] || post error "The check did not finish. Re-run the job $CONTEXT." || true' EXIT
++          # The scripts come from the default branch, for each pull request alike: a base branch can be any branch, and this job can write
++          # a status. A missing file fails the job; the pull request never supplies its own copy (issue #553).
++          mkdir -p "$RUNNER_TEMP/scripts/process"
++          for file in tier3-gate.mjs pr-fields.mjs records.mjs check-owner-paths.mjs owner-paths.txt; do
++            git show "refs/remotes/origin/$DEFAULT_BRANCH:scripts/process/$file" > "$RUNNER_TEMP/scripts/process/$file" || { echo "::error::The default branch has no scripts/process/$file."; exit 1; }
++          done
+           fields='{ number, state: (if .head.sha == env.HEAD_SHA then .state else "moved" end), base: .base.sha, body: (.body // ""), labels: [.labels[].name] }'
+           seen=
+           while :; do
+@@ -101,11 +109,6 @@ jobs:
+               number=$(jq -r '.number' <<<"$pull")
+               BASE_SHA=$(jq -r '.base' <<<"$pull")
+               git cat-file -e "$BASE_SHA^{commit}" 2>/dev/null || git fetch --quiet origin "$BASE_SHA"
+-              # The base branch must hold each file. A missing file fails the job; the pull request never supplies its own copy (issue #553).
+-              mkdir -p "$RUNNER_TEMP/scripts/process"
+-              for file in tier3-gate.mjs pr-fields.mjs records.mjs check-owner-paths.mjs owner-paths.txt; do
+-                git show "$BASE_SHA:scripts/process/$file" > "$RUNNER_TEMP/scripts/process/$file" || { echo "::error::The base branch has no scripts/process/$file (pull request #$number)."; exit 1; }
+-              done
+               jq -j '.body' <<<"$pull" > "$RUNNER_TEMP/body.md"
+               labels=$(jq -r '.labels | join(",")' <<<"$pull")
+               code=0
+@@ -113,7 +116,8 @@ jobs:
+               printf '#%s: %s\n' "$number" "$output"
+               if [ "$code" -eq 1 ] && grep -qF 'The owner can allow it with the label owner-approved.' <<<"$output"; then
+                 waits="$waits #$number"
+-              elif [ "$code" -ne 0 ]; then
++              elif [ "$code" -ne 0 ] || [ -z "$output" ]; then
++                # A check that passes says so. No text means that it did not run.
+                 echo "::error::$CHECK did not finish for #$number (exit $code)."
+                 exit 1
+               fi
+diff --git a/docs/process-skills.md b/docs/process-skills.md
+index 946060f..c37048b 100644
+--- a/docs/process-skills.md
++++ b/docs/process-skills.md
+@@ -102,7 +102,7 @@ The owner chose this on 2026-10-18. The review gate is advisory only. Plainly:
+ - The merge rule in `docs/vision.md` stays the rule. This design does not weaken it. It only says which part a machine enforces and which part rests on honesty and audit.
+ - Other checks are `Node 22`, `Node 24`, `Local screenshot pipeline`, `conventional-pr-title`, `test-integrity`, `owner-paths`, `tier-3-gate` and `pr-fields-check`. A check blocks a merge only when the live ruleset below lists it. That ruleset lists all eight since 2026-12-11. `tier-3-gate` and `pr-fields-check` exist since issue #491 (workflow `PR fields`, see "As built" below). The script refuses on its own list anyway (step 2 and step 6). `tier-3-gate` and `pr-fields-check` only block what a machine can detect.
+ - `test-integrity` (workflow `Test integrity`, `scripts/process/check-test-integrity.mjs`) fails a pull request that deletes a test file under `tests/` or `frontend/src/`, renames it out of the test names, adds `.skip`, `.only` or `.todo` to a test, or lowers the static count of `test(` and `it(` lines. A call of `t.skip()` inside a test body passes, because tests use it when a tool is missing. The check reads only literal patterns on one line (for example `skip: true` or `skip: 'reason'`, not `skip: 1` or tests made in a loop). A reviewer still judges the rest. The owner label `test-change-approved` allows the change. The workflow runs the script of the base branch, so a pull request cannot switch the check off by editing the script. GitHub runs the workflow file of the pull request, so a pull request that edits the workflow can still change the check. The cloud agent of this project cannot push a workflow file (GitHub refused it on 2026-11-29: the token has no `workflow` scope), so such a change comes from the owner.
+-- `owner-paths` (workflow `Owner paths`, `scripts/process/check-owner-paths.mjs`) holds a pull request that touches a path of `scripts/process/owner-paths.txt` without the owner label `owner-approved`. It has two parts with the same name, and GitHub wants both to pass. The commit status is `pending` while the label is missing, else `success`. The job fails when the check cannot run or cannot set the status. It then tries to set the status `error`; re-run the job. So a missing label blocks the merge without a failed run: GitHub sends no failure mail, and `scripts/process/codex-queue.sh`, which reads the jobs, can review the head before the owner decides. `tier-3-gate` works the same way. The status belongs to the commit, so open pull requests with the same head share it. Each run checks all of them, and the status is `success` only when none waits. Its text names the ones that wait. No run starts for the others when such a pull request is closed or gets a newer head, and a run for a fork cannot write the status: an edit of the one that still waits, or a re-run of its job, updates it. The list names the files that define the rules for agents: the workflows, `scripts/process/`, `docs/process.md`, `docs/process/`, `docs/vision.md`, `PRODUCT.md`, `DESIGN.md` and `docs/viewer-workflow.md`, the instructions and skills that agents load (`AGENTS.md`, `AGENTS.override.md`, `CLAUDE.md`, `CLAUDE.local.md`, `.cursorrules`, `.claude/` and `.cursor/` in any folder, `.github/copilot-instructions.md`, `.github/instructions/`, `.github/prompts/`, `.github/agents/`, `.github/chatmodes/`, `.codex/`, `.mcp.json`, the pull request template (file or folder), `.agent/`, `.agents/`, `docs/skills/`, this file, `docs/codex-gate.md`, `docs/development-loop.md`), and the merge automation (`.github/scripts/`, `.github/dependabot.yml` or `.yaml`, `CODEOWNERS` in the root, `.github/` or `docs/`). The label stays on the pull request after a later push, so one label covers all later commits. A rename counts with both names. Agents act under the owner login, so GitHub cannot tell who set the label. The check makes the rule visible; it does not prove who approved. The workflow runs the script and the list of the base branch, so a pull request cannot switch the check off by editing them. GitHub runs the workflow file of the pull request, so a pull request that edits `owner-paths.yml` can still change the check; that edit is itself an owner path and shows in the diff. A Dependabot pull request that bumps an action pin touches `.github/workflows/`, so `owner-paths` stays pending on it and `dependabot-merge` skips it until the owner sets the label. The label does not start `dependabot-merge`: the next daily sweep merges the pull request. `docs/process/ruleset-main.json` lists it as a required check (issue #495). The live ruleset holds that file since 2026-12-11, so it blocks a merge (`docs/process/ruleset.md`). A folder pattern also matches the folder name itself, so a symlink or a submodule counts, and the match ignores case. `package.json` is not on the list: a dependency update changes it, so the label would block every such pull request. A change of its `test` script is a reviewer point.
++- `owner-paths` (workflow `Owner paths`, `scripts/process/check-owner-paths.mjs`) holds a pull request that touches a path of `scripts/process/owner-paths.txt` without the owner label `owner-approved`. It has two parts with the same name, and GitHub wants both to pass. The commit status is `pending` while the label is missing, else `success`. The job fails when the check cannot run or cannot set the status. It then tries to set the status `error`; re-run the job. So a missing label blocks the merge without a failed run: GitHub sends no failure mail, and `scripts/process/codex-queue.sh`, which reads the jobs, can review the head before the owner decides. `tier-3-gate` works the same way. The status belongs to the commit, so open pull requests with the same head share it. Each run checks all of them, and the status is `success` only when none waits. Its text names the ones that wait. No run starts for the others when such a pull request is closed or gets a newer head, and a run for a fork cannot write the status: an edit of the one that still waits, or a re-run of its job, updates it. The list names the files that define the rules for agents: the workflows, `scripts/process/`, `docs/process.md`, `docs/process/`, `docs/vision.md`, `PRODUCT.md`, `DESIGN.md` and `docs/viewer-workflow.md`, the instructions and skills that agents load (`AGENTS.md`, `AGENTS.override.md`, `CLAUDE.md`, `CLAUDE.local.md`, `.cursorrules`, `.claude/` and `.cursor/` in any folder, `.github/copilot-instructions.md`, `.github/instructions/`, `.github/prompts/`, `.github/agents/`, `.github/chatmodes/`, `.codex/`, `.mcp.json`, the pull request template (file or folder), `.agent/`, `.agents/`, `docs/skills/`, this file, `docs/codex-gate.md`, `docs/development-loop.md`), and the merge automation (`.github/scripts/`, `.github/dependabot.yml` or `.yaml`, `CODEOWNERS` in the root, `.github/` or `docs/`). The label stays on the pull request after a later push, so one label covers all later commits. A rename counts with both names. Agents act under the owner login, so GitHub cannot tell who set the label. The check makes the rule visible; it does not prove who approved. The workflow runs the script and the list of the default branch, so a pull request cannot switch the check off by editing them. GitHub runs the workflow file of the pull request, so a pull request that edits `owner-paths.yml` can still change the check; that edit is itself an owner path and shows in the diff. A Dependabot pull request that bumps an action pin touches `.github/workflows/`, so `owner-paths` stays pending on it and `dependabot-merge` skips it until the owner sets the label. The label does not start `dependabot-merge`: the next daily sweep merges the pull request. `docs/process/ruleset-main.json` lists it as a required check (issue #495). The live ruleset holds that file since 2026-12-11, so it blocks a merge (`docs/process/ruleset.md`). A folder pattern also matches the folder name itself, so a symlink or a submodule counts, and the match ignores case. `package.json` is not on the list: a dependency update changes it, so the label would block every such pull request. A change of its `test` script is a reviewer point.
+ - A required check on `main` needs a ruleset. On 2026-10-18 `main` had no branch protection (the GitHub API returned 404) and the repository had no rulesets (the `rulesets` API returned `[]`). The owner created the ruleset on 2026-11-30 (ruleset id 28393962, issue #485). Since then the listed checks block a merge. The settings and the how-to are in `docs/process/ruleset-main.json` and `docs/process/ruleset.md` (issue #485). `docs/process/ruleset-main.json` lists these exact check names (the live ruleset holds all eight since 2026-12-11): `Node 22`, `Node 24`, `Local screenshot pipeline` (all three in workflow `CI`), `conventional-pr-title` (workflow `Lint PR Title`), `test-integrity` (workflow `Test integrity`), `owner-paths` (workflow `Owner paths`), and `pr-fields-check` and `tier-3-gate` (workflow `PR fields`, since issue #491). `pr-fields-check` blocks every pull request whose body has no section `## Tier, principle and requirement`, a pull request of the owner too; a Dependabot pull request skips it, and GitHub counts a skipped job as passed. `review-gate` stays out of the list.
+ 
+ ## Record validation
+@@ -287,10 +287,10 @@ Both events run the workflow file from the default branch. The workflow does not
+ As built (issue #491). The same workflow runs the job `tier-3-gate` with `scripts/process/tier3-gate.mjs`. What differs from the design below:
+ - Its status is `pending` when the body says Tier 3 (a `Tier` line of the record section at any indent, also a nested one), or when the diff touches a path of `scripts/process/owner-paths.txt`, and the pull request has no label `owner-approved`. It shares the label and the path list with `owner-paths`. It does not detect a new runtime dependency. An owner path is not always Tier 3 (a typo fix in a design file is Tier 1); the gate is stricter than the vision and asks the owner for every owner path.
+ - It uses `owner-approved`, not `tier-3-approved`. It does not read the label events and does not bind the label to the head SHA: the label stays valid after a later push, as for `owner-paths`.
+-- The result is a job and a commit status of the same name, from a `pull_request` workflow with `contents: read`, `pull-requests: read` and `statuses: write`. It removes no label. It loads its scripts and the path list from the base branch.
++- The result is a job and a commit status of the same name, from a `pull_request` workflow with `contents: read`, `pull-requests: read` and `statuses: write`. It removes no label. It loads its scripts and the path list from the default branch, because the base branch can be any branch.
+ - It reads the base, the body and the labels from the API, not from the event, and reads them again after each write. So two runs that overlap end with the newest state, and a re-run of an old run is safe. The same holds for `owner-paths`. A failed run from before this change still reads the labels of its event: remove and set the label again, do not re-run it.
+ - A pull request from a fork gets a token that cannot write a status. There the job alone decides, so it also fails while the label is missing.
+-- `owner-paths` and `test-integrity` also load their scripts only from the base branch. A missing file fails the job (issue #553).
++- `owner-paths` also loads its script only from the default branch, `test-integrity` only from the base branch. A missing file fails the job (issue #553).
+ 
+ The design follows. `tier-3-gate` (a status check; required only after the ruleset lists it). It fails when the pull request touches a Tier 3 category that CI can detect and the pull request lacks a valid approval label (see below).
+ 
+diff --git a/scripts/process/check-owner-paths.mjs b/scripts/process/check-owner-paths.mjs
+index 0b778a1..ed14d08 100644
+--- a/scripts/process/check-owner-paths.mjs
++++ b/scripts/process/check-owner-paths.mjs
+@@ -85,4 +85,5 @@ function main(argv) {
+ }
+ 
+ // The real path of both sides, so a call through a symbolic link also checks. Without it the script did nothing and passed.
+-if (process.argv[1] && realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url))) process.exit(main(process.argv.slice(2)));
++// "-" is a program from the standard input. Any other name that is no file is an error here, so a start by path never ends without a result.
++if (process.argv[1] && process.argv[1] !== '-' && realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url))) process.exit(main(process.argv.slice(2)));
+diff --git a/scripts/process/pr-fields.mjs b/scripts/process/pr-fields.mjs
+index 69c273f..26ce822 100644
+--- a/scripts/process/pr-fields.mjs
++++ b/scripts/process/pr-fields.mjs
+@@ -126,4 +126,5 @@ function main(argv) {
+ }
+ 
+ // The real path of both sides, so a call through a symbolic link also checks. Without it the script did nothing and passed.
+-if (process.argv[1] && realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url))) process.exit(main(process.argv.slice(2)));
++// "-" is a program from the standard input. Any other name that is no file is an error here, so a start by path never ends without a result.
++if (process.argv[1] && process.argv[1] !== '-' && realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url))) process.exit(main(process.argv.slice(2)));
+diff --git a/scripts/process/tier3-gate.mjs b/scripts/process/tier3-gate.mjs
+index 48d81db..7330a35 100644
+--- a/scripts/process/tier3-gate.mjs
++++ b/scripts/process/tier3-gate.mjs
+@@ -60,4 +60,5 @@ function main(argv) {
+ }
+ 
+ // The real path of both sides, so a call through a symbolic link also checks. Without it the script did nothing and passed.
+-if (process.argv[1] && realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url))) process.exit(main(process.argv.slice(2)));
++// "-" is a program from the standard input. Any other name that is no file is an error here, so a start by path never ends without a result.
++if (process.argv[1] && process.argv[1] !== '-' && realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url))) process.exit(main(process.argv.slice(2)));
+diff --git a/tests/unit/owner-paths.test.js b/tests/unit/owner-paths.test.js
+index cf6c1b0..7323410 100644
+--- a/tests/unit/owner-paths.test.js
++++ b/tests/unit/owner-paths.test.js
+@@ -111,3 +111,12 @@ test('a gate script checks also when its path holds a symbolic link', (t) => {
+ 		assert.match(stderr, /^Usage: /, name);
+ 	}
+ });
++
++test('a program from the standard input can import a gate script', () => {
++	// Node gives "-" as the name of the program. That is no file.
++	for (const name of ['check-owner-paths.mjs', 'tier3-gate.mjs', 'pr-fields.mjs']) {
++		const url = new URL(`../../scripts/process/${name}`, import.meta.url).href;
++		const { status, stderr } = spawnSync(process.execPath, ['--input-type=module', '-'], { encoding: 'utf8', input: `import ${JSON.stringify(url)};` });
++		assert.equal(status, 0, stderr);
++	}
++});
+diff --git a/tests/unit/owner-status-step.test.js b/tests/unit/owner-status-step.test.js
+index 9ac1d36..fe180c1 100644
+--- a/tests/unit/owner-status-step.test.js
++++ b/tests/unit/owner-status-step.test.js
+@@ -27,8 +27,9 @@ const options = { skip: missing.length ? `needs ${missing.join(', ')}` : false }
+ // git in `cwd`, without the environment of the caller: GIT_DIR of a hook or a rebase would lead git to the real repository.
+ const gitIn = (cwd) => (...args) => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.com', ...args], { cwd, encoding: 'utf8', env: { PATH: process.env.PATH, HOME: cwd, GIT_CONFIG_NOSYSTEM: '1' } }).trim();
+ 
+-// A repository with the commits base and head (touches `file`). With `layered`, a commit between them touches an owner path.
+-function repository(t, { file = 'src/a.js', drop, layered }) {
++// A repository with the commits base (the default branch) and head (touches `file`). With `layered`, a commit between them touches an
++// owner path. With `foreign`, another branch has gate scripts that allow everything.
++function repository(t, { file = 'src/a.js', drop, blank, layered, foreign }) {
+ 	const dir = mkdtempSync(join(tmpdir(), 'owner-status-'));
+ 	t.after(() => rmSync(dir, { recursive: true, force: true }));
+ 	const repo = join(dir, 'repo');
+@@ -43,10 +44,18 @@ function repository(t, { file = 'src/a.js', drop, layered }) {
+ 	mkdirSync(join(dir, 'bin'), { recursive: true });
+ 	cpSync(join(root, 'scripts/process'), join(repo, 'scripts/process'), { recursive: true });
+ 	if (drop) rmSync(join(repo, 'scripts/process', drop));
++	if (blank) writeFileSync(join(repo, 'scripts/process', blank), '');
+ 	git('init', '-q');
+ 	const base = commit('README.md', 'x');
++	git('update-ref', 'refs/remotes/origin/main', base);
+ 	const layer = layered ? commit('docs/vision.md', 'layer') : base;
+-	return { dir, repo, shas: { base, layer, head: commit(file, 'head') } };
++	const shas = { base, layer, head: commit(file, 'head') };
++	if (foreign) {
++		git('checkout', '-q', '-b', 'foreign', base);
++		for (const name of ['check-owner-paths.mjs', 'tier3-gate.mjs']) shas.foreign = commit(`scripts/process/${name}`, 'console.log("No owner path.");');
++		git('checkout', '-q', '--detach', shas.head);
++	}
++	return { dir, repo, shas };
+ }
+ 
+ // A commit on top of the base that only the remote of the repository holds.
+@@ -65,7 +74,7 @@ function moveBase(dir, repo) {
+ // others: the lists of the other open pull requests, one for each read. The list of the API holds #7 too. page2: it is on the second page.
+ // fail: 'write' fails each write, 'read N' fails the read N of #7, 'cancel N' stops the step during it, 'list' fails the list, 'empty' and 'empty list' answer with nothing.
+ function run(t, context, { pulls, others = [[]], fail = '', fork = false, ...setup }) {
+-	const { dir, repo, shas } = repository(t, { ...setup, layered: [...pulls, ...others.flat()].some((pull) => pull.onLayer) });
++	const { dir, repo, shas } = repository(t, { ...setup, layered: [...pulls, ...others.flat()].some((pull) => pull.onLayer), foreign: pulls.some((pull) => pull.base === 'foreign') });
+ 	if (pulls.some((pull) => pull.base === 'moved')) shas.moved = moveBase(dir, repo);
+ 	const answer = ({ number = 7, state = 'open', head = shas.head, body = '- Tier (1, 2 or 3): 2', labels = [], base, onLayer }) => ({
+ 		number, state, head: { sha: head }, base: { sha: shas[base] ?? base ?? (onLayer ? shas.layer : shas.base) }, body, labels: labels.map((name) => ({ name })),
+@@ -85,7 +94,7 @@ if [[ $2 == repos/o/r/pulls/7 && $fail != "read $n" ]]; then
+ 	[ -f "pull-$n.json" ] || n=${pulls.length}
+ 	jq -c "$filter" "pull-$n.json"
+ elif [[ $2 == 'repos/o/r/pulls?state=open&per_page=100' && $fail != list ]]; then
+-	n=$(cat reads)
++	n=$(cat reads 2>/dev/null || echo 1)
+ 	[ -f "list-$n.json" ] || n=${others.length}
+ 	pages='.[0]'
+ 	[[ " $* " != *' --paginate '* ]] || pages='.[]'
+@@ -100,7 +109,7 @@ else echo "gh: HTTP 502" >&2; exit 1; fi
+ 		cwd: repo, encoding: 'utf8',
+ 		env: {
+ 			PATH: `${join(dir, 'bin')}:${process.env.PATH}`, HOME: dir, RUNNER_TEMP: join(dir, 'temp'), GH_TOKEN: 'x', REPO: 'o/r', NUMBER: '7', HEAD_SHA: shas.head,
+-			RUN_URL: 'https://example.com', FORK: String(fork), CONTEXT: envOf(JOBS[context], 'CONTEXT'), CHECK: envOf(JOBS[context], 'CHECK'),
++			RUN_URL: 'https://example.com', FORK: String(fork), DEFAULT_BRANCH: 'main', CONTEXT: envOf(JOBS[context], 'CONTEXT'), CHECK: envOf(JOBS[context], 'CHECK'),
+ 		},
+ 	});
+ 	const [posts, texts] = ['posts', 'texts'].map((name) => existsSync(join(dir, name)) ? readFileSync(join(dir, name), 'utf8').trim().split('\n') : []);
+@@ -175,6 +184,10 @@ test('a pull request that is closed or has a newer head does not hold an open on
+ 	}
+ });
+ 
++test('the gate scripts come from the default branch, not from the base branch', options, (t) => {
++	for (const context of Object.keys(JOBS)) assert.deepEqual(states(t, context, { pulls: [{ base: 'foreign' }], file: 'AGENTS.md' }), ['pending']);
++});
++
+ test('a base commit that the checkout lacks is fetched', options, (t) => {
+ 	for (const context of Object.keys(JOBS)) assert.deepEqual(states(t, context, { pulls: [{ base: 'moved' }], file: 'AGENTS.md' }), ['pending']);
+ });
+@@ -184,12 +197,14 @@ test('a check that cannot run fails the job, so an older green status does not c
+ 		const approved = [{ labels: ['owner-approved'] }];
+ 		for (const [setup, expected] of [
+ 			[{ fail: 'read 1' }, ['error']], [{ fail: 'write' }, []], [{ fail: 'empty' }, ['error']], [{ fail: 'list' }, ['error']], [{ fail: 'empty list' }, ['error']], [{ drop: 'check-owner-paths.mjs' }, ['error']], [{ drop: 'owner-paths.txt' }, ['error']],
++			[{ blank: envOf(JOBS[context], 'CHECK') }, ['error']],
+ 			// The run wrote `success`. It cannot see if a newer run wrote `pending` before that.
+ 			[{ fail: 'read 2' }, ['success', 'error']], [{ fail: 'cancel 2' }, ['success', 'error']],
+ 			// The check of another pull request with the same head cannot run.
+ 			[{ others: [[{ number: 8, base: 'f'.repeat(40), labels: ['owner-approved'] }]] }, ['error']],
+ 		]) {
+-			const { code, posts } = run(t, context, { pulls: approved, ...setup });
++			const { code, posts, log } = run(t, context, { pulls: approved, ...setup });
++			if (setup.fail?.startsWith('empty')) assert.match(log, /The API gave no pull request\./, setup.fail);
+ 			assert.notEqual(code, 0, JSON.stringify(setup));
+ 			assert.deepEqual(posts, expected.map((state) => `${context} ${state}`), JSON.stringify(setup));
+ 		}
+@@ -227,6 +242,7 @@ test('both jobs run the same step, name their status as themselves and keep the
+ 		assert.match(text, new RegExp(`^ {4}name: ${context}$`, 'm'));
+ 		assert.equal(envOf(text, 'CONTEXT'), context);
+ 		for (const name of ['HEAD_SHA', 'ref']) assert.match(text, new RegExp(`^ {10}${name}: \\$\\{\\{ github\\.event\\.pull_request\\.head\\.sha \\}\\}$`, 'm'));
++		assert.equal(envOf(text, 'DEFAULT_BRANCH'), '${{ github.event.repository.default_branch }}');
+ 		assert.equal(envOf(text, 'FORK'), '${{ github.event.pull_request.head.repo.full_name != github.repository }}');
+ 		assert.doesNotMatch(text, /continue-on-error/);
+ 	}
+diff --git a/tests/unit/pr-fields-tier3-gate.test.js b/tests/unit/pr-fields-tier3-gate.test.js
+index 9405f28..5330a6e 100644
+--- a/tests/unit/pr-fields-tier3-gate.test.js
++++ b/tests/unit/pr-fields-tier3-gate.test.js
+@@ -158,7 +158,7 @@ test('a "+" item or an ordered item counts as a field line, and tier-3-gate sees
+ 	assert.match(checkFields(twice, { principles, requirementIds }).errors.join(' '), /More than one "Tier" line/);
+ });
+ 
+-test('the gate workflows keep the body out of the environment and load their scripts only from the base (issue #561)', () => {
++test('the gate workflows keep the body out of the environment and load their scripts only from the default or the base branch (issue #561)', () => {
+ 	const prFields = read('.github/workflows/pr-fields.yml');
+ 	// The job pr-fields-check reads the body from the event payload with jq. No job puts the body in an environment variable.
+ 	// The jobs owner-paths and tier-3-gate read it from the API (tests/unit/owner-status-step.test.js).
+@@ -166,10 +166,12 @@ test('the gate workflows keep the body out of the environment and load their scr
+ 	for (const text of [prFields, read('.github/workflows/owner-paths.yml')]) assert.doesNotMatch(text, /BODY:|github\.event\.pull_request\.body/);
+ 	for (const file of ['pr-fields.yml', 'owner-paths.yml', 'test-integrity.yml']) {
+ 		const text = read(`.github/workflows/${file}`);
+-		const loads = text.match(/git show "\$BASE_SHA:[^\n]*/g) ?? [];
+-		assert.ok(loads.length > 0, `${file} loads a script from the base`);
+-		// A missing base file fails the job. There is no fallback to the copy of the pull request.
+-		for (const load of loads) assert.match(load, /\|\| \{ echo "::error::The base branch has no [^"]+"; exit 1; \}$/, `${file}: ${load}`);
++		const loads = text.match(/git show [^\n]*/g) ?? [];
++		// The jobs that write a status trust the default branch only: the base can be any branch.
++		const sources = loads.map((load) => /^git show "([^:]+):/.exec(load)?.[1]);
++		assert.deepEqual(sources, { 'pr-fields.yml': ['$BASE_SHA', 'refs/remotes/origin/$DEFAULT_BRANCH'], 'owner-paths.yml': ['refs/remotes/origin/$DEFAULT_BRANCH'], 'test-integrity.yml': ['$BASE_SHA'] }[file], file);
++		// A missing file fails the job. There is no fallback to the copy of the pull request.
++		for (const load of loads) assert.match(load, /\|\| \{ echo "::error::The (?:base|default) branch has no [^"]+"; exit 1; \}$/, `${file}: ${load}`);
+ 		assert.doesNotMatch(text, /cp scripts\/process|cat scripts\/process|node scripts\/process/, `${file} runs no script of the pull request`);
+ 	}
+ });
