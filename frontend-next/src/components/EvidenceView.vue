@@ -1,13 +1,14 @@
 <script setup>
 // The Evidence screen (R10.30): one item of one report with its viewport row, the evidence type tabs and the evidence
 // of the selected type. Report data is untrusted: only text nodes, and links built by buildRoute from the route.
-import { computed, inject, onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import { computed, inject, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { artifactIndex } from '../../../src/report/classify.js';
 import { liveLinkOf } from '../state/live-link.js';
 import { EVIDENCE_NOTICES, EVIDENCE_TYPES, availabilityText, cellFacts, allowlistRows, evidenceTabsWithClass, checkList, checksElsewhere, resolveItem, sideNames, viewportRow } from '../state/evidence-model.js';
 import { absoluteLines, catalogRows } from '../state/check-model.js';
-import { cellResults, cellStrip, tabWord } from '../state/cell-model.js';
-import { runItems } from '../state/decide-model.js';
+import { cellResults, cellStrip, decideQueue, tabWord } from '../state/cell-model.js';
+import { evidenceHref, placeText, runItems } from '../state/decide-model.js';
+import { itemKey } from '../state/exceptions-model.js';
 import { singleKey } from '../state/keys.js';
 import { MODE_LIST } from '../state/compare-model.js';
 import { buildRoute } from '../state/route.js';
@@ -63,7 +64,35 @@ const result = computed(() => results.value.rows.find((row) => row.key === picke
 const placeKey = computed(() => JSON.stringify([props.route.reportId, item.value?.target?.id ?? null, item.value?.viewportId ?? null, item.value?.artifact ?? null]));
 let lastKey = null;
 watch(() => result.value?.key ?? null, (key) => { lastKey = key; }, { immediate: true, flush: 'post' });
-watch([placeKey, () => props.route.findingId, () => props.route.artifact], ([now, finding], [before]) => { picked.value = now !== before || finding ? null : lastKey; });
+watch([placeKey, () => props.route.findingId, () => props.route.artifact], ([now, finding], [before]) => {
+	picked.value = now !== before || finding ? null : lastKey;
+	arrive();
+});
+// R10.29: the previous and the next item to decide of the run, as links and with the keys k and j. Not every link can name
+// its result (R10.14), so the page also remembers the item it goes to.
+const queue = computed(() => decideQueue(items.value, result.value));
+const queueLine = ref(null);
+let going = null;
+const queueHref = (to) => evidenceHref(to, props.route.reportId, { report: report.value, adjacent: props.adjacent });
+function arrive() {
+	if (!going) return;
+	const { key, toLine } = going;
+	going = null;
+	if (!results.value.rows.some((row) => row.key === key)) return;
+	picked.value = key;
+	// The focus moves with the item, so a key never acts on the item that was in focus before.
+	nextTick(() => { if (toLine || !document.activeElement || document.activeElement === document.body) queueLine.value?.focus(); });
+}
+function goTo(to, event = null) {
+	// A click that opens another tab or window leaves this page alone.
+	if (event && (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey)) return;
+	const href = queueHref(to);
+	if (!href) return;
+	going = { key: itemKey(to), toLine: !event };
+	// Another result of the shown cell can have the same link.
+	if (to.targetId === item.value.target.id && results.value.rows.some((row) => row.key === going.key)) arrive();
+	if (!event) window.location.hash = href;
+}
 // The tab of the type in view puts it in focus again.
 const openTab = (tab) => { if (tab.id === item.value.artifact) picked.value = results.value.rows[0].key; };
 // R10.14: a type without a value in the hash. A link of a run that has no finding of it can only open the item.
@@ -81,7 +110,12 @@ const panel = ref(null);
 function onKey(event) {
 	if (!shortcuts.value || event.defaultPrevented || event.target?.closest?.('[role=dialog]')) return;
 	const key = singleKey(event);
-	if (['1', '2', '3', '4'].includes(key) && panel.value?.holds(document.activeElement) && panel.value.key(key)) event.preventDefault();
+	if (key === 'j' || key === 'k') {
+		const to = key === 'j' ? queue.value.next : queue.value.previous;
+		if (!to) return;
+		event.preventDefault();
+		goTo(to);
+	} else if (['1', '2', '3', '4'].includes(key) && panel.value?.holds(document.activeElement) && panel.value.key(key)) event.preventDefault();
 }
 onMounted(() => document.addEventListener('keydown', onKey));
 onBeforeUnmount(() => document.removeEventListener('keydown', onKey));
@@ -101,6 +135,11 @@ const label = (id) => EVIDENCE_TYPES.find((type) => type.id === id)?.label ?? id
 		<div v-else-if="item && !item.missing" class="tk-columns">
 			<div class="tk-main-column">
 				<p v-for="notice in item.notices" :key="notice" class="tk-notice" role="status" data-notice>{{ EVIDENCE_NOTICES[notice] }}</p>
+				<nav v-if="queue.total" ref="queueLine" class="tk-position tk-queue" tabindex="-1" aria-label="Items to decide" data-queue>
+					<p class="tk-muted" role="status" data-position>{{ queue.index < 0 ? `${queue.total} to decide in this run` : `${queue.index + 1} of ${queue.total} to decide` }}<template v-if="shortcuts"> · keys j and k</template></p>
+					<a v-if="queue.previous" :href="queueHref(queue.previous)" :title="`${queue.previous.title} · ${placeText(queue.previous)}`" data-queue-previous @click="goTo(queue.previous, $event)">Previous</a>
+					<a v-if="queue.next" :href="queueHref(queue.next)" :title="`${queue.next.title} · ${placeText(queue.next)}`" data-queue-next @click="goTo(queue.next, $event)">{{ queue.index < 0 ? 'First' : 'Next' }}</a>
+				</nav>
 				<h1>{{ title }}</h1>
 				<p v-if="item.target.path" class="tk-record tk-muted">{{ item.target.path }}</p>
 				<p v-if="itemHref"><a :href="itemHref" class="tk-layer-link" data-item-link>Open the {{ item.target.kind }}</a></p>
@@ -136,7 +175,7 @@ const label = (id) => EVIDENCE_TYPES.find((type) => type.id === id)?.label ?? id
 					<AllowlistRows v-if="allowed.length" :items="allowed" />
 				</section>
 				<p v-if="tabs.length" class="tk-muted" data-checks-note>Only the checks set up in the config run. Nothing runs by default.</p>
-				<p class="tk-muted" data-later>Not built yet on this screen: the Accessibility and Design tabs, the short count of a tab, and the keys j and k between the items. They arrive in later steps of the 2.0 viewer. When the run has accessibility or design results, their findings are in Checks and each result is in the list of results.</p>
+				<p class="tk-muted" data-later>Not built yet on this screen: the Accessibility and Design tabs. They arrive in later steps of the 2.0 viewer. When the run has accessibility or design results, their findings are in Checks and each result is in the list of results.</p>
 				<div v-if="results.rows.length > (item.artifact ? 1 : 0)" class="tk-filters" role="group" aria-label="Result in focus" data-results>
 					<button v-for="row in results.rows" :key="row.key" type="button" class="tk-filter tk-button" :aria-pressed="row === result ? 'true' : 'false'" :data-result="row.artifact" @click="picked = row.key">{{ row.label }} · {{ row.word }}</button>
 				</div>

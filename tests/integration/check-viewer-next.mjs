@@ -392,6 +392,17 @@ try {
 		});
 		assert.ok(area.width >= 44 && area.height >= 44, `the mark of the shown report has a 44 px touch area, got ${JSON.stringify(area)}`);
 		await touch.close();
+		// R10.29: j and k move between the items to decide, and the focus moves with them.
+		const place = await page.locator('[data-queue] [data-position]').textContent();
+		if (await page.locator('[data-queue-next]').count()) {
+			const next = await page.locator('[data-queue-next]').getAttribute('href');
+			await page.keyboard.press('j');
+			await page.waitForFunction((text) => document.querySelector('[data-queue] [data-position]').textContent !== text, place);
+			assert.equal(new URL(page.url()).hash, next, 'j opens the link of the next item');
+			assert.ok(await page.evaluate(() => document.activeElement.hasAttribute('data-queue')), 'the focus is on the line of the item');
+			await page.keyboard.press('k');
+			await page.waitForFunction((text) => document.querySelector('[data-queue] [data-position]').textContent === text, place);
+		}
 		await page.locator('[data-decisions]').focus();
 		await page.keyboard.press('2');
 		await page.waitForSelector('[data-collected-count]');

@@ -93,10 +93,27 @@ export function openChecks(report, item) {
 	return [...counts].map(([check, findings]) => ({ check, name: checkName(report, check), findings }));
 }
 
-// The word of an evidence type tab: a standing known difference that explains the whole result is in it (R9.15).
+// The class of a tab with its short count (DESIGN.md, "Evidence type tabs"): the findings that give the class. A type
+// without such a class names its state and counts every finding, so none is hidden. Zero has no number. A
+// standing known difference that explains the whole result is in the word (R9.15).
 export function tabWord(report, items, place, tab) {
-	const item = tab.cls === 'explained' ? items.explained.find((row) => row.targetId === place.target.id && row.viewportId === place.viewportId && row.artifact === tab.id) : null;
-	return item && standingNotes(report, item).all ? 'explained (standing)' : tab.word;
+	const { target, viewportId } = place;
+	const findings = findingsFor(report, target.id, { viewportId, artifact: tab.id });
+	if (tab.cls !== 'unexplained' && tab.cls !== 'explained') return findings.length ? `${tab.word} · ${findings.length} ${findings.length === 1 ? 'finding' : 'findings'}` : tab.word;
+	const count = findings.filter((finding) => findingIsExplained(report, finding) === (tab.cls === 'explained')).length;
+	const item = tab.cls === 'explained' ? items.explained.find((row) => row.targetId === target.id && row.viewportId === viewportId && row.artifact === tab.id) : null;
+	return `${count ? `${count} ` : ''}${item && standingNotes(report, item).all ? 'explained (standing)' : tab.word}`;
+}
+
+/**
+ * The place of a result in the list to decide of the run (R10.29): `index` is -1 for a result that needs no decision.
+ * From there, the next item is the first of the list. The ends of the list have no neighbour.
+ */
+export function decideQueue(items, result) {
+	const list = items?.toDecide ?? [];
+	const key = result ? itemKey(result) : null;
+	const index = list.findIndex((item) => itemKey(item) === key);
+	return { index, total: list.length, previous: index > 0 ? list[index - 1] : null, next: list[index + 1] ?? null };
 }
 
 const GROUP = { failing: 'unexplained', explained: 'explained', matching: 'match' };
