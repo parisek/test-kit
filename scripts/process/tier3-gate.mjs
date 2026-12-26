@@ -7,8 +7,8 @@
 // The functions below are pure. Only main() reads git and files. Git gets arguments, never a shell string.
 // Exit: 0 pass, 1 Tier 3 without the label, 2 usage.
 import { execFileSync } from 'node:child_process';
-import { readFileSync } from 'node:fs';
-import { fileURLToPath, pathToFileURL } from 'node:url';
+import { readFileSync, realpathSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import { APPROVAL_LABEL, DIFF_ARGS, changedPathsZ, isOwnerPath, parseList } from './check-owner-paths.mjs';
 import { tierValues } from './pr-fields.mjs';
 
@@ -59,4 +59,7 @@ function main(argv) {
 	return result.ok ? 0 : 1;
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) process.exit(main(process.argv.slice(2)));
+// The real path of both sides, so a call through a symbolic link also checks. Without it the script did nothing and passed.
+// "-" is a program from the standard input. Any other name that is no file is an error here, so a start by path never ends without a result.
+// exitCode, not exit(): Node must write the whole output first, and the workflow reads its last line.
+if (process.argv[1] && process.argv[1] !== '-' && realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url))) process.exitCode = main(process.argv.slice(2));
