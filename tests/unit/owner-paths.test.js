@@ -3,7 +3,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, rmSync, symlinkSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -118,5 +118,32 @@ test('a program from the standard input can import a gate script', () => {
 		const url = new URL(`../../scripts/process/${name}`, import.meta.url).href;
 		const { status, stderr } = spawnSync(process.execPath, ['--input-type=module', '-'], { encoding: 'utf8', input: `import ${JSON.stringify(url)};` });
 		assert.equal(status, 0, stderr);
+	}
+});
+
+test('a gate script writes its last line also after a long list of owner paths', (t) => {
+	// On macOS a pipe is asynchronous: process.exit() cut the output there, and the workflow reads the last line.
+	const dir = mkdtempSync(join(tmpdir(), 'gate-long-'));
+	t.after(() => rmSync(dir, { recursive: true, force: true }));
+	const run = (command, args, input) => {
+		const { status, stdout, stderr } = spawnSync(command, args, { cwd: dir, input, encoding: 'utf8', maxBuffer: 16 * 1024 * 1024 });
+		return { status, stdout, stderr };
+	};
+	const files = Array.from({ length: 10_000 }, (_, i) => `M 100644 inline docs/process/${i}.md\ndata 0\n`).join('');
+	const commit = (n, parent) => `commit refs/heads/x\nmark :${n}\ncommitter a <a@example.com> ${n} +0000\ndata 0\n${parent}`;
+	assert.equal(run('git', ['init', '-q', '.']).status, 0);
+	assert.equal(run('git', ['fast-import', '--quiet'], `${commit(1, '')}\n${commit(2, 'from :1\n')}${files}`).status, 0);
+	const [head, base] = run('git', ['rev-list', 'x']).stdout.split('\n');
+	writeFileSync(join(dir, 'body.md'), '');
+	for (const name of ['check-owner-paths.mjs', 'tier3-gate.mjs']) {
+		const script = fileURLToPath(new URL(`../../scripts/process/${name}`, import.meta.url));
+		// A reader that starts late, as "$(...)" can be.
+		const { status, stdout } = run('bash', ['-c', 'set -o pipefail; "$@" | { sleep 1; cat; }', 'bash', process.execPath, script, '--body', 'body.md', '--base', base, '--head', head]);
+		assert.equal(status, 1, name);
+		assert.equal(stdout.split('\n').length, 10_002, name);
+		assert.match(stdout, /The owner can allow it with the label owner-approved\.\n$/, name);
+	}
+	for (const name of ['check-owner-paths.mjs', 'tier3-gate.mjs', 'pr-fields.mjs']) {
+		assert.doesNotMatch(readFileSync(new URL(`../../scripts/process/${name}`, import.meta.url), 'utf8'), /process\.exit\(/, name);
 	}
 });

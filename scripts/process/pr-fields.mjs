@@ -127,4 +127,5 @@ function main(argv) {
 
 // The real path of both sides, so a call through a symbolic link also checks. Without it the script did nothing and passed.
 // "-" is a program from the standard input. Any other name that is no file is an error here, so a start by path never ends without a result.
-if (process.argv[1] && process.argv[1] !== '-' && realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url))) process.exit(main(process.argv.slice(2)));
+// exitCode, not exit(): Node must write the whole output first, and the workflow reads its last line.
+if (process.argv[1] && process.argv[1] !== '-' && realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url))) process.exitCode = main(process.argv.slice(2));
