@@ -9,7 +9,7 @@ import {
 } from '../state/live-link.js';
 import { singleKey } from '../state/keys.js';
 import KeyHelp from './KeyHelp.vue';
-import { comparisonLine, comparisonOf, componentsPanel } from '../state/live-model.js';
+import { comparisonGaps, comparisonLine, comparisonOf, componentsPanel } from '../state/live-model.js';
 import { localTime } from '../state/time.js';
 
 // R10.73: the history walk of R10.60 (`{ status, history }`) or the adjacent report.json (already adapted).
@@ -57,6 +57,7 @@ const comparison = computed(() => comparisonOf({ adjacentReport: props.adjacent 
 // The comparison of the last walk stays while a new report is read. Without one, the page says that it reads (R10.27).
 const historyLoading = computed(() => props.loading && !comparison.value);
 const line = computed(() => comparisonLine(comparison.value, { adjacent: props.adjacent }));
+const gaps = computed(() => (props.adjacent || historyLoading.value ? null : comparisonGaps(props.history, comparison.value)));
 const panel = computed(() => componentsPanel(comparison.value, [{ label: 'Side A', id: choice.sideA }, { label: 'Side B', id: choice.sideB }]));
 const timers = {};
 let observer = null;
@@ -343,6 +344,7 @@ watch(stage, (element) => {
 				<template v-else-if="line"><span>Last comparison:</span> <a v-if="line.href" :href="line.href" class="tk-record" :title="line.generated ?? undefined">{{ localTime(line.generated) }}</a><span v-else class="tk-record" :title="line.generated ?? undefined">{{ localTime(line.generated) }}</span></template>
 				<template v-else>no comparison of this page yet</template>
 			</p>
+			<p v-if="gaps" class="tk-muted" data-live-gaps>{{ gaps }}</p>
 			<div class="tk-live-bar">
 				<p v-if="viewport" data-live-scale>{{ viewport.id }} · {{ viewport.width }}<template v-if="choice.height === 'window'"> × {{ height }}</template> px at {{ percent }} %</p>
 				<p v-if="choice.layout === 'swap'" data-live-showing>Showing side {{ choice.show === 'a' ? 'A' : 'B' }}: {{ choice.show === 'a' ? choice.sideA : choice.sideB }}</p>

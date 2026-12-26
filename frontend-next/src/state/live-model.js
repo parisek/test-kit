@@ -22,6 +22,22 @@ export function comparisonOf({ adjacentReport = null, history = [] } = {}, targe
 	return null;
 }
 
+/**
+ * R10.60, R10.73: what the walk did not read, so the line never reads as the whole truth: the newer reports that are gaps, or
+ * every gap and every omitted report when no report holds the shown cell. Null when nothing is missing.
+ */
+export function comparisonGaps(walk, comparison) {
+	const history = walk?.history ?? [];
+	const at = comparison ? history.findIndex((item) => item.reportId === comparison.reportId) : history.length;
+	const gaps = history.slice(0, Math.max(0, at)).filter((item) => item.gap).length;
+	const reports = (n, word) => `${n} ${word}${n === 1 ? 'report' : 'reports'}`;
+	if (comparison) return gaps ? `${reports(gaps, 'newer ')} could not be read.` : null;
+	const parts = [];
+	if (gaps) parts.push(`${reports(gaps, '')} could not be read.`);
+	if (walk?.reportsOmitted) parts.push(`${reports(walk.reportsOmitted, 'older ')} ${walk.reportsOmitted === 1 ? 'was' : 'were'} not read: the history reads at most 64 MiB of reports.`);
+	return parts.length ? parts.join(' ') : null;
+}
+
 /** R10.73: the line that names the comparison report, with the Evidence link of the shown cell. */
 export function comparisonLine(comparison, { adjacent = false } = {}) {
 	if (!comparison) return null;

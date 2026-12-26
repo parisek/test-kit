@@ -58,6 +58,7 @@ Versions follow semver. Each release uses an immutable git tag.
 - Speed facts (R6.57, R6.58, #529): the `lighthouse` comparison sidecar gets `facts` with the LCP element (from `lcp-breakdown-insight` of Lighthouse 13) and the page weight (`total-byte-weight`) of each side. `query REPORT --target ID --viewport ID --artifact lighthouse` returns them beside the metrics; an older sidecar returns `facts: null` and says to run `diff` again. No finding, budget or class.
 
 - Machine readability checks (R6.53 to R6.56, #528): eight opt-in content checks read the stored server HTML (`meta-description`, `canonical`, `robots-noindex`, `json-ld`, `landmarks`, `button-link`, `control-label`, `text-without-js`). The name `machine-readability` selects all eight. They need the `html` artifact. The content check version rises to 1.2.0; sidecars of 1.0.0 and 1.1.0 still load.
+- Smaller fixes in the 2.0 viewer (R10.29, R10.60, R10.72, R10.73, R10.81, R10.82, #646): Live names the last comparison when the first report with the shown cell is read, never of a report that left the ten newest, and says how many newer reports could not be read. The key `[` works on a keyboard layout that types it with AltGr, Option or Shift. A contrast or speed sidecar that failed on the network is read again when the layer opens again. The speed layer no longer calls the page counts of its causes a lower bound, because they come from the report.
 
 ### Changed
 
