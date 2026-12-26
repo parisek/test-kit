@@ -1631,6 +1631,17 @@ describe('Evidence (R10.30, R10.31)', () => {
 		other.element.click();
 		await settle();
 		expect([window.location.hash, focus()]).toEqual([href, [tab]]);
+		// Two clicks on one link in the same instant add one history entry.
+		window.location.hash = `#r-${RUN(2)}/evidence/home/desktop/screenshot`;
+		await settle();
+		const twice = wrapper.find('a[data-result=a11y]').element;
+		twice.click();
+		twice.click();
+		await settle();
+		expect(focus()).toEqual(['a11y']);
+		window.history.back();
+		await settle();
+		expect([window.location.hash, focus()]).toEqual([`#r-${RUN(2)}/evidence/home/desktop/screenshot`, ['screenshot']]);
 		// The same for each result of the list: here the page has the link of a finding without a tab.
 		window.location.hash = `#r-${RUN(2)}/evidence/home/desktop//home-a11y`;
 		await settle();
