@@ -69,7 +69,7 @@ export function availabilityText(availability, subject) {
 }
 
 const cap = (value, max) => (typeof value === 'string' ? (value.length > max ? `${value.slice(0, max)}…` : value) : null);
-const placeOf = (location) => {
+export const placeOf = (location) => {
 	if (!isPlain(location)) return null;
 	if (typeof location.selector === 'string') return cap(location.selector, 200);
 	if (typeof location.file !== 'string') return null;

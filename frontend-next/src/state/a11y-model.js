@@ -1,7 +1,7 @@
 // Pure model of the accessibility evidence (R10.30, R6.47, R6.48, R9.9, R4.4): the findings of the axe check grouped by rule,
 // and the contrast texts of the stored result. Report and sidecar data is untrusted: the view shows every value as text.
 import { findingIsExplained } from '../../../src/report/classify.js';
-import { targetOf } from './evidence-model.js';
+import { targetOf, placeOf } from './evidence-model.js';
 import { checkName } from './exceptions-model.js';
 import { isPlain } from '../../../src/report/catalog.js';
 import { a11yAxeCheck } from '../../../src/packs/a11y/index.js';
@@ -27,11 +27,13 @@ export function a11yRules(report, targetId, viewportId) {
 		const rule = cut(evidence.ruleId, 100);
 		const review = evidence.needsReview === true || evidence.truncated === true;
 		const gap = ['incomplete', 'unknown'].includes(evidence.state);
-		// A finding without a rule stands alone: a frame that axe did not enter, or a list that was cut.
-		const key = rule === null ? groups.size : `${gap ? 'gap' : review} ${finding.checkId} ${rule}`;
+		// A finding without a rule stands alone: a frame that axe did not enter, or a list that was cut. So does each finding of
+		// a check of the project: its message, title and place are its own.
+		const axe = finding.checkId === a11yAxeCheck.id;
+		const key = rule === null || !axe ? groups.size : `${gap ? 'gap' : review} ${finding.checkId} ${rule}`;
 		if (!groups.has(key)) {
-			groups.set(key, { key: String(key), check: finding.checkId === a11yAxeCheck.id || typeof finding.checkId !== 'string' ? null : cut(checkName(report, finding.checkId), 200), section: gap ? 'gap' : review ? 'review' : 'rules', reason: gap ? cut(evidence.reason, 500) : null, rule, message: cut(finding.message, 500) ?? 'The check gives no message.', impact: cut(evidence.impact, 20), help: cut(evidence.helpUrl, 500),
-				elements: Number.isSafeInteger(evidence.nodeCount) && evidence.nodeCount >= 0 ? evidence.nodeCount : null, nodes: [], findings: 0, explained: 0 });
+			groups.set(key, { key: String(key), check: axe || typeof finding.checkId !== 'string' ? null : cut(checkName(report, finding.checkId), 200), section: gap ? 'gap' : review ? 'review' : 'rules', reason: gap ? cut(evidence.reason, 500) : null, rule, message: cut(finding.message, 500) ?? cut(finding.title, 500) ?? 'The check gives no message.', impact: cut(evidence.impact, 20), help: cut(evidence.helpUrl, 500),
+				elements: Number.isSafeInteger(evidence.nodeCount) && evidence.nodeCount >= 0 ? evidence.nodeCount : null, nodes: [], place: null, findings: 0, explained: 0 });
 		}
 		const group = groups.get(key);
 		group.findings += 1;
@@ -42,6 +44,7 @@ export function a11yRules(report, targetId, viewportId) {
 			const html = cut(node?.html, 300);
 			if (selector || html) group.nodes.push({ selector, html, explained });
 		}
+		if (!group.nodes.length) group.place ??= placeOf(finding.location);
 	}
 	const all = [...groups.values()].map((group) => ({
 		...group,

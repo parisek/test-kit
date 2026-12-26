@@ -30,6 +30,15 @@ describe('Accessibility findings (R10.30, R9.9)', () => {
 		expect([view.rules, view.review]).toEqual([[], []]);
 		expect(view.gap).toMatchObject([{ reason: 'axe-core is not installed.', nodes: [] }]);
 	});
+	it('keeps the title and the place of each finding of a check of the project (R10.30)', () => {
+		const row = (id, title, location, extra) => ({ id, targetId: 'home', viewportId: 'desktop', artifact: 'a11y', checkId: 'headings', title, location, ...extra });
+		const own = { ...report, checks: { headings: { title: 'Headings' } }, findings: [
+			row('a', 'Missing heading', { selector: '#hero' }), row('b', 'Skipped heading', { file: 'a.css', line: 3 }),
+			// The same rule: two findings with their own words are two rows.
+			row('c', 'One', { selector: '#c' }, { evidence: { ruleId: 'h' } }), row('d', 'Two', { selector: '#d' }, { evidence: { ruleId: 'h' } }),
+		] };
+		expect(a11yRules(own, 'home', 'desktop').rules.map(({ message, place }) => [message, place])).toEqual([['Missing heading', '#hero'], ['Skipped heading', 'a.css:3'], ['One', '#c'], ['Two', '#d']]);
+	});
 	it('takes no finding of another viewport, and reads a finding without evidence', () => {
 		expect(a11yRules(report, 'home', 'mobile')).toEqual({ rules: [], review: [], gap: [] });
 		const bare = { ...report, findings: [{ id: 'x', targetId: 'home', viewportId: 'desktop', artifact: 'a11y', checkId: 'a11y-axe', evidence: 'text' }] };
