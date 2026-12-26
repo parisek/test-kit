@@ -18,7 +18,7 @@
 import { LAYER_IDS } from '../../../src/report/site-layers.js';
 
 export const VIEWS = ['overview', 'evidence', 'findings', 'info', 'exceptions'];
-export const ARTIFACTS = ['screenshot', 'html', 'status', 'content', 'behavior', 'lighthouse'];
+export const ARTIFACTS = ['screenshot', 'html', 'status', 'content', 'behavior', 'lighthouse', 'a11y'];
 export const MODES = ['side-by-side', 'slider', 'difference', 'blink'];
 export const ITEM_SCREENS = ['component', 'page', 'layer'];
 // R10.63: the filters of the Tests atlas, `all` first (the default), and the longest search.

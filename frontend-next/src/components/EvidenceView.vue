@@ -22,6 +22,7 @@ import ItemNotes from './ItemNotes.vue';
 import KeyHelp from './KeyHelp.vue';
 import RunStrip from './RunStrip.vue';
 import WhereItFails from './WhereItFails.vue';
+import AccessibilityEvidence from './evidence/AccessibilityEvidence.vue';
 import EvidenceDetail from './evidence/EvidenceDetail.vue';
 import ScreenshotComparison from './evidence/ScreenshotComparison.vue';
 
@@ -205,7 +206,7 @@ const label = (id) => EVIDENCE_TYPES.find((type) => type.id === id)?.label ?? id
 					<AllowlistRows v-if="allowed.length" :items="allowed" />
 				</section>
 				<p v-if="tabs.length" class="tk-muted" data-checks-note>Only the checks set up in the config run. Nothing runs by default.</p>
-				<p class="tk-muted" data-later>Not built yet on this screen: the Accessibility and Design tabs. They arrive in later steps of the 2.0 viewer. When the run has accessibility or design results, their findings are in Checks and each result is in the list of results.</p>
+				<p class="tk-muted" data-later>Not built yet on this screen: the Design tab. It arrives in the next step of the 2.0 viewer. When the run has design results, their findings are in Checks and each result is in the list of results.</p>
 				<div v-if="results.rows.length > (item.artifact ? 1 : 0)" class="tk-filters" role="group" aria-label="Result in focus" data-results>
 					<component :is="hrefOf(row, route.mode) ? 'a' : 'button'" v-for="row in results.rows" :key="row.key" :href="hrefOf(row, route.mode) ?? undefined" :type="hrefOf(row, route.mode) ? undefined : 'button'" class="tk-filter tk-button" :aria-current="hrefOf(row, route.mode) && row === result ? 'true' : undefined" :aria-pressed="hrefOf(row, route.mode) ? undefined : row === result ? 'true' : 'false'" :data-result="row.artifact" @click="hrefOf(row, route.mode) ? follow({ key: row.key, href: hrefOf(row, route.mode) }, $event) : open(row.key)">
 						<span class="tk-verdict" :data-status="row.cls ?? 'none'"><span class="tk-dot" aria-hidden="true"></span>{{ row.label }} · {{ row.word }}</span>
@@ -213,6 +214,7 @@ const label = (id) => EVIDENCE_TYPES.find((type) => type.id === id)?.label ?? id
 				</div>
 				<p v-if="results.rows.length > (item.artifact ? 1 : 0)" class="tk-muted" data-results-note>This list holds the type in view and each result without a tab. The selected one is the subject of Decide, Where it fails and Runs of this result.<template v-if="movesTo"> The link of a result without a tab opens its item with the {{ movesTo }} evidence.</template></p>
 				<ScreenshotComparison v-if="item.artifact === 'screenshot'" :screenshot="selected" :source="source" :item="title" :viewport-id="item.viewportId" :sides="sides" :limit="report.meta?.matchBelow ?? null" :mode="route.mode" :modes="modes" @follow="(mode, event) => result && follow({ key: result.key, href: mode.href }, event)" />
+				<AccessibilityEvidence v-else-if="item.artifact === 'a11y'" :key="`${route.reportId} ${placeKey}`" :report="report" :target-id="item.target.id" :viewport-id="item.viewportId" :artifact="selected" :source="source" :adjacent="adjacent" />
 				<EvidenceDetail v-else-if="item.artifact" :key="`${route.reportId} ${placeKey}`" :report="report" :target-id="item.target.id" :kind="item.artifact" :label="label(item.artifact)" :artifact="selected" :source="source" :sides="sides" />
 				<section v-if="result" aria-labelledby="tk-strip-title" data-cell-history>
 					<h2 id="tk-strip-title">Runs of this result</h2>
