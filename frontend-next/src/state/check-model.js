@@ -27,8 +27,10 @@ function overridesOf(report, target) {
 	}
 	return byCheck;
 }
+// The place "every viewport", for a screen that shows the whole item (R10.65). No viewport ID is a symbol.
+export const ALL_VIEWPORTS = Symbol('all viewports');
 // The absolute artifacts of the item and of the viewport in view: { kind, where, index }.
-const indexesOf = (target, viewportId) => ABSOLUTE_ARTIFACTS.flatMap((kind) => [null, ...(viewportId === null ? [] : [viewportId])]
+const indexesOf = (target, viewportId) => ABSOLUTE_ARTIFACTS.flatMap((kind) => [null, ...(viewportId === ALL_VIEWPORTS ? target.viewports.map((cell) => cell.id) : viewportId === null ? [] : [viewportId])]
 	.map((where) => ({ kind, where, index: artifactIndex(target, where, kind) })).filter(({ index }) => index));
 
 /** One line for each absolute result (R9.9): what ran, and in words whether it found something or why there is no result. */
@@ -53,26 +55,28 @@ export function absoluteLines(target, viewportId = null) {
  * viewport of the item, with its count and how many of them belong to the viewport in view, and `other`
  * the absolute checks without one, or that an override switches off (R8.2). A check that no artifact here selects shows
  * only when the report selects it somewhere else, else it says nothing about this evidence. An override changes only the
- * results in its scope: another result of the check keeps its state.
+ * results in its scope: another result of the check keeps its state. With `ALL_VIEWPORTS`, each viewport is in view.
  */
 export function catalogRows(report, target, viewportId = null) {
 	const catalog = isPlain(report?.checks) ? report.checks : {};
 	const cells = [target, ...target.viewports];
-	const here = cells.filter((cell) => cell === target || cell.id === viewportId).flatMap(selections);
-	const others = cells.filter((cell) => cell !== target && cell.id !== viewportId).flatMap(selections);
+	const all = viewportId === ALL_VIEWPORTS;
+	const inView = (cell) => all || cell === target || cell.id === viewportId;
+	const here = cells.filter(inView).flatMap(selections);
+	const others = cells.filter((cell) => !inView(cell)).flatMap(selections);
 	const onItem = new Set(cells.flatMap(selections).flatMap(({ index }) => index.scope.checks));
 	// The kinds of artifact that select each check in the report. Only an index of such a kind says that it is not selected,
 	// and an index without `scope` says nothing about its kind (R9.10).
 	const kindsOf = new Map();
 	for (const { kind, index } of report.entries.flatMap((entry) => [entry, ...entry.viewports]).flatMap(selections)) for (const id of index.scope.checks) kindsOf.set(id, (kindsOf.get(id) ?? new Set()).add(kind));
 	const silentKinds = (list) => new Set(list.flatMap((cell) => Object.entries(cell.artifacts ?? {})).filter(([, index]) => index && !Array.isArray(index.scope?.checks)).map(([kind]) => kind));
-	const silent = silentKinds(cells), silentHere = silentKinds(cells.filter((cell) => cell === target || cell.id === viewportId)), silentAway = silentKinds(cells.filter((cell) => cell !== target && cell.id !== viewportId));
+	const silent = silentKinds(cells), silentHere = silentKinds(cells.filter(inView)), silentAway = silentKinds(cells.filter((cell) => !inView(cell)));
 	const unselected = (id) => { const kinds = [...(kindsOf.get(id) ?? [])]; return here.some(({ kind }) => kinds.includes(kind)) && !kinds.some((kind) => silent.has(kind)); };
 	const counts = new Map(), elsewhere = new Map();
 	for (const finding of report.findings) {
 		if (finding.targetId !== target.id) continue;
 		counts.set(finding.checkId, (counts.get(finding.checkId) ?? 0) + 1);
-		if (viewportId !== null && finding.viewportId != null && finding.viewportId !== viewportId) elsewhere.set(finding.checkId, (elsewhere.get(finding.checkId) ?? 0) + 1);
+		if (!all && viewportId !== null && finding.viewportId != null && finding.viewportId !== viewportId) elsewhere.set(finding.checkId, (elsewhere.get(finding.checkId) ?? 0) + 1);
 	}
 	const overrides = overridesOf(report, target);
 	const fired = [], other = [];
@@ -100,7 +104,7 @@ export function catalogRows(report, target, viewportId = null) {
 			bad ? stateWord(bad) : null,
 			badAway ? `${stateWord(badAway)} at another viewport` : null,
 			// R8.6: a check with an incomplete result never reads as a clean one, so the clean part names its place.
-			!count && !bad && scoped.length ? (badAway || scoped.some(({ kind }) => silentAway.has(kind)) ? `no finding at ${viewportId ?? 'the item itself'}` : 'no finding') : null,
+			!count && !bad && scoped.length ? (all && scoped.some(({ kind }) => silentHere.has(kind)) ? 'no finding where the report says that it ran' : badAway || scoped.some(({ kind }) => silentAway.has(kind)) ? `no finding at ${viewportId ?? 'the item itself'}` : 'no finding') : null,
 			!count && !bad && !scoped.length ? (elsewhereOn.length ? (elsewhereOn.some(({ kind }) => silentHere.has(kind)) ? 'the report does not say if it ran here' : 'no result here') : rules.length ? null : 'not selected on this item') : null,
 		].filter(Boolean).join(' · ');
 		(count ? fired : other).push({

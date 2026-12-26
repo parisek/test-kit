@@ -6,6 +6,7 @@ import { targetClass, targetState } from '../../../src/report/classify.js';
 import { TARGET_SCOPE_ARTIFACTS } from '../../../src/report/catalog.js';
 import { MAP_COMPONENT_ID } from '../../../src/report/component.js';
 import { absoluteCoverage, absoluteFindings, pageContract, pageMap, styleguideResult } from '../../../src/report/page.js';
+import { ALL_VIEWPORTS, absoluteLines, catalogRows } from './check-model.js';
 import { allowlistRows, checkRow } from './evidence-model.js';
 import { liveLinkOf } from './live-link.js';
 import { ARTIFACTS, buildRoute } from './route.js';
@@ -123,6 +124,8 @@ export function pageView(history, id) {
 		hasMap: report.entries.some((item) => item.viewports.some((row) => row.components)),
 		structure,
 		tests: testsOf(reportId, report, entry), checks, checkNotes: checkSentences(report, entry, checks.length > 0), allowed: allowlistRows(report, entry.id),
+		// R10.65 item 2, R10.30: the state of each result and the checks of the catalog, over every viewport of the page.
+		results: absoluteLines(entry, ALL_VIEWPORTS), catalog: catalogRows(report, entry, ALL_VIEWPORTS),
 		time, timeText: timeText(time, { adjacent: reportId === ADJACENT }),
 		strip: strip(history, (other) => {
 			const item = pageOf(other, id);

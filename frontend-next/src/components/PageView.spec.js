@@ -6,15 +6,15 @@ const ID = '2026-12-18T10-00-02-000Z-1-abcdef0';
 const HASH = `sha256:${'a'.repeat(64)}`;
 const complete = { state: 'complete' };
 const checks = { lang: { basis: 'absolute', layer: 'package', title: 'Declared page language' } };
-function show({ components = { a: null, b: null }, content, findings = [], allowlist, card = [complete], cardId = 'card', judge, behavior, durations = [null] } = {}) {
+function show({ components = { a: null, b: null }, content, findings = [], allowlist, card = [complete], cardId = 'card', judge, behavior, a11y, overrides, durations = [null] } = {}) {
 	const reportOf = (ms) => ({
 		schemaVersion: 4, pair: { kind: 'update', aRunId: 'a', bRunId: 'b' }, runs: [{ id: 'a', side: 'local' }, { id: 'b', side: 'stage', settingsHash: HASH }],
 		meta: { generated: '2026-12-18T10:00:00.000Z', viewports: [{ id: 'desktop' }, { id: 'mobile' }] },
 		entries: [
 			{ id: cardId, kind: 'component', title: 'Card', viewports: card.map((screenshot, i) => ({ id: ['desktop', 'mobile'][i], artifacts: { screenshot } })) },
-			{ id: 'home', kind: 'page', title: 'Home', ...(judge ? { judge } : {}), viewports: [{ id: 'desktop', ...(ms ? { durations: { a: ms, b: ms } } : {}), artifacts: { screenshot: complete, ...(content ? { content } : {}), ...(behavior ? { behavior } : {}) }, components }] },
+			{ id: 'home', kind: 'page', title: 'Home', ...(judge ? { judge } : {}), viewports: [{ id: 'desktop', ...(ms ? { durations: { a: ms, b: ms } } : {}), artifacts: { screenshot: complete, ...(content ? { content } : {}), ...(behavior ? { behavior } : {}), ...(a11y ? { a11y } : {}) }, components }] },
 		],
-		findings, causes: [], checks, ...(allowlist ? { allowlist } : {}),
+		findings, causes: [], checks, ...(allowlist ? { allowlist } : {}), ...(overrides ? { overrides } : {}),
 	});
 	const history = durations.map((ms, i) => ({ reportId: ID.replace('10-00-02', `10-00-0${9 - i}`), report: reportOf(ms) }));
 	return mount(PageView, { props: { index: { reports: [{ id: ID, createdAt: '2026-12-18T10:00:02.000Z' }] }, history: { status: 'ready', history, reportsOmitted: 0 }, id: 'home' } });
@@ -44,6 +44,13 @@ describe('Page screen (R10.65)', () => {
 		expect(view.find('[data-check-finding]').text()).toMatch(/No lang on html\..*Declared page language \(lang\) · desktop · html.*explained · allowlist entry/s);
 		expect(view.find('[data-allowlist-entry]').text()).toContain('Old page.');
 		expect(notes(view)).toEqual([]);
+	});
+	it('shows the state of each result, the overrides and the other checks of the catalog (R10.30, R8.2, R8.7)', async () => {
+		const a11y = { state: 'failed', diagnostic: 'The page did not load.', scope: { checks: ['axe'] }, result: { checks: 0 } };
+		const view = await tests({ content: { state: 'complete', scope: { checks: ['lang'] }, diff: { checks: 1 } }, a11y, overrides: [{ checkId: 'lang', reason: 'One language.', owner: 'web' }] });
+		expect(view.find('[data-absolute="a11y desktop"]').text()).toMatch(/Accessibility · desktop.*capture failed.*The page did not load\./s);
+		expect(view.find('[data-catalog-check=lang]').text()).toMatch(/switched off.*Reason: One language\. Owner: web\./s);
+		expect(view.text()).not.toContain('Not built yet');
 	});
 	it('says "no finding" only for a check that was measured (R8.6, R8.7)', async () => {
 		expect(notes(await tests({ content: { state: 'complete', scope: { checks: ['lang'] }, diff: { checks: 1 } } }))).toEqual(['No finding of an absolute check on this page in this run.']);

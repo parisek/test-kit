@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { absoluteLines, catalogRows } from './check-model.js';
+import { ALL_VIEWPORTS, absoluteLines, catalogRows } from './check-model.js';
 
 const check = (title, basis = 'absolute') => ({ basis, layer: 'package', title });
 const lint = (more = {}) => ({ state: 'complete', scope: { checks: ['no-alert'] }, result: { checks: 1, violations: false }, ...more });
@@ -45,6 +45,16 @@ describe('the checks of the catalog without a finding (R8.6, R8.7, R9.10)', () =
 	it('says that a check has no complete result at another viewport (R8.7)', () => {
 		const home = { id: 'home', artifacts: {}, viewports: [{ id: 'desktop', artifacts: { a11y: lint() } }, { id: 'mobile', artifacts: { a11y: lint({ state: 'failed' }) } }] };
 		expect(catalogRows(make([home]), home, 'desktop').other[0]).toMatchObject({ word: 'capture failed at another viewport · no finding at desktop', incomplete: true });
+	});
+	it('reads every viewport of a page at once (R10.65)', () => {
+		const home = (mobile, artifacts = {}) => ({ id: 'home', artifacts, viewports: [{ id: 'desktop', artifacts: { a11y: lint() } }, { id: 'mobile', artifacts: { a11y: mobile } }] });
+		const row = (page, findings = []) => catalogRows(make([page], { findings }), page, ALL_VIEWPORTS);
+		expect(row(home(lint())).other[0]).toMatchObject({ word: 'no finding', incomplete: false });
+		expect(row(home(lint({ state: 'failed' }))).other[0]).toMatchObject({ word: 'capture failed', incomplete: true });
+		expect(row(home(lint({ scope: undefined }))).other[0].word, 'a result that does not say what ran is never clean').toBe('no finding where the report says that it ran');
+		const finding = { id: 'f', targetId: 'home', viewportId: 'mobile', artifact: 'a11y', checkId: 'no-alert' };
+		expect(row(home(lint()), [finding]).fired[0].word, 'no viewport is an other one').toBe('1 finding');
+		expect(absoluteLines(home(lint(), { lint: lint() }), ALL_VIEWPORTS).map((line) => line.key).sort()).toEqual(['a11y desktop', 'a11y mobile', 'lint ']);
 	});
 	it('keeps the whole ID of a check', () => {
 		const ids = ['a', 'b'].map((end) => `${'x'.repeat(127)}${end}`);
