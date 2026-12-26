@@ -98,12 +98,13 @@ function absoluteCatalog(report, entry) {
 // R8.6, R8.7: the sentences about the absolute checks. "No finding" stands only for a check that was measured. A result
 // that is not complete can still hold findings of the checks that ended (R9.10), so its sentence does not deny them.
 function checkSentences(report, entry, found) {
-	const { ran, unmeasured, unrecorded } = absoluteCoverage(report, entry);
+	const { ran, unmeasured, unrecorded, gaps } = absoluteCoverage(report, entry);
 	const name = ({ kind, viewportId, state }) => [TYPE_LABEL[kind] ?? kind, viewportId, state].filter(Boolean).join(' ');
 	const lines = [];
-	if (!found && ran) lines.push(unmeasured.length || unrecorded.length ? 'No finding in the absolute checks with a complete result.' : 'No finding of an absolute check on this page in this run.');
-	if (!found && !ran && !unmeasured.length && !unrecorded.length) lines.push('This run had no absolute check on this page.');
+	if (!found && ran) lines.push(unmeasured.length || unrecorded.length || gaps.length ? 'No finding in the absolute checks with a complete result.' : 'No finding of an absolute check on this page in this run.');
+	if (!found && !ran && !unmeasured.length && !unrecorded.length && !gaps.length) lines.push('This run had no absolute check on this page.');
 	if (unmeasured.length) lines.push(`Not complete, so findings can be absent from this list: ${unmeasured.map(name).join(', ')}.`);
+	for (const { viewportId, state, kinds } of gaps) lines.push(`${viewportId} has no result of ${kinds.map((kind) => TYPE_LABEL[kind] ?? kind).join(', ')}, and its measurement is ${state}, so findings can be absent from this list.`);
 	if (unrecorded.length) lines.push(`The report does not record which checks ran: ${unrecorded.map(name).join(', ')}.`);
 	return lines;
 }
@@ -131,7 +132,7 @@ export function pageView(history, id) {
 		structure,
 		tests: testsOf(reportId, report, entry), checks, checkNotes: checkSentences(report, entry, checks.length > 0), allowed: allowlistRows(report, entry.id),
 		// R10.65 item 2, R10.30: the state of each result and the checks of the catalog, over every viewport of the page.
-		results: absoluteLines(entry, ALL_VIEWPORTS), catalog: absoluteCatalog(report, entry),
+		results: absoluteLines(report, entry, ALL_VIEWPORTS), catalog: absoluteCatalog(report, entry),
 		time, timeText: timeText(time, { adjacent: reportId === ADJACENT }),
 		strip: strip(history, (other) => {
 			const item = pageOf(other, id);

@@ -10,11 +10,17 @@ const words = (report, target, viewport = 'desktop') => catalogRows(report, targ
 describe('the results of the absolute checks (R9.9, R8.7)', () => {
 	it('says what ran and what it found, for the item and for the viewport in view', () => {
 		const target = entry('home', { lint: lint() }, { a11y: lint({ result: { checks: 3, violations: true } }) });
-		expect(absoluteLines(target, 'desktop').map((line) => [line.key, line.text])).toEqual(expect.arrayContaining([['lint ', '1 check ran · no violation found'], ['a11y desktop', '3 checks ran · violations found']]));
-		expect(absoluteLines(target, null)).toHaveLength(1);
+		expect(absoluteLines(make([]), target, 'desktop').map((line) => [line.key, line.text])).toEqual(expect.arrayContaining([['lint ', '1 check ran · no violation found'], ['a11y desktop', '3 checks ran · violations found']]));
+		expect(absoluteLines(make([]), target, null)).toHaveLength(1);
+	});
+	it('shows every result of a report of one run, at its scope (R9.9)', () => {
+		const target = entry('home', { lint: lint() }, { content: lint(), behavior: lint({ state: 'failed' }) });
+		expect(absoluteLines(make([target], { subject: { runId: 'b' } }), target, 'desktop').map((line) => [line.label, line.text])).toEqual([
+			['Content · desktop', '1 check ran · no violation found'], ['Behavior · desktop', 'capture failed · 1 check ran'], ['Lint · whole item', '1 check ran · no violation found']]);
+		expect(absoluteLines(make([target], { pair: { kind: 'local-remote' } }), target, 'desktop').map((line) => line.label), 'a pair compares its content').toEqual(['Lint · whole item']);
 	});
 	it('never says that nothing was found when the result is not complete', () => {
-		const [line] = absoluteLines(entry('home', { lint: lint({ state: 'failed', diagnostic: 'Lint stopped.' }) }), 'desktop');
+		const [line] = absoluteLines(make([]), entry('home', { lint: lint({ state: 'failed', diagnostic: 'Lint stopped.' }) }), 'desktop');
 		expect(line).toMatchObject({ incomplete: true, diagnostic: 'Lint stopped.' });
 		expect(line.text).not.toContain('found');
 	});
@@ -58,7 +64,7 @@ describe('the checks of the catalog without a finding (R8.6, R8.7, R9.10)', () =
 		expect(row(home(lint({ result: { checks: 0 } }))).other[0]).toMatchObject({ word: 'without an executed check', incomplete: true });
 		const finding = { id: 'f', targetId: 'home', viewportId: 'mobile', artifact: 'a11y', checkId: 'no-alert' };
 		expect(row(home(lint()), [finding]).fired[0].word, 'no viewport is an other one').toBe('1 finding');
-		expect(absoluteLines(home(lint(), { lint: lint() }), ALL_VIEWPORTS).map((line) => line.key).sort()).toEqual(['a11y desktop', 'a11y mobile', 'lint ']);
+		expect(absoluteLines(make([]), home(lint(), { lint: lint() }), ALL_VIEWPORTS).map((line) => line.key).sort()).toEqual(['a11y desktop', 'a11y mobile', 'lint ']);
 	});
 	it('keeps the whole ID of a check', () => {
 		const ids = ['a', 'b'].map((end) => `${'x'.repeat(127)}${end}`);

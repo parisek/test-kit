@@ -46,7 +46,7 @@ const availability = computed(() => availabilityText(facts.value.availability, B
 // R10.30: the check list of the item, below the tabs: findings of an absolute check outside the evidence types.
 const checks = computed(() => (item.value?.target ? checkList(report.value, item.value.target.id, item.value.viewportId ?? null) : []));
 const allowed = computed(() => (item.value?.target ? allowlistRows(report.value, item.value.target.id) : []));
-const absolute = computed(() => (item.value?.target ? absoluteLines(item.value.target, item.value.viewportId ?? null) : []));
+const absolute = computed(() => (item.value?.target ? absoluteLines(report.value, item.value.target, item.value.viewportId ?? null) : []));
 const catalog = computed(() => (item.value?.target ? catalogRows(report.value, item.value.target, item.value.viewportId ?? null) : { fired: [], other: [] }));
 const link = (viewportId, artifact, mode = null) => buildRoute({ screen: 'evidence', reportId: props.route.reportId, targetId: item.value.target.id, viewportId, artifact, mode }, { adjacent: props.adjacent }) ?? '#';
 // R10.31: each mode is a link, so the hash holds it (R10.26) and a shared link opens the same mode. It also names the result

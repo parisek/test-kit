@@ -62,6 +62,8 @@ export const noneRan = (kind, artifact) => (kind === 'content' || Boolean(artifa
 // What a result says about absolute checks: 'absolute', 'none', or 'unrecorded' when the report does not say which ran.
 function absoluteKind(report, kind, artifact) {
 	if (!artifact || IMPLICIT_ARTIFACTS.includes(kind)) return 'none';
+	// Every artifact of a report of one run is absolute (R9.9).
+	if (report.subject) return 'absolute';
 	const checks = artifact.scope?.checks;
 	if (ABSOLUTE_ARTIFACTS.includes(kind)) return 'absolute';
 	if (!Array.isArray(checks)) return RELATIVE_ONLY.includes(kind) ? 'none' : 'unrecorded';
@@ -70,9 +72,10 @@ function absoluteKind(report, kind, artifact) {
 
 // R8.6, R8.7: what an empty list of absolute findings can say. `ran` counts the results that hold an absolute check and
 // are `complete` with an executed check; `unmeasured` lists the ones that are not, so a finding of them can be absent (R8.12, R9.10); `unrecorded` lists the results of a report
-// that does not record its checks (`scope.checks`, R9.10), so nothing is claimed about them.
+// that does not record its checks (`scope.checks`, R9.10), so nothing is claimed about them. `gaps` lists the viewports that
+// are not complete and lack a result of `kinds`: the state is the one of the viewport, not of a result (R10.61).
 export function absoluteCoverage(report, entry) {
-	const coverage = { ran: 0, unmeasured: [], unrecorded: [] };
+	const coverage = { ran: 0, unmeasured: [], unrecorded: [], gaps: [] };
 	const scopes = [...entry.viewports.map((row) => [row.id, row.artifacts]), [null, entry.artifacts]];
 	for (const [viewportId, artifacts] of scopes) {
 		for (const [kind, artifact] of Object.entries(artifacts ?? {})) {
@@ -90,7 +93,10 @@ export function absoluteCoverage(report, entry) {
 	if (lost.length) {
 		const kinds = new Set(report.entries.flatMap((item) => item.viewports).flatMap((row) => Object.entries(row.artifacts ?? {}))
 			.filter(([kind, artifact]) => absoluteKind(report, kind, artifact) === 'absolute').map(([kind]) => kind));
-		for (const row of lost) for (const kind of kinds) if (!row.artifacts?.[kind]) coverage.unmeasured.push({ kind, viewportId: row.id, state: row.state ?? 'failed' });
+		for (const row of lost) {
+			const absent = [...kinds].filter((kind) => !row.artifacts?.[kind]);
+			if (absent.length) coverage.gaps.push({ viewportId: row.id, state: row.state ?? 'failed', kinds: absent });
+		}
 	}
 	return coverage;
 }

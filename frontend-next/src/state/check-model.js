@@ -1,7 +1,7 @@
 // Pure model of the rest of the check list of an item (R10.30, R8.6, R8.7, R9.9, R4.4), next to its findings: the state
 // of each absolute result, and the checks of the catalog, those with a finding first. A check counts as selected only where an
 // artifact lists it in `scope.checks` (R9.10). Report data is untrusted: the view shows every value as text.
-import { ABSOLUTE_ARTIFACTS, findingLayer, isPlain } from '../../../src/report/catalog.js';
+import { ABSOLUTE_ARTIFACTS, ARTIFACT_KINDS, IMPLICIT_ARTIFACTS, findingLayer, isPlain } from '../../../src/report/catalog.js';
 import { artifactIndex } from '../../../src/report/classify.js';
 import { noneRan } from '../../../src/report/page.js';
 import { STATE_WORDS } from './evidence-model.js';
@@ -33,13 +33,15 @@ function overridesOf(report, target) {
 }
 // The place "every viewport", for a screen that shows the whole item (R10.65). No viewport ID is a symbol.
 export const ALL_VIEWPORTS = Symbol('all viewports');
+// The kinds that hold an absolute result: every one in a report of one run (R9.9).
+const absoluteKinds = (report) => (report?.subject ? ARTIFACT_KINDS.filter((kind) => !IMPLICIT_ARTIFACTS.includes(kind)) : ABSOLUTE_ARTIFACTS);
 // The absolute artifacts of the item and of the viewport in view: { kind, where, index }.
-const indexesOf = (target, viewportId) => ABSOLUTE_ARTIFACTS.flatMap((kind) => [null, ...(viewportId === ALL_VIEWPORTS ? target.viewports.map((cell) => cell.id) : viewportId === null ? [] : [viewportId])]
+const indexesOf = (report, target, viewportId) => absoluteKinds(report).flatMap((kind) => [null, ...(viewportId === ALL_VIEWPORTS ? target.viewports.map((cell) => cell.id) : viewportId === null ? [] : [viewportId])]
 	.map((where) => ({ kind, where, index: artifactIndex(target, where, kind) })).filter(({ index }) => index));
 
 /** One line for each absolute result (R9.9): what ran, and in words whether it found something or why there is no result. */
-export function absoluteLines(target, viewportId = null) {
-	return indexesOf(target, viewportId).map(({ kind, where, index }) => {
+export function absoluteLines(report, target, viewportId = null) {
+	return indexesOf(report, target, viewportId).map(({ kind, where, index }) => {
 		const { checks, violations } = isPlain(index.result) ? index.result : {};
 		const ran = Number.isSafeInteger(checks) ? `${checks} ${checks === 1 ? 'check' : 'checks'} ran` : null;
 		const complete = stateOf({ kind, index }) === 'complete';
