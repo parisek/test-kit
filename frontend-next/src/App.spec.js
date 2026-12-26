@@ -1417,6 +1417,31 @@ describe('Evidence (R10.30, R10.31)', () => {
 		expect(at()[2]).toBe('1 of 3');
 		wrapper.unmount();
 	});
+	it('reaches every item to decide when finding ids repeat (R10.14, R10.29)', async () => {
+		const report = structuredClone(V4);
+		const home = report.entries[0];
+		const a11y = { state: 'complete', evidence: { src: 'runs/b/a11y/x.json', tool: 'test-kit', version: '1', settingsHash: `sha256:${'a'.repeat(64)}` }, result: { violations: true, checks: 1 } };
+		const about = structuredClone(home);
+		Object.assign(about, { id: 'about', title: 'About' });
+		for (const entry of [home, about]) entry.viewports[0].artifacts.a11y = a11y;
+		report.entries.push(about);
+		report.checks.axe = { basis: 'absolute', layer: 'package', title: 'Axe' };
+		const at = (id, targetId, artifact, more = {}) => ({ id, targetId, viewportId: 'desktop', artifact, message: 'Different.', ...more });
+		const axe = { checkId: 'axe', runId: report.pair.bRunId };
+		report.findings = [at('same', 'home', 'a11y', axe), at('same', 'about', 'a11y', axe), at('v', 'about', 'screenshot'), at('c', 'about', 'content', { checkId: 'text-difference' })];
+		serve({ 'index.json': INDEX, 'reports/rep2/report.json': report });
+		const wrapper = await open('#r-rep2/evidence/home/desktop//same');
+		const settle = async () => { await new Promise((ok) => setTimeout(ok, 20)); await flushPromises(); };
+		const press = async (key) => { document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true })); await settle(); };
+		const position = () => wrapper.find('[data-position]').text().slice(0, 6);
+		const seen = [position()];
+		for (let i = 0; i < 3; i += 1) { await press('j'); seen.push(position()); }
+		expect(seen).toEqual(['1 of 4', '2 of 4', '3 of 4', '4 of 4']);
+		for (let i = 0; i < 3; i += 1) { await press('k'); seen.push(position()); }
+		expect(seen.slice(4)).toEqual(['3 of 4', '2 of 4', '1 of 4']);
+		expect(wrapper.find('[data-position] .sr-only').text()).toContain('Home, desktop');
+		wrapper.unmount();
+	});
 	it('shows the results of the absolute checks and the checks without a finding (R9.9, R8.7)', async () => {
 		const report = structuredClone(V4);
 		report.entries[0].artifacts = { ...report.entries[0].artifacts, lint: { state: 'complete', evidence: { src: 'runs/b/lint.json', tool: 'test-kit', version: '1', settingsHash: `sha256:${'a'.repeat(64)}` }, scope: { checks: ['no-alert'] }, result: { checks: 1, violations: false } } };

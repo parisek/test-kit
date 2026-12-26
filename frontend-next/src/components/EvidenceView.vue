@@ -64,9 +64,11 @@ const result = computed(() => results.value.rows.find((row) => row.key === picke
 const placeKey = computed(() => JSON.stringify([props.route.reportId, item.value?.target?.id ?? null, item.value?.viewportId ?? null, item.value?.artifact ?? null]));
 let lastKey = null;
 watch(() => result.value?.key ?? null, (key) => { lastKey = key; }, { immediate: true, flush: 'post' });
-watch([placeKey, () => props.route.findingId, () => props.route.artifact], ([now, finding], [before]) => {
-	picked.value = now !== before || finding ? null : lastKey;
-	arrive();
+// Every navigation counts, also one to another link of the same place. Only a link that names the type in view, such as a mode,
+// keeps the result.
+watch([() => props.route, placeKey], ([route, now], [, before]) => {
+	if (arrive()) return;
+	picked.value = now === before && route.artifact && !route.findingId ? lastKey : null;
 });
 // R10.29: the previous and the next item to decide of the run, as links and with the keys k and j. Not every link can name
 // its result (R10.14), so the page also remembers the item it goes to.
@@ -75,13 +77,13 @@ const queueLine = ref(null);
 let going = null;
 const queueHref = (to) => evidenceHref(to, props.route.reportId, { report: report.value, adjacent: props.adjacent });
 function arrive() {
-	if (!going) return;
-	const { key, toLine } = going;
+	const move = going;
 	going = null;
-	if (!results.value.rows.some((row) => row.key === key)) return;
-	picked.value = key;
+	if (!move || !results.value.rows.some((row) => row.key === move.key)) return false;
+	picked.value = move.key;
 	// The focus moves with the item, so a key never acts on the item that was in focus before.
-	nextTick(() => { if (toLine || !document.activeElement || document.activeElement === document.body) queueLine.value?.focus(); });
+	nextTick(() => { if (move.toLine || !document.activeElement || document.activeElement === document.body) queueLine.value?.focus(); });
+	return true;
 }
 function goTo(to, event = null) {
 	// A click that opens another tab or window leaves this page alone.
@@ -89,9 +91,9 @@ function goTo(to, event = null) {
 	const href = queueHref(to);
 	if (!href) return;
 	going = { key: itemKey(to), toLine: !event };
-	// Another result of the shown cell can have the same link.
-	if (to.targetId === item.value.target.id && results.value.rows.some((row) => row.key === going.key)) arrive();
-	if (!event) window.location.hash = href;
+	// Two results of one cell can have the same link: then nothing navigates, and only the result in focus changes.
+	if (window.location.hash === href) arrive();
+	else if (!event) window.location.hash = href;
 }
 // The tab of the type in view puts it in focus again.
 const openTab = (tab) => { if (tab.id === item.value.artifact) picked.value = results.value.rows[0].key; };
@@ -136,7 +138,7 @@ const label = (id) => EVIDENCE_TYPES.find((type) => type.id === id)?.label ?? id
 			<div class="tk-main-column">
 				<p v-for="notice in item.notices" :key="notice" class="tk-notice" role="status" data-notice>{{ EVIDENCE_NOTICES[notice] }}</p>
 				<nav v-if="queue.total" ref="queueLine" class="tk-position tk-queue" tabindex="-1" aria-label="Items to decide" data-queue>
-					<p class="tk-muted" role="status" data-position>{{ queue.index < 0 ? `${queue.total} to decide in this run` : `${queue.index + 1} of ${queue.total} to decide` }}<template v-if="shortcuts"> · keys j and k</template></p>
+					<p class="tk-muted" role="status" data-position>{{ queue.index < 0 ? `${queue.total} to decide in this run` : `${queue.index + 1} of ${queue.total} to decide` }}<span v-if="queue.index >= 0" class="sr-only">: {{ title }}, {{ placeText(result) }}</span><template v-if="shortcuts"> · keys j and k</template></p>
 					<a v-if="queue.previous" :href="queueHref(queue.previous)" :title="`${queue.previous.title} · ${placeText(queue.previous)}`" data-queue-previous @click="goTo(queue.previous, $event)">Previous</a>
 					<a v-if="queue.next" :href="queueHref(queue.next)" :title="`${queue.next.title} · ${placeText(queue.next)}`" data-queue-next @click="goTo(queue.next, $event)">{{ queue.index < 0 ? 'First' : 'Next' }}</a>
 				</nav>
