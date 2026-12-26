@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { adaptReport } from '../../../src/report/model.js';
+import { parseRoute } from './route.js';
 import { collectedText, decisionGroup, itemLink, linesText, plainId, reportArgument } from './commands.js';
 
 const raw = JSON.parse(readFileSync(resolve(process.cwd(), '../tests/fixtures/reports/v4.json'), 'utf8'));
@@ -143,8 +144,15 @@ describe('Decision group (R10.40, R10.41)', () => {
 		expect(itemLink(shot, { adjacent: true, page: 'file:///tmp/out/index.html' })).toBeNull();
 		expect(itemLink(shot, { adjacent: true, page: 'not a url' })).toBeNull();
 		expect(itemLink({ ...shot, targetId: 'a&b' }, { adjacent: true, page })).toBe(`${page}#evidence/a%26b/desktop/screenshot`);
-		expect(itemLink({ ...shot, targetId: "it's" }, { adjacent: true, page })).toBeNull();
-		for (const viewport of ['a(b)', 'a*b', 'a!b']) expect(itemLink({ ...shot, viewportId: viewport }, { adjacent: true, page })).toBeNull();
+		expect(itemLink({ ...shot, targetId: "it's" }, { adjacent: true, page })).toBe(`${page}#evidence/it%27s/desktop/screenshot`);
+		for (const [viewport, safe] of [['a(b)', 'a%28b%29'], ['a*b', 'a%2Ab'], ['a!b', 'a%21b']]) {
+			const link = itemLink({ ...shot, viewportId: viewport }, { adjacent: true, page });
+			expect(link).toBe(`${page}#evidence/home/${safe}/screenshot`);
+			expect(parseRoute(link.slice(page.length), { adjacent: true }).viewportId).toBe(viewport);
+		}
+		// The finding of the result stays in the link.
+		const odd = { ...report, findings: [{ id: 'lint(1)', targetId: 'home', artifact: 'lint', checkId: 'tidy' }] };
+		expect(itemLink({ targetId: 'home', viewportId: null, artifact: 'lint', findings: odd.findings }, { report: odd, adjacent: true, page })).toContain('lint%281%29');
 	});
 	it('counts lines and the Collected tray by kind', () => {
 		expect([linesText(1), linesText(3)]).toEqual(['1 line', '3 lines']);

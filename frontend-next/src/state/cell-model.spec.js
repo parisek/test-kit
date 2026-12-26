@@ -42,6 +42,9 @@ describe('Results of a cell (R10.30, R10.40)', () => {
 		const at = (viewportId) => cellResults(failed, place(failed, { targetId: 'home', viewportId }), runItems(failed)).rows;
 		expect(at('desktop')).toMatchObject([{ word: 'capture failed', decide: false }]);
 		expect(at('mobile')).toEqual([]);
+		// R8.12: a finding of a result that is not complete gives it no class, and still needs a decision.
+		const missing = reportOf([page('home', [cell('desktop', { screenshot: shot() })], { artifacts: { lint: { state: 'missing', diagnostic: 'No lint.' } } })], [{ id: 'l1', targetId: 'home', artifact: 'lint', checkId: 'tidy', severity: 'warning', message: 'No label' }]);
+		expect(cellResults(missing, place(missing, { targetId: 'home', viewportId: 'desktop', artifact: 'screenshot' }), runItems(missing)).rows[1]).toMatchObject({ artifact: 'lint', cls: null, word: 'missing · 1 finding to decide', decide: true });
 	});
 	it('opens the result that a link names: each item to decide opens itself (R10.26, R10.40)', () => {
 		// The html finding has no index in the cell, and its type has a value in the hash.
@@ -150,9 +153,9 @@ describe('Run strip of a result (R10.66)', () => {
 		const strip = cellStrip([{ reportId: 'r2', report: loose }, { reportId: 'r1', report: failed }], 'r2', loose, scan);
 		expect(strip.marks.map((mark) => mark.word)).toEqual(['capture failed', 'not in this run']);
 		expect(strip.marks[0].href).toMatch(/\/a1$/);
-		expect(cellStrip([{ reportId: 'r1', report: failed }], 'r1', failed, { ...scan, cls: 'unexplained' }).note).toMatch(/not complete, so its mark names no class/);
-		expect(cellStrip([{ reportId: 'r1', report: failed }], 'r1', failed, { ...scan, cls: 'explained' }).note, 'nothing to decide').toBeNull();
-		expect(cellStrip([{ reportId: 'r1', report: failed }], 'old', failed, { ...scan, cls: 'unexplained' }).note).toBe('This report is not one of these runs.');
+		expect(cellStrip([{ reportId: 'r1', report: failed }], 'r1', failed, { ...scan, decide: true }).note).toMatch(/not complete, so its mark names no class/);
+		expect(cellStrip([{ reportId: 'r1', report: failed }], 'r1', failed, { ...scan, decide: false }).note, 'nothing to decide').toBeNull();
+		expect(cellStrip([{ reportId: 'r1', report: failed }], 'old', failed, { ...scan, decide: true }).note).toBe('This report is not one of these runs.');
 	});
 	it('reads the shown report from the page and places it when it is not the newest', () => {
 		const strip = cellStrip(history, 'r2', make('complete'), item);
