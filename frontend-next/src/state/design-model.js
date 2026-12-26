@@ -24,6 +24,12 @@ const PART_WORDS = { differs: 'differs', missing: 'missing', match: 'match' };
 const PART_ORDER = ['differs', 'missing', 'match'];
 // R9.14: `implement` labels a difference and never explains it. A stale decision was made for another design value.
 const decisionText = (finding) => (isPlain(finding.decision) && ['implement', 'report-only'].includes(finding.decision.decision) ? `${finding.decision.status === 'stale' ? 'stale decision' : 'decision'}: ${finding.decision.decision}` : null);
+/** The findings of the layout parts as rows with their class and their decision, for a list without the table. */
+export const partRows = (report, findings) => findings.map((finding, i) => {
+	const row = checkRow(report, finding, i);
+	const decided = decisionText(finding);
+	return decided ? { ...row, word: `${row.word} · ${decided}` } : row;
+});
 const key = (row) => JSON.stringify([row.part, row.property]);
 const count = (n, one, many) => `${n} ${n === 1 ? one : many}`;
 
@@ -35,7 +41,11 @@ const count = (n, one, many) => `${n} ${n === 1 ? one : many}`;
 export function partsView(data, report, targetId, viewportId) {
 	const oracle = targetOf(report, targetId)?.judge === 'oracle';
 	const findings = new Map();
-	for (const finding of findingsFor(report, targetId, { viewportId, artifact: 'layout' })) findings.set(key(finding), [...(findings.get(key(finding)) ?? []), finding]);
+	for (const finding of findingsFor(report, targetId, { viewportId, artifact: 'layout' })) {
+		const id = key(finding);
+		if (findings.has(id)) findings.get(id).push(finding);
+		else findings.set(id, [finding]);
+	}
 	const rows = data.differences.map((item) => {
 		const own = findings.get(key(item)) ?? [];
 		const status = !own.length ? 'none' : oracle ? 'oracle' : own.every((finding) => findingIsExplained(report, finding)) ? 'explained' : 'unexplained';
@@ -43,7 +53,7 @@ export function partsView(data, report, targetId, viewportId) {
 		return { part: item.part, property: propertyName(item.property), a: valueText(item.property, item.a, item.tokenA), b: valueText(item.property, item.b, item.tokenB), status, word: own.length ? `${status}${decided ? ` · ${decided}` : ''}` : 'no finding in the report' };
 	});
 	const listed = new Set(data.differences.map(key));
-	const others = [...findings].filter(([id]) => !listed.has(id)).flatMap(([, own]) => own).map((finding, i) => checkRow(report, finding, i));
+	const others = partRows(report, [...findings].filter(([id]) => !listed.has(id)).flatMap(([, own]) => own));
 	const { parts: total, match, differs, missing } = data.counts;
 	return {
 		sentence: total === 0 ? 'The comparison holds no part.' : `${count(total, 'part', 'parts')}: ${[[differs, 'differ'], [missing, 'missing'], [match, 'match']].filter(([n]) => n).map(([n, word]) => `${n} ${n === 1 && word === 'differ' ? 'differs' : word}`).join(', ')}.`,

@@ -40,14 +40,14 @@ describe('Parts of the Design tab (R10.35, R6.15)', () => {
 	it('loses no finding, lets the unexplained one decide, and names a decision (R9.14)', () => {
 		const [first, second] = findings;
 		const loose = { ...first, id: 'loose', part: undefined, property: undefined, message: 'Loose.' };
-		const gone = { ...first, id: 'gone', part: 'other', message: 'Gone.' };
+		const gone = { ...first, id: 'gone', part: 'other', message: 'Gone.', decision: { decision: 'implement', status: 'stale' } };
 		const HASH = `sha256:${'a'.repeat(64)}`;
 		const decided = { ...first, designFingerprint: HASH, decision: { decision: 'report-only', status: 'active' } };
 		const more = { ...report, pair: { aRunId: 'a', bRunId: 'b' }, decisions: [{ targetId: 'home', viewportId: 'desktop', part: first.part, property: first.property, decision: 'report-only', status: 'active', fingerprint: HASH }],
 			findings: [decided, { ...second, decision: { decision: 'implement', status: 'active' } }, loose, gone] };
 		const view = partsView(data, more, 'home', 'desktop');
 		expect(view.rows.slice(0, 3).map((row) => row.word)).toEqual(['explained · decision: report-only', 'unexplained · decision: implement', 'no finding in the report']);
-		expect(view.others.map((row) => [row.message, row.word])).toEqual([['Loose.', 'unexplained'], ['Gone.', 'unexplained']]);
+		expect(view.others.map((row) => [row.message, row.word])).toEqual([['Loose.', 'unexplained'], ['Gone.', 'unexplained · stale decision: implement']]);
 		expect(partsView(data, { ...more, findings: [decided, { ...first, id: 'twin' }] }, 'home', 'desktop').rows[0].status).toBe('unexplained');
 	});
 	it('reads the design side from the stored run (R8.15), and never from another value', () => {

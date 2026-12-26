@@ -6,7 +6,7 @@ import { computed, onBeforeUnmount, ref } from 'vue';
 import { comparisonDetail } from '../../../../src/artifacts/schema.js';
 import { findingsFor } from '../../../../src/report/classify.js';
 import { sameOriginUrl } from '../../../../src/report/safe.js';
-import { checkRow } from '../../state/evidence-model.js';
+import { partRows } from '../../state/design-model.js';
 import { MAX_DETAIL_BYTES, stateNote } from '../../state/detail-model.js';
 import { sidecarReader } from '../../state/sidecar.js';
 import ContentChecks from './ContentChecks.vue';
@@ -28,7 +28,7 @@ const state = ref({ status: 'none' });
 // Without the comparison file, the findings of the layout parts still show from the report (principle 1).
 const PART = 50;
 const limit = ref(PART);
-const findings = computed(() => (props.kind === 'layout' && ['none', 'error'].includes(state.value.status) ? findingsFor(props.report, props.targetId, { viewportId: props.viewportId, artifact: 'layout' }).map((finding, i) => checkRow(props.report, finding, i)) : []));
+const findings = computed(() => (props.kind === 'layout' && ['none', 'error'].includes(state.value.status) ? partRows(props.report, findingsFor(props.report, props.targetId, { viewportId: props.viewportId, artifact: 'layout' })) : []));
 let request = 0;
 async function load() {
 	if (!src.value) return;

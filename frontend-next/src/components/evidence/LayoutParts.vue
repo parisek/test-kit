@@ -9,6 +9,7 @@ const props = defineProps({ data: { type: Object, required: true }, report: { ty
 const PART = 50;
 const view = computed(() => partsView(props.data, props.report, props.targetId, props.viewportId));
 const limit = ref(PART);
+const othersLimit = ref(PART);
 const shown = computed(() => view.value.rows.slice(0, limit.value));
 </script>
 
@@ -37,8 +38,9 @@ const shown = computed(() => view.value.rows.slice(0, limit.value));
 	<template v-if="view.others.length">
 		<p class="tk-muted">{{ view.others.length === 1 ? 'This finding names' : 'These findings name' }} no difference of the table.</p>
 		<ul class="tk-check-rows" data-parts-others>
-			<li v-for="finding in view.others" :key="finding.key"><span>{{ finding.message }}</span><span class="tk-verdict" :data-status="finding.status"><span class="tk-dot" aria-hidden="true"></span>{{ finding.word }}</span></li>
+			<li v-for="finding in view.others.slice(0, othersLimit)" :key="finding.key"><span>{{ finding.message }}</span><span class="tk-verdict" :data-status="finding.status"><span class="tk-dot" aria-hidden="true"></span>{{ finding.word }}</span></li>
 		</ul>
+		<button v-if="view.others.length > othersLimit" type="button" class="tk-filter tk-button" data-parts-others-more @click="othersLimit += PART">Show {{ Math.min(PART, view.others.length - othersLimit) }} more</button>
 	</template>
 	<p v-if="view.omitted" class="tk-muted" data-parts-omitted>{{ view.omitted }} more {{ view.omitted === 1 ? 'difference is' : 'differences are' }} not in the stored comparison: it is at its size limit.</p>
 </template>
