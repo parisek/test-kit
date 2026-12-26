@@ -1700,6 +1700,13 @@ describe('Evidence (R10.30, R10.31)', () => {
 		expect(focus(), 'a new window leaves this page alone').toEqual(['lint']);
 		expect((await click('[data-tab=screenshot]')).defaultPrevented).toBe(true);
 		expect(focus()).toEqual(['screenshot']);
+		// The same for each result of the list: here the page has the link of a finding without a tab.
+		window.location.hash = `#r-${RUN(2)}/evidence/home/desktop//home-a11y`;
+		await settle();
+		await wrapper.find('button[data-result=lint]').trigger('click');
+		expect(focus()).toEqual(['lint']);
+		expect((await click('a[data-result=a11y]')).defaultPrevented).toBe(true);
+		expect(focus()).toEqual(['a11y']);
 		wrapper.unmount();
 	});
 	it('says that the run strip needs the store next to an adjacent report.json (R10.60)', async () => {
