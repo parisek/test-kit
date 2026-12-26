@@ -83,12 +83,13 @@ function follow({ key, href }, event) {
 const heading = ref(null);
 let waiting = false;
 const focusLine = () => nextTick(() => {
+	waiting = false;
 	if (document.activeElement && document.activeElement !== document.body) return;
-	// The page of another report has no title until the report is read.
+	// The page of another report has no title until the report is read. A failed read has its own title.
 	waiting = !heading.value;
 	heading.value?.focus();
 });
-watch(() => props.entry?.status, (status) => { if (waiting && status === 'ready') focusLine(); });
+watch(() => props.entry?.status, (status) => { if (waiting && ['ready', 'error'].includes(status)) focusLine(); });
 // Every other link of the page to itself, such as the tab in view, the viewport or the header path, opens the result that it
 // opens in a new window. The browser would keep the history entry with its result.
 function onClick(event) {
@@ -129,7 +130,7 @@ const label = (id) => EVIDENCE_TYPES.find((type) => type.id === id)?.label ?? id
 			<div v-for="n in 3" :key="n" class="tk-skeleton" aria-hidden="true"></div>
 		</div>
 		<div v-else-if="entry.status === 'error'" class="tk-state" data-state="error">
-			<h1>The report cannot be read</h1>
+			<h1 ref="heading" tabindex="-1">The report cannot be read</h1>
 			<p>{{ entry.error }}</p>
 		</div>
 		<div v-else-if="item && !item.missing" class="tk-columns">
