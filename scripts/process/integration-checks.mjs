@@ -95,5 +95,5 @@ function main(argv) {
 }
 
 // Both paths are resolved: Node can keep a symbolic link in each of them. "-" is a program from the standard input. Any other name
-// that is no file is an error here. So the runner never ends with exit 0 without a check.
+// that is no file is an error here. So a start by path never ends with exit 0 without a check.
 if (process.argv[1] && process.argv[1] !== '-' && realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url))) process.exitCode = main(process.argv.slice(2));
