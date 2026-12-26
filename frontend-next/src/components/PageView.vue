@@ -8,6 +8,7 @@ import { pageView } from '../state/page-model.js';
 import { buildRoute } from '../state/route.js';
 import { unreadNewer } from '../state/tests-model.js';
 import AllowlistRows from './AllowlistRows.vue';
+import CheckCatalog from './CheckCatalog.vue';
 import RunStrip from './RunStrip.vue';
 
 // `history` is the state of the walk (state/viewer.js). Next to an adjacent report.json it holds that report only, and a
@@ -155,8 +156,8 @@ const STATE_WORD = { 'not-recorded': 'not recorded' };
 						</li>
 					</ul>
 					<p v-for="line in view.checkNotes" :key="line" class="tk-muted" data-check-note>{{ line }}</p>
+					<CheckCatalog :lines="view.results" :catalog="view.catalog" none="No absolute check of the catalog has a finding on this page." />
 					<AllowlistRows v-if="view.allowed.length" :items="view.allowed" />
-					<p class="tk-muted" data-checks-later>Not built yet in this list: the state line of each result, the overrides and the other checks of the catalog. They arrive in later steps of the 2.0 viewer.</p>
 				</template>
 
 				<template v-else>
