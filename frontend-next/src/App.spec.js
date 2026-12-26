@@ -2028,6 +2028,40 @@ describe('Component (R10.64, R10.67)', () => {
 		expect(wrapper.find('[data-side=a] [data-none-used]').text()).toContain('No measured page');
 		wrapper.unmount();
 	});
+	it('keeps the tab and the sort in the link, for a component and a page (R10.64, R10.65, #646)', async () => {
+		const report = structuredClone(V4);
+		report.entries.push({ ...structuredClone(report.entries[0]), id: 'card', kind: 'component' });
+		serve({ 'index.json': index, [`reports/${ONE}/report.json`]: report });
+		const wrapper = await open('#component/card?tab=tests&sort=unstable');
+		expect(wrapper.find('[data-tab=tests]').attributes('aria-selected')).toBe('true');
+		expect(wrapper.find('[data-sort=unstable]').attributes('aria-pressed')).toBe('true');
+		const entries = window.history.length;
+		await wrapper.find('[data-sort=type]').trigger('click');
+		expect(window.location.hash).toBe('#component/card?tab=tests');
+		expect(wrapper.find('[data-sort=type]').attributes('aria-pressed')).toBe('true');
+		await wrapper.find('[data-sort=unstable]').trigger('click');
+		await wrapper.find('[data-tab=where]').trigger('click');
+		expect(window.location.hash).toBe('#component/card?tab=where&sort=unstable');
+		await wrapper.find('[data-tabs]').trigger('keydown', { key: 'Home' });
+		expect(window.location.hash).toBe('#component/card?sort=unstable');
+		expect(wrapper.find('[data-tab=overview]').attributes('aria-selected')).toBe('true');
+		expect(window.history.length).toBe(entries);
+		wrapper.unmount();
+		const page = await open('#page/home?tab=history');
+		expect(page.find('[data-tab=history]').attributes('aria-selected')).toBe('true');
+		const before = window.history.length;
+		await page.find('[data-tab=tests]').trigger('click');
+		expect(window.location.hash).toBe('#page/home?tab=tests');
+		expect(window.history.length).toBe(before);
+		page.unmount();
+		// An unknown value opens the default with a notice, and the next change removes both.
+		const wrong = await open('#page/home?tab=where');
+		expect(wrong.find('[data-notice]').text()).toBe('The link names an unknown tab. It is not used.');
+		expect(wrong.find('[data-tab=structure]').attributes('aria-selected')).toBe('true');
+		await wrong.find('[data-tab=tests]').trigger('click');
+		expect(wrong.find('[data-notice]').exists()).toBe(false);
+		wrong.unmount();
+	});
 	it('names a newer report that it could not read (R10.60)', async () => {
 		const NEWER = '2026-12-18T10-00-03-000Z-1-abcdef0';
 		const rows = [{ id: NEWER, path: null, createdAt: '2026-12-18T10:00:03.000Z', kind: 'update', targets: 1, viewports: 1, summary: null }, ...index.reports];
