@@ -7,8 +7,8 @@
 //   - Requirement (R-number; ...): <R-numbers> | none<reason>
 // The functions below are pure. Only main() reads files. The script never runs code from the pull request.
 // Exit: 0 pass, 1 a missing or wrong field, 2 usage.
-import { readFileSync } from 'node:fs';
-import { pathToFileURL } from 'node:url';
+import { readFileSync, realpathSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import { requirementIdsFrom } from './records.mjs';
 
 // The agent record section of the template. Only this section counts, so a line in the owner part or in a code block cannot hide a field.
@@ -125,4 +125,7 @@ function main(argv) {
 	return result.ok ? 0 : 1;
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) process.exit(main(process.argv.slice(2)));
+// The real path of both sides, so a call through a symbolic link also checks. Without it the script did nothing and passed.
+// "-" is a program from the standard input. Any other name that is no file is an error here, so a start by path never ends without a result.
+// exitCode, not exit(): Node must write the whole output first.
+if (process.argv[1] && process.argv[1] !== '-' && realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url))) process.exitCode = main(process.argv.slice(2));
