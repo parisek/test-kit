@@ -238,15 +238,19 @@ function isFirst(findings, finding) {
 	return firstIds.get(findings).get(finding.id) === finding;
 }
 
-// The finding that names an item in a link: the first one whose ID selects it (R10.14), or null.
-const namedFinding = (item, report) => (item.findings ?? []).find((row) => typeof row.id === 'string' && isFirst(report.findings, row)) ?? null;
+// The findings that can name an item in a link: those that their ID selects (R10.14).
+const namedFindings = (item, report) => (item.findings ?? []).filter((row) => typeof row.id === 'string' && isFirst(report.findings, row));
 
 /** The Evidence link that opens exactly this item, or null when no link names it (R10.14): its type, or one of its findings. */
 export function exactHref(item, reportId, { report = null, adjacent = false } = {}) {
 	const route = evidenceRoute(item, reportId);
 	if (route.artifact !== null) return buildRoute(route, { adjacent });
-	const finding = report ? namedFinding(item, report) : null;
-	return finding ? buildRoute({ ...route, findingId: finding.id }, { adjacent }) : null;
+	// An ID that no link can hold leaves the next finding.
+	for (const finding of report ? namedFindings(item, report) : []) {
+		const href = buildRoute({ ...route, findingId: finding.id }, { adjacent });
+		if (href !== null) return href;
+	}
+	return null;
 }
 
 /**
