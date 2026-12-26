@@ -1,10 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdir, mkdtemp, readFile, readdir, realpath, rename, rm, writeFile, symlink, stat, lstat } from 'node:fs/promises';
+import { renameSync, symlinkSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { refreshStoreViewer, VIEWER_FILES } from '../../src/export/store-viewer.js';
+import { contrastProblem, refreshStoreViewer, VIEWER_FILES } from '../../src/export/store-viewer.js';
 import { ensureStore } from '../../src/workflow/index.js';
+import { plainPath, plainPaths } from '../../src/delta/store.js';
 
 const H1 = 'sha256:' + 'a'.repeat(64);
 const NOW = new Date('2026-10-20T12:00:00.000Z');
@@ -129,6 +131,102 @@ test('the index checks every a11y sidecar of a large report (R10.81)', async t =
   assert.deepEqual((await refreshStoreViewer({ store: f.store, now: NOW })).unavailable, []);
   await rm(join(dir, 'a11y/p129.json'));
   assert.match((await refreshStoreViewer({ store: f.store, now: NOW })).warnings.join('\n'), /\(a11y\/p129\.json\)/);
+});
+
+test('a pass over many files checks each file, and a new pass sees a changed folder (R10.16, R10.81, #646)', async t => {
+  const f = await fixture(t);
+  await mkdir(join(f.store, 'a/b'), { recursive: true });
+  for (const name of ['one', 'two', 'three']) await writeFile(join(f.store, 'a/b', name), name);
+  await symlink('one', join(f.store, 'a/b/link'));
+  const pass = plainPaths(f.store);
+  assert.equal((await pass(join(f.store, 'a/b/one'))).size, 3);
+  // The folder is known now. Each file still gets its own check.
+  await rm(join(f.store, 'a/b/two'));
+  await assert.rejects(pass(join(f.store, 'a/b/two')), /does not exist/);
+  await assert.rejects(pass(join(f.store, 'a/b/link')), /symbolic link/);
+  await assert.rejects(pass(join(f.store, 'a/b')), /not a regular file/);
+  await assert.rejects(pass(join(f.store, 'a/b/one/deeper')), /not a regular file/);
+  // A path outside the root, and the root itself, never pass.
+  await writeFile(join(f.root, 'outside'), 'x');
+  await assert.rejects(pass(join(f.store, '../outside')), /not a regular file/);
+  await assert.rejects(pass(f.store), /not a regular file/);
+  // The folder becomes a link to a folder with the same files: a new pass refuses each file in it.
+  await rename(join(f.store, 'a/b'), join(f.store, 'a/real'));
+  await symlink('real', join(f.store, 'a/b'));
+  assert.equal(await pass.changedFolder(), join(f.store, 'a/b'));
+  const next = plainPaths(f.store);
+  for (const name of ['one', 'three']) await assert.rejects(next(join(f.store, 'a/b', name)), /symbolic link/);
+  await assert.rejects(plainPath(f.store, join(f.store, 'a/b/one')), /symbolic link/);
+  // The root itself is checked, also when it is written with a slash at its end.
+  assert.equal((await plainPath(f.store + '/', join(f.store, 'a/real/one'))).size, 3);
+  await symlink('test-kit', join(f.root, 'alias'));
+  await assert.rejects(plainPath(join(f.root, 'alias'), join(f.root, 'alias/a/real/one')), /symbolic link/);
+});
+
+test('a pass checks each shared folder twice, and refuses a folder that changes during the pass (R10.81, #646)', async t => {
+  const f = await fixture(t);
+  await mkdir(join(f.store, 'a11y/home'), { recursive: true });
+  // 130 files are three batches of 64, so the last files are checked after the folder is known.
+  const names = Array.from({ length: 130 }, (_, n) => `a11y/home/p${n}.json`);
+  for (const name of names) await writeFile(join(f.store, name), '{}');
+  const report = { entries: names.map(src => ({ viewports: [{ artifacts: { a11y: { evidence: { src } } } }] })) };
+  const calls = new Map();
+  const count = async path => { calls.set(path, (calls.get(path) ?? 0) + 1); return lstat(path); };
+  assert.equal(await contrastProblem(f.store, report, { stat: count }), null);
+  // Without the shared answer each folder would be checked 130 times.
+  assert.deepEqual(['', 'a11y', 'a11y/home'].map(name => calls.get(join(f.store, name))), [2, 2, 2]);
+  assert.ok(names.every(name => calls.get(join(f.store, name)) === 1));
+  // The reason names a file of the folder that changed: not the first file, and not a folder with a longer name.
+  await mkdir(join(f.store, 'a11y/home-2'));
+  await writeFile(join(f.store, 'a11y/home-2/p.json'), '{}');
+  report.entries.unshift({ viewports: [{ artifacts: { a11y: { evidence: { src: 'a11y/home-2/p.json' } } } }] });
+  // The folder turns into a link to the same files after the first batch, in one step. Every file still looks right.
+  let swapped = false;
+  const swap = async path => {
+    if (!swapped && path === join(f.store, names[64])) {
+      swapped = true;
+      renameSync(join(f.store, 'a11y/home'), join(f.store, 'real'));
+      symlinkSync('../real', join(f.store, 'a11y/home'));
+    }
+    return lstat(path);
+  };
+  assert.match(await contrastProblem(f.store, report, { stat: swap }), /symbolic link in its path \(a11y\/home\/p\d+\.json\)/);
+  assert.equal(swapped, true);
+});
+
+test('a pass runs a bounded number of checks at once, also with one folder for each sidecar (R10.81, #646)', async t => {
+  const f = await fixture(t);
+  const names = Array.from({ length: 200 }, (_, n) => `a11y/p${n}/mobile.json`);
+  await Promise.all(names.map(async name => { await mkdir(join(f.store, name, '..'), { recursive: true }); await writeFile(join(f.store, name), '{}'); }));
+  const report = { entries: names.map(src => ({ viewports: [{ artifacts: { a11y: { evidence: { src } } } }] })) };
+  let open = 0, most = 0, folderChecks = 0;
+  const stat = async path => {
+    most = Math.max(most, ++open);
+    if (!path.endsWith('.json')) folderChecks++;
+    try { return await lstat(path); } finally { open--; }
+  };
+  assert.equal(await contrastProblem(f.store, report, { stat }), null);
+  assert.ok(most <= 64, `at most 64 checks at once, got ${most}`);
+  // The root, a11y and the 200 folders, twice each: the last part of the folders is checked again too.
+  assert.equal(folderChecks, 2 * 202);
+  const last = join(f.store, 'a11y/p199');
+  let seen = 0;
+  assert.match(await contrastProblem(f.store, report, { stat: path => (path === last && ++seen === 2 ? Promise.reject(new Error('gone')) : lstat(path)) }), /\(a11y\/p199\/mobile\.json\)/);
+});
+
+test('the next refresh finds a sidecar folder that became a symbolic link (R10.81, #646)', async t => {
+  const f = await fixture(t);
+  await f.addReport('rep-1');
+  const dir = join(f.store, 'reports/rep-1'), file = join(dir, 'report.json');
+  const value = JSON.parse(await readFile(file, 'utf8'));
+  value.entries = ['p1', 'p2'].map(id => ({ id, viewports: [{ id: 'mobile', ratio: 0, state: 'complete', artifacts: { a11y: { state: 'complete', evidence: { src: `a11y/${id}.json`, tool: 'test-kit', version: '1.0.0', settingsHash: H1 }, result: { violations: false, checks: 1 } } } }] }));
+  await writeFile(file, JSON.stringify(value));
+  await mkdir(join(dir, 'a11y'));
+  for (const id of ['p1', 'p2']) await writeFile(join(dir, `a11y/${id}.json`), '{}');
+  assert.deepEqual((await refreshStoreViewer({ store: f.store, now: NOW })).unavailable, []);
+  await rename(join(dir, 'a11y'), join(dir, 'real'));
+  await symlink('real', join(dir, 'a11y'));
+  assert.deepEqual((await refreshStoreViewer({ store: f.store, now: NOW })).unavailable, ['rep-1']);
 });
 
 test('a report.json that is a symbolic link, inside the store, is listed without a path (R10.60, R11.31)', async t => {
