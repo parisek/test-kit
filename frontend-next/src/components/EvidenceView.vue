@@ -113,6 +113,8 @@ function onKey(event) {
 	if (!shortcuts.value || event.defaultPrevented || event.target?.closest?.('[role=dialog]')) return;
 	const key = singleKey(event);
 	if (key === 'j' || key === 'k') {
+		// The page still shows the old item until its next route comes: a second quick key would count from there.
+		if (going) return event.preventDefault();
 		const to = key === 'j' ? queue.value.next : queue.value.previous;
 		if (!to) return;
 		event.preventDefault();
