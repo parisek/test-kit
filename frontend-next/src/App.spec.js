@@ -1533,6 +1533,18 @@ describe('Evidence (R10.30, R10.31)', () => {
 		window.history.forward();
 		await settle();
 		expect(focus()).toEqual(['a11y']);
+		// The link of the type in view is the link of the page: the click takes over, but not for a new window.
+		const click = async (selector, more = {}) => { const event = new MouseEvent('click', { bubbles: true, cancelable: true, ...more }); wrapper.find(selector).element.dispatchEvent(event); await settle(); return event; };
+		window.location.hash = `#r-${RUN(1)}/evidence/home/desktop/screenshot`;
+		await settle();
+		await wrapper.find('[data-result=a11y]').trigger('click');
+		await click('[data-mode-link=difference]');
+		expect(focus(), 'an image mode keeps the result').toEqual(['a11y']);
+		await click('[data-mode-link=side-by-side]');
+		await click('[data-tab=screenshot]', { ctrlKey: true });
+		expect(focus(), 'a new window leaves this page alone').toEqual(['a11y']);
+		expect((await click('[data-tab=screenshot]')).defaultPrevented).toBe(true);
+		expect(focus()).toEqual(['screenshot']);
 		wrapper.unmount();
 	});
 	it('says that the run strip needs the store next to an adjacent report.json (R10.60)', async () => {
