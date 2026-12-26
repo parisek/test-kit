@@ -1593,6 +1593,27 @@ describe('Evidence (R10.30, R10.31)', () => {
 		await vi.waitFor(() => expect(wrapper.findAll('[data-cell-history] [data-mark]')).toHaveLength(2));
 		wrapper.unmount();
 	});
+	it('waits with the run strip of a report that only the running walk holds (R10.66)', async () => {
+		const timers = vi.spyOn(window, 'setInterval');
+		const all = store(3), index = all['index.json'];
+		serve({ ...all, 'index.json': { ...index, reports: index.reports.filter((row) => row.id !== RUN(3)) } });
+		const wrapper = await open(`#r-${RUN(1)}/evidence/home/desktop/screenshot`);
+		const marks = () => wrapper.findAll('[data-cell-history] [data-mark]').length;
+		await vi.waitFor(() => expect(marks()).toBe(2));
+		serve(all);
+		const base = fetch, held = [];
+		vi.stubGlobal('fetch', vi.fn((path, options) => (String(path).includes(RUN(3)) && !held.length ? new Promise((done) => { held.push(() => done(base(path, options))); }) : base(path, options))));
+		await timers.mock.calls.find(([, ms]) => ms === 30000)[0]();
+		await vi.waitFor(() => expect(held).toHaveLength(1));
+		expect(marks(), 'the strip of a report of the last walk stays').toBe(2);
+		window.location.hash = `#r-${RUN(3)}/evidence/home/desktop/screenshot`;
+		window.dispatchEvent(new Event('hashchange'));
+		await vi.waitFor(() => expect(wrapper.find('[data-history-loading]').exists()).toBe(true));
+		expect(marks()).toBe(0);
+		held[0]();
+		await vi.waitFor(() => expect(marks()).toBe(3));
+		wrapper.unmount();
+	});
 	it('shows the decision group, the run strip and where the check fails for an unexplained result (R10.33, R10.40, R10.66)', async () => {
 		serve(store(2));
 		const wrapper = await open(`#r-${RUN(1)}/evidence/home/desktop/screenshot`);
