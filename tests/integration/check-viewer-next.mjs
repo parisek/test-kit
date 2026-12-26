@@ -403,6 +403,18 @@ try {
 			await page.keyboard.press('k');
 			await page.waitForFunction((text) => document.querySelector('[data-queue] [data-position]').textContent === text, place);
 		}
+		// R10.26: a result that no link can name lives in the history entry. The tab has the link of the page and still leaves it.
+		const inFocus = () => page.locator('[data-result][aria-current=true], [data-result][aria-pressed=true]').getAttribute('data-result');
+		await page.locator('[data-result=lint]').click();
+		assert.equal(await inFocus(), 'lint');
+		await page.reload();
+		await page.waitForSelector('[data-result=lint][aria-pressed=true]');
+		await page.locator('[data-tab=screenshot]').click();
+		assert.equal(await inFocus(), 'screenshot', 'the tab puts its type in focus again');
+		await page.goBack();
+		assert.equal(await inFocus(), 'lint', 'Back opens the result that was in focus');
+		await page.goForward();
+		assert.equal(await inFocus(), 'screenshot');
 		await page.locator('[data-decisions]').focus();
 		await page.keyboard.press('2');
 		await page.waitForSelector('[data-collected-count]');
