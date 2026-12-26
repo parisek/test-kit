@@ -386,6 +386,13 @@ try {
 		assert.equal(await page.locator('[data-trace=b]').textContent(), 'npx playwright show-trace runs/b/trace.zip');
 		assert.deepEqual(await page.evaluate(() => window.__violations), [], `no CSP violation on the evidence of a comparison file at ${width} px`);
 		await page.close();
+		// R10.28: the image of a step is a link, and a small image keeps a 44 px touch area.
+		const touch = await browser.newPage({ viewport: { width, height: 900 }, hasTouch: true, isMobile: true });
+		await touch.goto(`${url}detail/#evidence/home/desktop/behavior`);
+		await touch.waitForSelector('[data-step-image]');
+		const areas = await touch.locator('[data-step-image]').evaluateAll((links) => links.map((link) => { const box = link.getBoundingClientRect(); return [box.width, box.height]; }));
+		assert.ok(areas.every(([w, h]) => w >= 44 && h >= 44), `each step image has a 44 px touch area, got ${JSON.stringify(areas)}`);
+		await touch.close();
 	}
 	// R10.33, R10.40, R10.66: a result to decide on Evidence, with its run strip, where it fails and the decision group.
 	for (const width of [390, 1440]) {

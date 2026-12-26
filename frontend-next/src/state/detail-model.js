@@ -229,7 +229,7 @@ export function htmlWindow(data, raw) {
 		omitted: from.omittedLines,
 		cut: from.lines.some((line) => line.truncated),
 		// A line of A and a line of B that differ only in white space look the same in the table.
-		spaces: from.lines.some((line) => line.kind === 'removed' && from.lines.some((other) => other.kind === 'added' && other.text !== line.text && plainSpaces(other.text) === plainSpaces(line.text))),
+		spaces: from.lines.some((line) => line.kind === 'removed' && !line.truncated && from.lines.some((other) => other.kind === 'added' && !other.truncated && other.text !== line.text && plainSpaces(other.text) === plainSpaces(line.text))),
 		empty: from.changed ? 'This window shows none of the changed lines.' : 'No changed line.',
 	};
 }
