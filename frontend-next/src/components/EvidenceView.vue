@@ -92,7 +92,8 @@ let waiting = false;
 const focusLine = (always) => nextTick(() => {
 	waiting = false;
 	if (!always && document.activeElement && document.activeElement !== document.body) return;
-	// The page of another report has no line and no title until the report is read. A failed read has its own title, and a run without an item to decide has no line.
+	// The page of another report has no line and no title until the report is read. A failed read has its own
+	// title, and a run without an item to decide has no line.
 	const place = queueLine.value ?? heading.value;
 	waiting = !place;
 	place?.focus();

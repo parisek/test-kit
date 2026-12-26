@@ -1544,7 +1544,7 @@ describe('Evidence (R10.30, R10.31)', () => {
 		// The next index read reads the report again, and the title goes away with the focus.
 		serve(files);
 		await timers.mock.calls.find(([, ms]) => ms === 30000)[0]();
-		await vi.waitFor(() => expect(document.activeElement).toBe(wrapper.find('h1').element));
+		await vi.waitFor(() => expect(document.activeElement).toBe(wrapper.find('[data-queue]').element));
 		expect(wrapper.find('h1').text()).toBe('Home');
 		wrapper.unmount();
 	});
