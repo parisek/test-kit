@@ -42,6 +42,6 @@ describe('Contrast texts (R6.47, R6.48)', () => {
 		const pass = { ...stored.contrast.nodes[0], result: 'pass', ratio: null };
 		const view = contrastView({ status: 'complete', contrast: { version: 1, omitted: 0, nodes: [pass] } });
 		expect(view.undecided).toHaveLength(1);
-		expect(view.sentence).toBe('0 texts below the limit, 1 that axe could not decide, 0 at or above the limit.');
+		expect(view.sentence).toBe('0 texts below the limit, 1 undecided or without a ratio, 0 at or above the limit.');
 	});
 });

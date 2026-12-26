@@ -24,7 +24,7 @@ const state = ref({ status: 'none' });
 const limits = ref({ below: PART, undecided: PART });
 const lists = computed(() => (state.value.view ? [
 	{ id: 'below', title: 'Texts below the limit', rows: state.value.view.below },
-	{ id: 'undecided', title: 'axe could not decide', rows: state.value.view.undecided },
+	{ id: 'undecided', title: 'Undecided or without a ratio', rows: state.value.view.undecided },
 ].filter((list) => list.rows.length) : []));
 let request = 0;
 async function load() {

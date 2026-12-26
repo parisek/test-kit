@@ -53,7 +53,7 @@ export function a11yRules(report, targetId, viewportId) {
 
 /**
  * The contrast texts of the stored result (R6.48), or null when the result holds none. `below` lists the violations, lowest
- * ratio first, `undecided` the texts that axe could not decide, most of them without a ratio: they are never a pass (R10.81).
+ * ratio first, `undecided` the texts that axe could not decide or that have no computed ratio: they are never a pass (R10.81).
  */
 export function contrastView(value) {
 	const contrast = isPlain(value) && value.status === 'complete' ? readContrast(value.contrast) : null;
@@ -65,7 +65,7 @@ export function contrastView(value) {
 		below, undecided, omitted: contrast.omitted,
 		sentence: contrast.nodes.length === 0 ? 'The result lists no text.' : [
 			`${count(below.length, 'text', 'texts')} below the limit`,
-			undecided.length ? `${undecided.length} that axe could not decide` : null,
+			undecided.length ? `${undecided.length} undecided or without a ratio` : null,
 			`${passed} at or above the limit`,
 		].filter(Boolean).join(', ') + '.',
 	};
