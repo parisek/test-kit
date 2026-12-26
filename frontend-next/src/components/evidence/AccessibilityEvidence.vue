@@ -65,6 +65,7 @@ onBeforeUnmount(() => { request += 1; });
 			<ul class="tk-check-rows">
 				<li v-for="group in section.groups" :key="group.key" data-a11y-rule>
 					<span>{{ group.message }}</span>
+					<span v-if="group.place" class="tk-record" data-a11y-place>{{ group.place }}</span>
 					<span v-if="group.check" class="tk-muted" data-a11y-check>{{ group.check }}</span>
 					<span v-if="group.reason" class="tk-muted">{{ group.reason }}</span>
 					<span v-if="group.facts" class="tk-muted">{{ group.facts }}</span>
