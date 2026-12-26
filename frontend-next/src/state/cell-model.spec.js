@@ -79,16 +79,16 @@ describe('Results of a cell (R10.30, R10.40)', () => {
 				schemaVersion: 4, pair: { kind: 'update', aRunId: 'a', bRunId: 'b' }, runs: [{ id: 'a', side: 'local' }, { id: 'b', side: 'stage' }], standing };
 			return tabWord(found, { explained: [{ targetId: 'home', viewportId: 'desktop', artifact: 'screenshot', findings: found.findings }] }, { target: { id: 'home' }, viewportId: 'desktop' }, { id: 'screenshot', cls: 'explained', word: 'explained' });
 		};
-		expect(word([entry])).toBe('1 explained (standing)');
-		expect(word([])).toBe('explained');
+		expect(word([entry])).toEqual({ word: 'explained (standing)', count: '1' });
+		expect(word([])).toEqual({ word: 'explained', count: null });
 	});
 	it('counts on a tab the findings that give its class (DESIGN.md)', () => {
 		const at = { target: { id: 'home' }, viewportId: 'desktop' };
 		const two = { ...report, findings: [finding('x1', 'home', 'desktop', 'html'), finding('x2', 'home', 'desktop', 'html'), finding('x3', 'home', 'mobile', 'html')] };
 		const word = (cls, name = cls) => tabWord(two, { explained: [] }, at, { id: 'html', cls, word: name });
-		expect(word('unexplained')).toBe('2 unexplained');
-		expect(word(null, 'capture failed')).toBe('capture failed · 2 findings');
-		expect(tabWord({ ...two, findings: [] }, { explained: [] }, at, { id: 'html', cls: 'match', word: 'match' })).toBe('match');
+		expect(word('unexplained')).toEqual({ word: 'unexplained', count: '2' });
+		expect(word(null, 'capture failed')).toEqual({ word: 'capture failed', count: '2 findings' });
+		expect(tabWord({ ...two, findings: [] }, { explained: [] }, at, { id: 'html', cls: 'match', word: 'match' })).toEqual({ word: 'match', count: null });
 	});
 	it('gives the neighbours of a result in the list to decide (R10.29)', () => {
 		const list = ['a', 'b'].map((targetId) => ({ targetId, viewportId: 'desktop', artifact: 'screenshot' }));

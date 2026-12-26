@@ -43,7 +43,7 @@ const steps = (n) => `${n} ${n === 1 ? 'step' : 'steps'}`;
 							<a v-if="image(row[side])" :href="image(row[side])" target="_blank" rel="noreferrer" data-step-image><img :src="image(row[side])" :alt="`${side.toUpperCase()} after the step ${row.title}`" loading="lazy"></a>
 							<RecordedFacts :facts="row[side].recorded" />
 						</td>
-						<td :class="{ 'tk-incomplete': !['same', 'different'].includes(row.word) }">{{ row.word }}</td>
+						<td :class="{ 'tk-incomplete': !['same', 'different'].includes(row.word) }">{{ row.word }}<p v-if="row.alike" class="tk-muted" data-step-alike>The short texts are equal. The recorded facts or the stored files hold the difference.</p></td>
 						<td class="tk-record"><span class="tk-kind">A {{ stepTime(row.a.ms) }}</span><span class="tk-kind">B {{ stepTime(row.b.ms) }}</span></td>
 					</tr>
 				</tbody>

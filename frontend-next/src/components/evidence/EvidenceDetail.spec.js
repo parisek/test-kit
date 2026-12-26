@@ -1,10 +1,11 @@
 import { flushPromises, mount } from '@vue/test-utils';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { CHECK_VERSION } from '../../../../src/checks/index.js';
 import EvidenceDetail from './EvidenceDetail.vue';
 
 const SOURCE = 'http://localhost:3000/store/reports/rep2/report.json';
 const index = (more = {}) => ({ state: 'complete', a: { src: 'runs/a/x.json' }, b: { src: 'https://example.com/x.json' }, diff: { src: 'diff/x.json' }, ...more });
-const make = (kind, artifact = index()) => mount(EvidenceDetail, { props: { report: { rules: {} }, targetId: 'home', kind, label: kind, artifact, source: SOURCE, sides: { a: 'local (before)', b: 'local (after)' } } });
+const make = (kind, artifact = index(), report = { rules: {} }) => mount(EvidenceDetail, { props: { report, targetId: 'home', kind, label: kind, artifact, source: SOURCE, sides: { a: 'local (before)', b: 'local (after)' } } });
 const answer = (body) => vi.stubGlobal('fetch', vi.fn(async () => new Response(typeof body === 'string' ? body : JSON.stringify(body))));
 const settle = async (wrapper) => { await vi.waitFor(() => expect(wrapper.find('[data-detail-loading]').exists()).toBe(false)); await flushPromises(); };
 const result = (state, more = {}) => ({ state, ...more });
@@ -92,6 +93,30 @@ describe('EvidenceDetail (R10.30, R10.32)', () => {
 		expect(wrapper.find('[data-steps-sentence]').text()).toBe('2 steps: 1 skipped on both sides, 1 the same on both sides.');
 		expect(wrapper.find('[data-step=dialog]').text()).toContain('No contract marker on this target.');
 		expect(wrapper.find('[data-steps-skipped]').exists()).toBe(true);
+		wrapper.unmount();
+	});
+	it('shows a selected content check without an outcome as missing (R9.10)', async () => {
+		const empty = { schemaVersion: 1, checkVersion: CHECK_VERSION, changed: false, incomplete: false, checks: [], findings: [] };
+		const seen = async (artifact) => {
+			answer(empty);
+			const wrapper = make('content', artifact);
+			await settle(wrapper);
+			const found = ['data-content-missing', 'data-content-none', 'data-content-unknown'].filter((name) => wrapper.find(`[${name}]`).exists());
+			wrapper.unmount();
+			return found;
+		};
+		expect(await seen(index({ scope: { checks: ['lang'] } }))).toEqual(['data-content-missing']);
+		expect(await seen(index({ scope: { checks: [] } }))).toEqual(['data-content-none']);
+		expect(await seen(index())).toEqual(['data-content-unknown']);
+	});
+	it('shows the rules that fired and folds the others (R8.6)', async () => {
+		const hash = `sha256:${'a'.repeat(64)}`;
+		answer({ changed: false, method: 'prefix-suffix-replacement', removedLines: 0, addedLines: 0, displayedLines: 0, omittedLines: 0, lines: [], rawChanged: false, normalization: { policyHash: hash, rawA: hash, rawB: hash, fired: [], scoped: [], diagnostics: [] } });
+		const rule = (text) => ({ text, evidence: 'Seen in both responses.', applies: { artifacts: ['html'], targets: ['home'] } });
+		const wrapper = make('html', index({ diff: { src: 'diff/x.json', firedRuleIds: ['nonce'] } }), { rules: { build: rule('Build ID'), nonce: rule('Nonce') } });
+		await settle(wrapper);
+		expect(wrapper.find('[data-html-fired] [data-rule=nonce]').text()).toContain('Seen in both responses.');
+		expect(wrapper.find('details[data-html-rules]').findAll('[data-rule]').map((el) => el.attributes('data-rule'))).toEqual(['build']);
 		wrapper.unmount();
 	});
 	it('switches the HTML text between the rules and the raw response', async () => {
