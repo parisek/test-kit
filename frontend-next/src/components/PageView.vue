@@ -2,9 +2,10 @@
 // Page (R10.65, R10.66, R10.67, #577): one page target of the last finished run, with the tabs Structure, Tests and
 // History. The facts come from src/report/page.js. `tests --page` shares the component map (R11.32).
 // Report data is untrusted text: only text nodes. Links come from buildRoute.
-import { computed, ref, watch } from 'vue';
+import { computed, watch } from 'vue';
 import { clockTime } from '../state/time.js';
 import { pageView } from '../state/page-model.js';
+import { buildRoute } from '../state/route.js';
 import { unreadNewer } from '../state/tests-model.js';
 import AllowlistRows from './AllowlistRows.vue';
 import RunStrip from './RunStrip.vue';
@@ -18,12 +19,16 @@ const props = defineProps({
 	running: { type: Boolean, default: false },
 	adjacent: { type: Boolean, default: false },
 	error: { type: String, default: null },
+	// The view state of the hash (R10.26). Null is the default.
+	tab: { type: String, default: null },
 });
 // R10.67: an id that the last finished run does not hold opens Tests with a notice.
-const emit = defineEmits(['missing']);
+const emit = defineEmits(['missing', 'query']);
+// R10.65: a change of the tab replaces the hash, so a link and Back open the same view.
+const open = (fields) => emit('query', buildRoute({ screen: 'page', id: props.id, tab: props.tab, ...fields }, { adjacent: props.adjacent }));
 
 const TABS = [['structure', 'Structure'], ['tests', 'Tests'], ['history', 'History']];
-const tab = ref('structure');
+const tab = computed(() => props.tab ?? TABS[0][0]);
 const ready = computed(() => props.history?.status === 'ready');
 const view = computed(() => (ready.value ? pageView(props.history.history, props.id) : null));
 watch(() => view.value?.missing, (missing) => { if (missing) emit('missing', props.id); }, { immediate: true });
@@ -38,8 +43,9 @@ function tabKey(event) {
 	const next = { ArrowRight: at + 1, ArrowLeft: at - 1, Home: 0, End: keys.length - 1 }[event.key];
 	if (next === undefined) return;
 	event.preventDefault();
-	tab.value = keys[(next + keys.length) % keys.length];
-	event.currentTarget.querySelector(`[data-tab=${tab.value}]`)?.focus();
+	const key = keys[(next + keys.length) % keys.length];
+	open({ tab: key });
+	event.currentTarget.querySelector(`[data-tab=${key}]`)?.focus();
 }
 const timeOf = (reportId) => {
 	const at = props.index?.reports.find((row) => row.id === reportId)?.createdAt;
@@ -73,7 +79,7 @@ const STATE_WORD = { 'not-recorded': 'not recorded' };
 			<p class="tk-muted tk-lead" data-last-finished>Results of {{ adjacent ? 'this report' : 'the last finished run' }} (<span class="tk-record" :title="view.generated">{{ clockTime(view.generated) }}</span>): <span class="tk-verdict" :data-status="view.view.status"><span class="tk-dot" aria-hidden="true"></span>{{ view.view.word }}</span><span v-if="view.view.incomplete" class="tk-incomplete" :title="view.view.incomplete"> incomplete</span>.<template v-if="running"> A run is running now: this shows the last finished run.</template></p>
 			<p v-if="history.reportsOmitted" class="tk-notice" role="status" data-omitted>{{ history.reportsOmitted }} older {{ history.reportsOmitted === 1 ? 'report was' : 'reports were' }} not read: the history reads at most 64 MiB of reports.</p>
 			<div class="tk-tabs" role="tablist" aria-label="Page view" data-tabs @keydown="tabKey">
-				<button v-for="[key, label] in TABS" :id="`page-tab-${key}`" :key="key" type="button" role="tab" class="tk-tab" :aria-selected="tab === key ? 'true' : 'false'" aria-controls="page-panel" :tabindex="tab === key ? 0 : -1" :data-tab="key" @click="tab = key">{{ label }}</button>
+				<button v-for="[key, label] in TABS" :id="`page-tab-${key}`" :key="key" type="button" role="tab" class="tk-tab" :aria-selected="tab === key ? 'true' : 'false'" aria-controls="page-panel" :tabindex="tab === key ? 0 : -1" :data-tab="key" @click="open({ tab: key })">{{ label }}</button>
 			</div>
 			<div id="page-panel" role="tabpanel" :aria-labelledby="`page-tab-${tab}`">
 				<template v-if="tab === 'structure'">
