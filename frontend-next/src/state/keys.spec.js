@@ -12,11 +12,13 @@ describe('Single-key shortcuts (R10.29, WCAG 2.1.4)', () => {
 		expect(singleKey({ key: 'Enter', target: div })).toBeNull();
 		expect(singleKey(null)).toBeNull();
 	});
-	it('reads "[" also when the keyboard layout types it with AltGr or Option (R10.72)', () => {
+	it('reads "[" also when the keyboard layout types it with AltGr, Option or Shift (R10.72)', () => {
 		expect(singleKey({ key: '[', target: div, ctrlKey: true, altKey: true }), 'AltGr on Windows').toBe('[');
 		expect(singleKey({ key: '[', target: div, altKey: true }), 'Option on a Mac').toBe('[');
-		for (const mods of [{ ctrlKey: true }, { metaKey: true }, { metaKey: true, altKey: true }, { altKey: true, repeat: true }]) expect(singleKey({ key: '[', target: div, ...mods })).toBeNull();
-		expect(singleKey({ key: 'j', target: div, ctrlKey: true, altKey: true })).toBeNull();
+		expect(singleKey({ key: '[', target: div, altKey: true, shiftKey: true }), 'Shift and Option on a French Mac').toBe('[');
+		expect(singleKey({ key: '[', target: div, shiftKey: true }), 'Shift').toBe('[');
+		for (const mods of [{ ctrlKey: true }, { metaKey: true }, { metaKey: true, altKey: true }, { altKey: true, repeat: true }, { ctrlKey: true, shiftKey: true }, { metaKey: true, shiftKey: true }]) expect(singleKey({ key: '[', target: div, ...mods })).toBeNull();
+		for (const mods of [{ ctrlKey: true, altKey: true }, { altKey: true, shiftKey: true }]) expect(singleKey({ key: 'j', target: div, ...mods })).toBeNull();
 	});
 	it('never reads a key in a form field, a frame or editable text, and reads it on a button or a link (R10.29)', () => {
 		for (const tagName of ['INPUT', 'SELECT', 'TEXTAREA', 'IFRAME']) expect(singleKey({ key: 'j', target: { tagName } })).toBeNull();
