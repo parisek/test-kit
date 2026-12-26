@@ -70,6 +70,8 @@ describe('the step table (R10.32)', () => {
 		// Without a known cause the recorded error is the reason, and the sentence about the page follows it (R10.32).
 		const other = stepRows(behavior([step('menu-1', 'complete')], [step('menu-1', 'failed', { error: 'Error: 3 items, expected 5', failure: { cause: 'other', target: { box: { x: 0, y: 0, width: 9, height: 9 }, top: 'div.bar', inside: false } } })]), 'failed').open[0];
 		expect(other.b).toMatchObject({ text: 'Error: 3 items, expected 5', error: 'At the centre of the element of the step the page had div.bar.' });
+		const none = stepRows(behavior([step('menu-1', 'complete')], [step('menu-1', 'failed', { error: '', failure: { cause: 'other', target: { box: { x: 0, y: 0, width: 9, height: 9 }, top: 'div.bar', inside: false } } })]), 'failed').open[0];
+		expect(none.b).toMatchObject({ text: 'The run recorded no reason.', error: 'At the centre of the element of the step the page had div.bar.' });
 	});
 	it('keeps the whole value and the events of a step', () => {
 		const long = 'x'.repeat(400);

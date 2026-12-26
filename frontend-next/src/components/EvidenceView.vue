@@ -81,7 +81,14 @@ function follow({ key, href }, event) {
 }
 // The link that acted can go away with the last result: the focus then moves to the title, not to the page.
 const heading = ref(null);
-const focusLine = () => nextTick(() => { if (!document.activeElement || document.activeElement === document.body) heading.value?.focus(); });
+let waiting = false;
+const focusLine = () => nextTick(() => {
+	if (document.activeElement && document.activeElement !== document.body) return;
+	// The page of another report has no title until the report is read.
+	waiting = !heading.value;
+	heading.value?.focus();
+});
+watch(() => props.entry?.status, (status) => { if (waiting && status === 'ready') focusLine(); });
 // Every other link of the page to itself, such as the tab in view, the viewport or the header path, opens the result that it
 // opens in a new window. The browser would keep the history entry with its result.
 function onClick(event) {

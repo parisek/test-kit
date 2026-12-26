@@ -1425,7 +1425,7 @@ describe('Evidence (R10.30, R10.31)', () => {
 		return { 'index.json': { ...INDEX, reports: rows.map((id) => ({ ...INDEX.reports[0], id, path: `reports/${id}/report.json` })) }, ...Object.fromEntries(rows.map((id) => [`reports/${id}/report.json`, report])) };
 	};
 	it('keeps the focus in the page when the link that acted goes away (R10.29)', async () => {
-		serve(store(1, (report) => {
+		serve(store(2, (report) => {
 			const about = structuredClone(report.entries[0]);
 			report.entries.push(Object.assign(about, { id: 'about', title: 'About' }));
 			report.findings = ['home', 'about'].map((targetId) => ({ id: `${targetId}-s`, targetId, viewportId: 'desktop', artifact: 'screenshot', message: 'Different.' }));
@@ -1438,6 +1438,12 @@ describe('Evidence (R10.30, R10.31)', () => {
 		expect(wrapper.find('h1').text()).toBe('About');
 		expect(cell.isConnected).toBe(false);
 		expect(document.activeElement).toBe(wrapper.find('h1').element);
+		// The same for a mark of a report that is not read yet.
+		const mark = wrapper.findAll('[data-cell-history] a[data-mark]').find((row) => row.attributes('href')?.startsWith(`#r-${RUN(2)}/`)).element;
+		mark.focus();
+		mark.click();
+		await vi.waitFor(() => expect(document.activeElement).toBe(wrapper.find('h1').element));
+		expect(window.location.hash).toContain(RUN(2));
 		wrapper.unmount();
 	});
 	it('shows the decision group, the run strip and where the check fails for an unexplained result (R10.33, R10.40, R10.66)', async () => {
