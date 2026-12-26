@@ -1524,10 +1524,10 @@ describe('Evidence (R10.30, R10.31)', () => {
 		expect(new Set(seen.slice(0, 3).map((row) => row.join())).size).toBe(3);
 		expect(seen.some((row) => row[1] === 'a11y')).toBe(true);
 		expect(document.activeElement.hasAttribute('data-queue')).toBe(true);
-		expect(wrapper.find('[data-queue-next]').exists(), 'the last item has no next one').toBe(false);
+		expect(wrapper.find('[data-queue-step=next]').exists(), 'the last item has no next one').toBe(false);
 		await press('k');
 		expect(at()[2]).toBe('2 of 3');
-		await wrapper.find('[data-queue-previous]').trigger('click');
+		await wrapper.find('[data-queue-step=previous]').trigger('click');
 		await new Promise((ok) => setTimeout(ok, 20)); await flushPromises();
 		expect(at()[2]).toBe('1 of 3');
 		wrapper.unmount();
@@ -1542,7 +1542,9 @@ describe('Evidence (R10.30, R10.31)', () => {
 		const press = async (key) => { document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true })); await flushPromises(); };
 		const position = () => wrapper.find('[data-position]').text().slice(0, 6);
 		expect(wrapper.find('[data-queue-passed]').text()).toContain('Odd · desktop · Visual');
-		expect(wrapper.find('[data-queue-passed] a').attributes('href')).toBe('#r-rep2');
+		// R10.22: the header path is the only link up to the run.
+		expect(wrapper.find('[data-queue-passed]').text()).toContain('in the path at the top');
+		expect(wrapper.find('[data-queue-passed] a').exists()).toBe(false);
 		const seen = [position()];
 		for (const key of ['j', 'k']) { await press(key); seen.push(position()); }
 		expect(seen).toEqual(['1 of 3', '3 of 3', '1 of 3']);
@@ -1568,10 +1570,19 @@ describe('Evidence (R10.30, R10.31)', () => {
 		const seen = [position()];
 		for (let i = 0; i < 3; i += 1) { await press('j'); seen.push(position()); }
 		expect(seen).toEqual(['1 of 4', '2 of 4', '3 of 4', '4 of 4']);
-		for (let i = 0; i < 3; i += 1) { await press('k'); seen.push(position()); }
+		// The item that no link names exactly is a button: its address opens another result in a new tab.
+		await press('k');
+		seen.push(position());
+		const next = wrapper.find('[data-queue-step=next]'), previous = wrapper.find('[data-queue-step=previous]');
+		expect([next.element.tagName, next.attributes('href'), previous.element.tagName]).toEqual(['BUTTON', undefined, 'A']);
+		await next.trigger('click'); await settle();
+		expect(position()).toBe('4 of 4');
+		expect(document.activeElement.hasAttribute('data-queue')).toBe(true);
+		await press('k');
+		for (let i = 0; i < 2; i += 1) { await press('k'); seen.push(position()); }
 		expect(seen.slice(4)).toEqual(['3 of 4', '2 of 4', '1 of 4']);
 		const quick = () => document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: 'j', bubbles: true, cancelable: true }));
-		quick(); quick(); wrapper.find('[data-queue-next]').element.click();
+		quick(); quick(); wrapper.find('[data-queue-step=next]').element.click();
 		await settle();
 		expect(position(), 'a second key or click before the page moved does not count').toBe('2 of 4');
 		await press('k');
