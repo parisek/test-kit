@@ -7,7 +7,7 @@ import { writeIfAbsent } from '../config/store.js';
 import { boundedRead } from '../server/files.js';
 import { buildPublishIndex } from './index-file.js';
 import { prepareReportEvidence } from './report.js';
-import { plainPath, MAX_REPORT_BYTES } from '../delta/store.js';
+import { plainPath, plainPaths, MAX_REPORT_BYTES } from '../delta/store.js';
 import { relativePath } from '../report/safe.js';
 import { MAX_SIDECAR_BYTES } from '../packs/a11y/contrast.js';
 
@@ -96,9 +96,11 @@ async function copyViewer(fs, store, fresh, written = []) {
 async function contrastProblem(root, report) {
   const indexes = report.entries.flatMap(entry => [entry.artifacts, ...entry.viewports.map(row => row.artifacts)]).map(artifacts => artifacts?.a11y);
   const paths = indexes.map(index => index?.evidence?.src).filter(src => src !== undefined && src !== null);
+  // The sidecars of a report share a few folders, so one pass checks each folder once and each file on its own.
+  const plain = plainPaths(root);
   const fails = async src => {
     if (!relativePath(src)) return true;
-    try { return (await plainPath(root, join(root, src))).size > MAX_SIDECAR_BYTES; } catch { return true; }
+    try { return (await plain(join(root, src))).size > MAX_SIDECAR_BYTES; } catch { return true; }
   };
   for (let at = 0; at < paths.length; at += CHECKS_AT_ONCE) {
     const part = paths.slice(at, at + CHECKS_AT_ONCE);

@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { refreshStoreViewer, VIEWER_FILES } from '../../src/export/store-viewer.js';
 import { ensureStore } from '../../src/workflow/index.js';
+import { plainPath, plainPaths } from '../../src/delta/store.js';
 
 const H1 = 'sha256:' + 'a'.repeat(64);
 const NOW = new Date('2026-10-20T12:00:00.000Z');
@@ -129,6 +130,50 @@ test('the index checks every a11y sidecar of a large report (R10.81)', async t =
   assert.deepEqual((await refreshStoreViewer({ store: f.store, now: NOW })).unavailable, []);
   await rm(join(dir, 'a11y/p129.json'));
   assert.match((await refreshStoreViewer({ store: f.store, now: NOW })).warnings.join('\n'), /\(a11y\/p129\.json\)/);
+});
+
+test('a pass over many files checks each file, and a new pass sees a changed folder (R10.16, R10.81, #646)', async t => {
+  const f = await fixture(t);
+  await mkdir(join(f.store, 'a/b'), { recursive: true });
+  for (const name of ['one', 'two', 'three']) await writeFile(join(f.store, 'a/b', name), name);
+  await symlink('one', join(f.store, 'a/b/link'));
+  const pass = plainPaths(f.store);
+  assert.equal((await pass(join(f.store, 'a/b/one'))).size, 3);
+  // The folder is known now. Each file still gets its own check.
+  await rm(join(f.store, 'a/b/two'));
+  await assert.rejects(pass(join(f.store, 'a/b/two')), /does not exist/);
+  await assert.rejects(pass(join(f.store, 'a/b/link')), /symbolic link/);
+  await assert.rejects(pass(join(f.store, 'a/b')), /not a regular file/);
+  await assert.rejects(pass(join(f.store, 'a/b/one/deeper')), /not a regular file/);
+  // A path outside the root, and the root itself, never pass.
+  await writeFile(join(f.root, 'outside'), 'x');
+  await assert.rejects(pass(join(f.store, '../outside')), /not a regular file/);
+  await assert.rejects(pass(f.store), /not a regular file/);
+  // The folder becomes a link to a folder with the same files: a new pass refuses each file in it.
+  await rename(join(f.store, 'a/b'), join(f.store, 'a/real'));
+  await symlink('real', join(f.store, 'a/b'));
+  const next = plainPaths(f.store);
+  for (const name of ['one', 'three']) await assert.rejects(next(join(f.store, 'a/b', name)), /symbolic link/);
+  await assert.rejects(plainPath(f.store, join(f.store, 'a/b/one')), /symbolic link/);
+  // The root itself is checked, also when it is written with a slash at its end.
+  assert.equal((await plainPath(f.store + '/', join(f.store, 'a/real/one'))).size, 3);
+  await symlink('test-kit', join(f.root, 'alias'));
+  await assert.rejects(plainPath(join(f.root, 'alias'), join(f.root, 'alias/a/real/one')), /symbolic link/);
+});
+
+test('the next refresh finds a sidecar folder that became a symbolic link (R10.81, #646)', async t => {
+  const f = await fixture(t);
+  await f.addReport('rep-1');
+  const dir = join(f.store, 'reports/rep-1'), file = join(dir, 'report.json');
+  const value = JSON.parse(await readFile(file, 'utf8'));
+  value.entries = ['p1', 'p2'].map(id => ({ id, viewports: [{ id: 'mobile', ratio: 0, state: 'complete', artifacts: { a11y: { state: 'complete', evidence: { src: `a11y/${id}.json`, tool: 'test-kit', version: '1.0.0', settingsHash: H1 }, result: { violations: false, checks: 1 } } } }] }));
+  await writeFile(file, JSON.stringify(value));
+  await mkdir(join(dir, 'a11y'));
+  for (const id of ['p1', 'p2']) await writeFile(join(dir, `a11y/${id}.json`), '{}');
+  assert.deepEqual((await refreshStoreViewer({ store: f.store, now: NOW })).unavailable, []);
+  await rename(join(dir, 'a11y'), join(dir, 'real'));
+  await symlink('real', join(dir, 'a11y'));
+  assert.deepEqual((await refreshStoreViewer({ store: f.store, now: NOW })).unavailable, ['rep-1']);
 });
 
 test('a report.json that is a symbolic link, inside the store, is listed without a path (R10.60, R11.31)', async t => {

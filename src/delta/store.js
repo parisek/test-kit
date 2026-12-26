@@ -20,19 +20,36 @@ function inside(base, path) {
 	return Boolean(offset) && offset !== '..' && !offset.startsWith(`..${sep}`) && !isAbsolute(offset);
 }
 
+// One component of a path: no symbolic link, and a folder, or a regular file when `last`. Returns its lstat.
+async function plainEntry(path, last) {
+	let entry;
+	try { entry = await lstat(path); } catch (error) { throw new Error(error?.code === 'ENOENT' ? 'The report file does not exist.' : 'The report file cannot be read.'); }
+	if (entry.isSymbolicLink()) throw new Error('The report path holds a symbolic link.');
+	if (last ? !entry.isFile() : !entry.isDirectory()) throw new Error('The report path is not a regular file.');
+	return entry;
+}
+
 // Checks each component from the root (the root too) to the file with lstat: no symbolic link, folders, then a regular
 // file. Returns the lstat of the file.
 export async function plainPath(root, file) {
-	const paths = [root];
-	let current = root;
-	for (const part of relative(root, file).split(sep)) paths.push(current = join(current, part));
-	let entry;
-	for (const [index, path] of paths.entries()) {
-		try { entry = await lstat(path); } catch (error) { throw new Error(error?.code === 'ENOENT' ? 'The report file does not exist.' : 'The report file cannot be read.'); }
-		if (entry.isSymbolicLink()) throw new Error('The report path holds a symbolic link.');
-		if (index < paths.length - 1 ? !entry.isDirectory() : !entry.isFile()) throw new Error('The report path is not a regular file.');
-	}
-	return entry;
+	return plainPaths(root)(file);
+}
+
+// The check of `plainPath` for many files of one root in one pass. Each file gets its own lstat. A folder that several
+// files share gets one lstat for the pass. Make a new checker for each pass: an answer is never older than its pass.
+export function plainPaths(base) {
+	const root = resolve(base);
+	const folders = new Map();
+	const folder = (path) => {
+		if (!folders.has(path)) folders.set(path, (path === root ? Promise.resolve() : folder(dirname(path))).then(() => plainEntry(path, false)));
+		return folders.get(path);
+	};
+	return async (path) => {
+		const file = resolve(path);
+		if (!inside(root, file)) throw new Error('The report path is not a regular file.');
+		await folder(dirname(file));
+		return plainEntry(file, true);
+	};
 }
 
 // The path of an open file as the kernel resolved it, or null where Node cannot ask for it (macOS, Windows).
