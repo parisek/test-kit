@@ -37,7 +37,15 @@ describe('the checks of the catalog without a finding (R8.6, R8.7, R9.10)', () =
 		const home = entry('home', { lint: lint() });
 		const finding = { id: 'f', targetId: 'home', artifact: 'lint', checkId: 'no-alert' };
 		expect(catalogRows(make([home], { findings: [finding] }), home, 'desktop')).toEqual({ fired: [expect.objectContaining({ id: 'no-alert', title: 'No alert', layer: 'package', word: '1 finding' })], other: [] });
-		expect(words(make([home], { findings: [{ ...finding, viewportId: 'mobile' }] }), home)).toEqual([['no-alert', 'no finding']]);
+		// R8.6: a finding at another viewport still fires the check of the item.
+		const fired = (...viewports) => catalogRows(make([home], { findings: viewports.map((viewportId) => ({ ...finding, viewportId })) }), home, 'desktop').fired.map((row) => row.word);
+		expect(fired('mobile')).toEqual(['1 finding · only at other viewports']);
+		expect(fired('mobile', 'desktop')).toEqual(['2 findings · 1 of them at other viewports']);
+	});
+	it('keeps the whole ID of a check', () => {
+		const ids = ['a', 'b'].map((end) => `${'x'.repeat(127)}${end}`);
+		const home = entry('home', { lint: lint({ scope: { checks: ids } }) });
+		expect(catalogRows(make([home], { checks: Object.fromEntries(ids.map((id) => [id, check('Same')])) }), home, 'desktop').other.map((row) => row.id)).toEqual(ids);
 	});
 	it('shows a check that an override switches off, with its reason and owner, only in its scope (R8.2)', () => {
 		const home = entry('home');
