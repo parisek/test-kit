@@ -122,11 +122,13 @@ test('a program from the standard input can import a gate script', () => {
 });
 
 test('a gate script writes its last line also after a long list of owner paths', (t) => {
-	// On macOS a pipe is asynchronous: process.exit() cut the output there, and the workflow reads the last line.
+	// process.exit() cut the output of a full pipe, and the workflow reads the last line.
 	const dir = mkdtempSync(join(tmpdir(), 'gate-long-'));
 	t.after(() => rmSync(dir, { recursive: true, force: true }));
+	// Git finds this repository by the folder only: a GIT_DIR of the caller must not redirect the commands.
+	const env = { PATH: process.env.PATH, HOME: dir, GIT_CONFIG_NOSYSTEM: '1' };
 	const run = (command, args, input) => {
-		const { status, stdout, stderr } = spawnSync(command, args, { cwd: dir, input, encoding: 'utf8', maxBuffer: 16 * 1024 * 1024 });
+		const { status, stdout, stderr } = spawnSync(command, args, { cwd: dir, env, input, encoding: 'utf8', maxBuffer: 16 * 1024 * 1024 });
 		return { status, stdout, stderr };
 	};
 	const files = Array.from({ length: 10_000 }, (_, i) => `M 100644 inline docs/process/${i}.md\ndata 0\n`).join('');
