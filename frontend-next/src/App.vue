@@ -158,12 +158,14 @@ const HISTORY_SCREENS = ['tests', 'component', 'page', 'layer'];
 const needsHistory = computed(() => HISTORY_SCREENS.includes(state.route.screen) || (state.route.screen === 'live' && state.liveUsable)
 	|| (['report', 'run'].includes(state.route.screen) && Boolean(state.index) && inHistory(state.index, shownReportId.value)));
 const historyKey = computed(() => (state.index ? historyKeyOf(state.index) : null));
+let historyReads = 0;
 watch(() => [needsHistory.value, historyKey.value], async ([needed, key]) => {
 	if (!needed || !state.index || state.adjacent || key === null) return;
 	if (state.history?.key === key) return;
-	dispatch('history-loading', key);
-	const result = await readHistory(state.index, get, historyCache, (history) => dispatch('history-part', { key, history }));
-	dispatch('history-read', { key, history: result.history, reportsOmitted: result.reportsOmitted });
+	const read = ++historyReads;
+	dispatch('history-loading', { key, read });
+	const result = await readHistory(state.index, get, historyCache, (history) => dispatch('history-part', { read, history }));
+	dispatch('history-read', { read, history: result.history, reportsOmitted: result.reportsOmitted });
 }, { immediate: true });
 // R10.60: the report of the site layers: the last finished run, or the adjacent report.json. '' is the adjacent one.
 const layerReport = computed(() => {
@@ -179,6 +181,7 @@ const itemHistory = computed(() => {
 // R10.81, R10.82: the sidecars of a layer, read once for a report, when the person opens the layer or its column.
 // The files that were read stay here, by layer, for a second read of the same report.
 let readSidecars = { reportId: null };
+let layerReads = 0;
 async function readLayer(layer, again = false) {
 	const source = layerReport.value;
 	if (!source || !SIDECAR_LAYERS.includes(layer)) return;
@@ -186,15 +189,16 @@ async function readLayer(layer, again = false) {
 	const last = state.layers?.reportId === reportId ? state.layers[layer] : null;
 	// A layer with a failed read is read again only when the person opens it again (`again`), never on a new index.
 	if (last && !(again && last.status === 'ready' && last.failed)) return;
-	dispatch('layer-loading', { reportId, layer });
+	const read = ++layerReads;
+	dispatch('layer-loading', { reportId, layer, read });
 	// R10.81: a contrast sidecar is read only from a report that the index of the store viewer passed. Nothing checked an
 	// adjacent report.json, so the page asks for none and says that the data is not served.
-	if (state.adjacent && layer === 'contrast') { dispatch('layer-read', { reportId, layer, values: new Map() }); return; }
+	if (state.adjacent && layer === 'contrast') { dispatch('layer-read', { layer, read, values: new Map() }); return; }
 	const base = new URL(reportId === '' ? 'report.json' : `reports/${reportId}/report.json`, window.location.href).href;
 	if (readSidecars.reportId !== reportId) readSidecars = { reportId };
 	const reader = layerReader(sidecarReader(base), readSidecars[layer] ??= new Map());
 	const values = await readLayerSidecars(report, layer, reader.read);
-	dispatch('layer-read', { reportId, layer, values, failed: reader.failed() });
+	dispatch('layer-read', { layer, read, values, failed: reader.failed() });
 }
 // True until the opened layer has its report: the history walk can still run when the person opens the layer.
 let layerOpened = false;

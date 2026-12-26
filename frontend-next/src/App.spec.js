@@ -187,6 +187,28 @@ describe('App frame (R10.22, R10.28)', () => {
 		timers.mockRestore();
 		wrapper.unmount();
 	});
+	it('drops the late steps and the end of a replaced walk with the same reports (R10.60, R10.73)', async () => {
+		const [third, second, first] = ['13', '12', '11'].map((hour) => `2026-12-16T${hour}-00-00-000Z-1-abcdef0`);
+		const listed = (...names) => ({ ...INDEX, reports: names.map((name) => ({ ...INDEX.reports[0], id: name, path: `reports/${name}/report.json` })) });
+		const files = { 'index.json': listed(third, second, first), ...Object.fromEntries([second, first].map((name) => [`reports/${name}/report.json`, V4])) };
+		serveLive(files, LIVE);
+		const base = fetch;
+		const held = [];
+		vi.stubGlobal('fetch', vi.fn((path, options) => (String(path).includes(second) ? new Promise((done) => { held.push(() => done(base(path, options))); }) : base(path, options))));
+		const timers = vi.spyOn(window, 'setInterval');
+		const wrapper = await open('#live');
+		const check = async (...names) => { files['index.json'] = listed(...names); await timers.mock.calls.find(([, ms]) => ms === 30000)[0](); await flushPromises(); };
+		// The first walk cannot read the third report, and waits for the second one. The third one goes away and comes back.
+		await check(second, first);
+		files[`reports/${third}/report.json`] = V4;
+		await check(third, second, first);
+		const seen = () => [wrapper.find('[data-live-comparison] a').attributes('href').includes(third), wrapper.find('[data-live-gaps]').exists()];
+		expect(seen()).toEqual([true, false]);
+		expect(held.length).toBeGreaterThan(1);
+		for (const answer of held.reverse()) { answer(); await flushPromises(); expect(seen()).toEqual([true, false]); }
+		timers.mockRestore();
+		wrapper.unmount();
+	});
 	it('reads no history on the next visit of Live before /live.json answers again (R10.60)', async () => {
 		const [id, next] = ['10', '11'].map((hour) => `2026-12-16T${hour}-00-00-000Z-1-abcdef0`);
 		const listed = (name) => ({ ...INDEX.reports[0], id: name, path: `reports/${name}/report.json` });
@@ -1877,6 +1899,30 @@ describe('Site layers (R10.80 to R10.86)', () => {
 		await timers.mock.calls.find(([, ms]) => ms === 30000)[0]();
 		await settle(wrapper);
 		expect(wrapper.find('[data-by-page]').text()).toContain('lowest ratio 3.3:1');
+		timers.mockRestore();
+		wrapper.unmount();
+	});
+	it('drops a late read of a layer that a newer read replaced (R10.81)', async () => {
+		const NEXT = '2026-12-31T10-00-00-000Z-1-abcdef0';
+		const listed = { ...index, reports: [...index.reports] };
+		serveAll({ 'index.json': listed, [`reports/${ONE}/report.json`]: withContrast(), [`reports/${NEXT}/report.json`]: withContrast() }, { [SRC]: sidecar });
+		const base = fetch;
+		let fail = null;
+		vi.stubGlobal('fetch', vi.fn((path, options) => (fail === null && String(path).endsWith(SRC) ? new Promise((_, reject) => { fail = () => reject(new TypeError('offline')); }) : base(path, options))));
+		const timers = vi.spyOn(window, 'setInterval');
+		const wrapper = await open('#layer/contrast');
+		const check = async () => { await timers.mock.calls.find(([, ms]) => ms === 30000)[0](); await settle(wrapper); };
+		await settle(wrapper);
+		expect(fail).toBeTypeOf('function');
+		listed.reports.unshift({ ...index.reports[0], id: NEXT, path: `reports/${NEXT}/report.json` });
+		await check();
+		listed.reports.shift();
+		await check();
+		expect(wrapper.find('[data-by-page]').text()).toContain('1 node below the limit');
+		fail();
+		await settle(wrapper);
+		expect(wrapper.find('[data-not-read]').exists()).toBe(false);
+		expect(wrapper.find('[data-by-page]').text()).toContain('1 node below the limit');
 		timers.mockRestore();
 		wrapper.unmount();
 	});
