@@ -3,7 +3,7 @@ import { lineWindow } from '../../../src/artifacts/diff.js';
 import { comparisonDetail } from '../../../src/artifacts/schema.js';
 import { compareBehavior } from '../../../src/behavior/compare.js';
 import { compareContentSnapshots } from '../../../src/content/compare.js';
-import { contentRows, factRows, failureText, htmlWindow, ruleRows, stateNote, statusView, stepRows, stepTime, traceCommands } from './detail-model.js';
+import { contentRows, factRows, failureText, htmlWindow, missingChecks, ruleRows, stateNote, statusView, stepRows, stepTime, traceCommands } from './detail-model.js';
 
 const step = (id, state, more = {}) => ({ id, title: id, contract: 'menu', state, ...more });
 const behavior = (a, b, more = {}) => {
@@ -25,10 +25,10 @@ describe('the state of the evidence (R10.27)', () => {
 describe('recorded facts (PRODUCT.md: no raw JSON)', () => {
 	it('names each fact and counts the ones it leaves out', () => {
 		expect(factRows({ finalPath: '/a', list: [{ src: 'x' }, 2], none: [], empty: '', no: null, ok: false }).rows).toEqual([
-			{ name: 'final path', value: '/a' }, { name: 'list 1 src', value: 'x' }, { name: 'list 2', value: '2' }, { name: 'none', value: 'an empty list' }, { name: 'empty', value: 'an empty text' }, { name: 'no', value: 'no value' }, { name: 'ok', value: 'false' }]);
+			{ name: 'finalPath', value: '/a' }, { name: 'list › item 1 › src', value: 'x' }, { name: 'list › item 2', value: '2' }, { name: 'none', value: 'an empty list' }, { name: 'empty', value: 'an empty text' }, { name: 'no', value: 'no value' }, { name: 'ok', value: 'false' }]);
 		expect(factRows(Array.from({ length: 203 }, () => 1))).toMatchObject({ omitted: 3 });
 		const deep = JSON.parse(`${'['.repeat(5000)}1${']'.repeat(5000)}`);
-		expect(factRows(deep).rows).toEqual([{ name: '1 1 1', value: 'nested too deep to show' }]);
+		expect(factRows(deep).rows).toEqual([{ name: 'item 1 › item 1 › item 1', value: 'nested too deep to show' }]);
 		expect(factRows()).toEqual({ rows: [], omitted: 0 });
 		const [row] = contentRows(compareContentSnapshots(page({ lang: 'de' }), page({ lang: 'de' }), { checks: ['lang'], expectedLanguage: 'en' }));
 		expect(row.b.findings[0].facts.rows.map((fact) => fact.value)).toEqual(expect.arrayContaining(['de', 'en']));
@@ -47,7 +47,8 @@ describe('the step table (R10.32)', () => {
 		expect([stepTime(120), stepTime(1540), stepTime(null), stepTime(0)]).toEqual(['120 ms', '1.5 s', 'not recorded', '0 ms']);
 	});
 	it('never shows two different values as the same text', () => {
-		const pairs = [[[], ['x']], [null, []], [[], {}], ['', null], [{ e: null }, { e: [] }], [{ n: 1 }, { n: '1' }], [{ a: '' }, { a: 'an empty text' }], [true, 'true'], [{}, { a: {} }]];
+		const pairs = [[[], ['x']], [null, []], [[], {}], ['', null], [{ e: null }, { e: [] }], [{ n: 1 }, { n: '1' }], [{ a: '' }, { a: 'an empty text' }], [true, 'true'], [{}, { a: {} }],
+			[{ menuOpen: true }, { menu: { open: true } }], [{ 'a › b': 1 }, { a: { b: 1 } }], [{ a: [1] }, { a: { 'item 1': 1 } }], [{ a: 'x; b: y' }, { a: 'x', b: 'y' }], ['true', 'true (text)']];
 		for (const [a, b] of pairs) {
 			const row = stepRows(behavior([step('x', 'complete', { result: a })], [step('x', 'complete', { result: b })]), 'complete').open[0];
 			expect(row.a.text, JSON.stringify([a, b])).not.toBe(row.b.text);
@@ -70,8 +71,10 @@ describe('the step table (R10.32)', () => {
 		const long = 'x'.repeat(400);
 		const { open } = stepRows(behavior([step('menu-1', 'complete', { result: long })], [step('menu-1', 'complete', { result: 'y', evidence: { console: [{ text: 'Boom' }] } })]), 'complete');
 		expect(open[0].a.text).toHaveLength(301);
+		expect(open[0].alike).toBe(false);
+		expect(stepRows(behavior([step('x', 'complete', { result: `${long}a` })], [step('x', 'complete', { result: `${long}b` })]), 'complete').open[0].alike).toBe(true);
 		expect(open[0].a.recorded.rows).toEqual([{ name: 'result', value: long }]);
-		expect(open[0].b.recorded.rows).toEqual([{ name: 'result', value: 'y' }, { name: 'console 1 text', value: 'Boom' }]);
+		expect(open[0].b.recorded.rows).toEqual([{ name: 'result', value: 'y' }, { name: 'console › item 1 › text', value: 'Boom' }]);
 	});
 	it('never says that a missing step is absent, and names the side', () => {
 		const { open } = stepRows(behavior([step('menu-1', 'complete')], []), 'complete');
@@ -111,6 +114,16 @@ describe('content (R7.1)', () => {
 		const cutText = page({ omitted: { headings: 2, images: 0, links: 0, text: false } });
 		const [row] = contentRows(compareContentSnapshots(cutText, cutText, { checks: ['heading-outline'] }));
 		expect(row.b).toMatchObject({ word: 'incomplete', incomplete: true });
+	});
+});
+
+describe('the selected content checks (R9.10)', () => {
+	const data = compareContentSnapshots(page(), page(), { checks: ['heading-outline'] });
+	it('names a selected check without an outcome, and claims nothing without a scope', () => {
+		const report = { checks: { lang: { title: 'Page language' } } };
+		expect(missingChecks(report, { scope: { checks: ['heading-outline', 'lang', 'toString'] } }, data)).toEqual([{ id: 'lang', title: 'Page language' }, { id: 'toString', title: 'toString' }]);
+		expect(missingChecks(report, { scope: { checks: ['heading-outline'] } }, data)).toEqual([]);
+		expect(missingChecks(report, {}, data)).toBe(null);
 	});
 });
 

@@ -60,6 +60,8 @@ const items = computed(() => (report.value ? runItems(report.value) : null));
 const results = computed(() => (item.value?.target ? cellResults(report.value, item.value, items.value, props.route) : { rows: [], start: 0 }));
 const picked = ref(null);
 const result = computed(() => results.value.rows.find((row) => row.key === picked.value) ?? results.value.rows[results.value.start] ?? null);
+// The shown place: its evidence file is read again for another cell or type.
+const placeKey = computed(() => JSON.stringify([props.route.reportId, item.value?.target?.id ?? null, item.value?.viewportId ?? null, item.value?.artifact ?? null]));
 const isInView = (row) => row.artifact === item.value.artifact && row.viewportId === item.value.viewportId;
 // The hash names the result in focus (R10.26). Only a result that no link can name is picked on the page, and every
 // navigation ends that pick, so a link always opens the result that it opens in a new window.
