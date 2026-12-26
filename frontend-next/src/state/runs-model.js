@@ -19,7 +19,7 @@ export function changeText(row, previous) {
 	const parts = [];
 	for (const name of SUMMARY_KEYS) {
 		const delta = row.summary[name] - previous.summary[name];
-		if (delta) parts.push(`${delta > 0 ? '+' : '−'}${Math.abs(delta)} ${name === 'unclassified' ? 'not measured' : name}`);
+		if (delta) parts.push(`${delta > 0 ? '+' : '−'}${Math.abs(delta)} ${name}`);
 	}
 	return parts.length ? parts.join(', ') : 'same counts as the previous run';
 }
@@ -63,16 +63,16 @@ export function unexplainedTrend(rows) {
 }
 
 // The row verdict of 1.x (DESIGN.md "Kept from 1.x"): the worst class above zero, a word with a dot.
-// Not measured ranks above every class except unexplained, the only problem signal. Null when unknown.
+// Unclassified (no class applies, DESIGN.md verdict words) ranks above every class except unexplained, the only problem signal. Null when unknown.
 const ROW_ORDER = ['unexplained', 'unclassified', 'explained', 'oracle', 'match'];
-const WORDS = { unexplained: 'unexplained', unclassified: 'not measured', explained: 'explained', oracle: 'oracle', match: 'match' };
+const WORDS = { unexplained: 'unexplained', unclassified: 'unclassified', explained: 'explained', oracle: 'oracle', match: 'match' };
 export function rowVerdict(summary) {
 	const name = summary ? ROW_ORDER.find((key) => summary[key] > 0) : undefined;
 	return name ? { name, word: WORDS[name] } : null;
 }
 
 // Every count of the summary (R10.25, principle 1) in the count order of 1.x (DESIGN.md "Kept from 1.x"):
-// match, explained, unexplained, then oracle and not measured above zero, then incomplete as a state beside them.
+// match, explained, unexplained, then oracle and unclassified above zero, then incomplete as a state beside them.
 export function countsOf(summary) {
 	if (!summary) return [];
 	const list = ['match', 'explained', 'unexplained'].map((name) => ({ name, word: WORDS[name], value: summary[name] }));
