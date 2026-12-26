@@ -61,7 +61,7 @@ function looseScopes(report, target, scopes) {
 	return [...loose.values()];
 }
 
-const countFindings = (findings) => `${findings.length} ${findings.length === 1 ? 'finding' : 'findings'}`;
+export const countFindings = (findings) => `${findings.length} ${findings.length === 1 ? 'finding' : 'findings'}`;
 // R9.13: the producer stops the findings of a layout artifact at a limit and counts the differences without a finding.
 export function findingsOmitted(target, viewportId, artifact) {
 	const omitted = target && artifact === 'layout' ? artifactIndex(target, viewportId, artifact)?.diff?.findingsOmitted : 0;
