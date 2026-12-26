@@ -17,8 +17,8 @@ const reportOf = (entries, findings) => ({
 const place = (report, route) => resolveItem(report, route);
 
 describe('Results of a cell (R10.30, R10.40)', () => {
-	const report = reportOf([page('home', [cell('desktop', { screenshot: shot(), html: shot(), a11y: a11y() }), cell('mobile', { screenshot: shot(), a11y: a11y() })], { artifacts: { lint: { state: 'complete', scope: { checks: ['tidy'] }, result: { checks: 1 } } } })], [
-		finding('s1', 'home', 'desktop', 'screenshot'), finding('h1', 'home', 'desktop', 'html'), finding('a1', 'home', 'desktop', 'a11y', 'heading'), finding('l1', 'home', null, 'lint', 'tidy'),
+	const report = reportOf([page('home', [cell('desktop', { screenshot: shot(), html: shot(), console: a11y() }), cell('mobile', { screenshot: shot(), console: a11y() })], { artifacts: { lint: { state: 'complete', scope: { checks: ['tidy'] }, result: { checks: 1 } } } })], [
+		finding('s1', 'home', 'desktop', 'screenshot'), finding('h1', 'home', 'desktop', 'html'), finding('a1', 'home', 'desktop', 'console', 'heading'), finding('l1', 'home', null, 'lint', 'tidy'),
 	]);
 	const items = runItems(report);
 	const rows = (route) => {
@@ -26,12 +26,12 @@ describe('Results of a cell (R10.30, R10.40)', () => {
 		return [result.rows.map((row) => `${row.label} ${row.word} ${row.decide}`), result.start];
 	};
 	it('holds the type in view and each result to decide that has no tab', () => {
-		expect(rows({ targetId: 'home', viewportId: 'desktop', artifact: 'screenshot' })).toEqual([['Visual unexplained true', 'Accessibility unexplained true', 'Lint · whole item unexplained true'], 0]);
+		expect(rows({ targetId: 'home', viewportId: 'desktop', artifact: 'screenshot' })).toEqual([['Visual unexplained true', 'Console unexplained true', 'Lint · whole item unexplained true'], 0]);
 		expect(rows({ targetId: 'home', viewportId: 'desktop', artifact: 'html' })[0][0]).toBe('HTML unexplained true');
 	});
 	it('opens the scope of the linked finding, and a result to decide when the link names no type', () => {
 		expect(rows({ targetId: 'home', viewportId: 'desktop', findingId: 'a1' })[1]).toBe(1);
-		expect(rows({ targetId: 'home', viewportId: 'mobile' })).toEqual([['Visual match false', 'Lint · whole item unexplained true', 'Accessibility match false'], 1]);
+		expect(rows({ targetId: 'home', viewportId: 'mobile' })).toEqual([['Visual match false', 'Lint · whole item unexplained true', 'Console match false'], 1]);
 		expect(rows({ targetId: 'home', viewportId: 'mobile', artifact: 'screenshot' })[1], 'a link that names the type opens it').toBe(0);
 	});
 	it('names the state of a type that is not complete, and holds no result for a cell without evidence', () => {
@@ -42,8 +42,8 @@ describe('Results of a cell (R10.30, R10.40)', () => {
 	});
 	it('opens the result that a link names: each item to decide opens itself (R10.26, R10.40)', () => {
 		// The html finding has no index in the cell, and its type has a value in the hash.
-		const loose = reportOf([page('home', [cell('desktop', { screenshot: shot(), a11y: a11y() })], { artifacts: { lint: { state: 'complete', scope: { checks: ['tidy'] }, result: { checks: 1 } } } })], [
-			finding('a1', 'home', 'desktop', 'a11y', 'heading'), finding('h1', 'home', 'desktop', 'html'), finding('l1', 'home', null, 'lint', 'tidy')]);
+		const loose = reportOf([page('home', [cell('desktop', { screenshot: shot(), console: a11y() })], { artifacts: { lint: { state: 'complete', scope: { checks: ['tidy'] }, result: { checks: 1 } } } })], [
+			finding('a1', 'home', 'desktop', 'console', 'heading'), finding('h1', 'home', 'desktop', 'html'), finding('l1', 'home', null, 'lint', 'tidy')]);
 		for (const each of [report, loose]) {
 			const all = runItems(each);
 			for (const item of all.toDecide) {
@@ -54,15 +54,15 @@ describe('Results of a cell (R10.30, R10.40)', () => {
 		}
 	});
 	it('lists a finding at a viewport without a cell (R10.40), and names only a finding that its link selects (R10.14)', () => {
-		const odd = reportOf([page('home', [cell('desktop', { screenshot: shot(), a11y: a11y() }), cell('mobile', { a11y: a11y() })])], [
-			finding('dup', 'home', 'desktop', 'screenshot'), finding('dup', 'home', 'desktop', 'a11y', 'heading'), finding('dup', 'home', 'mobile', 'a11y', 'heading'),
-			finding('t1', 'home', 'tablet', 'content'), finding('t2', 'home', 'tablet', 'a11y', 'heading')]);
+		const odd = reportOf([page('home', [cell('desktop', { screenshot: shot(), console: a11y() }), cell('mobile', { console: a11y() })])], [
+			finding('dup', 'home', 'desktop', 'screenshot'), finding('dup', 'home', 'desktop', 'console', 'heading'), finding('dup', 'home', 'mobile', 'console', 'heading'),
+			finding('t1', 'home', 'tablet', 'content'), finding('t2', 'home', 'tablet', 'console', 'heading')]);
 		const all = runItems(odd);
 		expect(all.toDecide).toHaveLength(5);
 		for (const item of all.toDecide) {
 			const link = parseRoute(evidenceHref(item, 'r1', { report: odd }));
 			const at = place(odd, link);
-			if (item.artifact === 'a11y' && item.viewportId !== 'tablet') {
+			if (item.artifact === 'console' && item.viewportId !== 'tablet') {
 				// The first finding with the ID is the screenshot: the link stays at the viewport of the item.
 				expect([link.findingId ?? null, at.viewportId, at.notices]).toEqual([null, item.viewportId, []]);
 				continue;
@@ -97,11 +97,11 @@ describe('Results of a cell (R10.30, R10.40)', () => {
 		expect(decideQueue(null, null)).toEqual({ index: -1, total: 0, previous: null, next: null });
 	});
 	it('names at most 10 other viewports', () => {
-		const many = { findings: Array.from({ length: 12 }, (_, i) => finding(`f${i}`, 'home', `v${i}`, 'a11y')) };
+		const many = { findings: Array.from({ length: 12 }, (_, i) => finding(`f${i}`, 'home', `v${i}`, 'console')) };
 		expect(checksElsewhere(many, 'home', 'desktop')).toMatchObject({ count: 12, omitted: 2 });
 	});
 	it('names the findings of the check list at other viewports', () => {
-		const more = { ...report, findings: [...report.findings, finding('a2', 'home', 'mobile', 'a11y', 'heading')] };
+		const more = { ...report, findings: [...report.findings, finding('a2', 'home', 'mobile', 'console', 'heading')] };
 		expect(checksElsewhere(more, 'home', 'desktop')).toEqual({ count: 1, viewports: ['mobile'], omitted: 0 });
 		expect(checksElsewhere(report, 'home', 'desktop')).toBeNull();
 	});
@@ -125,9 +125,9 @@ describe('Run strip of a result (R10.66)', () => {
 		expect(strip.note).toBeNull();
 	});
 	it('names the state of an artifact that is not complete, never a class of its findings (R8.12), and links that result', () => {
-		const scan = { targetId: 'home', viewportId: 'desktop', artifact: 'a11y' };
-		const found = [finding('a1', 'home', 'desktop', 'a11y', 'heading')];
-		const failed = reportOf([page('home', [cell('desktop', { a11y: a11y('failed') })])], found);
+		const scan = { targetId: 'home', viewportId: 'desktop', artifact: 'console' };
+		const found = [finding('a1', 'home', 'desktop', 'console', 'heading')];
+		const failed = reportOf([page('home', [cell('desktop', { console: a11y('failed') })])], found);
 		const loose = reportOf([page('home', [cell('desktop', { screenshot: shot() })])], found);
 		const strip = cellStrip([{ reportId: 'r2', report: loose }, { reportId: 'r1', report: failed }], 'r2', loose, scan);
 		expect(strip.marks.map((mark) => mark.word)).toEqual(['capture failed', 'not in this run']);
@@ -147,11 +147,11 @@ describe('Run strip of a result (R10.66)', () => {
 
 describe('Where a check fails (R10.33)', () => {
 	const report = reportOf([
-		page('about', [cell('desktop', { a11y: a11y() }), cell('mobile', { a11y: a11y('failed') })]),
-		page('blog', [cell('desktop', { a11y: a11y() }), cell('mobile', { a11y: a11y() })]),
-		page('home', [cell('desktop', { a11y: a11y() })]),
-		page('judged', [cell('desktop', { a11y: a11y() })], { judge: 'oracle' }),
-	], [finding('b1', 'blog', 'desktop', 'a11y', 'heading'), finding('b2', 'blog', 'mobile', 'a11y', 'heading'), finding('h1', 'home', 'desktop', 'a11y', 'heading'), finding('h2', 'home', 'desktop', 'a11y', 'heading')]);
+		page('about', [cell('desktop', { console: a11y() }), cell('mobile', { console: a11y('failed') })]),
+		page('blog', [cell('desktop', { console: a11y() }), cell('mobile', { console: a11y() })]),
+		page('home', [cell('desktop', { console: a11y() })]),
+		page('judged', [cell('desktop', { console: a11y() })], { judge: 'oracle' }),
+	], [finding('b1', 'blog', 'desktop', 'console', 'heading'), finding('b2', 'blog', 'mobile', 'console', 'heading'), finding('h1', 'home', 'desktop', 'console', 'heading'), finding('h2', 'home', 'desktop', 'console', 'heading')]);
 	it('lists each open check of a result once', () => {
 		expect(openChecks(report, { findings: report.findings.slice(2) })).toEqual([{ check: 'heading', name: 'Heading outline', findings: 2 }]);
 	});
@@ -171,12 +171,12 @@ describe('Where a check fails (R10.33)', () => {
 		expect(order('elsewhere')).toEqual(['blog', 'home', 'about', 'judged']);
 	});
 	it('counts a failure outside the measured cells, as Exceptions does (R10.44 rule 2)', () => {
-		const failed = reportOf([page('home', [cell('desktop', { a11y: a11y('failed') })])], [finding('a1', 'home', 'desktop', 'a11y', 'heading')]);
+		const failed = reportOf([page('home', [cell('desktop', { console: a11y('failed') })])], [finding('a1', 'home', 'desktop', 'console', 'heading')]);
 		expect(whereView(failed, 'heading', { targetId: 'home', reportId: 'r1', toDecide: runItems(failed).toDecide }).outside).toBe(1);
 		expect(whereView(report, 'heading', { targetId: 'home', reportId: 'r1', toDecide: runItems(report).toDecide }).outside).toBe(0);
 	});
 	it('calls an oracle cell that ran no check "unclassified" (R11.6)', () => {
-		const none = reportOf([page('home', [cell('desktop', { a11y: { ...a11y(), result: { checks: 0 } } })], { judge: 'oracle' })], []);
+		const none = reportOf([page('home', [cell('desktop', { console: { ...a11y(), result: { checks: 0 } } })], { judge: 'oracle' })], []);
 		expect(whereView(none, 'heading', { targetId: 'home', reportId: 'r1' }).rows[0].cells[0].word).toBe('unclassified');
 	});
 	it('holds one column for a check of the whole item', () => {

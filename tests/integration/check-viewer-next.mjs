@@ -392,6 +392,15 @@ try {
 		});
 		assert.ok(area.width >= 44 && area.height >= 44, `the mark of the shown report has a 44 px touch area, got ${JSON.stringify(area)}`);
 		await touch.close();
+		// R10.30, R6.48: the Accessibility tab with its contrast texts from the store.
+		await page.locator('[data-tab=a11y]').click();
+		await page.waitForSelector('[data-contrast-list=below] [data-ratio-scale]');
+		assert.match(await page.locator('[data-contrast-sentence]').textContent(), /^1 text below the limit, 1 without a computed ratio/);
+		const wide = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+		assert.ok(wide <= 0, `no horizontal page scroll on the Accessibility tab at ${width} px, got ${wide}`);
+		if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/evidence-a11y-${width}.png`, fullPage: true });
+		await page.locator('[data-tab=screenshot]').click();
+		await page.waitForSelector('[data-evidence=screenshot]');
 		// R10.29: j and k move between the items to decide, and the focus moves with them.
 		const place = await page.locator('[data-queue] [data-position]').textContent();
 		if (await page.locator('[data-queue-next]').count()) {

@@ -1294,7 +1294,7 @@ describe('Evidence (R10.30, R10.31)', () => {
 		expect(wrapper.find('[data-checks-note]').text()).toBe('Only the checks set up in the config run. Nothing runs by default.');
 		expect(wrapper.find('[data-caption]').text()).toMatch(/^A = local \(before\) · B = local \(after\) · /);
 		expect(wrapper.find('[data-later]').text()).toContain('Not built yet on this screen');
-		expect(wrapper.find('[data-later]').text(), 'principle 9: the unbuilt parts of the check list are named').toContain('Accessibility and Design tabs');
+		expect(wrapper.find('[data-later]').text(), 'principle 9: the unbuilt parts of the check list are named').toContain('the Design tab');
 		expect(wrapper.find('[data-tab=content]').attributes('href')).toBe('#r-rep2/evidence/home/desktop/content');
 		const images = wrapper.findAll('[data-evidence=screenshot] img');
 		expect(images).toHaveLength(2);
@@ -1447,6 +1447,34 @@ describe('Evidence (R10.30, R10.31)', () => {
 		expect(wrapper.find('[data-position] .sr-only').text()).toContain('Home, desktop');
 		wrapper.unmount();
 	});
+	it('shows the accessibility findings and the contrast texts in their own tab (R10.30, R6.48)', async () => {
+		const src = 'runs/b/a11y/home/desktop.json';
+		const report = structuredClone(V4);
+		report.entries[0].viewports[0].artifacts.a11y = { state: 'complete', evidence: { src, tool: 'axe-core', version: '4.12.1', settingsHash: `sha256:${'a'.repeat(64)}` }, result: { violations: true, checks: 1 } };
+		report.checks.axe = { basis: 'absolute', layer: 'package', title: 'Axe' };
+		report.findings.push({ id: 'axe-1', targetId: 'home', viewportId: 'desktop', artifact: 'a11y', checkId: 'axe', runId: report.pair.bRunId, message: 'color-contrast: <b>Low</b>', evidence: { ruleId: 'color-contrast', impact: 'serious', selector: 'p.note', html: '<p class="note">', nodeCount: 1 } });
+		const node = (result, ratio, selector) => ({ result, selector, ratio, expected: 4.5, foreground: '#777777', background: '#ffffff', fontSizePx: 16, fontWeight: 'normal' });
+		const stored = JSON.stringify({ status: 'complete', contrast: { version: 1, omitted: 2, nodes: [node('violation', 2.1, 'p.note'), node('incomplete', null, 'p.image'), node('pass', 7, 'p.ok')] } });
+		serve({ 'index.json': INDEX, 'reports/rep2/report.json': report });
+		const plain = globalThis.fetch;
+		vi.stubGlobal('fetch', vi.fn(async (path, options) => (String(path).endsWith(src) ? new Response(stored) : plain(path, options))));
+		const wrapper = await open('#r-rep2/evidence/home/desktop//axe-1');
+		await vi.waitFor(() => expect(wrapper.find('[data-contrast-sentence]').exists()).toBe(true));
+		expect(wrapper.find('[data-tab=a11y]').attributes('aria-current')).toBe('true');
+		expect(wrapper.find('[data-tab=a11y]').attributes('href')).toBe('#r-rep2/evidence/home/desktop/a11y');
+		expect(wrapper.findAll('[data-path] a').at(-1).text()).toBe('home · desktop · Accessibility');
+		expect(wrapper.find('[data-a11y-rule]').text()).toContain('color-contrast: <b>Low</b>');
+		expect(wrapper.find('[data-check-finding]').exists(), 'the tab shows it, so Checks does not repeat it').toBe(false);
+		expect(wrapper.find('[data-contrast-sentence]').text()).toBe('1 text below the limit, 1 without a computed ratio, 1 at or above the limit.');
+		expect(wrapper.find('[data-contrast-list=below]').text()).toContain('ratio 2.1:1 · limit 4.5:1 · #777777 on #ffffff · 16 px normal');
+		expect(wrapper.find('[data-contrast-omitted]').text()).toContain('2 more texts are');
+		wrapper.unmount();
+		serve({ 'report.json': report });
+		const adjacent = await open('#evidence/home/desktop/a11y');
+		expect(adjacent.find('[data-contrast-not-served]').exists(), 'only the store viewer checks this file (R10.81)').toBe(true);
+		expect(fetch.mock.calls.some(([path]) => String(path).includes(src))).toBe(false);
+		adjacent.unmount();
+	});
 	it('shows the results of the absolute checks and the checks without a finding (R9.9, R8.7)', async () => {
 		const report = structuredClone(V4);
 		report.entries[0].artifacts = { ...report.entries[0].artifacts, lint: { state: 'complete', evidence: { src: 'runs/b/lint.json', tool: 'test-kit', version: '1', settingsHash: `sha256:${'a'.repeat(64)}` }, scope: { checks: ['no-alert'] }, result: { checks: 1, violations: false } } };
@@ -1526,12 +1554,12 @@ describe('Evidence (R10.30, R10.31)', () => {
 		serve(store(1, (report) => {
 			// The content result has no finding here, so it needs no decision.
 			report.findings = report.findings.filter((finding) => finding.artifact !== 'content');
-			report.findings.push({ id: 'home-a11y', targetId: 'home', viewportId: 'desktop', artifact: 'a11y', checkId: 'heading-outline', runId: report.runs[1].id, layer: 'package', severity: 'warning', message: 'No label' });
+			report.findings.push({ id: 'home-console', targetId: 'home', viewportId: 'desktop', artifact: 'console', checkId: 'heading-outline', runId: report.runs[1].id, layer: 'package', severity: 'warning', message: 'No label' });
 		}));
 		const wrapper = await open(`#r-${RUN(1)}/evidence/home/desktop/screenshot`);
 		expect(wrapper.findAll('[data-result][aria-pressed=true]').map((el) => el.attributes('data-result'))).toEqual(['screenshot']);
-		await wrapper.find('[data-result=a11y]').trigger('click');
-		expect(wrapper.find('[data-decide-item]').text()).toContain('Accessibility');
+		await wrapper.find('[data-result=console]').trigger('click');
+		expect(wrapper.find('[data-decide-item]').text()).toContain('Console');
 		expect(wrapper.find('[data-where-sentence]').text()).toContain('heading-outline');
 		expect(wrapper.find('[data-no-tab-note]').exists()).toBe(true);
 		const go = async (hash) => {
@@ -1541,12 +1569,12 @@ describe('Evidence (R10.30, R10.31)', () => {
 		};
 		// Another image mode of the same place never moves the decision to another result (R10.29).
 		await go(`#r-${RUN(1)}/evidence/home/desktop/screenshot?mode=difference`);
-		expect(wrapper.find('[data-decide-item]').text()).toContain('Accessibility');
-		await go(`#r-${RUN(1)}/evidence/home/desktop//home-a11y`);
-		expect(wrapper.find('[data-decide-item]').text()).toContain('Accessibility');
+		expect(wrapper.find('[data-decide-item]').text()).toContain('Console');
+		await go(`#r-${RUN(1)}/evidence/home/desktop//home-console`);
+		expect(wrapper.find('[data-decide-item]').text()).toContain('Console');
 		expect(wrapper.find('[data-notice]').exists()).toBe(false);
 		await go(`#r-${RUN(1)}/evidence/home/desktop/screenshot?mode=slider`);
-		expect(wrapper.find('[data-decide-item]').text()).toContain('Accessibility');
+		expect(wrapper.find('[data-decide-item]').text()).toContain('Console');
 		await wrapper.find('[data-tab=screenshot]').trigger('click');
 		await go(`#r-${RUN(1)}/evidence/home/desktop/screenshot`);
 		expect(wrapper.find('[data-decide-item]').text()).toContain('Visual');

@@ -103,6 +103,11 @@ describe('Evidence model (R10.30)', () => {
 		const withCheck = { ...report, findings: [...report.findings, { id: 'a11y-1', targetId: 'home', viewportId: 'desktop', artifact: 'a11y' }] };
 		expect(resolveItem(withCheck, { targetId: 'home', viewportId: 'desktop', artifact: null, findingId: 'a11y-1' })).toMatchObject({ artifact: 'screenshot', notice: null });
 		expect(resolveItem(withCheck, { targetId: 'home', viewportId: 'desktop', artifact: 'content', findingId: 'a11y-1' })).toMatchObject({ artifact: 'content', notice: 'findingCheck' });
+		// R10.26: the finding opens its tab when the cell has one, from the old link without a type too.
+		const tabbed = structuredClone(withCheck);
+		tabbed.entries[0].viewports.find((row) => row.id === 'desktop').artifacts.a11y = { state: 'complete' };
+		expect(resolveItem(tabbed, { targetId: 'home', viewportId: 'desktop', artifact: null, findingId: 'a11y-1' })).toMatchObject({ artifact: 'a11y', notice: null });
+		expect([checkList(withCheck, 'home', 'desktop').length, checkList(tabbed, 'home', 'desktop').length], 'a finding shows in its tab, else under Checks').toEqual([1, 0]);
 		// R10.14: an omitted item takes the first valid value, the worst item first.
 		expect(resolveItem(report, { targetId: null })).toMatchObject({ missing: false, target: { id: 'home' }, notice: null });
 	});
