@@ -2,7 +2,10 @@ import { describe, expect, it } from 'vitest';
 import { cellResults, cellStrip, decideQueue, openChecks, tabWord, whereView } from './cell-model.js';
 import { evidenceHref, runItems } from './decide-model.js';
 import { itemKey } from './exceptions-model.js';
+import { typeCell } from '../../../src/report/atlas.js';
+import { evidenceHref as componentHref } from './component-model.js';
 import { parseRoute } from './route.js';
+import { cellHref } from './tests-model.js';
 import { checkRow, checksElsewhere, resolveItem } from './evidence-model.js';
 
 const shot = (state = 'complete') => ({ state, scope: { checks: [] }, diff: {} });
@@ -95,6 +98,21 @@ describe('Results of a cell (R10.30, R10.40)', () => {
 		expect(decideQueue({ toDecide: list }, list[0])).toEqual({ index: 0, total: 2, previous: null, next: list[1] });
 		expect(decideQueue({ toDecide: list }, { ...list[0], targetId: 'other' })).toEqual({ index: -1, total: 2, previous: null, next: list[0] });
 		expect(decideQueue(null, null)).toEqual({ index: -1, total: 0, previous: null, next: null });
+	});
+	it('puts the accessibility result in focus from each screen that links it (R10.26, R10.63)', () => {
+		const both = reportOf([page('home', [cell('desktop', { screenshot: shot(), a11y: a11y() })])], [finding('a1', 'home', 'desktop', 'a11y', 'heading')]);
+		const all = runItems(both);
+		const links = [
+			evidenceHref(all.toDecide[0], 'r1', { report: both }),
+			cellHref('r1', both, both.entries[0], 'a11y', typeCell(both, both.entries[0], 'a11y')),
+			componentHref('r1', both.entries[0], 'a11y'),
+			'#r-r1/evidence/home/desktop//a1',
+		];
+		for (const href of links) {
+			const link = parseRoute(href);
+			const { rows, start } = cellResults(both, place(both, link), all, link);
+			expect([href, rows[start].label, rows[start].decide]).toEqual([href, 'Accessibility', true]);
+		}
 	});
 	it('names at most 10 other viewports', () => {
 		const many = { findings: Array.from({ length: 12 }, (_, i) => finding(`f${i}`, 'home', `v${i}`, 'console')) };

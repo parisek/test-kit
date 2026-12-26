@@ -16,6 +16,14 @@ describe('Accessibility findings (R10.30, R9.9)', () => {
 		expect(review[1].message).toContain('2 frames were not checked');
 		expect(rules.flatMap((row) => row.nodes).length + review.length).toBe(findings.length);
 	});
+	it('calls a finding of an oracle target "oracle" (R11.6), and names the class of each element of a mixed rule', () => {
+		const judged = { ...report, entries: [{ ...report.entries[0], judge: 'oracle' }] };
+		expect(new Set(Object.values(a11yRules(judged, 'home', 'desktop')).flat().map((row) => `${row.status} ${row.word}`))).toEqual(new Set(['oracle oracle']));
+		const print = `sha256:${'a'.repeat(64)}`;
+		const mixed = { ...report, allowlist: [{ checkId: 'axe', targetId: 'home', fingerprint: print, status: 'active' }], findings: findings.map((row, i) => (i === 0 ? { ...row, evidenceFingerprint: print } : { ...row, evidenceFingerprint: undefined })) };
+		const [first] = a11yRules(mixed, 'home', 'desktop').rules;
+		expect([first.word, first.mixed, first.nodes.map((row) => row.explained)]).toEqual(['1 unexplained, 1 explained', true, [true, false]]);
+	});
 	it('takes no finding of another viewport, and reads a finding without evidence', () => {
 		expect(a11yRules(report, 'home', 'mobile')).toEqual({ rules: [], review: [] });
 		const bare = { ...report, findings: [{ id: 'x', targetId: 'home', viewportId: 'desktop', artifact: 'a11y', checkId: 'axe', evidence: 'text' }] };
@@ -33,7 +41,7 @@ describe('Contrast texts (R6.47, R6.48)', () => {
 		for (const value of [null, {}, { status: 'complete' }, { status: 'failed', contrast: stored.contrast }, { status: 'complete', contrast: { version: 2 } }]) expect(contrastView(value)).toBeNull();
 		const pass = { ...stored.contrast.nodes[0], result: 'pass', ratio: null };
 		const view = contrastView({ status: 'complete', contrast: { version: 1, omitted: 0, nodes: [pass] } });
-		expect(view.uncomputed).toHaveLength(1);
-		expect(view.sentence).toBe('0 texts below the limit, 1 without a computed ratio, 0 at or above the limit.');
+		expect(view.undecided).toHaveLength(1);
+		expect(view.sentence).toBe('0 texts below the limit, 1 that axe could not decide, 0 at or above the limit.');
 	});
 });

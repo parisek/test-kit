@@ -16,13 +16,15 @@ const sections = computed(() => [
 	{ id: 'rules', title: 'Rules that failed', groups: groups.value.rules },
 	{ id: 'review', title: 'Needs a look', note: 'axe could not decide these, or did not check a part of the page. They are never a pass.', groups: groups.value.review },
 ].filter((section) => section.groups.length));
+// A finding without a viewport shows under Checks, so this part does not deny it.
+const elsewhere = computed(() => props.report.findings.some((row) => row.targetId === props.targetId && row.viewportId == null && row.artifact === 'a11y'));
 const src = computed(() => (typeof props.artifact?.evidence?.src === 'string' ? props.artifact.evidence.src : null));
 
 const state = ref({ status: 'none' });
-const limits = ref({ below: PART, uncomputed: PART });
+const limits = ref({ below: PART, undecided: PART });
 const lists = computed(() => (state.value.view ? [
 	{ id: 'below', title: 'Texts below the limit', rows: state.value.view.below },
-	{ id: 'uncomputed', title: 'axe could not compute the ratio', rows: state.value.view.uncomputed },
+	{ id: 'undecided', title: 'axe could not decide', rows: state.value.view.undecided },
 ].filter((list) => list.rows.length) : []));
 let request = 0;
 async function load() {
@@ -46,7 +48,7 @@ onBeforeUnmount(() => { request += 1; });
 <template>
 	<section class="tk-detail" aria-label="Accessibility evidence" data-detail="a11y">
 		<p v-if="note" class="tk-notice" role="status" data-detail-state>{{ note }}</p>
-		<p v-else-if="!sections.length" data-a11y-none>{{ artifact.result?.violations === false ? 'The checks that ran found no violation. Automatic checks find only a part of the problems of a page.' : 'The report lists no finding of these checks. It does not say that the page has no violation.' }}</p>
+		<p v-else-if="!sections.length" data-a11y-none>{{ elsewhere ? 'The findings of these checks name no viewport. They are under Checks.' : artifact.result?.violations === false ? 'The checks that ran found no violation. Automatic checks find only a part of the problems of a page.' : 'The report lists no finding of these checks. It does not say that the page has no violation.' }}</p>
 		<section v-for="section in sections" :key="section.id" class="tk-detail-part" :data-a11y="section.id">
 			<h2>{{ section.title }}</h2>
 			<p v-if="section.note" class="tk-muted">{{ section.note }}</p>
@@ -58,7 +60,7 @@ onBeforeUnmount(() => { request += 1; });
 					<details v-if="group.nodes.length" class="tk-folded">
 						<summary>Elements<span class="sr-only"> of {{ group.rule ?? group.message }}</span>: {{ group.nodes.length }}<template v-if="group.elements > group.nodes.length"> of {{ group.elements }}</template></summary>
 						<ul class="tk-lines">
-							<li v-for="(node, i) in group.nodes" :key="i"><span v-if="node.selector" class="tk-record">{{ node.selector }}</span><pre v-if="node.html" class="tk-pre" tabindex="0" role="region" :aria-label="`HTML of element ${i + 1}`">{{ node.html }}</pre></li>
+							<li v-for="(node, i) in group.nodes" :key="i"><span v-if="group.mixed" class="tk-verdict" :data-status="node.explained ? 'explained' : 'unexplained'"><span class="tk-dot" aria-hidden="true"></span>{{ node.explained ? 'explained · allowlist entry' : 'unexplained' }}</span> <span v-if="node.selector" class="tk-record">{{ node.selector }}</span><pre v-if="node.html" class="tk-pre" tabindex="0" role="region" :aria-label="`HTML of element ${i + 1}`">{{ node.html }}</pre></li>
 						</ul>
 						<p v-if="group.help" class="tk-muted">About the rule: <span class="tk-record">{{ group.help }}</span></p>
 					</details>
@@ -70,7 +72,7 @@ onBeforeUnmount(() => { request += 1; });
 			<p v-if="state.status === 'not-served'" class="tk-muted" data-contrast-not-served>The contrast data is not served in this view. Open the store viewer.</p>
 			<p v-else-if="state.status === 'loading'" class="tk-muted" role="status" data-detail-loading>Reading the contrast data.</p>
 			<div v-else-if="state.status === 'error'" class="tk-notice" role="status" data-detail-error>
-				<p>The stored result cannot be read: it is missing, too large or not valid. This is not a verdict.</p>
+				<p>The stored result cannot be read: it is missing, too large or not valid. A published history does not serve it, the store viewer does. This is not a verdict.</p>
 				<button type="button" class="tk-filter tk-button" data-detail-retry @click="load">Read it again</button>
 			</div>
 			<p v-else-if="!state.view" class="tk-muted" data-contrast-none>The stored result records no contrast data. This is not a pass.</p>
@@ -79,7 +81,7 @@ onBeforeUnmount(() => { request += 1; });
 				<p v-if="state.view.omitted" class="tk-muted" data-contrast-omitted>{{ state.view.omitted }} more {{ state.view.omitted === 1 ? 'text is' : 'texts are' }} not in the stored result.</p>
 				<template v-for="list in lists" :key="list.id">
 					<h3>{{ list.title }}</h3>
-					<p v-if="list.id === 'uncomputed'" class="tk-muted">These texts are never a pass. Look at each one.</p>
+					<p v-if="list.id === 'undecided'" class="tk-muted">These texts are never a pass. Look at each one.</p>
 					<ul class="tk-check-rows" :data-contrast-list="list.id">
 						<li v-for="(node, i) in list.rows.slice(0, limits[list.id])" :key="i"><RatioScale v-if="node.ratio !== null" :ratio="node.ratio" :limit="node.expected" /><span>{{ contrastText(node) }}</span><span class="tk-record tk-muted">{{ node.selector }}</span></li>
 					</ul>

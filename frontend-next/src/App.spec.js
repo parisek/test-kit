@@ -1465,7 +1465,7 @@ describe('Evidence (R10.30, R10.31)', () => {
 		expect(wrapper.findAll('[data-path] a').at(-1).text()).toBe('home · desktop · Accessibility');
 		expect(wrapper.find('[data-a11y-rule]').text()).toContain('color-contrast: <b>Low</b>');
 		expect(wrapper.find('[data-check-finding]').exists(), 'the tab shows it, so Checks does not repeat it').toBe(false);
-		expect(wrapper.find('[data-contrast-sentence]').text()).toBe('1 text below the limit, 1 without a computed ratio, 1 at or above the limit.');
+		expect(wrapper.find('[data-contrast-sentence]').text()).toBe('1 text below the limit, 1 that axe could not decide, 1 at or above the limit.');
 		expect(wrapper.find('[data-contrast-list=below]').text()).toContain('ratio 2.1:1 · limit 4.5:1 · #777777 on #ffffff · 16 px normal');
 		expect(wrapper.find('[data-contrast-omitted]').text()).toContain('2 more texts are');
 		wrapper.unmount();
@@ -1857,13 +1857,13 @@ describe('Site layers (R10.80 to R10.86)', () => {
 		const wrapper = await open('#layer/contrast');
 		await settle(wrapper);
 		expect(wrapper.find('[data-screen=layer] h1').text()).toBe('Contrast');
-		expect(wrapper.find('[data-page-row=home]').attributes('href')).toBe(`#r-${ONE}/evidence/home/desktop`);
+		expect(wrapper.find('[data-page-row=home]').attributes('href')).toBe(`#r-${ONE}/evidence/home/desktop/a11y`);
 		expect(wrapper.find('[data-by-page]').text()).toContain('1 node below the limit, lowest ratio 2.1:1');
 		expect(wrapper.find('[data-by-cause] [data-cause]').text()).toBe('#777777 on #ffffff');
 		expect(wrapper.find('[data-ratio]').text()).toBe('lowest ratio 2.1:1, limit 4.5:1');
 		expect(wrapper.find('[data-uncomputed]').text()).toContain('<i>b</i>');
 		expect(wrapper.find('[data-uncomputed] i').exists()).toBe(false);
-		expect(wrapper.find('a[data-uncomputed-row]').attributes('href')).toBe(`#r-${ONE}/evidence/home/desktop`);
+		expect(wrapper.find('a[data-uncomputed-row]').attributes('href')).toBe(`#r-${ONE}/evidence/home/desktop/a11y`);
 		expect(wrapper.find('[data-folded]').exists()).toBe(false);
 		expect(wrapper.findAll('[data-path] a').map((part) => part.text())).toEqual(['Tests', 'Contrast']);
 		expect(wrapper.find('nav a[aria-current=page]').text()).toBe('Tests');

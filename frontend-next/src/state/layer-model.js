@@ -9,9 +9,9 @@ import { buildRoute } from './route.js';
 export const LAYER_LABEL = { contrast: 'Contrast', speed: 'Speed', readability: 'Machine readability', health: 'Site health' };
 // R10.81, R10.82: these layers read sidecars, so the atlas reads them only when the person asks (R10.85).
 export const SIDECAR_LAYERS = ['contrast', 'speed'];
-// The artifact of the Evidence link of a row. The other layers have no value in the hash of R10.14, so their link has an
+// The artifact of the Evidence link of a row. The other layers have no value in the hash (R10.26), so their link has an
 // empty artifact segment and the check list of R10.30 shows the findings.
-const HASH_ARTIFACT = { speed: 'lighthouse', readability: 'content' };
+const HASH_ARTIFACT = { contrast: 'a11y', speed: 'lighthouse', readability: 'content' };
 const METRIC_LABEL = {
 	lcp_ms: 'Largest Contentful Paint (LCP)', fcp_ms: 'First Contentful Paint (FCP)', tbt_ms: 'Total Blocking Time (TBT)',
 	cls: 'Cumulative Layout Shift (CLS)', speed_index_ms: 'Speed Index', [WEIGHT_METRIC]: 'Total byte weight',

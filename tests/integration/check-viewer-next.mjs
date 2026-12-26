@@ -395,7 +395,7 @@ try {
 		// R10.30, R6.48: the Accessibility tab with its contrast texts from the store.
 		await page.locator('[data-tab=a11y]').click();
 		await page.waitForSelector('[data-contrast-list=below] [data-ratio-scale]');
-		assert.match(await page.locator('[data-contrast-sentence]').textContent(), /^1 text below the limit, 1 without a computed ratio/);
+		assert.match(await page.locator('[data-contrast-sentence]').textContent(), /^1 text below the limit, 1 that axe could not decide/);
 		const wide = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
 		assert.ok(wide <= 0, `no horizontal page scroll on the Accessibility tab at ${width} px, got ${wide}`);
 		if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/evidence-a11y-${width}.png`, fullPage: true });

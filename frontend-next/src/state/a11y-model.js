@@ -1,6 +1,7 @@
 // Pure model of the accessibility evidence (R10.30, R6.47, R6.48, R9.9, R4.4): the findings of the axe check grouped by rule,
 // and the contrast texts of the stored result. Report and sidecar data is untrusted: the view shows every value as text.
 import { findingIsExplained } from '../../../src/report/classify.js';
+import { targetOf } from './evidence-model.js';
 import { isPlain } from '../../../src/report/catalog.js';
 import { readContrast } from '../../../src/packs/a11y/contrast.js';
 
@@ -17,6 +18,8 @@ const findingsOf = (report, targetId, viewportId) => report.findings.filter((row
  */
 export function a11yRules(report, targetId, viewportId) {
 	const groups = new Map();
+	// A target that a named oracle judges has the class oracle, never explained or unexplained (R11.6).
+	const oracle = targetOf(report, targetId)?.judge === 'oracle';
 	for (const finding of findingsOf(report, targetId, viewportId)) {
 		const evidence = isPlain(finding.evidence) ? finding.evidence : {};
 		const rule = cut(evidence.ruleId, 100);
@@ -29,37 +32,40 @@ export function a11yRules(report, targetId, viewportId) {
 		}
 		const group = groups.get(key);
 		group.findings += 1;
-		if (findingIsExplained(report, finding)) group.explained += 1;
+		const explained = findingIsExplained(report, finding);
+		if (explained) group.explained += 1;
 		for (const node of Array.isArray(evidence.nodes) ? evidence.nodes : [evidence]) {
 			const selector = cut(node?.selector, 300);
 			const html = cut(node?.html, 300);
-			if (selector || html) group.nodes.push({ selector, html });
+			if (selector || html) group.nodes.push({ selector, html, explained });
 		}
 	}
 	const all = [...groups.values()].map((group) => ({
 		...group,
 		facts: [group.impact ? `impact ${group.impact}` : null, group.elements === null ? null : count(group.elements, 'element', 'elements')].filter(Boolean).join(' · '),
-		status: group.explained === group.findings ? 'explained' : 'unexplained',
-		word: group.explained === group.findings ? 'explained · allowlist entry' : group.explained ? `${group.findings - group.explained} unexplained, ${group.explained} explained` : 'unexplained',
+		// Only a rule with both classes names the class of each element.
+		mixed: !oracle && group.explained > 0 && group.explained < group.findings,
+		status: oracle ? 'oracle' : group.explained === group.findings ? 'explained' : 'unexplained',
+		word: oracle ? 'oracle' : group.explained === group.findings ? 'explained · allowlist entry' : group.explained ? `${group.findings - group.explained} unexplained, ${group.explained} explained` : 'unexplained',
 	}));
 	return { rules: all.filter((group) => !group.review), review: all.filter((group) => group.review) };
 }
 
 /**
  * The contrast texts of the stored result (R6.48), or null when the result holds none. `below` lists the violations, lowest
- * ratio first, `uncomputed` the texts whose ratio axe could not compute: they are never a pass (R10.81).
+ * ratio first, `undecided` the texts that axe could not decide, most of them without a ratio: they are never a pass (R10.81).
  */
 export function contrastView(value) {
 	const contrast = isPlain(value) && value.status === 'complete' ? readContrast(value.contrast) : null;
 	if (!contrast) return null;
-	const uncomputed = contrast.nodes.filter((node) => node.result === 'incomplete' || node.ratio === null);
+	const undecided = contrast.nodes.filter((node) => node.result === 'incomplete' || node.ratio === null);
 	const below = contrast.nodes.filter((node) => node.result === 'violation' && node.ratio !== null);
-	const passed = contrast.nodes.length - uncomputed.length - below.length;
+	const passed = contrast.nodes.length - undecided.length - below.length;
 	return {
-		below, uncomputed, omitted: contrast.omitted,
+		below, undecided, omitted: contrast.omitted,
 		sentence: contrast.nodes.length === 0 ? 'The result lists no text.' : [
 			`${count(below.length, 'text', 'texts')} below the limit`,
-			uncomputed.length ? `${uncomputed.length} without a computed ratio` : null,
+			undecided.length ? `${undecided.length} that axe could not decide` : null,
 			`${passed} at or above the limit`,
 		].filter(Boolean).join(', ') + '.',
 	};
