@@ -1,6 +1,7 @@
 import { mount } from '@vue/test-utils';
 import { describe, expect, it } from 'vitest';
 import PageView from './PageView.vue';
+import { parseRoute } from '../state/route.js';
 
 const ID = '2026-12-18T10-00-02-000Z-1-abcdef0';
 const HASH = `sha256:${'a'.repeat(64)}`;
@@ -17,7 +18,9 @@ function show({ components = { a: null, b: null }, content, findings = [], allow
 		findings, causes: [], checks, ...(allowlist ? { allowlist } : {}), ...(overrides ? { overrides } : {}),
 	});
 	const history = durations.map((ms, i) => ({ reportId: ID.replace('10-00-02', `10-00-0${9 - i}`), report: reportOf(ms) }));
-	return mount(PageView, { props: { index: { reports: [{ id: ID, createdAt: '2026-12-18T10:00:02.000Z' }] }, history: { status: 'ready', history, reportsOmitted: 0 }, id: 'home' } });
+	// The App writes the hash and gives the tab back (R10.26).
+	const view = mount(PageView, { props: { onQuery: (hash) => { const { tab } = parseRoute(hash); view.setProps({ tab }); }, index: { reports: [{ id: ID, createdAt: '2026-12-18T10:00:02.000Z' }] }, history: { status: 'ready', history, reportsOmitted: 0 }, id: 'home' } });
+	return view;
 }
 const tests = async (options) => {
 	const view = show(options);

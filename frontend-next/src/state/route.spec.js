@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { NAV_OF, NOTICES, buildRoute, parseRoute } from './route.js';
+import { SORTS } from './component-model.js';
+import { COMPONENT_SORTS, ITEM_TABS, NAV_OF, NOTICES, buildRoute, parseRoute } from './route.js';
 
 const pick = (r) => Object.fromEntries(Object.entries(r).filter(([, v]) => v !== null));
 
@@ -60,7 +61,7 @@ describe('parseRoute: store viewer (R10.26)', () => {
 		expect(parseRoute('#runs?x=javascript:alert(1)')).toMatchObject({ screen: 'runs', notice: NOTICES.url });
 		expect(parseRoute('#run/run-1?x=a:b')).toMatchObject({ screen: 'run', runId: 'run-1', notice: NOTICES.url });
 		expect(parseRoute('#tests?%E0%A4%A')).toMatchObject({ screen: 'tests', notice: NOTICES.unreadable });
-		expect(parseRoute('#page/home?x=1')).toMatchObject({ screen: 'page', id: 'home', notice: null });
+		expect(parseRoute('#page/home?x=1')).toMatchObject({ screen: 'page', id: 'home', notice: NOTICES.query });
 	});
 	it('never takes a URL from the hash', () => {
 		expect(parseRoute('#javascript:alert(1)')).toMatchObject({ screen: 'runs', notice: NOTICES.unknown });
@@ -125,6 +126,37 @@ describe('#layer (R10.85, R10.67)', () => {
 		expect(buildRoute({ screen: 'layer', id: 'fonts' })).toBe(null);
 		expect(buildRoute({ screen: 'layer', id: 'speed', page: 'https://x' })).toBe(null);
 		expect(buildRoute({ screen: 'layer', id: 'speed', page: '' })).toBe(null);
+	});
+});
+
+describe('the view state of Component and Page (R10.64, R10.65)', () => {
+	const adjacent = { adjacent: true };
+	it('round-trips each tab and sort, and leaves the default out', () => {
+		for (const [screen, tabs] of Object.entries(ITEM_TABS)) for (const options of [undefined, adjacent]) for (const tab of tabs) {
+			const hash = tab === tabs[0] ? `#${screen}/card` : `#${screen}/card?tab=${tab}`;
+			expect(buildRoute({ screen, id: 'card', tab }, options)).toBe(hash);
+			expect(pick(parseRoute(`#${screen}/card?tab=${tab}`, options)), tab).toEqual(tab === tabs[0] ? { screen, id: 'card' } : { screen, id: 'card', tab });
+		}
+		expect(COMPONENT_SORTS).toEqual(SORTS.map(([key]) => key));
+		expect(pick(parseRoute('#component/%40a?sort=unstable&tab=tests'))).toEqual({ screen: 'component', id: '@a', tab: 'tests', sort: 'unstable' });
+		expect(buildRoute(parseRoute('#component/%40a?sort=unstable&tab=tests'))).toBe('#component/%40a?tab=tests&sort=unstable');
+	});
+	it('drops a part that fails its rule, with a notice, and keeps the item and the rest', () => {
+		for (const [query, notice] of [['tab=structure', NOTICES.tab], ['tab=constructor', NOTICES.tab], ['sort=name', NOTICES.sort], ['sort=', NOTICES.sort], ['mode=blink', NOTICES.query], ['__proto__=x', NOTICES.query], ['x=https%3A%2F%2Fx', NOTICES.url], ['x=%E0%A4%A', NOTICES.unreadable]]) {
+			expect(pick(parseRoute(`#component/card?tab=where&${query}`)), query).toEqual({ screen: 'component', id: 'card', tab: 'where', notice });
+		}
+		// A key that comes twice: the last valid value counts, and the notice is true in both orders.
+		for (const query of ['tab=where&tab=structure', 'tab=structure&tab=where']) expect(pick(parseRoute(`#component/card?${query}`)), query).toEqual({ screen: 'component', id: 'card', tab: 'where', notice: NOTICES.tab });
+		for (const query of ['sort=unstable&sort=x', 'sort=x&sort=unstable']) expect(pick(parseRoute(`#component/card?${query}`)), query).toEqual({ screen: 'component', id: 'card', sort: 'unstable', notice: NOTICES.sort });
+		expect([NOTICES.tab, NOTICES.sort]).toEqual(['The link names an unknown tab. It is not used.', 'The link names an unknown sort. It is not used.']);
+		expect(pick(parseRoute('#page/home?tab='))).toEqual({ screen: 'page', id: 'home', notice: NOTICES.tab });
+		expect(pick(parseRoute('#page/home?tab=tests&sort=unstable'))).toEqual({ screen: 'page', id: 'home', tab: 'tests', notice: NOTICES.query });
+		expect(pick(parseRoute('#component/card?tab=tests&sort=unstable', adjacent))).toEqual({ screen: 'component', id: 'card', tab: 'tests', notice: NOTICES.query });
+	});
+	it('builds no link for an unknown tab or sort', () => {
+		expect(buildRoute({ screen: 'component', id: 'card', tab: 'history' })).toBe(null);
+		expect(buildRoute({ screen: 'component', id: 'card', sort: 'name' })).toBe(null);
+		expect(buildRoute({ screen: 'page', id: 'https://x', tab: 'tests' })).toBe(null);
 	});
 });
 
