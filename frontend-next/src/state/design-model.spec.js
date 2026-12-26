@@ -22,8 +22,8 @@ const report = { schemaVersion: 4, entries: [{ id: 'home', viewports: [{ id: 'de
 describe('Parts of the Design tab (R10.35, R6.15)', () => {
 	it('names the parts and the differences of the real comparison in words', () => {
 		const view = partsView(data, report, 'home', 'desktop');
-		expect(view.sentence).toBe('4 parts: 2 differ, 1 missing on a side, 1 match.');
-		expect(view.parts.map((row) => `${row.id} ${row.word}`)).toEqual(['hero differs', 'card differs', 'foot missing on a side', 'nav match']);
+		expect(view.sentence).toBe('4 parts: 2 differ, 1 missing, 1 match.');
+		expect(view.parts.map((row) => `${row.id} ${row.word}`)).toEqual(['hero differs', 'card differs', 'foot missing', 'nav match']);
 		expect(view.rows.map((row) => [row.part, row.property, row.a, row.b, row.word])).toEqual([
 			['hero', 'width', '100 px', '120 px (--hero)', 'unexplained'], ['hero', 'padding right', '16 px', '24 px', 'unexplained'], ['hero', 'border color', 'none', '#ff0000', 'unexplained'],
 			['card', 'number of elements', '2', '1', 'unexplained'], ['foot', 'part', 'present', 'absent', 'unexplained'],
@@ -36,6 +36,19 @@ describe('Parts of the Design tab (R10.35, R6.15)', () => {
 	it('says when a difference has no finding, and keeps the class of an oracle target (R11.6)', () => {
 		expect(partsView(data, { ...report, findings: [] }, 'home', 'desktop').rows[0]).toMatchObject({ status: 'none', word: 'no finding in the report' });
 		expect(partsView(data, { ...report, entries: [{ ...report.entries[0], judge: 'oracle' }] }, 'home', 'desktop').rows[0].word).toBe('oracle');
+	});
+	it('loses no finding, lets the unexplained one decide, and names a decision (R9.14)', () => {
+		const [first, second] = findings;
+		const loose = { ...first, id: 'loose', part: undefined, property: undefined, message: 'Loose.' };
+		const gone = { ...first, id: 'gone', part: 'other', message: 'Gone.' };
+		const HASH = `sha256:${'a'.repeat(64)}`;
+		const decided = { ...first, designFingerprint: HASH, decision: { decision: 'report-only', status: 'active' } };
+		const more = { ...report, pair: { aRunId: 'a', bRunId: 'b' }, decisions: [{ targetId: 'home', viewportId: 'desktop', part: first.part, property: first.property, decision: 'report-only', status: 'active', fingerprint: HASH }],
+			findings: [decided, { ...second, decision: { decision: 'implement', status: 'active' } }, loose, gone] };
+		const view = partsView(data, more, 'home', 'desktop');
+		expect(view.rows.slice(0, 3).map((row) => row.word)).toEqual(['explained · decision: report-only', 'unexplained · decision: implement', 'no finding in the report']);
+		expect(view.others.map((row) => [row.message, row.word])).toEqual([['Loose.', 'unexplained'], ['Gone.', 'unexplained']]);
+		expect(partsView(data, { ...more, findings: [decided, { ...first, id: 'twin' }] }, 'home', 'desktop').rows[0].status).toBe('unexplained');
 	});
 	it('reads the design side from the stored run (R8.15), and never from another value', () => {
 		const run = (id, side, settings) => ({ id, side, settings });

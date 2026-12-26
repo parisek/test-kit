@@ -2,8 +2,9 @@
 // The input is the value that `validateLayoutComparison` accepted and the findings of the report. Report data is untrusted:
 // the view shows every value as text.
 import { LENGTH } from '../../../src/layout/compare.js';
+import { isPlain } from '../../../src/report/catalog.js';
 import { findingIsExplained, findingsFor } from '../../../src/report/classify.js';
-import { targetOf } from './evidence-model.js';
+import { checkRow, targetOf } from './evidence-model.js';
 
 const SIDES = ['top', 'right', 'bottom', 'left'];
 const NAMES = {
@@ -19,28 +20,34 @@ export function propertyName(property) {
 }
 const valueText = (property, value, token) => `${value === null ? 'none' : LENGTH.has(property) && typeof value === 'number' ? `${value} px` : value === '' ? 'an empty text' : String(value)}${token ? ` (${token})` : ''}`;
 
-const PART_WORDS = { differs: 'differs', missing: 'missing on a side', match: 'match' };
+const PART_WORDS = { differs: 'differs', missing: 'missing', match: 'match' };
 const PART_ORDER = ['differs', 'missing', 'match'];
+// R9.14: `implement` labels a difference and never explains it. A stale decision was made for another design value.
+const decisionText = (finding) => (isPlain(finding.decision) && ['implement', 'report-only'].includes(finding.decision.decision) ? `${finding.decision.status === 'stale' ? 'stale decision' : 'decision'}: ${finding.decision.decision}` : null);
 const key = (row) => JSON.stringify([row.part, row.property]);
 const count = (n, one, many) => `${n} ${n === 1 ? one : many}`;
 
 /**
- * The parts and the differences of one cell: `{ sentence, parts, rows, omitted }`. A difference has the class of its finding
- * (R9.14); the report holds at most 100 findings of a cell, so a difference can have none, and the row says so.
+ * The parts and the differences of one cell: `{ sentence, parts, rows, others, omitted }`. A difference has the class of its
+ * findings (R9.14), and one that is not explained decides. The report holds at most 100 findings of a cell, so a difference
+ * can have none, and the row says so. `others` holds the findings that name no listed difference, so none disappears.
  */
 export function partsView(data, report, targetId, viewportId) {
 	const oracle = targetOf(report, targetId)?.judge === 'oracle';
 	const findings = new Map();
-	for (const finding of findingsFor(report, targetId, { viewportId, artifact: 'layout' })) if (!findings.has(key(finding))) findings.set(key(finding), finding);
+	for (const finding of findingsFor(report, targetId, { viewportId, artifact: 'layout' })) findings.set(key(finding), [...(findings.get(key(finding)) ?? []), finding]);
 	const rows = data.differences.map((item) => {
-		const finding = findings.get(key(item));
-		const status = !finding ? 'none' : oracle ? 'oracle' : findingIsExplained(report, finding) ? 'explained' : 'unexplained';
-		return { part: item.part, property: propertyName(item.property), a: valueText(item.property, item.a, item.tokenA), b: valueText(item.property, item.b, item.tokenB), status, word: finding ? status : 'no finding in the report' };
+		const own = findings.get(key(item)) ?? [];
+		const status = !own.length ? 'none' : oracle ? 'oracle' : own.every((finding) => findingIsExplained(report, finding)) ? 'explained' : 'unexplained';
+		const decided = own.map(decisionText).find(Boolean);
+		return { part: item.part, property: propertyName(item.property), a: valueText(item.property, item.a, item.tokenA), b: valueText(item.property, item.b, item.tokenB), status, word: own.length ? `${status}${decided ? ` · ${decided}` : ''}` : 'no finding in the report' };
 	});
+	const listed = new Set(data.differences.map(key));
+	const others = [...findings].filter(([id]) => !listed.has(id)).flatMap(([, own]) => own).map((finding, i) => checkRow(report, finding, i));
 	const { parts: total, match, differs, missing } = data.counts;
 	return {
-		sentence: total === 0 ? 'The comparison holds no part.' : `${count(total, 'part', 'parts')}: ${[[differs, 'differ'], [missing, 'missing on a side'], [match, 'match']].filter(([n]) => n).map(([n, word]) => `${n} ${n === 1 && word === 'differ' ? 'differs' : word}`).join(', ')}.`,
+		sentence: total === 0 ? 'The comparison holds no part.' : `${count(total, 'part', 'parts')}: ${[[differs, 'differ'], [missing, 'missing'], [match, 'match']].filter(([n]) => n).map(([n, word]) => `${n} ${n === 1 && word === 'differ' ? 'differs' : word}`).join(', ')}.`,
 		parts: data.parts.map((part) => ({ id: part.id, state: part.state, word: PART_WORDS[part.state] })).sort((x, y) => PART_ORDER.indexOf(x.state) - PART_ORDER.indexOf(y.state)),
-		rows, omitted: data.differencesOmitted,
+		rows, others, omitted: data.differencesOmitted,
 	};
 }

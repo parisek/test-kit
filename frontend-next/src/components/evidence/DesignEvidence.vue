@@ -30,7 +30,7 @@ const named = computed(() => Object.fromEntries(['a', 'b'].map((side) => [side, 
 		<section v-if="layout" class="tk-detail-part" aria-labelledby="tk-parts-title" data-design-parts>
 			<h2 id="tk-parts-title">Parts</h2>
 			<label class="tk-toggle"><input v-model="parts" type="checkbox" data-show-parts> Show parts</label>
-			<EvidenceDetail v-if="parts" :report="report" :target-id="targetId" :viewport-id="viewportId" kind="layout" label="Design" :artifact="layout" :source="source" :sides="named" />
+			<EvidenceDetail v-if="parts" :report="report" :target-id="targetId" :viewport-id="viewportId" kind="layout" label="Layout parts" :artifact="layout" :source="source" :sides="named" />
 		</section>
 		<p v-else class="tk-muted" data-design-no-parts>This run compared no layout parts of this item. The config names the parts, and a design side of files or Figma has images only.</p>
 	</section>

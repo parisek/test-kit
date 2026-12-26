@@ -34,5 +34,11 @@ const shown = computed(() => view.value.rows.slice(0, limit.value));
 	</div>
 	<div v-if="view.rows.length > limit" class="tk-filters"><button type="button" class="tk-filter tk-button" data-parts-more @click="limit += PART">Show {{ Math.min(PART, view.rows.length - limit) }} more</button></div>
 	<p v-if="view.rows.length > PART" class="tk-muted" role="status">Showing {{ shown.length }} of {{ view.rows.length }}.</p>
+	<template v-if="view.others.length">
+		<p class="tk-muted">{{ view.others.length === 1 ? 'This finding names' : 'These findings name' }} no difference of the table.</p>
+		<ul class="tk-check-rows" data-parts-others>
+			<li v-for="finding in view.others" :key="finding.key"><span>{{ finding.message }}</span><span class="tk-verdict" :data-status="finding.status"><span class="tk-dot" aria-hidden="true"></span>{{ finding.word }}</span></li>
+		</ul>
+	</template>
 	<p v-if="view.omitted" class="tk-muted" data-parts-omitted>{{ view.omitted }} more {{ view.omitted === 1 ? 'difference is' : 'differences are' }} not in the stored comparison: it is at its size limit.</p>
 </template>

@@ -190,7 +190,7 @@ const scrolled = (id) => {
 		</figure>
 
 		<figure v-else-if="view === 'overlay'" class="tk-shot" data-side="overlay">
-			<figcaption data-overlay-legend>Below: {{ label('a') }} · above it, at {{ strength }} % strength: {{ label('b') }}. Where both agree you see one image, and a line that shows twice is a difference.</figcaption>
+			<figcaption data-overlay-legend>Below: {{ label('a') }} · above it, at {{ strength }} % strength: {{ label('b') }}.<template v-if="strength > 0 && strength < 100"> A line that shows twice sits at another place in A and B.</template><template v-else> Only {{ strength === 0 ? 'A' : 'B' }} shows where both have an image.</template></figcaption>
 			<div class="tk-slider" data-overlay-strength><label :for="splitId">Strength of B</label> <input :id="splitId" v-model.number="strength" type="range" min="0" max="100" step="1" :aria-valuetext="`B at ${strength} %`"> <span class="tk-record" aria-hidden="true">B {{ strength }} %</span></div>
 			<div class="tk-frame" role="region" tabindex="0" aria-label="Overlay, scrollable">
 				<div class="tk-stage" :style="{ width: widthOf('overlay'), aspectRatio: `${canvas.width} / ${canvas.height}` }">
