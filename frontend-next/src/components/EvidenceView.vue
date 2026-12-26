@@ -122,7 +122,7 @@ function goTo(to, event = null) {
 		pick(itemKey(to));
 		return focusLine(!event);
 	}
-	going = { key: itemKey(to), toLine: !event };
+	going = { key: itemKey(to), href, toLine: !event };
 	if (!event) window.location.hash = href;
 }
 // The tab of the type in view puts it in focus again. Its link can be the link of the page: then the browser keeps the history
