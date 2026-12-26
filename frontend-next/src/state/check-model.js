@@ -3,12 +3,16 @@
 // artifact lists it in `scope.checks` (R9.10). Report data is untrusted: the view shows every value as text.
 import { ABSOLUTE_ARTIFACTS, findingLayer, isPlain } from '../../../src/report/catalog.js';
 import { artifactIndex } from '../../../src/report/classify.js';
+import { noneRan } from '../../../src/report/page.js';
 import { STATE_WORDS } from './evidence-model.js';
 import { typeLabel } from './decide-model.js';
 
-const WORST = ['failed', 'incompatible', 'missing'];
+// A complete result that executed no check proves nothing (R8.7), as in `artifactClass`.
+const NOT_RUN = 'not-run';
+const WORST = ['failed', 'incompatible', 'missing', NOT_RUN];
+const stateOf = ({ kind, index }) => (index.state === 'complete' && noneRan(kind, index) ? NOT_RUN : index.state);
 const cap = (value, max) => (value.length > max ? `${value.slice(0, max)}…` : value);
-const stateWord = (state) => STATE_WORDS[state] ?? 'unknown state';
+const stateWord = (state) => (state === NOT_RUN ? 'without an executed check' : STATE_WORDS[state]) ?? 'unknown state';
 
 // The artifacts of the item or of a cell that say which checks they select (R9.10), of any kind: { kind, index }.
 const selections = (cell) => Object.entries(cell.artifacts ?? {}).filter(([, index]) => Array.isArray(index?.scope?.checks)).map(([kind, index]) => ({ kind, index }));
@@ -38,12 +42,12 @@ export function absoluteLines(target, viewportId = null) {
 	return indexesOf(target, viewportId).map(({ kind, where, index }) => {
 		const { checks, violations } = isPlain(index.result) ? index.result : {};
 		const ran = Number.isSafeInteger(checks) ? `${checks} ${checks === 1 ? 'check' : 'checks'} ran` : null;
-		const complete = index.state === 'complete';
+		const complete = stateOf({ kind, index }) === 'complete';
 		return {
 			key: `${kind} ${where ?? ''}`,
 			label: `${typeLabel(kind)} · ${where ?? 'whole item'}`,
 			// Only a complete result says that nothing was found (R8.7).
-			text: [complete ? null : stateWord(index.state), ran, complete && typeof violations === 'boolean' ? (violations ? 'violations found' : 'no violation found') : null].filter(Boolean).join(' · '),
+			text: [complete ? null : stateWord(stateOf({ kind, index })), ran, complete && typeof violations === 'boolean' ? (violations ? 'violations found' : 'no violation found') : null].filter(Boolean).join(' · '),
 			incomplete: !complete,
 			diagnostic: typeof index.diagnostic === 'string' ? cap(index.diagnostic, 2000) : null,
 		};
@@ -93,18 +97,23 @@ export function catalogRows(report, target, viewportId = null) {
 		// An override changes what a result means, never whether it is there: a failed or missing one still shows (R8.13).
 		const selected = here.filter(selects), selectedAway = others.filter(selects);
 		const scoped = selected.filter(inForce), elsewhereOn = selectedAway.filter(inForce);
-		const worst = (list) => WORST.find((state) => list.some(({ index }) => index.state === state));
+		const worst = (list) => WORST.find((state) => list.some((item) => stateOf(item) === state));
 		const bad = worst(selected);
 		// The findings count for the whole item, so an incomplete result at another viewport shows here too (R8.7).
 		const badAway = worst(selectedAway);
+		// With every viewport in view: the viewports without any result of the kinds that select this check. A capture that
+		// failed before its checks leaves none (R8.7).
+		const cellKinds = all ? target.viewports.flatMap(selections).filter(selects).map(({ kind }) => kind) : [];
+		const absent = cellKinds.length ? target.viewports.filter((cell) => !cellKinds.some((kind) => cell.artifacts?.[kind])).map((cell) => cell.id) : [];
 		const word = [
 			count ? `${count} ${count === 1 ? 'finding' : 'findings'}` : null,
 			away ? (away === count ? 'only at other viewports' : `${away} of them at other viewports`) : null,
 			whole ? 'switched off' : off.length ? `switched off for ${off.map(typeLabel).join(', ')}` : null,
 			bad ? stateWord(bad) : null,
 			badAway ? `${stateWord(badAway)} at another viewport` : null,
+			absent.length ? `no result at ${absent.join(', ')}` : null,
 			// R8.6: a check with an incomplete result never reads as a clean one, so the clean part names its place.
-			!count && !bad && scoped.length ? (all && scoped.some(({ kind }) => silentHere.has(kind)) ? 'no finding where the report says that it ran' : badAway || scoped.some(({ kind }) => silentAway.has(kind)) ? `no finding at ${viewportId ?? 'the item itself'}` : 'no finding') : null,
+			!count && !bad && scoped.length ? (all && scoped.some(({ kind }) => silentHere.has(kind)) ? 'no finding where the report says that it ran' : absent.length ? 'no finding where it ran' : badAway || scoped.some(({ kind }) => silentAway.has(kind)) ? `no finding at ${viewportId ?? 'the item itself'}` : 'no finding') : null,
 			!count && !bad && !scoped.length ? (elsewhereOn.length ? (elsewhereOn.some(({ kind }) => silentHere.has(kind)) ? 'the report does not say if it ran here' : 'no result here') : rules.length ? null : 'not selected on this item') : null,
 		].filter(Boolean).join(' · ');
 		(count ? fired : other).push({
@@ -114,7 +123,7 @@ export function catalogRows(report, target, viewportId = null) {
 			layer: findingLayer(report, { layer: entry?.layer }),
 			word,
 			// A check that has a result only at another viewport has no evidence here (R8.7).
-			incomplete: Boolean(bad || badAway || (!count && !scoped.length && elsewhereOn.length)),
+			incomplete: Boolean(bad || badAway || absent.length || (!count && !scoped.length && elsewhereOn.length)),
 			// Each override that acts here, with its own reason and owner (R8.2). `kinds` is null for all types.
 			overrides: rules.map(({ item, artifacts }) => ({
 				kinds: artifacts?.map(typeLabel).join(', ') ?? null,

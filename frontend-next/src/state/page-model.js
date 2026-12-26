@@ -3,7 +3,7 @@
 // Report data is untrusted: the views put every value in as text, and every link comes from buildRoute.
 import { TEST_TYPES, lastFinished, timeFacts, typeCell } from '../../../src/report/atlas.js';
 import { targetClass, targetState } from '../../../src/report/classify.js';
-import { TARGET_SCOPE_ARTIFACTS } from '../../../src/report/catalog.js';
+import { TARGET_SCOPE_ARTIFACTS, findingBasis } from '../../../src/report/catalog.js';
 import { MAP_COMPONENT_ID } from '../../../src/report/component.js';
 import { absoluteCoverage, absoluteFindings, pageContract, pageMap, styleguideResult } from '../../../src/report/page.js';
 import { ALL_VIEWPORTS, absoluteLines, catalogRows } from './check-model.js';
@@ -89,6 +89,12 @@ function checkList(reportId, report, entry) {
 	});
 }
 
+// R10.65 item 2: the list holds absolute checks only. The catalog of an item also names a relative check with a finding.
+function absoluteCatalog(report, entry) {
+	const { fired, other } = catalogRows(report, entry, ALL_VIEWPORTS);
+	return { fired: fired.filter((row) => findingBasis(report, { checkId: row.id }) === 'absolute'), other };
+}
+
 // R8.6, R8.7: the sentences about the absolute checks. "No finding" stands only for a check that was measured. A result
 // that is not complete can still hold findings of the checks that ended (R9.10), so its sentence does not deny them.
 function checkSentences(report, entry, found) {
@@ -125,7 +131,7 @@ export function pageView(history, id) {
 		structure,
 		tests: testsOf(reportId, report, entry), checks, checkNotes: checkSentences(report, entry, checks.length > 0), allowed: allowlistRows(report, entry.id),
 		// R10.65 item 2, R10.30: the state of each result and the checks of the catalog, over every viewport of the page.
-		results: absoluteLines(entry, ALL_VIEWPORTS), catalog: catalogRows(report, entry, ALL_VIEWPORTS),
+		results: absoluteLines(entry, ALL_VIEWPORTS), catalog: absoluteCatalog(report, entry),
 		time, timeText: timeText(time, { adjacent: reportId === ADJACENT }),
 		strip: strip(history, (other) => {
 			const item = pageOf(other, id);

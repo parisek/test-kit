@@ -150,7 +150,7 @@ const STATE_WORD = { 'not-recorded': 'not recorded' };
 						</li>
 					</ul>
 					<p v-for="line in view.checkNotes" :key="line" class="tk-muted" data-check-note>{{ line }}</p>
-					<CheckCatalog :lines="view.results" :catalog="view.catalog" />
+					<CheckCatalog :lines="view.results" :catalog="view.catalog" none="No absolute check of the catalog has a finding on this page." />
 					<AllowlistRows v-if="view.allowed.length" :items="view.allowed" />
 				</template>
 
