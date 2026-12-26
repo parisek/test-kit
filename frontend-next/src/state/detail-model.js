@@ -21,12 +21,14 @@ const MAX_FACTS = 200;
 const MAX_DEPTH = 20;
 // Two values that differ never read the same, so an empty value says what it is, and a text that looks like another kind
 // of value says that it is a text.
-const LOOKS_OTHER = /^(?:true|false|no value|an empty (?:list|object|text)|-?\d[\d.eE+-]*)$/;
+const LOOKS_OTHER = /^(?:true|false|no value|an empty (?:list|object|text)|-?\d[\d.eE+-]*)(?: \(text\))*$/;
 const factText = (item) => (item === null ? 'no value' : item === '' ? 'an empty text' : typeof item === 'string' && LOOKS_OTHER.test(item) ? `${item} (text)` : cut(String(item), 2000));
-const factName = (path) => path.map((part) => (typeof part === 'number' ? String(part + 1) : part.replace(/([a-z])([A-Z])/g, (_, before, after) => `${before} ${after.toLowerCase()}`))).join(' ');
+// The recorded names stay as they are, with a mark between the levels, so two different values never give the same facts. A
+// name that is not one plain word is in quotes, so it cannot look like a level or like the number of a list item.
+const factName = (path) => path.map((part) => (typeof part === 'number' ? `item ${part + 1}` : /^[\w$-]+$/.test(part) ? part : JSON.stringify(part))).join(' › ');
 /**
  * A recorded value as named facts, because the viewer shows no raw JSON (PRODUCT.md): `{ rows: [{ name, value }],
- * omitted }`. An item of a list has its number in the name. `omitted` counts the facts after the first 200.
+ * omitted }`. An item of a list has its number in the name (`list › item 1 › src`). `omitted` counts the facts after the first 200.
  */
 export function factRows(value, skip = []) {
 	const rows = [];
@@ -75,7 +77,9 @@ export function failureText(failure) {
 	return [cause, top].filter(Boolean).join(' ') || null;
 }
 const STEP_WORDS = { complete: 'finished', failed: 'did not finish', skipped: 'skipped', incompatible: 'cannot run' };
-const valueText = (value) => (value === undefined || value === null ? null : cut(factRows(value).rows.map((fact) => (fact.name ? `${fact.name}: ${fact.value}` : fact.value)).join('; ')) || 'No value recorded.');
+// Facts on one line: a text that holds the mark between two facts is in quotes.
+const oneLine = (fact) => { const text = fact.value.includes('; ') ? JSON.stringify(fact.value) : fact.value; return fact.name ? `${fact.name}: ${text}` : text; };
+const valueText = (value) => (value === undefined || value === null ? null : cut(factRows(value).rows.map(oneLine).join('; ')) || 'No value recorded.');
 function stepSide(result) {
 	if (!result) return { word: 'missing', text: 'Step evidence is missing on this side.', error: null, ms: null, image: null, recorded: factRows() };
 	const why = result.state === 'complete' ? null : failureText(result.failure);
@@ -122,6 +126,8 @@ export function stepRows(data, state) {
 		a: stepSide(step.resultA),
 		b: stepSide(step.resultB),
 	}));
+	// A cut text can read the same on both sides, so the row says where the difference is.
+	for (const row of rows) row.alike = row.word === 'different' && row.a.text === row.b.text;
 	return { open: rows.filter((row) => !['same', 'skipped'].includes(row.word)), skipped: rows.filter((row) => row.word === 'skipped'), same: rows.filter((row) => row.word === 'same') };
 }
 /** The commands that open the traces. A value that reaches a shell must be a plain relative path (AGENTS.md). */
@@ -150,6 +156,17 @@ function lineLists(evidence) {
 		return [{ side, lines, omitted: Math.max(0, evidence[`onlyIn${side}Count`] - lines.length) }];
 	});
 	return { lists };
+}
+/**
+ * The checks that the report selected for a content artifact and that have no outcome in the comparison (R9.10): each reads
+ * as missing. Null when the index has no `scope`, because such a report makes no claim about the selection.
+ */
+export function missingChecks(report, artifact, data) {
+	const selected = artifact?.scope?.checks;
+	if (!Array.isArray(selected)) return null;
+	const seen = new Set(data.checks.map((check) => check.id));
+	const catalog = isPlain(report?.checks) ? report.checks : {};
+	return selected.filter((id) => typeof id === 'string' && !seen.has(id)).map((id) => ({ id, title: (Object.hasOwn(catalog, id) ? words(catalog[id]?.title) : null) ?? id }));
 }
 /** The checks of a content comparison: the ones with a finding on B first, then the incomplete ones, then the rest. */
 export function contentRows(data) {

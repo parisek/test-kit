@@ -7,7 +7,7 @@ import { liveLinkOf } from '../state/live-link.js';
 import { EVIDENCE_NOTICES, EVIDENCE_TYPES, availabilityText, cellFacts, allowlistRows, evidenceTabsWithClass, checkList, checksElsewhere, resolveItem, sideNames, viewportRow } from '../state/evidence-model.js';
 import { absoluteLines, catalogRows } from '../state/check-model.js';
 import { cellResults, cellStrip, tabWord } from '../state/cell-model.js';
-import { runItems } from '../state/decide-model.js';
+import { resultHref, runItems } from '../state/decide-model.js';
 import { singleKey } from '../state/keys.js';
 import { MODE_LIST } from '../state/compare-model.js';
 import { buildRoute } from '../state/route.js';
@@ -46,24 +46,29 @@ const allowed = computed(() => (item.value?.target ? allowlistRows(report.value,
 const absolute = computed(() => (item.value?.target ? absoluteLines(item.value.target, item.value.viewportId ?? null) : []));
 const catalog = computed(() => (item.value?.target ? catalogRows(report.value, item.value.target, item.value.viewportId ?? null) : { fired: [], other: [] }));
 const link = (viewportId, artifact, mode = null) => buildRoute({ screen: 'evidence', reportId: props.route.reportId, targetId: item.value.target.id, viewportId, artifact, mode }, { adjacent: props.adjacent }) ?? '#';
-// R10.31: each mode is a link, so the hash holds it (R10.26) and a shared link opens the same mode.
-const modes = computed(() => (item.value?.artifact === 'screenshot' ? MODE_LIST.map((mode) => ({ ...mode, href: link(item.value.viewportId, 'screenshot', mode.id === 'side-by-side' ? null : mode.id) })) : []));
+// R10.31: each mode is a link, so the hash holds it (R10.26) and a shared link opens the same mode. It also names the result
+// in focus, so the link opens the same decision.
+const hrefOf = (row, mode = null) => (isInView(row) ? link(item.value.viewportId, item.value.artifact, mode) : resultHref(row, props.route.reportId, { report: report.value, viewportId: item.value.viewportId, mode, adjacent: props.adjacent }));
+const modes = computed(() => (item.value?.artifact === 'screenshot' ? MODE_LIST.map((mode) => {
+	const value = mode.id === 'side-by-side' ? null : mode.id;
+	return { ...mode, href: (result.value && hrefOf(result.value, value)) ?? link(item.value.viewportId, 'screenshot', value) };
+}) : []));
 const title = computed(() => titleOf(item.value?.target));
 // R10.60: next to an adjacent report.json, which has no Tests, the Component or the Page of the item opens from here.
 const itemHref = computed(() => (props.adjacent && ['component', 'page'].includes(item.value?.target?.kind) ? buildRoute({ screen: item.value.target.kind, id: item.value.target.id }) : null));
 const selected = computed(() => (item.value?.artifact ? artifactIndex(item.value.target, item.value.viewportId, item.value.artifact) : null));
 const elsewhere = computed(() => (item.value?.target ? checksElsewhere(report.value, item.value.target.id, item.value.viewportId ?? null) : null));
-// The result in focus: the type in view, or a result to decide of the cell that has no tab. A new place starts again.
+// The result in focus: the type in view, or a result of the cell that has no tab.
 const items = computed(() => (report.value ? runItems(report.value) : null));
 const results = computed(() => (item.value?.target ? cellResults(report.value, item.value, items.value, props.route) : { rows: [], start: 0 }));
 const picked = ref(null);
 const result = computed(() => results.value.rows.find((row) => row.key === picked.value) ?? results.value.rows[results.value.start] ?? null);
-// A new place or a new finding link starts again. Another image mode of the same place keeps the result in focus, although its
-// link names no finding, so a decision never moves to another result by itself (R10.29).
+// The shown place: its evidence file is read again for another cell or type.
 const placeKey = computed(() => JSON.stringify([props.route.reportId, item.value?.target?.id ?? null, item.value?.viewportId ?? null, item.value?.artifact ?? null]));
-let lastKey = null;
-watch(() => result.value?.key ?? null, (key) => { lastKey = key; }, { immediate: true, flush: 'post' });
-watch([placeKey, () => props.route.findingId, () => props.route.artifact], ([now, finding], [before]) => { picked.value = now !== before || finding ? null : lastKey; });
+const isInView = (row) => row.artifact === item.value.artifact && row.viewportId === item.value.viewportId;
+// The hash names the result in focus (R10.26). Only a result that no link can name is picked on the page, and every
+// navigation ends that pick, so a link always opens the result that it opens in a new window.
+watch(() => props.route, () => { picked.value = null; });
 // The tab of the type in view puts it in focus again.
 const openTab = (tab) => { if (tab.id === item.value.artifact) picked.value = results.value.rows[0].key; };
 // R10.14: a type without a value in the hash. A link of a run that has no finding of it can only open the item.
@@ -138,7 +143,9 @@ const label = (id) => EVIDENCE_TYPES.find((type) => type.id === id)?.label ?? id
 				<p v-if="tabs.length" class="tk-muted" data-checks-note>Only the checks set up in the config run. Nothing runs by default.</p>
 				<p class="tk-muted" data-later>Not built yet on this screen: the Accessibility and Design tabs, the short count of a tab, and the keys j and k between the items. They arrive in later steps of the 2.0 viewer. When the run has accessibility or design results, their findings are in Checks and each result is in the list of results.</p>
 				<div v-if="results.rows.length > (item.artifact ? 1 : 0)" class="tk-filters" role="group" aria-label="Result in focus" data-results>
-					<button v-for="row in results.rows" :key="row.key" type="button" class="tk-filter tk-button" :aria-pressed="row === result ? 'true' : 'false'" :data-result="row.artifact" @click="picked = row.key">{{ row.label }} · {{ row.word }}</button>
+					<component :is="hrefOf(row) ? 'a' : 'button'" v-for="row in results.rows" :key="row.key" :href="hrefOf(row) ?? undefined" :type="hrefOf(row) ? undefined : 'button'" class="tk-filter tk-button" :aria-current="hrefOf(row) && row === result ? 'true' : undefined" :aria-pressed="hrefOf(row) ? undefined : row === result ? 'true' : 'false'" :data-result="row.artifact" @click="picked = hrefOf(row) && !isInView(row) ? null : row.key">
+						<span class="tk-verdict" :data-status="row.cls ?? 'none'"><span class="tk-dot" aria-hidden="true"></span>{{ row.label }} · {{ row.word }}</span>
+					</component>
 				</div>
 				<p v-if="results.rows.length > (item.artifact ? 1 : 0)" class="tk-muted" data-results-note>This list holds the type in view and each result without a tab. The selected one is the subject of Decide, Where it fails and Runs of this result.</p>
 				<ScreenshotComparison v-if="item.artifact === 'screenshot'" :screenshot="selected" :source="source" :item="title" :viewport-id="item.viewportId" :sides="sides" :limit="report.meta?.matchBelow ?? null" :mode="route.mode" :modes="modes" />

@@ -1469,8 +1469,13 @@ describe('Evidence (R10.30, R10.31)', () => {
 			report.findings.push({ id: 'home-a11y', targetId: 'home', viewportId: 'desktop', artifact: 'a11y', checkId: 'heading-outline', runId: report.runs[1].id, layer: 'package', severity: 'warning', message: 'No label' });
 		}));
 		const wrapper = await open(`#r-${RUN(1)}/evidence/home/desktop/screenshot`);
-		expect(wrapper.findAll('[data-result][aria-pressed=true]').map((el) => el.attributes('data-result'))).toEqual(['screenshot']);
-		await wrapper.find('[data-result=a11y]').trigger('click');
+		expect(wrapper.findAll('[data-result][aria-current=true]').map((el) => el.attributes('data-result'))).toEqual(['screenshot']);
+		expect(wrapper.findAll('[data-results] .tk-dot').length).toBe(wrapper.findAll('[data-result]').length);
+		// The hash names the result, so the same link opens the same decision in a new window (R10.26).
+		window.location.hash = wrapper.find('[data-result=a11y]').attributes('href');
+		await new Promise((done) => setTimeout(done, 0));
+		await flushPromises();
+		expect(window.location.hash).toBe(`#r-${RUN(1)}/evidence/home/desktop//home-a11y`);
 		expect(wrapper.find('[data-decide-item]').text()).toContain('Accessibility');
 		expect(wrapper.find('[data-where-sentence]').text()).toContain('heading-outline');
 		expect(wrapper.find('[data-no-tab-note]').exists()).toBe(true);
@@ -1480,20 +1485,22 @@ describe('Evidence (R10.30, R10.31)', () => {
 			await flushPromises();
 		};
 		// Another image mode of the same place never moves the decision to another result (R10.29).
-		await go(`#r-${RUN(1)}/evidence/home/desktop/screenshot?mode=difference`);
+		const mode = wrapper.findAll('[data-modes] a, [data-mode]').map((el) => el.attributes('href')).find((href) => href?.endsWith('?mode=difference'));
+		expect(mode).toBe(`#r-${RUN(1)}/evidence/home/desktop//home-a11y?mode=difference`);
+		await go(mode);
 		expect(wrapper.find('[data-decide-item]').text()).toContain('Accessibility');
 		await go(`#r-${RUN(1)}/evidence/home/desktop//home-a11y`);
 		expect(wrapper.find('[data-decide-item]').text()).toContain('Accessibility');
 		expect(wrapper.find('[data-notice]').exists()).toBe(false);
 		await go(`#r-${RUN(1)}/evidence/home/desktop/screenshot?mode=slider`);
-		expect(wrapper.find('[data-decide-item]').text()).toContain('Accessibility');
-		await wrapper.find('[data-tab=screenshot]').trigger('click');
+		// This link names Visual, so Visual opens, as in a new window.
+		expect(wrapper.find('[data-decide-item]').text()).toContain('Visual');
 		await go(`#r-${RUN(1)}/evidence/home/desktop/screenshot`);
 		expect(wrapper.find('[data-decide-item]').text()).toContain('Visual');
 		window.location.hash = `#r-${RUN(1)}/evidence/home/desktop/content`;
 		await new Promise((done) => setTimeout(done, 0));
 		await flushPromises();
-		expect(wrapper.find('[data-result=content]').attributes('aria-pressed')).toBe('true');
+		expect(wrapper.find('[data-result=content]').attributes('aria-current')).toBe('true');
 		expect(wrapper.find('[data-no-decision]').text()).toContain('Only an unexplained result needs a decision.');
 		wrapper.unmount();
 	});

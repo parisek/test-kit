@@ -238,6 +238,9 @@ function isFirst(findings, finding) {
 	return firstIds.get(findings).get(finding.id) === finding;
 }
 
+// The finding that names an item in a link: the first one whose ID selects it (R10.14), or null.
+const namedFinding = (item, report) => (item.findings ?? []).find((row) => typeof row.id === 'string' && isFirst(report.findings, row)) ?? null;
+
 /**
  * The Evidence link of an item, or null. An item whose type has no value in the hash (R10.14) names one of its findings, so
  * the page opens that result and not another one of the cell. A link selects the first finding with its ID in report order,
@@ -245,6 +248,15 @@ function isFirst(findings, finding) {
  */
 export function evidenceHref(item, reportId, { report = null, adjacent = false } = {}) {
 	const route = evidenceRoute(item, reportId);
-	const finding = route.artifact === null && report ? (item.findings ?? []).find((row) => typeof row.id === 'string' && isFirst(report.findings, row)) : null;
+	const finding = route.artifact === null && report ? namedFinding(item, report) : null;
 	return (finding ? buildRoute({ ...route, findingId: finding.id }, { adjacent }) : null) ?? buildRoute(route, { adjacent });
+}
+
+/**
+ * The link that keeps a result without a tab in focus on the shown viewport, with an image mode or without: it names a
+ * finding of the result (R10.14, R10.26). Null when no link can name the result.
+ */
+export function resultHref(item, reportId, { report, viewportId, mode = null, adjacent = false }) {
+	const finding = namedFinding(item, report);
+	return finding ? buildRoute({ screen: 'evidence', reportId, targetId: item.targetId, viewportId: finding.viewportId ?? viewportId, artifact: null, findingId: finding.id, mode }, { adjacent }) : null;
 }
