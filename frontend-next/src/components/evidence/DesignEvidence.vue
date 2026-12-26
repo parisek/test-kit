@@ -20,9 +20,9 @@ const named = computed(() => Object.fromEntries(['a', 'b'].map((side) => [side, 
 <template>
 	<section class="tk-detail" aria-label="Design evidence" data-design>
 		<ScreenshotComparison v-if="screenshot" :screenshot="screenshot" :source="source" :item="item" :viewport-id="viewportId" :sides="named" :limit="report.meta?.matchBelow ?? null" :mode="view" :modes="[]">
-			<template #modes>
+			<template #modes="{ view: shown }">
 				<div class="tk-segments" role="group" aria-label="Design view">
-					<button v-for="entry in VIEWS" :key="entry.id" type="button" class="tk-filter" :aria-pressed="entry.id === view ? 'true' : 'false'" :data-design-view="entry.id" @click="view = entry.id">{{ entry.label }}</button>
+					<button v-for="entry in VIEWS" :key="entry.id" type="button" class="tk-filter" :aria-pressed="entry.id === shown ? 'true' : 'false'" :data-design-view="entry.id" @click="view = entry.id">{{ entry.label }}</button>
 				</div>
 			</template>
 		</ScreenshotComparison>

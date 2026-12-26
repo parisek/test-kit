@@ -1488,7 +1488,12 @@ describe('Evidence (R10.30, R10.31)', () => {
 		wrapper = await open('#r-rep2/evidence/home/desktop/layout');
 		expect(wrapper.find('[data-tab=layout]').text()).toBe('Design');
 		expect(wrapper.find('[data-design-no-parts]').exists()).toBe(true);
+		expect(wrapper.findAll('[data-path] a').at(-1).text()).toBe('home · desktop · Design');
 		expect(wrapper.findAll('[data-design] img')).toHaveLength(2);
+		await wrapper.findAll('[data-design] img')[1].trigger('error');
+		await wrapper.find('[data-design-view=overlay]').trigger('click');
+		expect(wrapper.find('[data-mode-fallback]').text()).toContain('Overlay needs both images');
+		expect(wrapper.find('[data-design-view=side-by-side]').attributes('aria-pressed'), 'the switch marks the view on the page').toBe('true');
 		wrapper.unmount();
 	});
 	it('shows the accessibility findings and the contrast texts in their own tab (R10.30, R6.48)', async () => {
