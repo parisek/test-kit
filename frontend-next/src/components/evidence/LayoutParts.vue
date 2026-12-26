@@ -13,15 +13,20 @@ const limit = ref(PART);
 const othersLimit = ref(PART);
 const table = ref(null);
 const list = ref(null);
+// A part that matches needs nothing, so it folds into a count (PRODUCT.md V5).
+const showMatches = ref(false);
+const matches = computed(() => view.value.parts.filter((part) => part.state === 'match').length);
+const parts = computed(() => view.value.parts.filter((part) => showMatches.value || part.state !== 'match'));
 const shown = computed(() => view.value.rows.slice(0, limit.value));
 </script>
 
 <template>
 	<p data-parts-sentence>{{ view.sentence }}</p>
 	<p class="tk-muted">A part has no line on the image: the report records the size of a part, not its position.</p>
-	<ul v-if="view.parts.length" class="tk-check-rows" data-parts>
-		<li v-for="part in view.parts" :key="part.id" :data-part="part.id"><span class="tk-record">{{ part.id }}</span><span :class="{ 'tk-incomplete': part.state === 'missing', 'tk-muted': part.state === 'match' }">{{ part.word }}</span></li>
+	<ul v-if="parts.length" class="tk-check-rows" data-parts>
+		<li v-for="part in parts" :key="part.id" :data-part="part.id"><span class="tk-record">{{ part.id }}</span><span :class="{ 'tk-incomplete': part.state === 'missing', 'tk-muted': part.state === 'match' }">{{ part.word }}</span></li>
 	</ul>
+	<div v-if="matches" class="tk-filters"><button type="button" class="tk-filter tk-button" :aria-pressed="showMatches ? 'true' : 'false'" data-parts-match @click="showMatches = !showMatches">Show the {{ matches === 1 ? 'part that matches' : `${matches} parts that match` }}</button></div>
 	<div v-if="shown.length" ref="table" class="tk-table-box" tabindex="0" role="region" aria-label="Differences of the parts">
 		<table class="tk-atlas tk-steps" data-part-differences>
 			<thead><tr><th scope="col">Part</th><th scope="col">Property</th><th scope="col">A · {{ sides.a }}</th><th scope="col">B · {{ sides.b }}</th><th scope="col">Result</th></tr></thead>

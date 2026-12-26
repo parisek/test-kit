@@ -1618,6 +1618,10 @@ describe('Evidence (R10.30, R10.31)', () => {
 		expect(wrapper.find('[data-tab=layout]').attributes('href')).toBe('#r-rep2/evidence/home/desktop/layout');
 		expect(wrapper.findAll('[data-difference] > *').map((part) => part.text())).toEqual(['hero', 'width', '10 px', '20 px', 'unexplained']);
 		expect(wrapper.find('[data-parts-sentence]').text()).toBe('2 parts: 1 differs, 1 match.');
+		const named = () => wrapper.findAll('[data-parts] li').map((part) => part.attributes('data-part'));
+		expect(named(), 'a part that matches is a count').toEqual(['hero']);
+		await wrapper.find('[data-parts-match]').trigger('click');
+		expect(named()).toEqual(['hero', 'nav']);
 		expect(wrapper.find('[data-check-finding]').exists(), 'the tab shows it, not the check list').toBe(false);
 		expect(wrapper.find('[data-modes]').exists(), 'the view of this tab is not a mode link').toBe(false);
 		await wrapper.find('[data-design-view=overlay]').trigger('click');
