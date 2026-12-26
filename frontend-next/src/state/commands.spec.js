@@ -148,6 +148,8 @@ describe('Decision group (R10.40, R10.41)', () => {
 		// Never the link of the cell for a finding that no link can name: it opens another result.
 		const odd = { ...report, findings: [{ id: 'lint(1)', targetId: 'home', artifact: 'lint', checkId: 'tidy' }] };
 		expect(itemLink({ targetId: 'home', viewportId: null, artifact: 'lint', findings: odd.findings }, { report: odd, adjacent: true, page })).toBeNull();
+		const refused = decisionGroup(odd, { targetId: 'home', viewportId: null, artifact: 'lint', findings: odd.findings }, { ...opts, page });
+		expect(action(refused, 'fix')).toMatchObject({ lines: [], reason: expect.stringMatching(/a character that the viewer does not copy/) });
 		// An ID that names another result first gives no link, and the action says why.
 		const twice = { ...report, findings: [{ id: 'same', targetId: 'home', viewportId: 'desktop', artifact: 'screenshot' }, { id: 'same', targetId: 'home', artifact: 'lint', checkId: 'tidy' }] };
 		const lint = { targetId: 'home', viewportId: null, artifact: 'lint', findings: [twice.findings[1]] };
