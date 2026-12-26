@@ -74,6 +74,8 @@ describe('the step table (R10.32)', () => {
 		expect(open[0].a.text).toHaveLength(301);
 		expect(open[0].alike).toBe(false);
 		expect(stepRows(behavior([step('x', 'complete', { result: `${long}a` })], [step('x', 'complete', { result: `${long}b` })]), 'complete').open[0].alike).toBe(true);
+		const [spaces] = stepRows(behavior([step('x', 'complete', { result: 'a  b' })], [step('x', 'complete', { result: 'a b' })]), 'complete').open;
+		expect([spaces.a.text, spaces.b.text, spaces.alike, spaces.spaces]).toEqual(['a  b', 'a b', false, true]);
 		expect(open[0].a.recorded.rows).toEqual([{ name: 'result', value: long }]);
 		expect(open[0].b.recorded.rows).toEqual([{ name: 'result', value: 'y' }, { name: 'console › item 1 › text', value: 'Boom' }]);
 	});
@@ -115,6 +117,13 @@ describe('content (R7.1)', () => {
 		const cutText = page({ omitted: { headings: 2, images: 0, links: 0, text: false } });
 		const [row] = contentRows(compareContentSnapshots(cutText, cutText, { checks: ['heading-outline'] }));
 		expect(row.b).toMatchObject({ word: 'incomplete', incomplete: true });
+		expect(row.quiet).toBe(false);
+	});
+	it('names the state of an artifact that is not complete next to its checks, never "no finding" (R8.6)', () => {
+		const data = compareContentSnapshots(page({ text: 'Old' }), page({ text: 'New' }), { checks: ['heading-outline', 'text-difference'] });
+		const rows = contentRows(data, 'missing');
+		expect(rows.map((row) => [row.id, row.a.word, row.b.word, row.quiet])).toEqual([['text-difference', 'the reference', '1 finding · missing', false], ['heading-outline', 'missing', 'missing', false]]);
+		expect(contentRows(data, 'complete').map((row) => row.quiet)).toEqual([false, true]);
 	});
 });
 
