@@ -3,7 +3,7 @@ import { lineWindow } from '../../../src/artifacts/diff.js';
 import { comparisonDetail } from '../../../src/artifacts/schema.js';
 import { compareBehavior } from '../../../src/behavior/compare.js';
 import { compareContentSnapshots } from '../../../src/content/compare.js';
-import { contentRows, failureText, htmlWindow, ruleRows, stateNote, statusView, stepRows, stepTime, traceCommands } from './detail-model.js';
+import { contentRows, factRows, failureText, htmlWindow, ruleRows, stateNote, statusView, stepRows, stepTime, traceCommands } from './detail-model.js';
 
 const step = (id, state, more = {}) => ({ id, title: id, contract: 'menu', state, ...more });
 const behavior = (a, b, more = {}) => {
@@ -22,6 +22,19 @@ describe('the state of the evidence (R10.27)', () => {
 	});
 });
 
+describe('recorded facts (PRODUCT.md: no raw JSON)', () => {
+	it('names each fact and counts the ones it leaves out', () => {
+		expect(factRows({ finalPath: '/a', list: [{ src: 'x' }, 2], none: [], empty: '', no: null, ok: false }).rows).toEqual([
+			{ name: 'final path', value: '/a' }, { name: 'list 1 src', value: 'x' }, { name: 'list 2', value: '2' }, { name: 'none', value: 'none' }, { name: 'empty', value: 'empty' }, { name: 'no', value: 'none' }, { name: 'ok', value: 'false' }]);
+		expect(factRows(Array.from({ length: 203 }, () => 1))).toMatchObject({ omitted: 3 });
+		const deep = JSON.parse(`${'['.repeat(5000)}1${']'.repeat(5000)}`);
+		expect(factRows(deep).rows).toEqual([{ name: '1 1 1', value: 'nested too deep to show' }]);
+		expect(factRows()).toEqual({ rows: [], omitted: 0 });
+		const [row] = contentRows(compareContentSnapshots(page({ lang: 'de' }), page({ lang: 'de' }), { checks: ['lang'], expectedLanguage: 'en' }));
+		expect(row.b.findings[0].facts.rows.map((fact) => fact.value)).toEqual(expect.arrayContaining(['de', 'en']));
+	});
+});
+
 describe('the step table (R10.32)', () => {
 	it('shows what was expected and seen, the result and the time, and folds the equal steps', () => {
 		const { open, same } = stepRows(behavior(
@@ -29,7 +42,7 @@ describe('the step table (R10.32)', () => {
 			[step('menu-1', 'complete', { result: { open: false }, ms: 1540 }), step('menu-2', 'complete', { result: 1 })],
 		), 'complete');
 		expect(open).toHaveLength(1);
-		expect(open[0]).toMatchObject({ id: 'menu-1', contract: 'menu', word: 'different', a: { word: 'finished', text: '{"open":true}', ms: 120 }, b: { word: 'finished', text: '{"open":false}', ms: 1540 } });
+		expect(open[0]).toMatchObject({ id: 'menu-1', contract: 'menu', word: 'different', a: { word: 'finished', text: 'open: true', ms: 120 }, b: { word: 'finished', text: 'open: false', ms: 1540 } });
 		expect(same.map((row) => row.id)).toEqual(['menu-2']);
 		expect([stepTime(120), stepTime(1540), stepTime(null), stepTime(0)]).toEqual(['120 ms', '1.5 s', 'not recorded', '0 ms']);
 	});
@@ -39,7 +52,7 @@ describe('the step table (R10.32)', () => {
 		expect(open[0].word).toBe('did not finish');
 		expect(open[0].a.text).toBe('No value recorded.');
 		expect(open[0].b).toMatchObject({ word: 'did not finish', text: 'Another element covered the element of the step: <div class="cookie-bar">.', error: 'TimeoutError' });
-		expect(failureText({ cause: 'timeout', target: { top: 'div.bar', inside: false } })).toBe('The time of the step ran out. At its centre the page had div.bar.');
+		expect(failureText({ cause: 'timeout', target: { top: 'div.bar', inside: false } })).toBe('The time ran out before the action ended. At its centre the page had div.bar.');
 		expect(failureText({ cause: 'other' })).toBe(null);
 		const plain = stepRows(behavior([step('menu-1', 'skipped', { reason: 'No menu.' })], [step('menu-1', 'failed', { error: 'Boom' })]), 'failed').open[0];
 		expect([plain.a.word, plain.a.text, plain.b.text, plain.b.error]).toEqual(['skipped', 'No menu.', 'Boom', null]);
@@ -48,8 +61,8 @@ describe('the step table (R10.32)', () => {
 		const long = 'x'.repeat(400);
 		const { open } = stepRows(behavior([step('menu-1', 'complete', { result: long })], [step('menu-1', 'complete', { result: 'y', evidence: { console: [{ text: 'Boom' }] } })]), 'complete');
 		expect(open[0].a.text).toHaveLength(301);
-		expect(JSON.parse(open[0].a.recorded)).toEqual({ result: long });
-		expect(JSON.parse(open[0].b.recorded)).toEqual({ result: 'y', console: [{ text: 'Boom' }] });
+		expect(open[0].a.recorded.rows).toEqual([{ name: 'result', value: long }]);
+		expect(open[0].b.recorded.rows).toEqual([{ name: 'result', value: 'y' }, { name: 'console 1 text', value: 'Boom' }]);
 	});
 	it('never says that a missing step is absent, and names the side', () => {
 		const { open } = stepRows(behavior([step('menu-1', 'complete')], []), 'complete');
@@ -63,6 +76,7 @@ describe('the step table (R10.32)', () => {
 		const { open, skipped, same } = stepRows(behavior([step('menu-1', 'complete'), skip], [step('menu-1', 'complete'), skip]), 'complete');
 		expect([open.length, skipped.map((row) => row.id), same.map((row) => row.id)]).toEqual([0, ['dialog'], ['menu-1']]);
 		expect(skipped[0].b.text).toBe('No contract marker on this target.');
+		expect(stepRows(behavior([step('x', 'complete')], [step('x', 'skipped', { reason: 'A prior step timed out.' })]), 'failed').open[0].word).toBe('skipped on B');
 		expect(stepRows(behavior([step('x', 'incompatible', { reason: 'Old library.' })], [step('x', 'complete')]), 'failed').open[0].word).toBe('cannot run');
 	});
 	it('compares nothing when the runs are incompatible', () => {

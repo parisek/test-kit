@@ -13,6 +13,29 @@ const MAX_TEXT = 300;
 export const cut = (value, max = MAX_TEXT) => (value.length > max ? `${value.slice(0, max)}…` : value);
 const words = (value, max) => (typeof value === 'string' && value.trim() ? cut(value.trim(), max) : null);
 
+const MAX_FACTS = 200;
+const MAX_DEPTH = 20;
+const factName = (path) => path.map((part) => (typeof part === 'number' ? String(part + 1) : part.replace(/([a-z])([A-Z])/g, (_, before, after) => `${before} ${after.toLowerCase()}`))).join(' ');
+/**
+ * A recorded value as named facts, because the viewer shows no raw JSON (PRODUCT.md): `{ rows: [{ name, value }],
+ * omitted }`. An item of a list has its number in the name. `omitted` counts the facts after the first 200.
+ */
+export function factRows(value, skip = []) {
+	const rows = [];
+	let omitted = 0;
+	const add = (path, text) => { if (rows.length < MAX_FACTS) rows.push({ name: factName(path), value: text }); else omitted += 1; };
+	const walk = (item, path) => {
+		if (path.length > MAX_DEPTH) add(path.slice(0, 3), 'nested too deep to show');
+		else if (item !== null && typeof item === 'object') {
+			const parts = Array.isArray(item) ? item.map((part, i) => [i, part]) : Object.entries(item).filter(([key]) => path.length || !skip.includes(key));
+			if (!parts.length && path.length) add(path, 'none');
+			for (const [key, part] of parts) walk(part, [...path, key]);
+		} else add(path, item === '' ? 'empty' : item === null ? 'none' : cut(String(item), 2000));
+	};
+	if (value !== undefined) walk(value, []);
+	return { rows, omitted };
+}
+
 /** Why a comparison is not a verdict, or null for a complete one. The diagnostic is a text of the report. */
 const STATE_SENTENCES = {
 	failed: 'This evidence is not complete.',
@@ -30,7 +53,7 @@ const FAILURE_WORDS = {
 	'not-enabled': 'The element was not enabled.',
 	detached: 'The element left the page before the action ended.',
 	'outside-viewport': 'The element was outside of the viewport.',
-	timeout: 'The time of the step ran out.',
+	timeout: 'The time ran out before the action ended.',
 };
 /** Why a step did not finish, in words (R6.78). The element names come from the page, so they are cut and shown as text. */
 export function failureText(failure) {
@@ -42,9 +65,9 @@ export function failureText(failure) {
 	return [cause, top].filter(Boolean).join(' ') || null;
 }
 const STEP_WORDS = { complete: 'finished', failed: 'did not finish', skipped: 'skipped', incompatible: 'cannot run' };
-const valueText = (value) => (value === undefined || value === null ? null : cut(typeof value === 'string' ? value : JSON.stringify(value)));
+const valueText = (value) => (value === undefined || value === null ? null : cut(factRows(value).rows.map((fact) => (fact.name ? `${fact.name}: ${fact.value}` : fact.value)).join('; ')) || 'No value recorded.');
 function stepSide(result) {
-	if (!result) return { word: 'missing', text: 'Step evidence is missing on this side.', error: null, ms: null, image: null, recorded: null };
+	if (!result) return { word: 'missing', text: 'Step evidence is missing on this side.', error: null, ms: null, image: null, recorded: factRows() };
 	const why = result.state === 'complete' ? null : failureText(result.failure);
 	const message = words(result.error ?? result.reason, 2000);
 	return {
@@ -55,7 +78,7 @@ function stepSide(result) {
 		ms: result.ms ?? null,
 		image: relativePath(result.evidence?.screenshot),
 		// The whole value, and the console, network and dataLayer events of the step, as the run recorded them.
-		recorded: result.evidence || (result.result !== undefined && result.result !== null) ? JSON.stringify({ result: result.result, ...(isPlain(result.evidence) ? result.evidence : {}) }, null, 2) : null,
+		recorded: factRows({ ...(result.result === undefined || result.result === null ? {} : { result: result.result }), ...(isPlain(result.evidence) ? result.evidence : {}) }, ['screenshot']),
 	};
 }
 export const stepTime = (ms) => (ms === null ? 'not recorded' : ms < 1000 ? `${ms} ms` : `${(ms / 1000).toFixed(1)} s`);
@@ -69,6 +92,8 @@ function stepWord(step, compared) {
 	if (sides.some((side) => side?.state === 'incompatible')) return 'cannot run';
 	if (sides.some((side) => !side)) return sides.every((side) => !side) ? 'missing' : `missing on ${step.resultA ? 'B' : 'A'}`;
 	if (sides.every((side) => side.state === 'skipped')) return 'skipped';
+	// One side did not run the step, so nothing was compared (R7.7).
+	if (sides.some((side) => side.state === 'skipped')) return `skipped on ${step.resultA.state === 'skipped' ? 'A' : 'B'}`;
 	return step.state === 'same' ? 'same' : 'different';
 }
 /**
@@ -102,10 +127,11 @@ function contentSide(side, reference) {
 	return {
 		word: reference ? 'the reference' : side.state === 'passed' ? 'no finding' : side.state === 'incomplete' ? 'incomplete' : count(total, 'finding'),
 		incomplete: side.state === 'incomplete',
-		findings: side.findings.map((finding) => ({ message: cut(finding.message, 500), severity: finding.severity, ...lineLists(finding.evidence), evidence: JSON.stringify(finding.evidence, null, 2) })),
+		findings: side.findings.map((finding) => ({ message: cut(finding.message, 500), severity: finding.severity, ...lineLists(finding.evidence), facts: factRows(finding.evidence, LINE_KEYS) })),
 		omitted: side.omitted,
 	};
 }
+const LINE_KEYS = ['sideA', 'sideB', 'onlyInA', 'onlyInB', 'onlyInACount', 'onlyInBCount'];
 // The lines of `text-difference` that one side only holds. The reader of the comparison checked their shape.
 function lineLists(evidence) {
 	const lists = ['A', 'B'].flatMap((side) => {
@@ -156,6 +182,7 @@ export function htmlWindow(data, raw) {
 		// The window starts at the first and ends at the last line that differs.
 		summary: `The changed part has ${count(from.removedLines, 'line')} of A and ${count(from.addedLines, 'line')} of B`,
 		omitted: from.omittedLines,
+		cut: from.lines.some((line) => line.truncated),
 		empty: from.changed ? 'This window shows none of the changed lines.' : 'No changed line.',
 	};
 }

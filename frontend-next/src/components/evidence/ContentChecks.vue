@@ -3,6 +3,7 @@
 // no new capture is behind them. Report data is untrusted: only text nodes.
 import { computed } from 'vue';
 import { contentRows } from '../../state/detail-model.js';
+import RecordedFacts from './RecordedFacts.vue';
 
 defineOptions({ inheritAttrs: false });
 const props = defineProps({ data: { type: Object, required: true }, sides: { type: Object, required: true } });
@@ -26,7 +27,7 @@ const rows = computed(() => contentRows(props.data));
 							<ul class="tk-lines"><li v-for="(line, n) in list.lines" :key="n" class="tk-record">{{ line }}</li></ul>
 							<p v-if="list.omitted" class="tk-muted">{{ list.omitted }} more {{ list.omitted === 1 ? 'line is' : 'lines are' }} not in the report.</p>
 						</div>
-						<details class="tk-folded"><summary>Recorded evidence</summary><pre class="tk-pre" tabindex="0">{{ finding.evidence }}</pre></details>
+						<RecordedFacts :facts="finding.facts" open />
 					</li>
 				</ul>
 				<p v-if="row[side].omitted" class="tk-incomplete">{{ row[side].omitted }} more {{ row[side].omitted === 1 ? 'finding is' : 'findings are' }} not in the report, so this check is incomplete.</p>

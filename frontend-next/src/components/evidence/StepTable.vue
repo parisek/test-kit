@@ -5,6 +5,8 @@
 import { computed, ref } from 'vue';
 import { sameOriginUrl } from '../../../../src/report/safe.js';
 import { stepRows, stepTime, traceCommands } from '../../state/detail-model.js';
+import { copyText } from '../../state/copy.js';
+import RecordedFacts from './RecordedFacts.vue';
 
 defineOptions({ inheritAttrs: false });
 const props = defineProps({ data: { type: Object, required: true }, artifact: { type: Object, default: null }, source: { type: String, required: true }, sides: { type: Object, required: true } });
@@ -17,6 +19,9 @@ const sentence = computed(() => [[rows.value.open.length, 'to look at'], [rows.v
 	.filter(([n]) => n).map(([n, text]) => `${n} ${text}`).join(', '));
 const shown = computed(() => all.value.slice(0, limit.value));
 const traces = computed(() => traceCommands(props.data));
+const status = ref('');
+const copy = async (trace) => { status.value = await copyText(trace.text) ? `Copied the command for ${trace.side.toUpperCase()}.` : 'The browser refused the copy. Select the text and copy it.'; };
+const someSkipped = computed(() => [...rows.value.open, ...rows.value.skipped].some((row) => row.word.startsWith('skipped')));
 const image = (side) => (side.image ? sameOriginUrl(side.image, props.source) : null);
 const steps = (n) => `${n} ${n === 1 ? 'step' : 'steps'}`;
 </script>
@@ -36,7 +41,7 @@ const steps = (n) => `${n} ${n === 1 ? 'step' : 'steps'}`;
 							<p>{{ row[side].text }}</p>
 							<p v-if="row[side].error" class="tk-record tk-muted">{{ row[side].error }}</p>
 							<a v-if="image(row[side])" :href="image(row[side])" target="_blank" rel="noreferrer" data-step-image><img :src="image(row[side])" :alt="`${side.toUpperCase()} after the step ${row.title}`" loading="lazy"></a>
-							<details v-if="row[side].recorded" class="tk-folded"><summary>Recorded evidence</summary><pre class="tk-pre" tabindex="0" data-step-recorded>{{ row[side].recorded }}</pre></details>
+							<RecordedFacts :facts="row[side].recorded" />
 						</td>
 						<td :class="{ 'tk-incomplete': !['same', 'different'].includes(row.word) }">{{ row.word }}</td>
 						<td class="tk-record"><span class="tk-kind">A {{ stepTime(row.a.ms) }}</span><span class="tk-kind">B {{ stepTime(row.b.ms) }}</span></td>
@@ -49,12 +54,16 @@ const steps = (n) => `${n} ${n === 1 ? 'step' : 'steps'}`;
 			<button v-if="all.length > limit" type="button" class="tk-filter tk-button" data-steps-more @click="limit += PART">Show {{ Math.min(PART, all.length - limit) }} more</button>
 		</div>
 		<p v-if="all.length > PART" class="tk-muted" role="status">Showing {{ shown.length }} of {{ all.length }}.</p>
-		<p v-if="rows.skipped.length" class="tk-muted" data-steps-skipped>A skipped step does not prove that the behavior works.</p>
+		<p v-if="someSkipped" class="tk-muted" data-steps-skipped>A skipped step does not prove that the behavior works.</p>
 		<p v-if="rows.open.some((row) => row.word === 'did not finish')" class="tk-muted" data-steps-incomplete>A step that did not finish proves nothing. Incomplete is not a verdict.</p>
 	</template>
 	<section v-if="traces.length" class="tk-detail-part" data-traces>
 		<h3>Open the trace</h3>
 		<p class="tk-muted">Run the command in the folder of the report.</p>
-		<pre v-for="trace in traces" :key="trace.side" class="tk-pre" tabindex="0" :data-trace="trace.side">{{ trace.text }}</pre>
+		<div v-for="trace in traces" :key="trace.side" class="tk-trace">
+			<pre class="tk-pre" tabindex="0" :aria-label="`Command for the trace of ${trace.side.toUpperCase()}`" role="region" :data-trace="trace.side">{{ trace.text }}</pre>
+			<button type="button" class="tk-filter tk-button" :data-trace-copy="trace.side" @click="copy(trace)">Copy the command for {{ trace.side.toUpperCase() }}</button>
+		</div>
+		<p class="tk-muted" role="status" data-trace-status>{{ status }}</p>
 	</section>
 </template>
