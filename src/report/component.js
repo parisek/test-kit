@@ -1,5 +1,5 @@
 // The Component screen, the run strip and the component map facts (R10.64, R10.66, R6.52, R11.30, #577).
-// Pure: no DOM, no file system (R4.4). `tests --component`, `query --components` and the 2.0 viewer (`frontend-next/`)
+// Pure: no DOM, no file system (R4.4). `tests --component`, `query --components` and the viewer (`frontend/`)
 // use these functions, so a person and an agent see the same facts (R11.6).
 // Report data is untrusted: every ID is matched against the report, every list is bounded by the report bounds.
 import { artifactClass, artifactState, cellClass, cellState, targetClass, findingsFor, findingIsExplained, WORST_FIRST } from './classify.js';

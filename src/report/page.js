@@ -1,5 +1,5 @@
 // The Page screen (R10.65, R6.51, R11.32, #577). Pure: no DOM, no file system (R4.4). `tests --page` and the 2.0
-// viewer (`frontend-next/`) share `pageMap` (R11.6). The other functions serve only the viewer: `tests --page` returns the
+// viewer (`frontend/`) share `pageMap` (R11.6). The other functions serve only the viewer: `tests --page` returns the
 // list of R11.32.
 // Report data is untrusted: every ID is matched against the report, every list is bounded.
 import { findingsFor, targetClass, targetState, WORST_FIRST } from './classify.js';

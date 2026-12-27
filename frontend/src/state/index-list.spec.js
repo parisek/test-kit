@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { anchorFor, idFromAnchor, parseIndex, previewPath, previewPosition, shortHash, validId } from './index-list.js';
+// The 1.x reader tests, run against the 2.0 copy of the reader (R10.13).
+import { parseIndex, previewPath, previewPosition, shortHash } from './index-list.js';
+import { validId } from './route.js';
 
 const hash = 'sha256:' + 'ab12cd34ef56'.repeat(5) + 'abcd';
 const row = (id, extra = {}) => ({
@@ -55,6 +57,14 @@ describe('publish directory index', () => {
 			expect(result.error).toMatch(/malformed/);
 		}
 	});
+	it('reads the progress of a run only from its exact path (R10.13, R10.24)', () => {
+		const result = parseIndex(index({ runs: [
+			{ id: 'r2', createdAt: null, settingsHash: hash, path: 'runs/r2/run.json', progress: 'runs/r2/progress.json' },
+			{ id: 'r1', createdAt: null, settingsHash: hash, path: 'runs/r1/run.json', progress: 'runs/r2/progress.json' },
+			{ id: 'r0', createdAt: null, settingsHash: hash, path: 'runs/r0/run.json', progress: '../progress.json' },
+		] }));
+		expect(result.runs.map((item) => item.progress)).toEqual([true, false, false]);
+	});
 	it('lists runs as unavailable unless the run path is exact', () => {
 		const result = parseIndex(index({ runs: [
 			{ id: 'r1', createdAt: null, settingsHash: hash, path: 'runs/r1/run.json' },
@@ -62,11 +72,19 @@ describe('publish directory index', () => {
 		] }));
 		expect(result.runs.map((item) => item.available)).toEqual([true, false]);
 	});
-	it('reads and writes only plain anchors', () => {
-		expect(anchorFor('example-a')).toBe('#r-example-a');
-		expect(idFromAnchor('#r-example-a')).toBe('example-a');
-		for (const bad of ['', '#', '#r-', '#r-../x', '#r-a b', '#report=a', '#r-<x>', null, undefined]) expect(idFromAnchor(bad)).toBeNull();
+	it('refuses a short hash that is not sha256 hex', () => {
 		expect(shortHash('sha256:xyz')).toBeNull();
+	});
+	it('keeps a summary only when every key is a count and the five classes partition the targets (R10.13)', () => {
+		const summary = { unexplained: 1, explained: 0, match: 1, oracle: 0, unclassified: 1, incomplete: 1 };
+		const read = (extra) => parseIndex(index({ reports: [row('a', extra)] })).reports[0].summary;
+		expect(read({ summary })).toEqual(summary);
+		expect(read({ summary: { ...summary, match: 2 } })).toBeNull();
+		expect(read({ summary: { ...summary, incomplete: 4 } })).toBeNull();
+		expect(read({ summary: { ...summary, oracle: '0' } })).toBeNull();
+		const { explained, ...missing } = summary;
+		expect(read({ summary: missing })).toBeNull();
+		expect(read({ summary: [] })).toBeNull();
 	});
 });
 

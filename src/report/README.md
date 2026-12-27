@@ -23,7 +23,7 @@ Every reader in the package, and the version it reads. A raw reader reads only k
 | `record-allowed` | `src/allowlist/record.js` | `adaptReport` |
 | `record-decision` | `src/decisions/record.js` | `adaptReport` |
 | Report export (R10.11) and `prepareReportEvidence` (store viewer, `history --publish`) | `src/export/report.js` | `adaptReport` |
-| Viewer | `frontend/src/state/useViewer.js` (compiled into `viewer/`) | `adaptReport` |
+| Viewer | `frontend/src/state/viewer.js` (compiled into `viewer/`) | `adaptReport` |
 | `index.json` writer (R10.13) | `src/export/index-file.js` | `adaptToCurrent` and `validateReport`, versions 2 to 4; version 1 gets no summary and no preview |
 | Producer `compareRuns` | `src/compare/runs.js` | `validateReport` on the report it writes |
 | `scanHistory` (history page) | `src/history/index.js` | raw JSON: `meta.title`, `meta.generated`, `findings.length` |

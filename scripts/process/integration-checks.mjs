@@ -25,7 +25,7 @@ export const SECONDS = {
 	'check-store-inputs.mjs': 54,
 	'check-capture-lazy-settle.mjs': 33,
 	'check-consent-contract.mjs': 23,
-	'check-viewer-next.mjs': 22,
+	'check-viewer.mjs': 22,
 	'check-capture-settlement.mjs': 19,
 	'check-consumer-install.mjs': 14,
 	'check-capture-allow-origins.mjs': 14,

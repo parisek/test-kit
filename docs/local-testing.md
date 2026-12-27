@@ -64,11 +64,11 @@ parallel tests. Each instance keeps its own variant. Fixture data lives in
 
 `scripts/process/integration-checks.mjs` runs every `tests/integration/check-*.mjs`. A
 new check needs no change of the workflow. `test-integrity` counts a rename out of these
-names as a deleted test. The checks need the dependencies, the build of
-`frontend-next/` and a browser (`npx playwright install chromium`).
+names as a deleted test. The checks need the dependencies
+and a browser (`npx playwright install chromium`).
 
 ```sh
-npm ci && npm ci --prefix frontend-next && npm run build:viewer-next
+npm ci
 node scripts/process/integration-checks.mjs               # all checks
 node scripts/process/integration-checks.mjs --shard 2/4   # one part, as CI runs it
 node scripts/process/integration-checks.mjs --list        # only the names

@@ -1,6 +1,6 @@
 # Viewer workflow and navigation map
 
-Status: design authority for viewer 2.0 (milestone 2.0, roadmap #5, gate 5). The owner accepted variant M of the design canvas as the binding design on 2026-12-06 (#515). `frontend/` follows the 1.x text of this file (commit `dfcd55b`) until wave 2.0-R (R10.50). The 2.0 viewer is built in `frontend-next/` (R10.20). The specification wins where it disagrees; R10.20 to R10.89 hold the 2.0 rules, R10.21 maps every requirement outside section 10 that names a 1.x view to its 2.0 place, and R9.14 holds the viewer part of Record decision. A change to a rule or a path in this file is Tier 3. A record of an approved decision is Tier 1 (`docs/vision.md`, Design authority, rule 6). It serves principles 1, 2 and 3 of `docs/vision.md` (V1 to V6 in `PRODUCT.md`). Sample data comes from `example-site`.
+Status: design authority for viewer 2.0 (milestone 2.0, roadmap #5, gate 5). The owner accepted variant M of the design canvas as the binding design on 2026-12-06 (#515). Since wave 2.0-R (R10.50) `frontend/` holds the 2.0 viewer (R10.20). The specification wins where it disagrees; R10.20 to R10.89 hold the 2.0 rules, R10.21 maps every requirement outside section 10 that names a 1.x view to its 2.0 place, and R9.14 holds the viewer part of Record decision. A change to a rule or a path in this file is Tier 3. A record of an approved decision is Tier 1 (`docs/vision.md`, Design authority, rule 6). It serves principles 1, 2 and 3 of `docs/vision.md` (V1 to V6 in `PRODUCT.md`). Sample data comes from `example-site`.
 
 A line marked **Open point** is not binding until the owner decides it (`docs/vision.md`, Design authority, rule 1).
 
@@ -144,8 +144,8 @@ The owner decided these on 2026-10-22:
 
 - "Noise or unstable" copies a re-capture command. It stores nothing.
 - The viewer builds the `record-known` command text (see the table above).
-- Content and Speed are evidence types of the Evidence view (R10.4, issue #155).
-- Behavior is an evidence type of the Evidence view too (R10.4). Decided on 2026-10-22.
+- Content and Speed are evidence types of the Evidence view (R10.30, issue #155).
+- Behavior is an evidence type of the Evidence view too (R10.30). Decided on 2026-10-22.
 - A report with `meta.scope` shows one scope line in the report header, on every view: "Scope: 2 of 63 targets, 1 of 4 viewports. 250 cells skipped." The full lists sit in "Run details". A skipped cell is not a target. A report with no `meta.scope`, no `noFixture` and no valid capture warning shows no line (owner decision of 2026-11-05, #287, option C).
 - A report whose runs list `noFixture` components adds one sentence to the same header line: "Not compared: 3 components have no fixture." The list sits in "Run details" (in the closed "Scope details" disclosure on the other views). A report without `noFixture` shows nothing new. The count equals `summary` (owner decision of 2026-11-05, #290).
 - The Checks list shows the allowlist entries of the target beside the overrides, with the check, the status, the reason, the owner, the expiry and a short fingerprint (ADR 0004, section 7, point 3). An unexplained absolute finding gets a fifth decision action, "Allowlist entry", after "Known difference": it copies the `record-allowed` command and records nothing. A finding that is not absolute still shows four actions (owner decision of 2026-11-06, #331).

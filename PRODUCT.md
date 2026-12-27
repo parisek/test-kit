@@ -4,7 +4,7 @@
 
 Tier 3 by the owner's rule of 2026-10-20 (see #151): the owner approves a change to this file.
 
-Status: design authority for viewer 2.0 (milestone 2.0, roadmap #5, gate 5). The owner accepted variant M of the design canvas as the binding design of 2.0 on 2026-12-06 (#515). The viewer in `frontend/` follows the 1.x text of this file (commit `dfcd55b`) until wave 2.0-R (R10.50); the 2.0 viewer is built in `frontend-next/` (R10.20). R10.20 to R10.89 hold the 2.0 rules, and R10.21 maps every requirement outside section 10 that names a 1.x view to its 2.0 place. The specification wins where it disagrees (`docs/vision.md`, "Design authority", rule 1).
+Status: design authority for viewer 2.0 (milestone 2.0, roadmap #5, gate 5). The owner accepted variant M of the design canvas as the binding design of 2.0 on 2026-12-06 (#515). Since wave 2.0-R (R10.50) `frontend/` holds the 2.0 viewer (R10.20). R10.20 to R10.89 hold the 2.0 rules, and R10.21 maps every requirement outside section 10 that names a 1.x view to its 2.0 place. The specification wins where it disagrees (`docs/vision.md`, "Design authority", rule 1).
 
 ## Platform
 

@@ -506,7 +506,7 @@ npm run demo -- --port 4183
 
 Open the printed local URL. The demo captures five targets at desktop and mobile widths.
 It includes an unexplained page change, a small component size change, an accepted price change,
-an unchanged catalogue, and an HTTP 503 response. The viewer shows originals, overlay,
+an unchanged catalogue, and an HTTP 503 response. The viewer shows both images, a slider,
 pixel differences, HTML line changes, and HTTP evidence. All demo data stays in `.test-kit/demo/`.
 Stop the server with Ctrl+C. This command is opt-in and does not change a project configuration.
 The layout uses the [visual reference](https://claude.ai/artifact/9ahvV58EoBk3ZGr9634w2N)
@@ -575,7 +575,7 @@ test-kit summary report/report.json
 test-kit query report/report.json --target home --viewport desktop --artifact layout --max-lines 20
 ```
 
-The viewer has no layout view yet: the findings show in its findings list. The artifact applies to browser sides and to `claude-design` design sides (R6.14, R6.15, #350). A part may set `selectorBySide` when two sides have other markup. A `claude-design` import reads the records in the artboard, `diff --kind drift` compares two imports, and `record-decision` records `implement` or `report-only` per difference, bound to the design value (R3.12, R9.14). See `docs/usage.md`, "Design revisions and decisions".
+The viewer shows the parts and their differences on the Design tab (R10.35). The artifact applies to browser sides and to `claude-design` design sides (R6.14, R6.15, #350). A part may set `selectorBySide` when two sides have other markup. A `claude-design` import reads the records in the artboard, `diff --kind drift` compares two imports, and `record-decision` records `implement` or `report-only` per difference, bound to the design value (R3.12, R9.14). See `docs/usage.md`, "Design revisions and decisions".
 
 ### Project behavior contracts
 

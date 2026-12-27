@@ -69,14 +69,19 @@ try {
     const page = await browser.newPage();
     const errors = []; page.on('pageerror', error => errors.push(error.message));
     await page.goto(origin + prefix);
-    await page.locator('h1').filter({ hasText: 'Static export fixture' }).waitFor();
-    await page.locator('[data-view=evidence]').click();
-    await page.locator('img').first().waitFor();
-    assert.equal(await page.locator('img').first().evaluate(image => image.complete && image.naturalWidth === 2), true);
-    for (const title of ['HTML', 'Status', 'Content', 'Behavior', 'Lighthouse']) {
-      await page.getByRole('navigation', { name: 'Evidence type' }).getByRole('button', { name: title, exact: true }).click();
-      await page.waitForFunction(() => !document.body.textContent.includes('Loading evidence…'));
-      assert.equal(await page.getByText(/Invalid .*comparison|Evidence request fails/).count(), 0, title);
+    await page.locator('[data-screen=report] h1').filter({ hasText: 'Static export fixture' }).waitFor();
+    const cell = JSON.parse(await readFile(join(outputDir, 'report.json'), 'utf8')).entries[0];
+    const place = `#evidence/${cell.id}/${cell.viewports[0].id}`;
+    await page.goto(`${origin}${prefix}${place}/screenshot`);
+    const shot = page.locator('[data-evidence=screenshot] img').first();
+    await shot.waitFor();
+    assert.equal(await shot.evaluate(image => image.complete && image.naturalWidth === 2), true);
+    for (const kind of ['html', 'status', 'content', 'behavior', 'lighthouse']) {
+      await page.locator(`[data-tab=${kind}]`).click();
+      const detail = page.locator(`[data-detail=${kind}]`);
+      await detail.waitFor();
+      await detail.locator('[data-detail-loading]').waitFor({ state: 'detached' });
+      assert.equal(await detail.locator('[data-detail-error], [data-detail-none]').count(), 0, kind);
     }
     const nativeHtml = exportedArtifacts.lighthouse.a.reports[0].html.src;
     assert.ok(await page.locator(`a[href$="${nativeHtml}"]`).count());
@@ -85,7 +90,11 @@ try {
       assert.match(raw.headers()['content-type'], /text\/plain/);
       assert.match(await raw.text(), /<script>/);
     }
-    for (const view of ['overview', 'findings', 'info', 'evidence']) await page.locator(`[data-view="${view}"]`).click();
+    // The 1.x links of a published report still open (R10.14).
+    for (const view of ['overview', 'findings', 'info']) {
+      await page.goto(`${origin}${prefix}#${view}`);
+      await page.locator('[data-screen=report]').waitFor();
+    }
     assert.equal(await page.evaluate(() => window.injected), undefined);
     assert.deepEqual(errors, []);
     assert.ok(requests.includes(prefix + 'report.json'));
