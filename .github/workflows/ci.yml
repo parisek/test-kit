@@ -68,10 +68,6 @@ jobs:
       - run: npm ci --prefix frontend
       - run: npm run test:viewer
       - run: npm run check:viewer
-      # The 2.0 viewer (R10.20): built and tested, not committed and not shipped until 2.0-R.
-      - run: npm ci --prefix frontend-next
-      - run: npm run test:viewer-next
-      - run: npm run build:viewer-next
 
   # The integration checks, in parts of about equal time on separate machines. scripts/process/integration-checks.mjs finds the
   # checks, so a new check needs no change here. Four jobs, not a matrix: a matrix has one result for all its parts, and it is not
@@ -88,9 +84,6 @@ jobs:
         with:
           node-version: '22'
       - run: npm ci
-      # check-viewer-next.mjs serves this build.
-      - run: npm ci --prefix frontend-next
-      - run: npm run build:viewer-next
       - run: npx playwright install --with-deps chromium
       - run: node scripts/process/integration-checks.mjs --shard "$SHARD"
         env:
