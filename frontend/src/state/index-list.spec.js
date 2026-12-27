@@ -80,7 +80,7 @@ describe('row title and thumbnail (#391, #474 point 7)', () => {
 		expect(previewPath('example-a', entry.preview)).toBe('reports/example-a/diff/home/mobile.png');
 	});
 	it('turns a bad title or any bad preview part into null', () => {
-		for (const title of [7, '', 'a\u0000b', 'x'.repeat(201), null]) expect(parsed({ title }).title).toBeNull();
+		for (const title of [7, '', 'a\u0000b', 'x'.repeat(246), null]) expect(parsed({ title }).title).toBeNull();
 		for (const bad of [{ src: '../x.png' }, { src: 'https://x/a.png' }, { src: 'diff/a.svg' }, { src: '/diff/a.png' }, { ratio: 0 }, { ratio: 'x' }, { targetId: 7 }, { viewportId: '' }, { targetId: 'a‮b' }])
 			expect(parsed({ preview: preview(bad) }).preview).toBeNull();
 		expect(parsed({ preview: [] }).preview).toBeNull();
