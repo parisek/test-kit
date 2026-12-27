@@ -8,6 +8,8 @@ import { linesText } from '../state/commands.js';
 const props = defineProps({ group: { type: Object, required: true }, open: { type: String, default: null }, status: { type: String, default: null }, shortcuts: { type: Boolean, default: true } });
 const emit = defineEmits(['act', 'copy']);
 const keyOf = (id) => Object.entries(props.group.keys).find(([, value]) => value === id)?.[0] ?? null;
+// A disabled action shows no key. The key still answers with the reason (`blockedText`).
+const keyShown = (a) => (props.shortcuts && a.lines.length ? keyOf(a.id) ?? undefined : undefined);
 const box = computed(() => props.group.groups.flatMap((g) => g.actions).find((a) => a.id === props.open && a.lines.length) ?? null);
 </script>
 
@@ -17,8 +19,8 @@ const box = computed(() => props.group.groups.flatMap((g) => g.actions).find((a)
 			<p class="tk-decide-label">{{ g.label }}</p>
 			<div class="tk-decide-actions">
 				<template v-for="a in g.actions" :key="a.id">
-					<button type="button" class="tk-filter tk-button" :disabled="!a.lines.length" :aria-keyshortcuts="shortcuts && keyOf(a.id) ? keyOf(a.id) : undefined" :data-action="a.id" @click="emit('act', a)">
-						{{ a.label }}<kbd v-if="shortcuts && keyOf(a.id)" class="tk-record" aria-hidden="true">{{ keyOf(a.id) }}</kbd>
+					<button type="button" class="tk-filter tk-button" :disabled="!a.lines.length" :aria-keyshortcuts="keyShown(a)" :data-action="a.id" @click="emit('act', a)">
+						{{ a.label }}<kbd v-if="keyShown(a)" class="tk-record" aria-hidden="true">{{ keyOf(a.id) }}</kbd>
 					</button>
 					<span v-if="!a.lines.length" class="tk-muted" :data-reason="a.id">{{ a.reason }}</span>
 				</template>
@@ -28,6 +30,7 @@ const box = computed(() => props.group.groups.flatMap((g) => g.actions).find((a)
 		<div v-if="box" class="tk-command" data-command-box>
 			<pre class="tk-record" tabindex="0" :aria-label="`Command, ${linesText(box.lines.length)}`">{{ box.lines.join('\n') }}</pre>
 			<button type="button" class="tk-filter tk-button" data-copy @click="emit('copy', box)">Copy {{ linesText(box.lines.length) }}</button>
+			<p v-if="box.kind !== 'link' && box.kind !== 're-capture'" class="tk-muted" data-command-path>The path of the report starts at the folder that this viewer serves.</p>
 		</div>
 		<p class="tk-muted" data-decide-note>Each copies a link or a command and adds it to Collected. The viewer stores nothing.</p>
 		<p class="tk-muted" role="status" data-copy-status>{{ status ?? '' }}</p>

@@ -31,7 +31,7 @@ export function createViewer({ storage, hash = '', result = null, adjacent = fal
 		source: 'loading', sourceError: null, refreshError: null, index: null, report: null,
 		// R10.24: the progress of the runs the viewer follows, by run id: { status: 'loading' | 'ready' | 'none',
 		// progress, readError }, and the report found for a run, by run id.
-		progress: {}, runReport: {},
+		progress: {}, runReport: {}, runUnread: {},
 		// R10.30: the validated reports read for a screen, by report id ('' for the adjacent report.json):
 		// { status: 'loading' | 'ready' | 'error', report, error }.
 		reports: {},
@@ -156,12 +156,18 @@ export function createViewer({ storage, hash = '', result = null, adjacent = fal
 			// read of the file: the file can change between two reads.
 			if (value.reportId === null) {
 				delete state.runReport[value.runId];
+				delete state.runUnread[value.runId];
 				delete state.reports[runReportKey(value.runId)];
 			} else {
 				dispatch('report-read', { key: runReportKey(value.runId), data: value.report });
 				state.runReport[value.runId] = value.reportId;
 			}
+		} else if (action === 'run-unread') {
+			// R10.24: a report newer than the shown one that could not be read, or null.
+			if (value.reportId === null) delete state.runUnread[value.runId];
+			else state.runUnread[value.runId] = value.reportId;
 		} else if (action === 'forget-run') {
+			delete state.runUnread[value];
 			delete state.progress[value];
 			delete state.runReport[value];
 			delete state.reports[runReportKey(value)];

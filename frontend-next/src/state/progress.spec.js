@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { cellText, chipText, estimateText, percentDone, pollDelay, readProgress, reportCandidates, reportNamesRun, reportWaitDelay, runningRunId, sinceUpdate, usualCellMs, writesReport, basisText } from './progress.js';
+import { cellText, chipText, estimateText, percentDone, pollDelay, readProgress, reportCandidates, reportNamesOther, reportNamesRun, reportWaitDelay, reportsSince, runningRunId, sinceUpdate, usualCellMs, writesReport, basisText } from './progress.js';
 
 const T0 = Date.parse('2026-12-18T09:40:00.000Z');
 const base = () => ({
@@ -69,6 +69,7 @@ describe('the report of a run (R10.24)', () => {
 	];
 	it('takes the available reports newer than the start, newest first', () => {
 		expect(reportCandidates(reports, '2026-12-18T09:40:00.000Z').map((row) => row.id)).toEqual(['r4', 'r2']);
+		expect(reportsSince(reports, '2026-12-18T09:40:00.000Z').map((row) => row.id), 'with the unavailable one').toEqual(['r4', 'r3', 'r2']);
 		expect(reportCandidates(null, 'x')).toEqual([]);
 		expect(reportCandidates(reports, '2026-12-18T09:40:00.000Z', new Set(['r4'])).map((row) => row.id)).toEqual(['r2']);
 	});
@@ -116,4 +117,19 @@ describe('texts (R10.24, R10.27)', () => {
 		expect(runningRunId({ runs: [] })).toBeNull();
 		expect(runningRunId(null)).toBeNull();
 	});
+});
+
+describe('reportNamesOther (R10.24)', () => {
+	it.each([
+		['the pair of another run', { schemaVersion: 4, pair: { bRunId: 'run0' } }, true],
+		['the single run of another report', { schemaVersion: 4, subject: { runId: 'run0' } }, true],
+		['a report of a newer version that names another run', { schemaVersion: 99, pair: { bRunId: 'run0' } }, true],
+		['a report of version 1 with an entry', { meta: { title: 'Example site', viewports: [{ id: 'desktop' }] }, entries: [{ id: 'home', title: 'Home', viewports: [{ id: 'desktop', state: 'failed' }] }] }, true],
+		['a report of version 1 with an empty list of entries', { meta: { title: 'Example site', viewports: [] }, entries: [] }, true],
+		['the run itself', { schemaVersion: 4, pair: { bRunId: 'run1' } }, false],
+		['an empty object', {}, false],
+		['an object that is no report', { status: 'starting' }, false],
+		['a list', [], false],
+		['nothing', null, false],
+	])('%s', (_, report, other) => expect(reportNamesOther(report, 'run1')).toBe(other));
 });

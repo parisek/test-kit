@@ -87,7 +87,12 @@ describe('standing known difference (R9.15)', () => {
 	const entry = { id: 's1', kind: 'update', sideA: 'local', sideB: 'stage', targetId: 'home', viewportId: 'desktop', artifact: 'screenshot', maxRatio: 4, cause: 'fluid-type', reason: 'Decided', ref: 'ADR 7', owner: 'team', status: 'due', ratio: 3.1 };
 	it('shows the bound, the reason, the owner and the record of the entry that explains', () => {
 		const result = standingNotes(report({ standing: [entry] }), item());
-		expect(result).toEqual({ all: true, notes: [{ id: 's1', line: 'ratio 3.1 % of max 4 %', cause: 'fluid-type', reason: 'Decided', owner: 'team', ref: 'ADR 7', due: true }] });
+		expect(result).toEqual({ all: true, notes: [{ id: 's1', line: 'ratio 3.1% of max 4%', cause: 'fluid-type', reason: 'Decided', owner: 'team', ref: 'ADR 7', due: true }] });
+	});
+	it('never rounds a small ratio to 0 (#653)', () => {
+		const value = report({ standing: [{ ...entry, ratio: 0.001 }] });
+		value.entries[0].viewports[0].artifacts.screenshot.diff.ratio = 0.001;
+		expect(standingNotes(value, item()).notes[0].line).toBe('ratio <0.01% of max 4%');
 	});
 	it('shows nothing for an entry out of its bound, and nothing when a known difference explains the finding', () => {
 		expect(standingNotes(report({ standing: [{ ...entry, maxRatio: 2 }] }), item())).toEqual({ all: false, notes: [] });

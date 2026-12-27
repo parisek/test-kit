@@ -2,7 +2,7 @@
 // are the ones of the capture code, so the writer and the reader keep one rule. The file checks of R6.46 (regular
 // file, no symbolic link) belong to the index writer (R10.13).
 import { acceptProgress, derivedState, MAX_PROGRESS_BYTES } from '../../../src/capture/progress.js';
-import { adaptToCurrent } from '../../../src/report/model.js';
+import { adaptReport, adaptToCurrent } from '../../../src/report/model.js';
 import { progressPath } from './index-list.js';
 import { validId } from './route.js';
 import { formatDuration } from './runs-model.js';
@@ -46,16 +46,18 @@ export const writesReport = (progress) => progress?.command === 'after';
 export const reportWaitDelay = (waitedMs) => (waitedMs < REPORT_FAST_FOR_MS ? REPORT_FAST_MS : REPORT_SLOW_MS);
 
 /**
- * R10.24: the reports that can be the result of the run, newest first: a `createdAt` later than the `startedAt` of
- * the run and an available entry. Both times have the exact form of toISOString, so the text order is the time order.
+ * R10.24: the listed reports with a `createdAt` later than the `startedAt` of the run, newest first, the unavailable
+ * ones too. Both times have the exact form of toISOString, so the text order is the time order.
  */
-export function reportCandidates(reports, startedAt, skip = new Set()) {
+export function reportsSince(reports, startedAt, skip = new Set()) {
 	if (!Array.isArray(reports) || typeof startedAt !== 'string') return [];
 	// R10.24: every newer-than-startedAt report is a candidate, newest first, with no cap; a report already read that
 	// names another run is skipped, so it is read once only.
-	return reports.filter((row) => row.available && !skip.has(row.id) && typeof row.createdAt === 'string' && row.createdAt > startedAt)
+	return reports.filter((row) => !skip.has(row.id) && typeof row.createdAt === 'string' && row.createdAt > startedAt)
 		.sort((a, b) => (a.createdAt < b.createdAt ? 1 : a.createdAt > b.createdAt ? -1 : 0));
 }
+/** R10.24: the reports that can be the result of the run: an unavailable one (`path` null) never is. */
+export const reportCandidates = (reports, startedAt, skip) => reportsSince(reports, startedAt, skip).filter((row) => row.available);
 
 const namesRun = (report, runId) => report.pair?.bRunId === runId || report.subject?.runId === runId;
 /**
@@ -66,6 +68,12 @@ const namesRun = (report, runId) => report.pair?.bRunId === runId || report.subj
 export function reportNamesRun(report, runId) {
 	if (!report || typeof report !== 'object' || !validId(runId) || !namesRun(report, runId)) return false;
 	try { return namesRun(adaptToCurrent(report), runId); } catch { return true; }
+}
+/** Tells whether a report.json that does not name the run belongs to another one for certain: it names a run, or it is a valid report with a list of entries (the adapter reads an empty object as a report of version 1). */
+export function reportNamesOther(report, runId) {
+	if (!report || typeof report !== 'object' || reportNamesRun(report, runId)) return false;
+	if ([report.pair?.bRunId, report.subject?.runId].some(validId)) return true;
+	try { return Array.isArray(report.entries) && Boolean(adaptReport(report)); } catch { return false; }
 }
 
 // The share of the cells that ended, in whole percent, rounded down so 100 % means every cell ended.

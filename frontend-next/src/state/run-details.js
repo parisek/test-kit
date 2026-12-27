@@ -58,9 +58,11 @@ export function runFacts(report) {
 		const settings = isPlain(run?.settings) ? run.settings : {};
 		const sides = isPlain(settings.sides) ? settings.sides : {};
 		const own = typeof run?.side === 'string' && Object.hasOwn(sides, run.side) ? sides[run.side] : null;
+		// The import of a design applies no settle recipe, also not the one of a target (R8.15).
+		const design = own?.kind === 'design';
 		return {
 			part, id, side: text(run?.side), label: text(run?.label), state: text(run?.state), at: text(run?.at), durationMs: duration(run), settingsHash: text(run?.settingsHash),
-			tools: toolsOf(report, run), ownTools: Array.isArray(run?.tools), settle: settleRows(own?.settle ?? run?.settle), overrides: overrideRows(settings.targets),
+			tools: toolsOf(report, run), ownTools: Array.isArray(run?.tools), settle: settleRows(own?.settle ?? run?.settle), overrides: design ? [] : overrideRows(settings.targets), design,
 		};
 	});
 }
