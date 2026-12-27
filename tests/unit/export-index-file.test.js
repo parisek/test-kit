@@ -29,10 +29,10 @@ test('a readable run and report get all fields and relative paths', () => {
     runs: [run('run-a', '2026-01-01T00:00:00.000Z'), run('run-b', '2026-01-02T00:00:00.000Z')],
     reports: [report('rep-1', '2026-01-03T00:00:00.000Z', 'run-a', 'run-b')],
   });
-  assert.deepEqual(index.runs[1], { id: 'run-a', createdAt: '2026-01-01T00:00:00.000Z', settingsHash: H1, path: 'runs/run-a/run.json' });
+  assert.deepEqual(index.runs[1], { id: 'run-a', createdAt: '2026-01-01T00:00:00.000Z', settingsHash: H1, path: 'runs/run-a/run.json', progress: null });
   assert.deepEqual(index.reports, [{ id: 'rep-1', kind: 'ab', createdAt: '2026-01-03T00:00:00.000Z', settingsHash: H1, path: 'reports/rep-1/report.json', targets: 2, viewports: null, summary: null , title: null, preview: null }]);
   assert.deepEqual(Object.keys(index.reports[0]), ['id', 'kind', 'createdAt', 'settingsHash', 'path', 'targets', 'viewports', 'summary', 'title', 'preview']);
-  assert.deepEqual(Object.keys(index.runs[0]), ['id', 'createdAt', 'settingsHash', 'path']);
+  assert.deepEqual(Object.keys(index.runs[0]), ['id', 'createdAt', 'settingsHash', 'path', 'progress']);
 });
 
 test('createdAt is null unless it is the exact toISOString form', () => {
@@ -108,7 +108,7 @@ test('an unreadable entry has null fields and a null path', () => {
     runs: [{ id: 'r-bad', error: 'Unreadable metadata' }],
     reports: [{ id: 'p-bad', error: 'Unreadable metadata' }, { id: 'p-array', value: [] }],
   });
-  assert.deepEqual(index.runs, [{ id: 'r-bad', createdAt: null, settingsHash: null, path: null }]);
+  assert.deepEqual(index.runs, [{ id: 'r-bad', createdAt: null, settingsHash: null, path: null, progress: null }]);
   assert.deepEqual(index.reports.find(r => r.id === 'p-bad'), { id: 'p-bad', kind: null, createdAt: null, settingsHash: null, path: null, targets: null, viewports: null, summary: null , title: null, preview: null });
   assert.equal(index.reports.find(r => r.id === 'p-array').path, null);
 });
@@ -241,6 +241,22 @@ test('title is the run labels when a person named both runs, else the sides (R10
   assert.equal(entry('nope'), null);
   const subject = build({ runs: [], reports: [{ id: 's', value: { meta: {}, subject: { kind: 'single', runId: 'a' }, runs: [{ id: 'a', side: 'styleguide', label: 'run' }] } }] }).reports[0];
   assert.equal(subject.title, 'styleguide');
+});
+
+test('the title of a pair of one side is the side and the labels, else the side alone (R10.13, #565)', () => {
+  const title = (a, b, side = 'local') => build({ runs: [], reports: [{ id: 'r1', value: v2({ runs: [{ id: 'a', side, label: a }, { id: 'b', side, label: b }] }) }] }).reports[0].title;
+  assert.equal(title('before', 'after'), 'local: before → after');
+  assert.equal(title(' Release 4.1 ', 'after'), 'local: Release 4.1 → after');
+  for (const bad of ['', undefined, 7, 'L'.repeat(81), 'x\u200by']) assert.equal(title('before', bad), 'local', String(bad));
+  assert.equal(title('before', 'after', 'x\u0007y'), null, 'a side that is no name gives no title');
+});
+
+test('only the named running run has a progress, never an unreadable one (R10.13, R10.24)', () => {
+  const runs = [run('run-a', '2026-01-01T00:00:00.000Z'), run('run-b', '2026-01-02T00:00:00.000Z'), { id: 'run-c', error: 'Unreadable metadata' }];
+  const progressOf = runningRunId => Object.fromEntries(buildPublishIndex({ runs, reports: [] }, { now: NOW, runningRunId }).runs.map(row => [row.id, row.progress]));
+  assert.deepEqual(progressOf('run-b'), { 'run-a': null, 'run-b': 'runs/run-b/progress.json', 'run-c': null });
+  assert.deepEqual(progressOf('run-c'), { 'run-a': null, 'run-b': null, 'run-c': null });
+  assert.deepEqual(progressOf(undefined), { 'run-a': null, 'run-b': null, 'run-c': null });
 });
 
 test('preview is the difference image of the cell with the largest ratio, first on a tie (R10.13)', () => {

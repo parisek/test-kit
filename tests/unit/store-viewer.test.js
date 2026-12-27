@@ -515,3 +515,29 @@ test('the store index preview keeps the raw difference path, which is in the rep
   assert.deepEqual(entry.preview, { targetId: 'home', viewportId: 'mobile', ratio: 0.04, src: 'diff/home/mobile.png', focus: null });
   assert.ok((await stat(join(dir, entry.preview.src))).isFile());
 });
+
+// R10.13, R10.24: the running run of the index.
+const OLD_RUN = '2026-12-18T09-00-00-000Z-10-abcdef0';
+const NEW_RUN = '2026-12-18T10-00-00-000Z-11-abcdef0';
+const progressOf = (runId, more = {}) => ({ schemaVersion: 1, runId, command: 'after', side: 'local', state: 'running', startedAt: '2026-12-18T10:00:00.000Z', updatedAt: '2026-12-18T10:00:01.000Z',
+  cells: { total: 2, done: 0, failed: 0 }, current: null, estimate: { remainingMs: null, basis: 'none' }, ...more });
+
+test('the index names the progress file of the newest run while it says running (R10.13)', async t => {
+  const f = await fixture(t);
+  await f.addRun(OLD_RUN); await f.addRun(NEW_RUN); await f.addRun('zz-imported');
+  const file = join(f.store, 'runs', NEW_RUN, 'progress.json');
+  const listed = async () => { await refreshStoreViewer({ store: f.store, now: NOW }); return Object.fromEntries((await f.index()).runs.map(row => [row.id, row.progress])); };
+  const none = { [OLD_RUN]: null, [NEW_RUN]: null, 'zz-imported': null };
+  await writeFile(join(f.store, 'runs', OLD_RUN, 'progress.json'), JSON.stringify(progressOf(OLD_RUN)));
+  assert.deepEqual(await listed(), none, 'an older run never has a progress');
+  await writeFile(file, JSON.stringify(progressOf(NEW_RUN)));
+  assert.deepEqual(await listed(), { ...none, [NEW_RUN]: `runs/${NEW_RUN}/progress.json` });
+  for (const [name, text] of [['an ended run', JSON.stringify(progressOf(NEW_RUN, { state: 'complete' }))], ['the file of another run', JSON.stringify(progressOf(OLD_RUN))],
+    ['an unknown key', JSON.stringify({ ...progressOf(NEW_RUN), more: 1 })], ['no JSON', '{'], ['a file above 64 KiB', JSON.stringify(progressOf(NEW_RUN)) + ' '.repeat(64 * 1024)]]) {
+    await writeFile(file, text);
+    assert.deepEqual(await listed(), none, name);
+  }
+  await writeFile(join(f.root, 'elsewhere.json'), JSON.stringify(progressOf(NEW_RUN)));
+  await rm(file); await symlink(join(f.root, 'elsewhere.json'), file);
+  assert.deepEqual(await listed(), none, 'a symbolic link');
+});

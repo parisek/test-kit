@@ -263,7 +263,9 @@ export async function dispatch({ command, positions, options }, dependencies = {
   }
   if (command === 'capture') {
     const capture = dependencies.capture ?? (await import('../capture/index.js')).capture;
-    const result = await capture({ configPath: options.config ?? 'test-kit.config.json', side: options.side, label: options.label ?? '', artifacts: options.artifacts?.split(','), targets: options.target?.split(','), viewports: options.viewport?.split(','), packs: options.packs === true, retries: options.retries, keepExisting: options['keep-existing'] === true });
+    const { defaultStartedRefresh } = await import('../workflow/index.js');
+    const onStarted = await defaultStartedRefresh(options.config ?? 'test-kit.config.json');
+    const result = await capture({ configPath: options.config ?? 'test-kit.config.json', onStarted, side: options.side, label: options.label ?? '', artifacts: options.artifacts?.split(','), targets: options.target?.split(','), viewports: options.viewport?.split(','), packs: options.packs === true, retries: options.retries, keepExisting: options['keep-existing'] === true });
     // R13.51: the output names a pack that did not run. A skipped pack is never reported as run.
     const packs = result.run.packs ? { packs: result.run.packs } : {};
     // R5.11: one stderr line when a capture stored lazy images that did not load. Stdout stays one JSON line.

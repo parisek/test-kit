@@ -10,6 +10,8 @@ import { prepareReportEvidence } from './report.js';
 import { plainPath, plainPaths, MAX_REPORT_BYTES } from '../delta/store.js';
 import { relativePath } from '../report/safe.js';
 import { MAX_SIDECAR_BYTES } from '../packs/a11y/contrast.js';
+import { CAPTURE_RUN_ID } from '../report/run-id.js';
+import { acceptProgress, MAX_PROGRESS_BYTES, PROGRESS_FILE } from '../capture/progress.js';
 
 // The store viewer (R10.16, #312): the viewer files and `index.json` at the root of the store.
 // It reads the store in place. It copies nothing and replaces no folder. Each write is a temp file plus a rename.
@@ -145,6 +147,20 @@ export async function reportProblem(store, id) {
   return contrastProblem(root, prepared.report);
 }
 
+// R10.13: the id of the newest run by capture run ID (R6.41) when its progress file passes R6.46 and says `running`, else
+// null. The file is untrusted: a regular file, no symbolic link in the path, at most 64 KiB. The state `stalled` is for
+// the reader: a run whose process died still says `running` here.
+export async function runningRunId(store, ids) {
+  const id = ids.filter(name => CAPTURE_RUN_ID.test(name)).sort().at(-1);
+  if (id === undefined) return null;
+  const file = join(store, 'runs', id, PROGRESS_FILE);
+  try {
+    if ((await plainPath(store, file)).size > MAX_PROGRESS_BYTES) return null;
+    const bytes = await boundedRead(file, MAX_PROGRESS_BYTES);
+    return acceptProgress(JSON.parse(bytes.toString('utf8')), id)?.state === 'running' ? id : null;
+  } catch { return null; }
+}
+
 async function build(store, now) {
   const history = await scanHistory(store);
   const unavailable = [];
@@ -154,7 +170,7 @@ async function build(store, now) {
     const problem = await reportProblem(store, id);
     if (problem) { unavailable.push(id); warnings.push(`test-kit: warning: report ${id} ${problem}. It is listed without a path.`); }
   }
-  const index = buildPublishIndex(history, { now, unavailableReportIds: unavailable });
+  const index = buildPublishIndex(history, { now, unavailableReportIds: unavailable, runningRunId: await runningRunId(store, history.runs.map(run => run.id)) });
   return { index, unavailable, warnings, runCount: index.runs.filter(row => row.path).length, reportCount: index.reports.filter(row => row.path).length };
 }
 

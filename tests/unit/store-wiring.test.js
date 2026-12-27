@@ -99,3 +99,35 @@ test('diff refreshes the store viewer only when it writes into reports/ of the d
     assert.equal(await exists(join(f.store, 'index.json')), refreshed, output);
   }
 });
+
+// R10.24: one more refresh right after the first write of progress.json.
+test('capture and the workflow commands refresh the store viewer at the start of a run', async t => {
+  const { capture } = await import('../../src/capture/index.js');
+  const { dispatch } = await import('../../src/cli/run.js');
+  const { runWorkflow } = await import('../../src/workflow/index.js');
+  // The browser stub reads the index: at its launch the run is already listed as running.
+  const start = async (f, call) => {
+    const at = [];
+    const playwright = async () => ({ version: 'stub', chromium: { launch: async () => { at.push(JSON.parse(await readFile(join(f.store, 'index.json'), 'utf8')).runs.map(row => row.progress)); throw new Error('no browser'); } } });
+    await assert.rejects(call({ capture: options => capture(options, { playwright }) }), /Capture stops before completion/);
+    return at;
+  };
+  const low = await project(t);
+  const [[listed]] = await start(low, stub => dispatch({ command: 'capture', positions: [], options: { config: low.config, side: 'local' } }, stub));
+  assert.match(listed, /^runs\/[^/]+\/progress\.json$/);
+  const work = await project(t);
+  const [[running]] = await start(work, stub => runWorkflow('run', { config: work.config }, stub));
+  assert.match(running, /^runs\/[^/]+\/progress\.json$/);
+});
+
+test('a refresh that fails at the start of a run is a warning, and an own runsRoot gets none', async t => {
+  const { startedRefresh, defaultStartedRefresh } = await import('../../src/workflow/index.js');
+  const lines = [];
+  await startedRefresh('/store', { warn: line => lines.push(line), refreshStoreViewer: async () => { throw new Error('disk full'); } })();
+  assert.deepEqual(lines, ['test-kit: warning: the store viewer was not refreshed at the start of the run (disk full).']);
+  const f = await project(t);
+  assert.equal(typeof await defaultStartedRefresh(f.config), 'function');
+  await writeFile(f.config, JSON.stringify({ ...JSON.parse(await readFile(f.config, 'utf8')), runsRoot: 'own/runs' }));
+  assert.equal(await defaultStartedRefresh(f.config), null);
+  assert.equal(await defaultStartedRefresh(join(f.root, 'missing.json')), null);
+});

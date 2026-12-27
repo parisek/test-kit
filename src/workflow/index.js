@@ -74,16 +74,40 @@ export async function refreshViewerAfter(result, dependencies = {}, storePath = 
   }
 }
 
+// R10.24: the one refresh right after the first write of `progress.json`, so `index.json` lists the running run.
+// It never stops the capture. The refresh at the end repeats its warnings about the store, so only a failure is said here.
+export function startedRefresh(storePath, dependencies = {}) {
+  const warn = dependencies.warn ?? (line => process.stderr.write(`${line}\n`));
+  return async () => {
+    try {
+      const refresh = dependencies.refreshStoreViewer ?? (await import('../export/store-viewer.js')).refreshStoreViewer;
+      await refresh({ store: storePath });
+    } catch (error) { warn(`test-kit: warning: the store viewer was not refreshed at the start of the run (${error.message}).`); }
+  };
+}
+
+// The default store when the configuration writes its runs there, else null (#312).
+async function defaultStore(configPath) {
+  const { loadConfig } = await import('../config/index.js');
+  const loaded = await loadConfig(configPath);
+  const defaultRoot = resolve(loaded.configDir, DEFAULT_RUNS_ROOT);
+  return loaded.runsRoot === defaultRoot ? dirname(defaultRoot) : null;
+}
+
+// `startedRefresh` of `capture`: only for the default store, as its refresh at the end (R10.16). Null without one. A
+// configuration that does not load gives null here: the capture then says why.
+export async function defaultStartedRefresh(configPath, dependencies = {}) {
+  const store = await defaultStore(configPath).catch(() => null);
+  return store ? startedRefresh(store, dependencies) : null;
+}
+
 // `capture`, `import` and plain `perf` refresh the viewer only when they wrote the default store (#312),
 // the same condition as `ensureDefaultRunsIgnore`. An explicit `runsRoot` is the project's own folder.
 // A failed refresh is a warning. It never changes the result or the exit code.
 export async function refreshDefaultStoreViewer(result, configPath, dependencies = {}) {
   try {
-    const { loadConfig } = await import('../config/index.js');
-    const loaded = await loadConfig(configPath);
-    const defaultRoot = resolve(loaded.configDir, DEFAULT_RUNS_ROOT);
-    if (loaded.runsRoot !== defaultRoot) return result;
-    return await refreshViewerAfter(result, dependencies, dirname(defaultRoot));
+    const store = await defaultStore(configPath);
+    return store ? await refreshViewerAfter(result, dependencies, store) : result;
   } catch (error) {
     return { ...result, stderr: [...(result.stderr ?? []), `test-kit: warning: the store viewer was not refreshed (${error.message}).`] };
   }
@@ -260,7 +284,7 @@ async function executeWorkflow(command, options = {}, dependencies = {}) {
     await writeFile(runtime, JSON.stringify(config), { mode: 0o600, flag: 'wx' });
     const capture = dependencies.capture ?? (await import('../capture/index.js')).capture;
     // R13.13, #348: a --ddev capture fails when the page redirects away from the discovered origin.
-    const result = await capture({ configPath: runtime, baseDir: configDir, side, label: options.label ?? command, command, ...(subset ?? {}), ...(options.ddev ? { originBound: true } : {}) });
+    const result = await capture({ configPath: runtime, baseDir: configDir, side, label: options.label ?? command, command, onStarted: startedRefresh(storePath, dependencies), ...(subset ?? {}), ...(options.ddev ? { originBound: true } : {}) });
     const run = result.run;
     const output = { id: run.id, state: run.state, manifestPath: result.manifestPath, storePath, scope, ...(subset ? { subset } : {}) };
     const exitCode = run.state === 'complete' ? 0 : 1;
