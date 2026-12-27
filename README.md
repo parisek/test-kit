@@ -509,15 +509,13 @@ It includes an unexplained page change, a small component size change, an accept
 an unchanged catalogue, and an HTTP 503 response. The viewer shows both images, a slider,
 pixel differences, HTML line changes, and HTTP evidence. All demo data stays in `.test-kit/demo/`.
 Stop the server with Ctrl+C. This command is opt-in and does not change a project configuration.
-The layout uses the [visual reference](https://claude.ai/artifact/9ahvV58EoBk3ZGr9634w2N)
-and the copied company UI contract. It does not copy reference sample data.
+The layout follows [DESIGN.md](DESIGN.md) and the copied company UI contract.
 
 The behavior tab runs a local disclosure contract and retains a failed step.
 The content tab uses real stored DOM snapshots and enabled checks.
 These measured artifacts enter findings, classifications and agent queries.
-The basic demo also has simulated Lighthouse prototype panels. Those panels do
-not enter measured findings or agent queries. Run `npm run demo:perf` for real
-local Lighthouse measurements and original audit reports.
+The basic demo has no Lighthouse data. Run `npm run demo:perf` for real local
+Lighthouse measurements and original audit reports.
 
 ### Stored content checks
 

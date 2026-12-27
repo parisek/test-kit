@@ -1,4 +1,4 @@
-// Pure model of the evidence that lives in a comparison file (R10.4, R10.30, R10.32, R10.34): Content, HTTP,
+// Pure model of the evidence that lives in a comparison file (R10.30, R10.32, R10.34): Content, HTTP,
 // Speed, HTML and Behavior.
 // The input is the value that `comparisonDetail` (src/artifacts/schema.js) accepted. Report data is untrusted: this file
 // gives plain strings and numbers, and the components write them as text nodes.

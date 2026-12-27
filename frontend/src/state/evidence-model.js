@@ -5,7 +5,7 @@ import { artifactClass, artifactIndex, artifactState, cellClass, cellState, find
 import { findingBasis, isPlain } from '../../../src/report/catalog.js';
 import { allowlistEntriesFor } from '../../../src/allowlist/model.js';
 
-// The evidence types of R10.4 in tab order, with the names of R10.30.
+// The evidence types of R10.30 in tab order, with their names.
 // The order is the one of DESIGN.md, "Evidence type tabs".
 export const EVIDENCE_TYPES = [
 	{ id: 'screenshot', label: 'Visual' },
@@ -140,7 +140,7 @@ export function designSides(report) {
 	return { a: isDesign(report?.pair?.aRunId), b: isDesign(report?.pair?.bRunId) };
 }
 
-// The tabs of a cell: only the evidence types the report indexes for it (R10.30, R10.4). A design pair also has the Design tab
+// The tabs of a cell: only the evidence types the report indexes for it (R10.30). A design pair also has the Design tab
 // when it compared screenshots and no layout parts (R10.35): a design side of files or Figma has images only (R8.15).
 export function evidenceTabs(report, target, viewportId) {
 	if (!target || !viewportId) return [];

@@ -1747,7 +1747,7 @@ describe('Evidence (R10.30, R10.31)', () => {
 		expect(wrapper.find('[data-catalog=other] [data-catalog-check=no-alert]').text()).toMatch(/^<b>No alert<\/b> no-alert.*no finding$/);
 		wrapper.unmount();
 	});
-	it('reads the comparison file of the type in view, and says when it cannot (R10.4, R10.30)', async () => {
+	it('reads the comparison file of the type in view, and says when it cannot (R10.30)', async () => {
 		const data = compareContentSnapshots(SNAPSHOT('Old price'), SNAPSHOT('New price'), { checks: ['text-difference', 'lang'], expectedLanguage: 'en' });
 		serve(files());
 		const before = fetch;

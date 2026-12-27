@@ -18,4 +18,4 @@ The owner sees what changed in the design (a `drift` pair, R3.12) and where the 
 - The producer reads the file and decides each status once: `active`, `stale` (the design value moved), `absent` (no difference with the key) or `unchecked` (no complete layout artifact). The status reads the full list of differences of a cell, not only the first 100 that have a finding.
 - The classifier reads only `report.decisions`. A layout finding is explained only through an `active` `report-only` entry with the same key and its `designFingerprint`. `implement` labels and never explains. A decided difference stays in the findings.
 - `record-decision` adds an entry and never edits one. A second entry for the same difference and the same design value is refused. An entry for a new design value is allowed: the old one goes stale.
-- The viewer shows no decision yet. It classifies with the same code (R11.6).
+- The viewer shows a decided difference on the Design tab (R10.35) and offers "Record decision" in the decision group (R10.40). It classifies with the same code (R11.6).

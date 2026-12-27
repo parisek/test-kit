@@ -143,6 +143,15 @@ const DETAIL = (() => {
 		'diff/behavior.json': JSON.stringify({ ...steps, changed: true, traceB: 'runs/b/trace.zip' }),
 	};
 })();
+// R10.6: /hostile/ holds an adjacent report with markup in each text that a run can bring in.
+const MARKUP = '<img src=x onerror=alert(1)><script>alert(2)</script>';
+const HOSTILE = (() => {
+	const report = JSON.parse(REPORT);
+	report.meta.title = `report ${MARKUP}`;
+	for (const entry of report.entries) entry.title = `item ${MARKUP}`;
+	for (const finding of report.findings) Object.assign(finding, { title: `finding ${MARKUP}`, message: `message ${MARKUP}` });
+	return JSON.stringify(report);
+})();
 const server = createServer(async (req, res) => {
 	let path = decodeURIComponent(new URL(req.url, 'http://127.0.0.1').pathname);
 	if (path.startsWith('/detail/')) {
@@ -153,6 +162,11 @@ const server = createServer(async (req, res) => {
 		}
 		if (path.endsWith('.png')) path = `/store/reports/rep12${path}`;
 	}
+	if (path === '/hostile/report.json') {
+		res.writeHead(200, { 'Content-Type': 'application/json', 'Content-Security-Policy': CSP });
+		return res.end(HOSTILE);
+	}
+	if (path.startsWith('/hostile/')) path = path.slice('/hostile'.length);
 	if (path === '/atlas/index.json') {
 		res.writeHead(200, { 'Content-Type': 'application/json', 'Content-Security-Policy': CSP });
 		return res.end(ATLAS_INDEX);
@@ -926,6 +940,27 @@ try {
 		assert.deepEqual(await page.evaluate(() => window.__violations), [], `no CSP violation on the site layers at ${width} px`);
 		await page.close();
 	}
+	// R10.9: the viewer works when the browser blocks the storage. R10.6: the texts of a report never become markup.
+	const blocked = await browser.newPage({ viewport: { width: 1440, height: 800 } });
+	const pageErrors = [];
+	blocked.on('pageerror', (error) => pageErrors.push(String(error)));
+	await blocked.addInitScript(() => {
+		window.__violations = [];
+		document.addEventListener('securitypolicyviolation', (event) => window.__violations.push(`${event.violatedDirective} ${event.blockedURI}`));
+		Object.defineProperty(window, 'localStorage', { configurable: true, get() { throw new DOMException('blocked', 'SecurityError'); } });
+	});
+	const hostileCell = JSON.parse(HOSTILE).entries[0];
+	const hostileLink = `#evidence/${hostileCell.id}/${hostileCell.viewports[0].id}`;
+	for (const [hash, texts] of [['', ['report <img', 'item <img']], [`${hostileLink}/screenshot`, ['item <img']], ['#exceptions', ['item <img', 'message <img']]]) {
+		await blocked.goto(`${url}hostile/${hash}`);
+		await blocked.reload();
+		for (const text of texts) await blocked.waitForFunction((part) => document.body.textContent.includes(part), text);
+		assert.equal(await blocked.locator('img[src=x], body script').count(), 0, `a report text is no markup at "${hash}" (R10.6)`);
+	}
+	await blocked.click('[data-theme-toggle]');
+	assert.deepEqual(pageErrors, [], 'blocked storage gives no page error (R10.9)');
+	assert.deepEqual(await blocked.evaluate(() => window.__violations), [], 'a report with markup gives no CSP violation');
+	await blocked.close();
 	// R10.26: an unknown hash opens the nearest valid level with a notice and marks its navigation item.
 	const linked = await browser.newPage({ viewport: { width: 1440, height: 800 } });
 	await linked.goto(`${url}store/#bogus`);

@@ -133,7 +133,7 @@ step sends no request and does not change the engine version.
 
 Targets can set partial `settle` overrides and `settleBySide` overrides for
 configured sides. Scalar options inherit. An explicit array replaces the
-inherited array. The report timeline shows the global recipe and target
+inherited array. The run details show the global recipe and target
 overrides (R5.4). Screenshot, content, and behavior comparison bind the
 effective recipe. A changed recipe is incompatible for that target.
 Defaults retain their previous capture hashes.

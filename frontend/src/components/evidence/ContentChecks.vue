@@ -1,5 +1,5 @@
 <script setup>
-// Content evidence (R10.4, R7.1): each enabled check with its result on A and on B. The checks ran on the stored page, so
+// Content evidence (R10.30, R7.1): each enabled check with its result on A and on B. The checks ran on the stored page, so
 // no new capture is behind them. Report data is untrusted: only text nodes.
 import { computed } from 'vue';
 import { contentRows, missingChecks } from '../../state/detail-model.js';

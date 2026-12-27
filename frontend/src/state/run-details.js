@@ -1,5 +1,5 @@
 // Pure facts of "Run details" in the context column (R10.21, R4.4): the runs of the report with their side, state, time,
-// duration, tools and settle recipe (the Run info of 1.x, R10.4, R5.4), the full scope lists (R4.5), the components without a fixture, and the problems of the captures, each with
+// duration, tools and settle recipe (the Run info of 1.x, R10.21, R5.4), the full scope lists (R4.5), the components without a fixture, and the problems of the captures, each with
 // every cell that it names. The 1.x run summary shows the same facts. Report data is untrusted: the view shows every
 // value as text.
 import { noFixtureIds, reportScope } from '../../../src/report/scope.js';
