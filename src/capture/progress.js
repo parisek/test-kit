@@ -97,9 +97,11 @@ export function createProgressWriter({ runId, command, side, total, previousMean
 		deferred = setTimer(() => { deferred = null; if (!closed) flush(); }, wait) ?? true;
 	};
 	return {
+		// The promise resolves after the first write, also when that write fails.
 		start() {
-			flush();
+			const first = flush();
 			ticker = setTicker(() => { if (!closed && monoNow() - lastWrite >= HEARTBEAT_AGE_MS) request(); }, TICK_MS);
+			return first;
 		},
 		step(targetId, viewportId, step) {
 			current = { targetId, viewportId, step, stepStartedAt: wallNow().toISOString() };

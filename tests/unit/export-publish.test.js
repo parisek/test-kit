@@ -82,7 +82,7 @@ function assertIndexSchema(index, publishDir) {
     assert.deepEqual(list.map(entry => entry.id), order.map(entry => entry.id));
   };
   check(index.reports, ['id', 'kind', 'createdAt', 'settingsHash', 'path', 'targets', 'viewports', 'summary', 'title', 'preview'], 'reports', 'report.json');
-  check(index.runs, ['id', 'createdAt', 'settingsHash', 'path'], 'runs', 'run.json');
+  check(index.runs, ['id', 'createdAt', 'settingsHash', 'path', 'progress'], 'runs', 'run.json');
   for (const report of index.reports) {
     assert.ok(report.kind === null || typeof report.kind === 'string');
     assert.ok(report.targets === null || Number.isInteger(report.targets));
@@ -163,7 +163,7 @@ test('an unreadable store entry is listed with null fields and no file', async t
   await mkdir(join(f.local, 'reports/rep-bad'), { recursive: true });
   await publishHistory(f.base);
   const index = await readJson(join(f.dir, 'index.json'));
-  assert.deepEqual(index.runs, [{ id: 'run-bad', createdAt: null, settingsHash: null, path: null }]);
+  assert.deepEqual(index.runs, [{ id: 'run-bad', createdAt: null, settingsHash: null, path: null, progress: null }]);
   assert.deepEqual(index.reports, [{ id: 'rep-bad', kind: null, createdAt: null, settingsHash: null, path: null, targets: null, viewports: null, summary: null , title: null, preview: null }]);
   const names = await tree(f.dir);
   assert.ok(!names.some(name => name.startsWith('runs/run-bad') || name.startsWith('reports/rep-bad')));

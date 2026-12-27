@@ -14,11 +14,13 @@ unchanged. Only the trusted viewer and history shells remain HTML.
 
 The project owns the static host, access control, and retention policy.
 
-`index-file.js` holds `buildPublishIndex(history, { now, unavailableReportIds, evidencePaths })`.
+`index-file.js` holds `buildPublishIndex(history, { now, unavailableReportIds, evidencePaths, runningRunId })`.
 It is a pure function (R4.4, R10.13). It takes the result of `scanHistory` and a
 clock value, and returns the `index.json` object. `evidencePaths` maps a report id
 to the published names of its evidence. Publish passes it, so `preview.src` names
 the published image. The store viewer passes nothing and keeps the raw path.
+`runningRunId` names the one run that gets a `progress` (R10.24). Only the store
+viewer passes it (`runningRunId` of `store-viewer.js` finds it), so a publish directory holds `null`.
 `buildPublishIndex` reads no file and writes none. `publish.js` and the store
 viewer call it. The tests are in `tests/unit/export-index-file.test.js`.
 `preview-path.js` holds the pure path check of `preview.src`. The viewer uses it too.
