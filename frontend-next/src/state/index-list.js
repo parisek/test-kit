@@ -13,9 +13,11 @@ export function shortHash(value) {
 	return typeof value === 'string' && /^sha256:[0-9a-f]+$/i.test(value) ? value.slice(0, 19) : null;
 }
 
-// R10.13 (#391): a title is short text with no control or format character. Anything else is unknown.
+// R10.13 (#391): a title is short text with no control or format character. Anything else is unknown. The longest title of
+// the writer has 245 characters: a side and two labels of 80 and the signs between them (`<side>: <A> → <B>`).
+const TITLE_MAX = 245;
 function titleOf(value) {
-	return typeof value === 'string' && value.length > 0 && value.length <= 200 && !/[\p{Cc}\p{Cf}]/u.test(value) ? value : null;
+	return typeof value === 'string' && value.length > 0 && value.length <= TITLE_MAX && !/[\p{Cc}\p{Cf}]/u.test(value) ? value : null;
 }
 // R10.13 (#391): the thumbnail of a row. Every part must hold, else there is no thumbnail.
 function previewOf(value) {

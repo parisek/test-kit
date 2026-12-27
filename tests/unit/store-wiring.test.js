@@ -123,11 +123,26 @@ test('capture and the workflow commands refresh the store viewer at the start of
 test('a refresh that fails at the start of a run is a warning, and an own runsRoot gets none', async t => {
   const { startedRefresh, defaultStartedRefresh } = await import('../../src/workflow/index.js');
   const lines = [];
-  await startedRefresh('/store', { warn: line => lines.push(line), refreshStoreViewer: async () => { throw new Error('disk full'); } })();
+  await startedRefresh('/store', { warn: line => lines.push(line), refreshStoreViewer: async () => { throw new Error('disk full'); } }).onStarted();
   assert.deepEqual(lines, ['test-kit: warning: the store viewer was not refreshed at the start of the run (disk full).']);
   const f = await project(t);
-  assert.equal(typeof await defaultStartedRefresh(f.config), 'function');
+  assert.equal(typeof (await defaultStartedRefresh(f.config)).onStarted, 'function');
   await writeFile(f.config, JSON.stringify({ ...JSON.parse(await readFile(f.config, 'utf8')), runsRoot: 'own/runs' }));
   assert.equal(await defaultStartedRefresh(f.config), null);
   assert.equal(await defaultStartedRefresh(join(f.root, 'missing.json')), null);
+});
+
+test('a command that fails after its start prints the store warnings of the early refresh (R10.16)', async t => {
+  const { dispatch } = await import('../../src/cli/run.js');
+  const { runWorkflow } = await import('../../src/workflow/index.js');
+  const dead = async ({ onStarted }) => { await onStarted(); throw new Error('Capture stops before completion'); };
+  for (const call of [(f, more) => dispatch({ command: 'capture', positions: [], options: { config: f.config, side: 'local' } }, more), (f, more) => runWorkflow('run', { config: f.config }, more)]) {
+    const f = await project(t);
+    await mkdir(join(f.store, 'reports', 'broken'), { recursive: true });
+    await writeFile(join(f.store, 'reports', 'broken', 'report.json'), '{"schemaVersion":2}');
+    const lines = [];
+    await assert.rejects(call(f, { capture: dead, warn: line => lines.push(line) }), /Capture stops/);
+    assert.equal(lines.length, 1);
+    assert.match(lines[0], /report broken .*listed without a path/);
+  }
 });

@@ -45,6 +45,7 @@ const NAME_MAX = 80;
 
 // The title of a pair whose runs have one side (R10.13, #565): `local: before → after`, else the side alone.
 function sameSideTitle(side, runA, runB) {
+  if (!side) return null;
   const a = nameOrNull(runA.label);
   const b = nameOrNull(runB.label);
   return a && b ? `${side}: ${a} → ${b}` : side;
@@ -73,13 +74,14 @@ function runName(run) {
 }
 
 // The title of a comparison row (R10.13): the labels of a pair when a person named both runs, else the
-// sides (`reference → styleguide`). A pair of one side names the side first (`local: before → after`). A subject report takes the name of its run. Null when a part is unknown.
+// sides (`reference → styleguide`). A pair of one side names the side first (`local: before → after`). A subject
+// report takes the name of its run. Null when a part is unknown.
 function titleOrNull(value) {
   if (isObject(value.pair)) {
     const runA = runOf(value, value.pair.aRunId);
     const runB = runOf(value, value.pair.bRunId);
-    const side = nameOrNull(runA?.side);
-    if (side && side === nameOrNull(runB?.side)) return sameSideTitle(side, runA, runB);
+    // The raw sides decide: a shared side that is no name gives no title.
+    if (runA && runB && typeof runA.side === 'string' && runA.side === runB.side) return sameSideTitle(nameOrNull(runA.side), runA, runB);
     const a = runName(runA);
     const b = runName(runB);
     if (!a || !b) return null;

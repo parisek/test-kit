@@ -75,15 +75,18 @@ export async function refreshViewerAfter(result, dependencies = {}, storePath = 
 }
 
 // R10.24: the one refresh right after the first write of `progress.json`, so `index.json` lists the running run.
-// It never stops the capture. The refresh at the end repeats its warnings about the store, so only a failure is said here.
+// `onStarted` is for `capture` and never throws. The refresh at the end repeats the warnings about the store. A command that
+// fails has no such refresh (R10.16), so it calls `failed`, which prints them.
 export function startedRefresh(storePath, dependencies = {}) {
   const warn = dependencies.warn ?? (line => process.stderr.write(`${line}\n`));
-  return async () => {
+  let held = [];
+  const onStarted = async () => {
     try {
       const refresh = dependencies.refreshStoreViewer ?? (await import('../export/store-viewer.js')).refreshStoreViewer;
-      await refresh({ store: storePath });
+      held = (await refresh({ store: storePath })).warnings ?? [];
     } catch (error) { warn(`test-kit: warning: the store viewer was not refreshed at the start of the run (${error.message}).`); }
   };
+  return { onStarted, failed: () => { for (const line of held.splice(0)) warn(line); } };
 }
 
 // The default store when the configuration writes its runs there, else null (#312).
@@ -223,6 +226,7 @@ async function executeWorkflow(command, options = {}, dependencies = {}) {
   try { await mkdir(lock); } catch (error) { if (error.code === 'EEXIST') throw new Error('A workflow already owns this store. Remove its lock only after the process stops.'); throw error; }
   // The runtime copy lives in the store, so the project root stays free of stray files (#312).
   const runtime = join(storePath, `.runtime-${randomUUID()}.json`);
+  const started = startedRefresh(storePath, dependencies);
   try {
     const input = await json(configPath);
     const side = options.side ?? 'local';
@@ -284,7 +288,7 @@ async function executeWorkflow(command, options = {}, dependencies = {}) {
     await writeFile(runtime, JSON.stringify(config), { mode: 0o600, flag: 'wx' });
     const capture = dependencies.capture ?? (await import('../capture/index.js')).capture;
     // R13.13, #348: a --ddev capture fails when the page redirects away from the discovered origin.
-    const result = await capture({ configPath: runtime, baseDir: configDir, side, label: options.label ?? command, command, onStarted: startedRefresh(storePath, dependencies), ...(subset ?? {}), ...(options.ddev ? { originBound: true } : {}) });
+    const result = await capture({ configPath: runtime, baseDir: configDir, side, label: options.label ?? command, command, onStarted: started.onStarted, ...(subset ?? {}), ...(options.ddev ? { originBound: true } : {}) });
     const run = result.run;
     const output = { id: run.id, state: run.state, manifestPath: result.manifestPath, storePath, scope, ...(subset ? { subset } : {}) };
     const exitCode = run.state === 'complete' ? 0 : 1;
@@ -316,5 +320,8 @@ async function executeWorkflow(command, options = {}, dependencies = {}) {
     }
     await save(statePath, state);
     return { output, exitCode, ...warned };
+  } catch (error) {
+    started.failed();
+    throw error;
   } finally { await rm(runtime, { force: true }); await rm(lock, { recursive: true, force: true }); }
 }
