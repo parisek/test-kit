@@ -9,16 +9,16 @@ const REPORT_SCREENS = { report: null, evidence: 'Evidence', exceptions: 'Except
 
 /**
  * `view` is the part of the page that shows (App.vue), `route` its route. `report` is the loaded report of a report
- * screen or null, `progress` the progress of the run of Run review or null. `date(iso)` and `clock(iso)` format times.
+ * screen or null, `progress` the progress of the run of Run review or null. `date(iso)` formats a time.
  */
-export function pageTitle({ view, route, report = null, progress = null, date, clock }) {
+export function pageTitle({ view, route, report = null, progress = null, date }) {
 	const parts = [];
 	if (Object.hasOwn(REPORT_SCREENS, view)) {
 		parts.push(REPORT_SCREENS[view]);
 		if (view === 'evidence') parts.push(text(route.targetId));
 		parts.push(report ? text(report.meta?.title) ?? 'Comparison' : text(route.reportId));
 		if (typeof report?.meta?.generated === 'string') parts.push(date(report.meta.generated));
-	} else if (view === 'run') parts.push(progress ? `Run ${clock(progress.startedAt)}` : `Run ${route.runId}`);
+	} else if (view === 'run') parts.push(progress ? `Run ${date(progress.startedAt)}` : `Run ${route.runId}`);
 	else if (view === 'component' || view === 'page') parts.push(text(route.id));
 	else if (view === 'layer') parts.push(LAYER_LABEL[route.id]);
 	else parts.push(SCREENS[view]);

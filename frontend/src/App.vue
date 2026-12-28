@@ -315,7 +315,8 @@ const view = computed(() => {
 });
 watchEffect(() => {
 	const progress = state.route.screen === 'run' ? state.progress[state.route.runId]?.progress ?? null : null;
-	document.title = pageTitle({ view: view.value, route: state.route, report: loadedReport.value, progress, date: localTime, clock: clockTime });
+	// The item that opened, as in the header path, which can differ from the item that the link names.
+	document.title = pageTitle({ view: view.value, route: pathRoute.value, report: loadedReport.value, progress, date: localTime });
 });
 </script>
 

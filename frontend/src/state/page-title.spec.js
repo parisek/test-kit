@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { pageTitle } from './page-title.js';
 
-const title = (view, route = {}, more = {}) => pageTitle({ view, route, date: () => 'DATE', clock: () => '09:40', ...more });
+const title = (view, route = {}, more = {}) => pageTitle({ view, route, date: () => 'DATE', ...more });
 const report = { meta: { title: 'before → after', generated: '2026-12-01T10:00:00.000Z' } };
 
 describe('pageTitle (#148)', () => {
@@ -14,7 +14,7 @@ describe('pageTitle (#148)', () => {
 	it('names every other screen', () => {
 		expect([title('runs'), title('tests'), title('live'), title('layer', { id: 'speed' }), title('component', { id: 'card' }), title('page', { id: 'home' })])
 			.toEqual(['Runs · test kit', 'Tests · test kit', 'Live · test kit', 'Speed · test kit', 'card · test kit', 'home · test kit']);
-		expect([title('run', { runId: 'r1' }), title('run', { runId: 'r1' }, { progress: { startedAt: 'x' } })]).toEqual(['Run r1 · test kit', 'Run 09:40 · test kit']);
+		expect([title('run', { runId: 'r1' }), title('run', { runId: 'r1' }, { progress: { startedAt: 'x' } })]).toEqual(['Run r1 · test kit', 'Run DATE · test kit']);
 		for (const view of ['loading', 'error', 'no-data', 'empty']) expect(title(view)).toBe('test kit');
 	});
 	it('takes only text from the report', () => {

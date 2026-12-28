@@ -388,6 +388,12 @@ describe('sources and states (R10.23, R10.27)', () => {
 		await flushPromises();
 		expect(document.title).toMatch(/^Exceptions · .+ · .*2026.* · test kit$/);
 		expect(document.title).toContain(V4.meta.title);
+		// The finding of a link wins over its item, so the title names the item that opened.
+		const finding = V4.findings.at(-1);
+		window.location.hash = `#r-rep2/evidence/nope///${encodeURIComponent(finding.id)}`;
+		window.dispatchEvent(new HashChangeEvent('hashchange'));
+		await flushPromises();
+		expect(document.title.startsWith(`Evidence · ${finding.targetId} · `)).toBe(true);
 		wrapper.unmount();
 	});
 	it('reads a report whose id is the name of an object property (R10.13, R10.26)', async () => {
