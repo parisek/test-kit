@@ -93,6 +93,8 @@ export function createRunWatch({ state, dispatch, get, readReport, reloadIndex, 
 		schedule(watch, async () => {
 			if (runs.get(id) !== watch) return;
 			await reloadIndex();
+			// The person can leave the run and open it again during the read: the new watch has its own reads.
+			if (runs.get(id) !== watch) return;
 			if (!(await comparisonFailed(id))) await waitForReport(id);
 		}, delay);
 	}

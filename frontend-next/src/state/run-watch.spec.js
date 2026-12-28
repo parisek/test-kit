@@ -9,7 +9,7 @@ const progress = (extra = {}) => ({
 });
 const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
 
-function harness({ files = {}, reports = {} } = {}) {
+function harness({ files = {}, reports = {}, reload = async () => {} } = {}) {
 	const { state, dispatch } = createViewer();
 	const timers = [];
 	let clock = Date.parse(START);
@@ -24,7 +24,7 @@ function harness({ files = {}, reports = {} } = {}) {
 			return body === undefined ? { status: 404, text: '' } : { status: 200, text: typeof body === 'string' ? body : JSON.stringify(body) };
 		},
 		readReport: async (id) => { reads.push(`report:${id}`); return reports[id] ?? null; },
-		reloadIndex: async () => { reads.push('index'); },
+		reloadIndex: async () => { reads.push('index'); await reload(); },
 		now: () => clock,
 		visible: () => shown,
 		setTimer: (fn, ms) => { const timer = { fn, ms, done: false }; timers.push(timer); return timer; },
@@ -341,6 +341,24 @@ describe('createRunWatch (R10.24)', () => {
 		await h.next();
 		expect(h.state.runReport.run1).toBe('rep1');
 		expect(h.pending()).toEqual([]);
+	});
+	it('leaves a run that opens again during an index read to its new watch', async () => {
+		let release = null;
+		const h = harness({ files: { 'runs/run1/progress.json': progress({ state: 'complete' }) }, reload: () => new Promise((resolve) => { release = resolve; }) });
+		h.state.index = { reports: [], runs: [] };
+		h.watch.track(['run1']);
+		await settle();
+		const old = h.next();
+		await settle();
+		h.watch.track([]);
+		h.watch.track(['run1']);
+		const before = h.reads.length;
+		release();
+		await old;
+		// Only the first read of the new watch, which loads the progress and waits with one timer.
+		expect(h.reads.slice(before)).toEqual([]);
+		expect(h.state.progress.run1).toMatchObject({ status: 'ready', progress: { view: 'complete' } });
+		expect(h.pending()).toHaveLength(1);
 	});
 	it('forgets a run that it no longer follows and ignores an invalid id', async () => {
 		const h = harness({ files: { 'runs/run1/progress.json': progress() } });
