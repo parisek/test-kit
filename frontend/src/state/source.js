@@ -37,10 +37,11 @@ export async function openSource(path, get, page) {
 	}
 	if (result.kind === 'missing') return failed('There is no report at this path.');
 	if (result.kind === 'error') return failed(result.message);
-	// The adapter reads a version 1 object without entries as an empty report. An index and a progress file
-	// have version 1 too, so the form asks for the entries: an empty run must not stand for another file.
+	// The adapter reads almost any version 1 object as a report. Other files of test-kit have version 1 or no
+	// version too, so the form asks for one entry with viewports: an empty run must not stand for another file.
 	if (Array.isArray(result.data.reports)) return failed('This file is an index, not a report. Open the viewer of its store, or enter the path of a report.json.');
-	if (result.data.schemaVersion === 1 && !Array.isArray(result.data.entries)) return failed('This file is not a report.');
+	const { schemaVersion, entries } = result.data;
+	if ((schemaVersion == null || schemaVersion === 1) && !(Array.isArray(entries) && entries.some((entry) => Array.isArray(entry?.viewports)))) return failed('This file is not a report, or it holds no result.');
 	try {
 		adaptReport(result.data);
 	} catch (problem) {

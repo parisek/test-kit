@@ -336,7 +336,7 @@ describe('sources and states (R10.23, R10.27)', () => {
 	});
 	it('keeps the form with a message when the path of the form gives no report (R10.10, R10.6)', async () => {
 		const at = (path) => new URL(path, window.location.href).href;
-		serve({ [at('page.json')]: '<!doctype html>', [at('bad.json')]: '{', [at('other.json')]: { schemaVersion: 99 }, [at('store/index.json')]: INDEX, [at('progress.json')]: { schemaVersion: 1, runId: 'run-1', cells: [] } });
+		serve({ [at('page.json')]: '<!doctype html>', [at('bad.json')]: '{', [at('other.json')]: { schemaVersion: 99 }, [at('store/index.json')]: INDEX, [at('progress.json')]: { schemaVersion: 1, runId: 'run-1', cells: [] }, [at('live.json')]: { sides: [] }, [at('list.json')]: { schemaVersion: 1, entries: [{ id: 'x', reason: 'y' }] } });
 		const wrapper = await open();
 		const message = async (path) => {
 			await wrapper.find('[data-source-form] input').setValue(path);
@@ -354,7 +354,7 @@ describe('sources and states (R10.23, R10.27)', () => {
 		expect(await message('other.json')).not.toBe('');
 		// An index and a progress file have schemaVersion 1. They must not open as an empty version 1 report.
 		expect(await message('store/index.json')).toMatch(/an index, not a report/);
-		expect(await message('progress.json')).toBe('This file is not a report.');
+		for (const path of ['progress.json', 'live.json', 'list.json']) expect(await message(path)).toMatch(/^This file is not a report/);
 		expect(await message('my report/report.json')).toMatch(/%20/);
 		wrapper.unmount();
 	});
