@@ -327,7 +327,7 @@ async function executeWorkflow(command, options = {}, dependencies = {}) {
     await save(statePath, state);
     return { output, exitCode, ...warned };
   } catch (error) {
-    if (uncompared) await failEndedProgress(storePath, uncompared, { warn: started.warn });
+    if (uncompared) await failEndedProgress(storePath, uncompared, { warn: started.warn, move: dependencies.moveProgress });
     started.failed();
     throw error;
   } finally { await rm(runtime, { force: true }); await rm(lock, { recursive: true, force: true }); }
