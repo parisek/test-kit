@@ -171,8 +171,14 @@ test('after writes the state failed to the progress file when it stops between i
   const compareRuns = async input => ({ reportPath: join(input.outputDir, 'report.json') });
   await runWorkflow('after', { config: f.config }, { ...quiet, capture: captured('after-3', 'after'), compareRuns });
   assert.deepEqual([await stateOf('after-3'), await stateOf('before-1')], ['complete', 'complete']);
-  // It changes only a valid file of an ended run, and it never throws.
+  // A file that missed its last write still says `running`. The capture is over, so the file ends as `failed` too.
   await captured('after-4', 'after', 'running')();
+  const stale = { ...JSON.parse(await readFile(file('after-4'), 'utf8')), current: { targetId: 'home', viewportId: 'desktop', step: 'settle', stepStartedAt: '2026-12-18T10:00:01.000Z' }, estimate: { remainingMs: 500, basis: 'this-run' } };
+  await writeFile(file('after-4'), JSON.stringify(stale));
+  assert.equal(await failEndedProgress(f.store, 'after-4'), true);
+  const ended = JSON.parse(await readFile(file('after-4'), 'utf8'));
+  assert.deepEqual([await stateOf('after-4'), ended.current, ended.estimate], ['failed', null, { remainingMs: 0, basis: 'this-run' }]);
+  // It changes only a valid file, writes `failed` once, and never throws.
   assert.equal(await failEndedProgress(f.store, 'after-4'), false);
   await writeFile(file('after-4'), '{');
   assert.equal(await failEndedProgress(f.store, 'after-4'), false);
@@ -183,6 +189,10 @@ test('after writes the state failed to the progress file when it stops between i
   assert.equal(lines.length, 1);
   assert.match(lines[0], /^Warning PROGRESS_WRITE_FAILED/);
   assert.equal(await stateOf('after-3'), 'complete');
+  // The command prints that warning, and its own error stays.
+  const printed = [];
+  await assert.rejects(runWorkflow('after', { config: f.config }, { ...quiet, warn: line => printed.push(line), capture: captured('after-5', 'after'), compareRuns: async () => { throw new Error('comparison stopped'); }, moveProgress: async () => { throw new Error('disk full'); } }), /comparison stopped/);
+  assert.deepEqual(printed, lines);
   for (const id of ['after-1', 'after-3']) assert.deepEqual((await readdir(join(f.store, 'runs', id))).sort(), ['progress.json', 'run.json'], 'no temp file stays');
 });
 
