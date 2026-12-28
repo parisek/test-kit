@@ -87,7 +87,7 @@ export function startedRefresh(storePath, dependencies = {}) {
       held = (await refresh({ store: storePath })).warnings ?? [];
     } catch (error) { warn(`test-kit: warning: the store viewer was not refreshed at the start of the run (${error.message}).`); }
   };
-  return { onStarted, failed: () => { for (const line of held.splice(0)) warn(line); } };
+  return { onStarted, warn, failed: () => { for (const line of held.splice(0)) warn(line); } };
 }
 
 // The default store when the configuration writes its runs there, else null (#312).
@@ -228,7 +228,8 @@ async function executeWorkflow(command, options = {}, dependencies = {}) {
   // The runtime copy lives in the store, so the project root stays free of stray files (#312).
   const runtime = join(storePath, `.runtime-${randomUUID()}.json`);
   const started = startedRefresh(storePath, dependencies);
-  // R6.44: the run of `after` between the end of its capture and its report.
+  // R6.44: the run of `after` from its start until its report is written. The capture can fail in its cleanup too, after
+  // its progress file says `complete`, so the ID comes from the start of the run.
   let uncompared = null;
   try {
     const input = await json(configPath);
@@ -291,7 +292,7 @@ async function executeWorkflow(command, options = {}, dependencies = {}) {
     await writeFile(runtime, JSON.stringify(config), { mode: 0o600, flag: 'wx' });
     const capture = dependencies.capture ?? (await import('../capture/index.js')).capture;
     // R13.13, #348: a --ddev capture fails when the page redirects away from the discovered origin.
-    const result = await capture({ configPath: runtime, baseDir: configDir, side, label: options.label ?? command, command, onStarted: started.onStarted, ...(subset ?? {}), ...(options.ddev ? { originBound: true } : {}) });
+    const result = await capture({ configPath: runtime, baseDir: configDir, side, label: options.label ?? command, command, onStarted: async (id) => { if (command === 'after') uncompared = id; await started.onStarted(); }, ...(subset ?? {}), ...(options.ddev ? { originBound: true } : {}) });
     const run = result.run;
     if (command === 'after') uncompared = run.id;
     const output = { id: run.id, state: run.state, manifestPath: result.manifestPath, storePath, scope, ...(subset ? { subset } : {}) };
@@ -326,7 +327,7 @@ async function executeWorkflow(command, options = {}, dependencies = {}) {
     await save(statePath, state);
     return { output, exitCode, ...warned };
   } catch (error) {
-    if (uncompared) await failEndedProgress(storePath, uncompared);
+    if (uncompared) await failEndedProgress(storePath, uncompared, { warn: started.warn });
     started.failed();
     throw error;
   } finally { await rm(runtime, { force: true }); await rm(lock, { recursive: true, force: true }); }

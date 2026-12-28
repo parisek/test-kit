@@ -703,7 +703,7 @@ export async function capture({ configPath, side, label = '', runsRoot, artifact
     warn: dependencies.warn ?? (line => process.stderr.write(`${line}\n`)), ...(dependencies.progressClock ?? {}) });
   const firstWrite = progress.start();
   // R10.24: the caller refreshes the store viewer once, so its index lists the running run. It never fails the capture.
-  if (onStarted) { await firstWrite; await onStarted(); }
+  if (onStarted) { await firstWrite; await onStarted(id); }
   let browser;
   let proxy;
   try {
