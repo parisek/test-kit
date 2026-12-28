@@ -310,6 +310,24 @@ describe('createRunWatch (R10.24)', () => {
 		expect(h.state.progress.run1.progress.view).toBe('failed');
 		expect(h.pending()).toEqual([]);
 	});
+	it('ends the wait when the command fails after its capture (R6.44, R10.24)', async () => {
+		const h = harness({ files: { 'runs/run1/progress.json': progress({ state: 'complete' }) } });
+		h.state.index = { reports: [], runs: [] };
+		h.watch.track(['run1']);
+		await settle();
+		expect(await h.next()).toBe(5000);
+		expect(h.state.progress.run1.progress.view).toBe('complete');
+		// One failed read does not end the wait.
+		h.files['runs/run1/progress.json'] = new Error('offline');
+		expect(await h.next()).toBe(5000);
+		expect(h.pending()).toHaveLength(1);
+		h.files['runs/run1/progress.json'] = progress({ state: 'complete' });
+		expect(await h.next()).toBe(10000);
+		h.files['runs/run1/progress.json'] = progress({ state: 'failed' });
+		await h.next();
+		expect(h.state.progress.run1.progress.view).toBe('failed');
+		expect(h.pending()).toEqual([]);
+	});
 	it('forgets a run that it no longer follows and ignores an invalid id', async () => {
 		const h = harness({ files: { 'runs/run1/progress.json': progress() } });
 		h.watch.track(['run1', '../x']);

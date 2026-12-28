@@ -1080,6 +1080,15 @@ describe('running run (R10.24, R10.27)', () => {
 		expect(wrapper.find('[data-run-chip]').exists()).toBe(false);
 		wrapper.unmount();
 	});
+	it('says that every cell ended when the command failed after its capture (R6.44)', async () => {
+		serve({ 'index.json': index, 'runs/run9/progress.json': progress({ state: 'failed', current: null, cells: { total: 8, done: 8, failed: 0 } }) });
+		const wrapper = await open('#run/run9');
+		const text = wrapper.find('[data-state="run-failed"]').text();
+		expect(text).toContain('Every cell ended. The command stopped after the last cell.');
+		expect(text).toContain('No comparison was made.');
+		expect(text).not.toContain('does not record');
+		wrapper.unmount();
+	});
 	it('shows run seems stalled with the stop hint', async () => {
 		const old = new Date(Date.now() - 120000).toISOString();
 		serve({ 'index.json': index, 'runs/run9/progress.json': progress({ updatedAt: old }) });
