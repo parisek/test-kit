@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtemp, mkdir, readFile, realpath, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, mkdir, readdir, readFile, realpath, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -145,4 +145,37 @@ test('a command that fails after its start prints the store warnings of the earl
     assert.equal(lines.length, 1);
     assert.match(lines[0], /report broken .*listed without a path/);
   }
+});
+
+test('after writes the state failed to the progress file when it stops between its capture and its report (R6.44)', async t => {
+  const { runWorkflow } = await import('../../src/workflow/index.js');
+  const { acceptProgress } = await import('../../src/capture/progress.js');
+  const { failEndedProgress } = await import('../../src/capture/progress-file.js');
+  const f = await project(t);
+  const quiet = { warn: () => {}, refreshStoreViewer: async () => ({ warnings: [] }) };
+  const file = id => join(f.store, 'runs', id, 'progress.json');
+  const stateOf = async id => acceptProgress(JSON.parse(await readFile(file(id), 'utf8')), id)?.state;
+  const captured = (id, command, state = 'complete') => async () => {
+    await mkdir(join(f.store, 'runs', id), { recursive: true });
+    await writeFile(join(f.store, 'runs', id, 'run.json'), '{}');
+    await writeFile(file(id), JSON.stringify({ schemaVersion: 1, runId: id, command, side: 'local', state, startedAt: '2026-12-18T10:00:00.000Z', updatedAt: '2026-12-18T10:00:01.000Z',
+      cells: { total: 1, done: 1, failed: 0 }, current: null, estimate: { remainingMs: null, basis: 'none' } }));
+    return { run: { id, state, captures: [] } };
+  };
+  await runWorkflow('before', { config: f.config }, { ...quiet, capture: captured('before-1', 'before') });
+  for (const [id, state] of [['after-1', 'complete'], ['after-2', 'partial']]) {
+    await assert.rejects(runWorkflow('after', { config: f.config }, { ...quiet, capture: captured(id, 'after', state), compareRuns: async () => { throw new Error('comparison stopped'); } }), /comparison stopped/);
+    assert.equal(await stateOf(id), 'failed');
+    assert.equal(await readFile(join(f.store, 'runs', id, 'run.json'), 'utf8'), '{}', 'run.json keeps the state of the capture');
+  }
+  const compareRuns = async input => ({ reportPath: join(input.outputDir, 'report.json') });
+  await runWorkflow('after', { config: f.config }, { ...quiet, capture: captured('after-3', 'after'), compareRuns });
+  assert.deepEqual([await stateOf('after-3'), await stateOf('before-1')], ['complete', 'complete']);
+  // It changes only a valid file of an ended run, and it never throws.
+  await captured('after-4', 'after', 'running')();
+  assert.equal(await failEndedProgress(f.store, 'after-4'), false);
+  await writeFile(file('after-4'), '{');
+  assert.equal(await failEndedProgress(f.store, 'after-4'), false);
+  assert.equal(await failEndedProgress(f.store, 'gone'), false);
+  assert.deepEqual((await readdir(join(f.store, 'runs', 'after-1'))).sort(), ['progress.json', 'run.json'], 'no temp file stays');
 });

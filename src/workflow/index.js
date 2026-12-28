@@ -9,6 +9,7 @@ import { selectConfig } from './selection.js';
 import { allowlistPath, readAllowlist } from '../allowlist/file.js';
 import { standingPath, readStanding } from '../standing/file.js';
 import { DEFAULT_STORE, DEFAULT_RUNS_ROOT, ensureStoreIgnore, assertOutsideInputs } from '../config/store.js';
+import { failEndedProgress } from '../capture/progress-file.js';
 export { selectConfig } from './selection.js';
 const execute = promisify(execFile);
 const NO_BASELINE = 'No baseline in the store. Run before again, then run after.';
@@ -227,6 +228,8 @@ async function executeWorkflow(command, options = {}, dependencies = {}) {
   // The runtime copy lives in the store, so the project root stays free of stray files (#312).
   const runtime = join(storePath, `.runtime-${randomUUID()}.json`);
   const started = startedRefresh(storePath, dependencies);
+  // R6.44: the run of `after` between the end of its capture and its report.
+  let uncompared = null;
   try {
     const input = await json(configPath);
     const side = options.side ?? 'local';
@@ -290,6 +293,7 @@ async function executeWorkflow(command, options = {}, dependencies = {}) {
     // R13.13, #348: a --ddev capture fails when the page redirects away from the discovered origin.
     const result = await capture({ configPath: runtime, baseDir: configDir, side, label: options.label ?? command, command, onStarted: started.onStarted, ...(subset ?? {}), ...(options.ddev ? { originBound: true } : {}) });
     const run = result.run;
+    if (command === 'after') uncompared = run.id;
     const output = { id: run.id, state: run.state, manifestPath: result.manifestPath, storePath, scope, ...(subset ? { subset } : {}) };
     const exitCode = run.state === 'complete' ? 0 : 1;
     // R5.11, R5.17: the same warning lines as `capture`. Stdout stays one JSON line.
@@ -315,12 +319,14 @@ async function executeWorkflow(command, options = {}, dependencies = {}) {
       const comparison = await compare({ runsRoot: join(storePath, 'runs'), runA: profile.before, runB: run.id, outputDir: join(storePath, 'reports', run.id), kind, rules: config.rules, known_diffs: config.known_diffs, contentChecks: config.checks, contentExpectedLanguage: config.content?.expectedLanguage, componentClassPrefix: config.components?.classPrefix, allowlistEntries, standingEntries,
         // R9.22: with --delta, the report stores its delta against the newest comparable report of the store.
         ...(options.delta ? { delta: async (report) => (await import('../delta/store.js')).deltaSincePrevious(storePath, report, { excludeId: run.id }) } : {}) });
+      uncompared = null;
       state.report = `reports/${run.id}/report.json`;
       output.reportPath = comparison.reportPath;
     }
     await save(statePath, state);
     return { output, exitCode, ...warned };
   } catch (error) {
+    if (uncompared) await failEndedProgress(storePath, uncompared);
     started.failed();
     throw error;
   } finally { await rm(runtime, { force: true }); await rm(lock, { recursive: true, force: true }); }

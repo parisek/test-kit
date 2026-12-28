@@ -75,7 +75,9 @@ export function createRunWatch({ state, dispatch, get, readReport, reloadIndex, 
 		schedule(watch, async () => {
 			if (runs.get(id) !== watch) return;
 			await reloadIndex();
-			waitForReport(id);
+			// R10.24: a comparison that fails writes `failed` after the capture ended, so the file is read again too. A run that
+			// still says ended goes on waiting.
+			await readOnce(id);
 		}, delay);
 	}
 

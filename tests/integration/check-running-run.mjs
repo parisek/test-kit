@@ -8,6 +8,7 @@ import { tmpdir } from 'node:os';
 import { extname, join } from 'node:path';
 import { chromium } from '@playwright/test';
 import { run as cli } from '../../src/cli/run.js';
+import { runWorkflow } from '../../src/workflow/index.js';
 import { acceptProgress } from '../../src/capture/progress.js';
 
 const directory = await realpath(await mkdtemp(join(tmpdir(), 'test-kit-running-')));
@@ -74,9 +75,22 @@ try {
     const after = await json(join(store, 'index.json'));
     assert.ok(after.runs.some(item => item.id === id) && after.runs.every(item => item.progress === null), `${argv[0]}: an ended run has no progress in the index`);
   }
+  // R6.44, R10.24: the comparison of `after` fails after the capture ended. A page that waits for the report shows it.
+  const page = await browser.newPage();
+  let failedId;
+  await assert.rejects(runWorkflow('after', { config: configPath }, { warn: () => {}, compareRuns: async ({ runB }) => {
+    failedId = runB;
+    await page.goto(`http://127.0.0.1:${files.address().port}/#run/${runB}`);
+    await page.locator('[data-report-wait=waiting]').waitFor();
+    throw new Error('comparison stopped');
+  } }), /comparison stopped/);
+  await page.locator('[data-state=run-failed]').waitFor({ timeout: 15000 });
+  assert.match(await page.locator('[data-state=run-failed]').textContent(), /Every cell ended/);
+  assert.equal((await json(join(store, 'runs', failedId, 'run.json'))).state, 'complete');
+  await page.close();
   const { reports } = await json(join(store, 'index.json'));
   assert.deepEqual(reports.map(row => row.title), ['local: before → after'], 'a pair of one side names its runs (#565)');
-  console.log('running run: run, before, after and capture list it in index.json and in the viewer while they capture');
+  console.log('running run: run, before, after and capture list it in index.json and in the viewer while they capture, and a failed comparison ends the wait');
 } finally {
   await browser?.close();
   files.closeAllConnections();

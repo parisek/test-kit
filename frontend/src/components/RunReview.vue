@@ -66,7 +66,8 @@ watch(() => [props.reportId, props.reportInvalid], async () => {
 			<p v-if="entry.readError" class="tk-notice" role="status" data-read-error>The progress could not be read again. It shows the last progress read.</p>
 			<div v-if="view === 'failed'" class="tk-state" role="status" data-state="run-failed">
 				<h2>Run failed</h2>
-				<p v-if="stopCell">The run stopped at {{ stopCell }}.</p>
+				<p v-if="progress.cells.total > 0 && progress.cells.done === progress.cells.total">Every cell ended. The command stopped after the last cell.</p>
+				<p v-else-if="stopCell">The run stopped at {{ stopCell }}.</p>
 				<p v-else>The run stopped after {{ progress.cells.done }} of {{ progress.cells.total }} cells. The progress file does not record the last cell.</p>
 				<p v-if="progress.cells.failed <= progress.cells.done">Captured: {{ progress.cells.done - progress.cells.failed }} of {{ progress.cells.total }} cells{{ progress.cells.failed ? `, ${progress.cells.failed} failed` : '' }}.</p>
 				<p v-else>The cells captured are unknown: the progress file counts more failed cells than ended cells.</p>
