@@ -15,6 +15,9 @@ export function screenOf(hash, options) {
 	return NAV_OF[parseRoute(hash, options).screen] ?? null;
 }
 
+// A map by run or report id. It has no prototype: `constructor` is a valid id (R10.13).
+const byId = () => Object.create(null);
+
 // The key in `state.reports` of the report that the run watch checked for a run. A report id holds no colon (validId).
 export const runReportKey = (runId) => `run:${runId}`;
 
@@ -31,10 +34,12 @@ export function createViewer({ storage, hash = '', result = null, adjacent = fal
 		source: 'loading', sourceError: null, refreshError: null, index: null, report: null,
 		// R10.24: the progress of the runs the viewer follows, by run id: { status: 'loading' | 'ready' | 'none',
 		// progress, readError }, and the report found for a run, by run id.
-		progress: {}, runReport: {}, runUnread: {},
+		progress: byId(), runReport: byId(), runUnread: byId(),
 		// R10.30: the validated reports read for a screen, by report id ('' for the adjacent report.json):
 		// { status: 'loading' | 'ready' | 'error', report, error }.
-		reports: {},
+		reports: byId(),
+		// R10.10: the URL of the report that the person opened in the form, or null for the adjacent report.json.
+		reportUrl: null,
 		// R10.42: what the person copied in this page view. It lives in the memory of the page; a reload empties it.
 		collected: [],
 		// R10.60: the history walk of the test screens: { status: 'loading' | 'ready', key, history, reportsOmitted }.
@@ -178,7 +183,7 @@ export function createViewer({ storage, hash = '', result = null, adjacent = fal
 				else Object.assign(state, { source: 'index', sourceError: null, index: parsed });
 			} else if (value?.source === 'report') {
 				// The Finished run of the report opens directly; the hash forms are the adjacent ones (R10.23).
-				Object.assign(state, { source: 'report', sourceError: null, report: value.data, adjacent: true });
+				Object.assign(state, { source: 'report', sourceError: null, report: value.data, reportUrl: value.url ?? null, adjacent: true });
 				dispatch('report-read', { key: '', data: value.data });
 				setRoute(state.hash);
 			} else if (value?.source === 'none') {

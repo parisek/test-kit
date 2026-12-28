@@ -72,7 +72,7 @@ const hasEntry = (report, finding) => (Array.isArray(report?.allowlist) ? report
  * `reason` (R10.41). Key 1 belongs to the first action of "This is OK" that has lines, else to
  * the first one, which answers with its reason.
  */
-export function decisionGroup(report, item, { source = null, page = '', reportId = null, adjacent = false } = {}) {
+export function decisionGroup(report, item, { source = null, page = '', reportId = null, adjacent = false, opened = false } = {}) {
 	const target = plainId(item?.targetId);
 	const viewport = item?.viewportId == null ? null : plainId(item.viewportId);
 	const entry = report?.entries?.find((row) => row.id === item?.targetId) ?? null;
@@ -87,9 +87,11 @@ export function decisionGroup(report, item, { source = null, page = '', reportId
 	const atViewport = relative.filter((finding) => item.viewportId != null && finding.viewportId === item.viewportId);
 	const layout = item?.artifact === 'layout';
 	const reportArg = reportArgument(source, page);
-	const link = itemLink(item ?? {}, { report, reportId, adjacent, page });
+	// A link names the page, not the report that a person opened by its path (R10.10): it would open the form, not the item.
+	const link = opened ? null : itemLink(item ?? {}, { report, reportId, adjacent, page });
 	const exact = item ? exactHref(item, reportId, { report, adjacent }) : null;
-	const noLink = exact !== null && /^https?:/i.test(page) ? 'The link of this result holds a character that the viewer does not copy. Open the evidence and copy the address from the browser.'
+	const noLink = opened ? 'This report was opened by its path, so no link opens it again. Open the viewer of the report folder or of the store.'
+		: exact !== null && /^https?:/i.test(page) ? 'The link of this result holds a character that the viewer does not copy. Open the evidence and copy the address from the browser.'
 		: item && exact === null && evidenceHref(item, reportId, { report, adjacent }) !== null ? 'No link names this result: another finding has the same ID first, or the ID holds a character that a link cannot carry. The link of the item can open another result.' : 'This item has no valid link.';
 	const unsafe = 'A value of this item is not a plain id, so the viewer copies no command for it.';
 	const incomplete = 'The evidence of this item is not complete, so nothing can be recorded. Run the check again.';

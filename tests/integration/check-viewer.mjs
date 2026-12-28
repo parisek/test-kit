@@ -259,6 +259,22 @@ try {
 		});
 		if (width === 390) assert.deepEqual([nav.position, nav.bottom], ['fixed', nav.height], 'the navigation is a bottom bar at 390 px (R10.22)');
 		else assert.notEqual(nav.position, 'fixed', 'the navigation stays in the header at 1440 px (R10.22)');
+		// DESIGN.md "Kept from 1.x": the footer text shows above the bottom bar.
+		await page.locator('footer').scrollIntoViewIfNeeded();
+		const [footer, bar] = [await page.locator('footer').boundingBox(), await page.locator('nav').first().boundingBox()];
+		assert.equal(await page.locator('footer').textContent(), 'Local evidence only');
+		if (width === 390) assert.ok(footer.y + 20 <= bar.y, 'the bottom bar does not cover the footer text');
+		// R10.10, R10.23: the form opens a report below the page, with the evidence of its folder.
+		await page.fill('[data-source-form] input', 'gone/report.json');
+		await page.click('[data-source-form] button');
+		await page.waitForFunction(() => /no report/.test(document.querySelector('[data-source-message]').textContent));
+		await page.fill('[data-source-form] input', 'store/reports/rep12/report.json');
+		await page.press('[data-source-form] input', 'Enter');
+		await page.waitForSelector('[data-screen=report]');
+		await page.evaluate(() => { location.hash = '#evidence/home/desktop/screenshot'; });
+		await page.waitForFunction(() => { const image = document.querySelector('[data-screen=evidence] img'); return image?.complete && image.naturalWidth > 0; });
+		assert.match(await page.locator('[data-screen=evidence] img').first().getAttribute('src'), /\/store\/reports\/rep12\//);
+		assert.deepEqual([await page.evaluate(() => window.__violations), errors], [[], []], `the opened report shows without an error at ${width} px`);
 		await page.close();
 	}
 	// R10.28: on a coarse pointer every control has a 2.75rem (44 px) touch area: on a tablet width, and at the

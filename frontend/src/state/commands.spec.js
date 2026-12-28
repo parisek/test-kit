@@ -146,6 +146,13 @@ describe('Decision group (R10.40, R10.41)', () => {
 		expect(reportArgument(`${PAGE}a%20b/report.json`, PAGE)).toBe('REPORT');
 		expect(reportArgument(null, PAGE)).toBe('REPORT');
 	});
+	it('copies no link for a report that a person opened by its path (R10.10)', () => {
+		for (const id of ['fix', 'pass']) {
+			const link = (opened) => action(decisionGroup(report, shot, { source: opts.source, adjacent: true, page: PAGE, opened }), id);
+			expect(link(false).lines).toHaveLength(1);
+			expect(link(true)).toMatchObject({ lines: [], reason: expect.stringMatching(/opened by its path/) });
+		}
+	});
 	it('builds the link of an item next to an adjacent report, and none for a bad id', () => {
 		expect(itemLink(shot, { adjacent: true, page: 'http://127.0.0.1:3000/out/#evidence' })).toBe('http://127.0.0.1:3000/out/#evidence/home/desktop/screenshot');
 		expect(itemLink({ targetId: 'a/b', viewportId: 'desktop', artifact: 'screenshot' }, { reportId: 'rep2', page: PAGE })).toBeNull();

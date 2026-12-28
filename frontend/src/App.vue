@@ -1,11 +1,13 @@
 <script setup>
 // The frame of the viewer: the header (R10.22), the hash router (R10.26), the sources (R10.23), the states (R10.27)
 // and the screen of the route (R10.21). Every state change goes through the action list of state/viewer.js (R10.7).
-import { computed, markRaw, onBeforeUnmount, onMounted, provide, shallowRef, watch, watchEffect } from 'vue';
+import { computed, markRaw, nextTick, onBeforeUnmount, onMounted, provide, shallowRef, watch, watchEffect } from 'vue';
 import IconTooltip from './components/ui/IconTooltip.vue';
+import EmptyStore from './components/EmptyStore.vue';
 import EvidenceView from './components/EvidenceView.vue';
 import ExceptionsView from './components/ExceptionsView.vue';
 import FinishedRun from './components/FinishedRun.vue';
+import OpenReport from './components/OpenReport.vue';
 import RunReview from './components/RunReview.vue';
 import RunsView from './components/RunsView.vue';
 import TestsView from './components/TestsView.vue';
@@ -23,7 +25,7 @@ import { headerPath } from './state/header-path.js';
 import { chipText, reportCandidates, runningRunId } from './state/progress.js';
 import { createRunWatch } from './state/run-watch.js';
 import { clockTime } from './state/time.js';
-import { classifySource, loadSource } from './state/source.js';
+import { classifySource, loadSource, openSource } from './state/source.js';
 import { createViewer, runReportKey } from './state/viewer.js';
 import { adaptReport } from '../../src/report/model.js';
 import { inHistory } from './state/slower-model.js';
@@ -52,8 +54,8 @@ provide('setShortcuts', (on) => dispatch('shortcuts', on));
 provide('collected', computed(() => state.collected));
 provide('collect', (entry) => dispatch('collect', entry));
 
-const get = async (path) => {
-	const response = await fetch(path, { cache: 'no-store' });
+const get = async (path, options = {}) => {
+	const response = await fetch(path, { cache: 'no-store', ...options });
 	return { status: response.status, text: await response.text() };
 };
 // The report.json of a Runs row, built from the validated id (R10.13), never from `path`.
@@ -63,6 +65,18 @@ const readReport = async (id) => {
 	return result.kind === 'data' ? result.data : null;
 };
 const load = async () => dispatch('source', await loadSource(get));
+// R10.10: the report that a person names in the form of the state "No data", never through a redirect (R10.6). It then opens like an adjacent one (R10.23).
+const main = shallowRef(null);
+const openReport = async (path) => {
+	const result = await openSource(path, (url) => get(url, { redirect: 'error' }), window.location.href);
+	if (result.source === 'error') return result.message;
+	dispatch('source', result);
+	// The form goes away with the focus in it.
+	await nextTick();
+	main.value?.focus();
+	return null;
+};
+provide('opened', computed(() => state.reportUrl !== null));
 // R10.25: while the page is visible, Runs reads index.json again every 30 seconds.
 let timer = null;
 // A failed read keeps the last list and says so; the next read that works clears it.
@@ -124,7 +138,7 @@ const nav = computed(() => [
 const shownReportId = computed(() => (state.route.screen === 'run' ? state.runReport[state.route.runId] ?? null : state.route.reportId));
 // Run review has its own entry: the content that the run watch checked, which no read of another screen can replace.
 const reportKey = computed(() => (state.adjacent ? '' : state.route.screen === 'run' ? runReportKey(state.route.runId) : shownReportId.value));
-const reportSource = computed(() => new URL(state.adjacent ? 'report.json' : `reports/${shownReportId.value}/report.json`, window.location.href).href);
+const reportSource = computed(() => new URL(state.adjacent ? state.reportUrl ?? 'report.json' : `reports/${shownReportId.value}/report.json`, window.location.href).href);
 let reportReads = 0;
 watch(() => [state.route.screen, shownReportId.value, state.index], async ([, , index], [, , lastIndex] = []) => {
 	if (state.adjacent || !['report', 'evidence', 'exceptions', 'run'].includes(state.route.screen) || !state.index) return;
@@ -203,7 +217,7 @@ async function readLayer(layer, again = false) {
 	// R10.81: a contrast sidecar is read only from a report that the index of the store viewer passed. Nothing checked an
 	// adjacent report.json, so the page asks for none and says that the data is not served.
 	if (state.adjacent && layer === 'contrast') { dispatch('layer-read', { layer, read, values: new Map() }); return; }
-	const base = new URL(reportId === '' ? 'report.json' : `reports/${reportId}/report.json`, window.location.href).href;
+	const base = new URL(reportId === '' ? state.reportUrl ?? 'report.json' : `reports/${reportId}/report.json`, window.location.href).href;
 	if (readSidecars.reportId !== reportId) readSidecars = { reportId };
 	const reader = layerReader(sidecarReader(base), readSidecars[layer] ??= new Map());
 	const values = await readLayerSidecars(report, layer, reader.read);
@@ -320,7 +334,7 @@ const view = computed(() => {
 			</IconTooltip>
 		</div>
 	</header>
-	<main class="tk-main">
+	<main ref="main" class="tk-main" tabindex="-1">
 		<p v-if="state.route.notice" class="tk-notice" role="status" data-notice>{{ state.route.notice }}</p>
 		<p v-if="state.refreshError && view === 'runs'" class="tk-notice" role="status" data-refresh-error>The list could not be read again ({{ state.refreshError }}). It shows the last list read.</p>
 		<section v-if="view === 'loading'" class="tk-state" data-state="loading" aria-busy="true">
@@ -331,15 +345,8 @@ const view = computed(() => {
 			<h1>The data cannot be read</h1>
 			<p>{{ state.sourceError }}</p>
 		</section>
-		<section v-else-if="view === 'no-data'" class="tk-state" data-state="no-data">
-			<h1>Open a report</h1>
-			<p>This page found no <code>report.json</code> and no <code>index.json</code> next to it. Open the viewer from a report folder or from the store of a project.</p>
-		</section>
-		<section v-else-if="view === 'empty'" class="tk-state" data-state="empty">
-			<h1>No run yet</h1>
-			<p>The store holds no run and no report. Start the first run in the project:</p>
-			<p><code>npx test-kit run</code></p>
-		</section>
+		<OpenReport v-else-if="view === 'no-data'" :open="openReport" />
+		<EmptyStore v-else-if="view === 'empty'" />
 		<RunsView v-else-if="view === 'runs'" :index="state.index" :read-report="readReport" :running="running" />
 		<TestsView v-else-if="view === 'tests'" :index="state.index" :history="state.history" :route="state.route" :running="Boolean(chip)" :layers="state.layers" @query="writeHash" @read-layer="readLayer" />
 		<ComponentView v-else-if="view === 'component'" :tab="state.route.tab" :sort="state.route.sort" @query="writeHash" :key="state.route.id" :index="state.index" :history="itemHistory" :id="state.route.id" :running="Boolean(chip)" :adjacent="state.adjacent" :error="state.adjacent ? state.reports['']?.error ?? null : null" @missing="(id) => dispatch('item-gone', id)" />
@@ -354,4 +361,5 @@ const view = computed(() => {
 			<FinishedRun v-if="shownReportId" :key="reportKey" embedded :route="{ ...state.route, reportId: shownReportId }" :entry="state.reports[reportKey] ?? null" :newest="newestReport === shownReportId" :tests-known="!needsHistory || state.history?.status === 'ready'" :index="state.index" :history="state.history" :source="reportSource" />
 		</RunReview>
 	</main>
+	<footer class="tk-footer">Local evidence only</footer>
 </template>

@@ -12,7 +12,9 @@ const props = defineProps({ report: { type: Object, required: true }, item: { ty
 const shortcuts = inject('shortcuts', ref(true));
 const collected = inject('collected', ref([]));
 const collect = inject('collect', () => {});
-const group = computed(() => decisionGroup(props.report, props.item, { source: props.source, page: window.location.href, reportId: props.reportId, adjacent: props.adjacent }));
+// R10.10: the report came from the form of the state "No data", so no link opens it.
+const opened = inject('opened', ref(false));
+const group = computed(() => decisionGroup(props.report, props.item, { source: props.source, page: window.location.href, reportId: props.reportId, adjacent: props.adjacent, opened: opened.value }));
 const open = ref(null);
 const status = ref(null);
 const root = ref(null);

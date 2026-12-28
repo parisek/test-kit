@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import App from './App.vue';
 import ExceptionsView from './components/ExceptionsView.vue';
+import FinishedRun from './components/FinishedRun.vue';
 import { compareContentSnapshots } from '../../src/content/compare.js';
 import { adaptReport } from '../../src/report/model.js';
 
@@ -312,12 +313,89 @@ describe('sources and states (R10.23, R10.27)', () => {
 		serve({ 'index.json': '<!doctype html><p>front controller</p>' });
 		const wrapper = await open();
 		expect(wrapper.find('[data-state=no-data]').text()).toMatch(/Open a report/);
+		expect(wrapper.find('[data-source-form] label').text()).toBe('Report path');
+		wrapper.unmount();
+	});
+	it('opens the report that the form names, below its own folder, and keeps the hash (R10.10)', async () => {
+		const at = (path) => new URL(path, window.location.href).href;
+		serve({ [at('kept/one/report.json')]: V4 });
+		const wrapper = await open('#exceptions');
+		await wrapper.find('[data-source-form] input').setValue(' kept/one/report.json ');
+		await wrapper.find('[data-source-form]').trigger('submit');
+		await flushPromises();
+		expect(wrapper.find('[data-screen=exceptions]').exists()).toBe(true);
+		expect(document.activeElement).toBe(wrapper.find('main').element);
+		expect(fetch).toHaveBeenLastCalledWith(at('kept/one/report.json'), expect.objectContaining({ redirect: 'error' }));
+		window.location.hash = '#overview';
+		window.dispatchEvent(new HashChangeEvent('hashchange'));
+		await flushPromises();
+		expect(wrapper.find('[data-screen=report]').exists()).toBe(true);
+		expect(wrapper.findComponent(FinishedRun).props('source')).toBe(at('kept/one/report.json'));
+		expect(wrapper.find('[data-source-form]').exists()).toBe(false);
+		wrapper.unmount();
+	});
+	it('keeps the form with a message when the path of the form gives no report (R10.10, R10.6)', async () => {
+		const at = (path) => new URL(path, window.location.href).href;
+		serve({ [at('page.json')]: '<!doctype html>', [at('bad.json')]: '{', [at('other.json')]: { schemaVersion: 99 } });
+		const wrapper = await open();
+		const message = async (path) => {
+			await wrapper.find('[data-source-form] input').setValue(path);
+			await wrapper.find('[data-source-form]').trigger('submit');
+			await flushPromises();
+			expect(wrapper.find('[data-source-form]').exists()).toBe(true);
+			return wrapper.find('[data-source-message]').text();
+		};
+		const calls = fetch.mock.calls.length;
+		expect(await message('')).toMatch(/Enter the path/);
+		for (const path of ['https://example.invalid/report.json', '//example.invalid/report.json', 'javascript:alert(1)', 'data:application/json,{}', 'a%2fb.json']) expect(await message(path)).toMatch(/origin/);
+		expect(fetch.mock.calls.length).toBe(calls);
+		for (const path of ['page.json', 'gone.json']) expect(await message(path)).toBe('There is no report at this path.');
+		expect(await message('bad.json')).toMatch(/not valid JSON/);
+		expect(await message('other.json')).not.toBe('');
+		wrapper.unmount();
+	});
+	it('shows no form when a source loads or fails for another reason than missing (R10.10)', async () => {
+		for (const files of [{ 'index.json': INDEX }, { 'report.json': '{' }, { 'report.json': V4 }]) {
+			serve(files);
+			const wrapper = await open();
+			expect(wrapper.find('[data-source-form]').exists()).toBe(false);
+			wrapper.unmount();
+		}
+	});
+	it('reads a report whose id is the name of an object property (R10.13, R10.26)', async () => {
+		const row = { ...INDEX.reports[0], id: 'constructor', path: 'reports/constructor/report.json' };
+		for (const hash of ['#r-constructor', '#r-constructor/evidence', '#r-constructor/exceptions']) {
+			serve({ 'index.json': { ...INDEX, reports: [row] }, 'reports/constructor/report.json': V4 });
+			const wrapper = await open(hash);
+			await flushPromises();
+			expect(fetch.mock.calls.map(([path]) => path)).toContain('reports/constructor/report.json');
+			expect(wrapper.find('[data-state=error]').exists()).toBe(false);
+			expect(wrapper.find('main h1').exists()).toBe(true);
+			wrapper.unmount();
+		}
+	});
+	it('shows the footer text of the viewer (DESIGN.md "Kept from 1.x")', async () => {
+		serve({ 'index.json': INDEX });
+		const wrapper = await open();
+		expect(wrapper.find('footer').text()).toBe('Local evidence only');
 		wrapper.unmount();
 	});
 	it('shows the empty store with the start command', async () => {
 		serve({ 'index.json': { schemaVersion: 1, reports: [], runs: [] } });
 		const wrapper = await open();
 		expect(wrapper.find('[data-state=empty]').text()).toMatch(/npx test-kit run/);
+		const writeText = vi.fn(async () => {});
+		vi.stubGlobal('navigator', { ...window.navigator, clipboard: { writeText } });
+		const button = wrapper.find('[data-start-copy]');
+		expect(button.text()).toBe('Copy command');
+		await button.trigger('click');
+		await flushPromises();
+		expect(writeText).toHaveBeenCalledWith('npx test-kit run');
+		expect(wrapper.find('[data-start-status]').text()).toBe('Copied the command.');
+		writeText.mockRejectedValueOnce(new Error('denied'));
+		await button.trigger('click');
+		await flushPromises();
+		expect(wrapper.find('[data-start-status]').text()).toMatch(/refused/);
 		wrapper.unmount();
 	});
 	it('shows the message of a corrupt source', async () => {

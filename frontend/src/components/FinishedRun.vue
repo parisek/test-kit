@@ -32,6 +32,8 @@ const heading = computed(() => (props.embedded ? 'h2' : 'h1'));
 const shortcuts = inject('shortcuts', ref(true));
 // R10.42: Collected lives in the memory of the page (viewer state); a reload empties it.
 const collected = inject('collected', ref([]));
+// R10.10: the report came from the form of the state "No data", so no link opens it.
+const opened = inject('opened', ref(false));
 const collect = inject('collect', () => {});
 const report = computed(() => (props.entry?.status === 'ready' ? props.entry.report : null));
 const items = computed(() => (report.value ? runItems(report.value) : null));
@@ -63,7 +65,7 @@ const keyOf = (item) => `${item.targetId}\u0000${item.viewportId ?? ''}\u0000${i
 
 // R10.40, R10.41: the decision group of each item to decide, built from the report; the page URL gives the links.
 const groups = computed(() => (items.value ? items.value.toDecide.map((item) => decisionGroup(report.value, item, {
-	source: props.source, page: window.location.href, reportId: props.route.reportId, adjacent: props.adjacent,
+	source: props.source, page: window.location.href, reportId: props.route.reportId, adjacent: props.adjacent, opened: opened.value,
 })) : []));
 // DESIGN.md "Decision card": the thumbnail of each card, next to its report.
 const thumbs = computed(() => (items.value ? items.value.toDecide.map((item) => cardThumb(report.value, item, props.source)) : []));
