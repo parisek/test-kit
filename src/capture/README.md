@@ -184,7 +184,7 @@ artifact only. The settings hash of a layer binds its version and its own settin
 
 `progress-file.js` holds `failEndedProgress`. `after` calls it when it stops after its capture and before its report (R6.44).
 
-The option `onStarted` of `capture` runs once after the first write of the file and before the first cell. The commands pass the refresh of the store viewer (R10.24). Its time counts in `timings.ms` of the run (R6.40). Measured 2026-12-27 on a 4-core Xeon 2.1 GHz cloud container, Node 22.23, with 20 synthetic reports of 3 viewports: 343 to 423 ms with 10 targets in each report, 2.9 to 3.1 s with 100 targets (5 refreshes each). The refresh reads every report twice, as the refresh at the end does.
+The option `onStarted` of `capture` runs once, with the run ID, after the first write of the file and before the first cell. The commands pass the refresh of the store viewer (R10.24). Its time counts in `timings.ms` of the run (R6.40). Measured 2026-12-27 on a 4-core Xeon 2.1 GHz cloud container, Node 22.23, with 20 synthetic reports of 3 viewports: 343 to 423 ms with 10 targets in each report, 2.9 to 3.1 s with 100 targets (5 refreshes each). The refresh reads every report twice, as the refresh at the end does.
 
 `estimateRemaining` (R6.45) uses the mean cell `ms` of this run, else of the newest earlier run with state `complete`, the same side and the same `settingsHash` and timings in every cell (`progress-history.js`), else none. The walk reads at most the 20 newest runs by capture run ID and 64 MiB in all, with the file rules of R6.41 (`readRun` of `src/query/durations.js`).
 

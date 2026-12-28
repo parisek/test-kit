@@ -177,5 +177,28 @@ test('after writes the state failed to the progress file when it stops between i
   await writeFile(file('after-4'), '{');
   assert.equal(await failEndedProgress(f.store, 'after-4'), false);
   assert.equal(await failEndedProgress(f.store, 'gone'), false);
-  assert.deepEqual((await readdir(join(f.store, 'runs', 'after-1'))).sort(), ['progress.json', 'run.json'], 'no temp file stays');
+  // A write that fails is a warning, and the file keeps its state.
+  const lines = [];
+  assert.equal(await failEndedProgress(f.store, 'after-3', { warn: line => lines.push(line), move: async () => { throw new Error('disk full'); } }), false);
+  assert.equal(lines.length, 1);
+  assert.match(lines[0], /^Warning PROGRESS_WRITE_FAILED/);
+  assert.equal(await stateOf('after-3'), 'complete');
+  for (const id of ['after-1', 'after-3']) assert.deepEqual((await readdir(join(f.store, 'runs', id))).sort(), ['progress.json', 'run.json'], 'no temp file stays');
+});
+
+test('after writes the state failed when the capture stops in its cleanup, after its last progress (R6.44)', async t => {
+  const { capture } = await import('../../src/capture/index.js');
+  const { runWorkflow } = await import('../../src/workflow/index.js');
+  const f = await project(t);
+  const quiet = { warn: () => {}, refreshStoreViewer: async () => ({ warnings: [] }) };
+  // The probe context opens, each cell fails, and the browser does not close.
+  let contexts = 0;
+  const seen = [];
+  const browser = { version: () => 'stub', newContext: async () => { if (contexts++) throw new Error('no page'); return { routeWebSocket() {}, close: async () => {} }; },
+    close: async () => { const [id] = await readdir(join(f.store, 'runs')).then(names => names.filter(name => name !== 'before-1' && !name.startsWith('.'))); seen.push(id, JSON.parse(await readFile(join(f.store, 'runs', id, 'progress.json'), 'utf8')).state); throw new Error('browser did not close'); } };
+  const before = async () => { await mkdir(join(f.store, 'runs', 'before-1'), { recursive: true }); await writeFile(join(f.store, 'runs', 'before-1', 'run.json'), '{}'); return { run: { id: 'before-1', state: 'complete', captures: [] } }; };
+  await runWorkflow('before', { config: f.config }, { ...quiet, capture: before });
+  await assert.rejects(runWorkflow('after', { config: f.config }, { ...quiet, capture: options => capture(options, { playwright: async () => ({ version: 'stub', chromium: { launch: async () => browser } }) }), compareRuns: async () => assert.fail('no comparison runs') }), /browser did not close/);
+  assert.equal(seen[1], 'partial', 'the capture ended before its cleanup');
+  assert.equal(JSON.parse(await readFile(join(f.store, 'runs', seen[0], 'progress.json'), 'utf8')).state, 'failed');
 });
