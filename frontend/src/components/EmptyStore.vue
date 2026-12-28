@@ -1,5 +1,6 @@
 <script setup>
-// The state "Empty store" (R10.27, DESIGN.md "Empty store"): the command of the first run, with Copy.
+// The state "Empty store" (R10.27, DESIGN.md "Empty store"): what the configuration holds and the command of the first run,
+// with Copy. The store holds no configuration, so the page names its content and no value.
 import { ref } from 'vue';
 import { copyText } from '../state/copy.js';
 
@@ -11,7 +12,8 @@ const copy = async () => { status.value = await copyText(COMMAND) ? 'Copied the 
 <template>
 	<section class="tk-state" data-state="empty">
 		<h1>No run yet</h1>
-		<p>The store holds no run and no report. Start the first run in the project:</p>
+		<p>The store holds no run and no report. The configuration of the project, <code>test-kit.config.json</code>, holds what a run captures: the sides, the pages and components, the viewports and the checks.</p>
+		<p>Start the first run in the project:</p>
 		<div class="tk-command">
 			<pre><code>{{ COMMAND }}</code></pre>
 			<button type="button" class="tk-filter tk-button" data-start-copy @click="copy">Copy command</button>

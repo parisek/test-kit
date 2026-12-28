@@ -384,6 +384,7 @@ describe('sources and states (R10.23, R10.27)', () => {
 		serve({ 'index.json': { schemaVersion: 1, reports: [], runs: [] } });
 		const wrapper = await open();
 		expect(wrapper.find('[data-state=empty]').text()).toMatch(/npx test-kit run/);
+		expect(wrapper.find('[data-state=empty]').text()).toMatch(/test-kit\.config\.json, holds what a run captures/);
 		const writeText = vi.fn(async () => {});
 		vi.stubGlobal('navigator', { ...window.navigator, clipboard: { writeText } });
 		const button = wrapper.find('[data-start-copy]');
