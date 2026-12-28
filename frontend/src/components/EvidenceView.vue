@@ -4,7 +4,7 @@
 import { computed, inject, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { artifactIndex } from '../../../src/report/classify.js';
 import { liveLinkOf } from '../state/live-link.js';
-import { EVIDENCE_NOTICES, EVIDENCE_TYPES, availabilityText, cellFacts, allowlistRows, evidenceTabsWithClass, checkList, checksElsewhere, resolveItem, sideNames, viewportRow } from '../state/evidence-model.js';
+import { EVIDENCE_NOTICES, EVIDENCE_TYPES, STATE_WORDS, availabilityText, cellFacts, compositionLines, allowlistRows, evidenceTabsWithClass, checkList, checksElsewhere, resolveItem, sideNames, viewportRow } from '../state/evidence-model.js';
 import { absoluteLines, catalogRows } from '../state/check-model.js';
 import { cellResults, cellStrip, decideQueue, tabWord } from '../state/cell-model.js';
 import { evidenceHref, exactHref, hasAddress, placeText, resultHref, runItems } from '../state/decide-model.js';
@@ -42,6 +42,10 @@ const liveHref = computed(() => (item.value?.target ? liveLinkOf(report.value, i
 // R10.27: why a cell has its state: the diagnostic of a failed cell and the availability of A and B.
 const facts = computed(() => (item.value?.target ? cellFacts(item.value.target, item.value.viewportId) : { error: null, availability: null }));
 // A subject report (one run) has no B side to name (as in 1.x).
+// R9.5: what the item is composed of, and where it is used.
+const composition = computed(() => compositionLines(report.value, item.value?.target));
+// The state of a viewport without a class is a measurement state (DESIGN.md Colors); "unclassified" was measured.
+const incompleteWord = (cell) => !cell.cls && cell.word !== STATE_WORDS.complete;
 const availability = computed(() => availabilityText(facts.value.availability, Boolean(report.value?.subject)));
 // R10.30: the check list of the item, below the tabs: findings of an absolute check outside the evidence types.
 const checks = computed(() => (item.value?.target ? checkList(report.value, item.value.target.id, item.value.viewportId ?? null) : []));
@@ -181,13 +185,17 @@ const label = (id) => EVIDENCE_TYPES.find((type) => type.id === id)?.label ?? id
 				<p v-if="item.target.path" class="tk-record tk-muted">{{ item.target.path }}</p>
 				<p v-if="itemHref"><a :href="itemHref" class="tk-layer-link" data-item-link>Open the {{ item.target.kind }}</a></p>
 				<p v-if="liveHref" class="tk-open-live"><a :href="liveHref" data-open-live>Open in Live</a></p>
+				<p v-if="composition.composedOf" class="tk-muted" data-composed-of>Composed of: {{ composition.composedOf }}</p>
+				<p v-if="composition.usedOn" class="tk-muted" data-used-on>Used on: {{ composition.usedOn }}</p>
+				<!-- DESIGN.md: viewport, evidence type and mode are one group named "View" for assistive technology. The modes sit with the images. -->
+				<div role="group" aria-label="View" :aria-owns="modes.length ? 'tk-view-modes' : undefined" data-view-group>
 				<nav class="tk-viewports" aria-label="Viewports" data-viewports>
 					<template v-for="cell in row" :key="cell.id">
 						<a v-if="cell.present" :href="link(cell.id, item.artifact)" class="tk-filter" :aria-current="cell.id === item.viewportId ? 'true' : undefined" :data-viewport="cell.id">
-							<span class="tk-verdict" :data-status="cell.cls ?? 'none'"><span class="tk-dot" aria-hidden="true"></span>{{ cell.id }} · {{ cell.word }}</span>
+							<span class="tk-verdict" :data-status="cell.cls ?? 'none'"><span class="tk-dot" aria-hidden="true"></span><span>{{ cell.id }} · <span :class="{ 'tk-incomplete': incompleteWord(cell) }">{{ cell.word }}</span></span></span>
 						</a>
 						<!-- A viewport of the report that the item has no cell for: shown, not a link (principle 1). -->
-						<span v-else class="tk-filter tk-filter-static" :data-viewport="cell.id" data-absent><span class="tk-verdict" data-status="none"><span class="tk-dot" aria-hidden="true"></span>{{ cell.id }} · {{ cell.word }}</span></span>
+						<span v-else class="tk-filter tk-filter-static" :data-viewport="cell.id" data-absent><span class="tk-verdict" data-status="none"><span class="tk-dot" aria-hidden="true"></span><span>{{ cell.id }} · <span class="tk-incomplete">{{ cell.word }}</span></span></span></span>
 					</template>
 				</nav>
 				<p v-if="availability" class="tk-record tk-muted" data-availability>{{ availability }}</p>
@@ -196,8 +204,9 @@ const label = (id) => EVIDENCE_TYPES.find((type) => type.id === id)?.label ?? id
 					<a v-for="tab in tabs" :key="tab.id" :href="link(item.viewportId, tab.id)" class="tk-tab" :aria-current="tab.id === item.artifact ? 'true' : undefined" :data-tab="tab.id">{{ tab.label }}<span v-if="tab.word" class="tk-verdict" :data-status="tab.cls ?? 'none'">&nbsp;·&nbsp;<span class="tk-dot" aria-hidden="true"></span>{{ tabWord(report, items, item, tab).word }}{{ ' ' }}<span v-if="tabWord(report, items, item, tab).count" class="tk-count" :data-status="tab.cls ?? 'unclassified'" data-tab-count>{{ tabWord(report, items, item, tab).count }}</span></span></a>
 				</nav>
 				<p v-else-if="!results.rows.length" class="tk-muted" data-no-evidence>This cell has no evidence in this report.</p>
-				<ItemNotes :report="report" :item="inView" data-cell-notes />
-				<ItemNotes v-if="result && result.key !== inView.key" :report="report" :item="result" :cell="false" data-result-notes />
+				</div>
+				<ItemNotes :report="report" :item="inView" :signals="false" data-cell-notes />
+				<ItemNotes v-if="result && result.key !== inView.key" :report="report" :item="result" :cell="false" :signals="false" data-result-notes />
 				<section v-if="checks.length || allowed.length || elsewhere || absolute.length || catalog.fired.length || catalog.other.length" class="tk-checks" aria-labelledby="tk-checks-title" data-check-list>
 					<h2 id="tk-checks-title">Checks</h2>
 					<ul v-if="checks.length" class="tk-check-rows">

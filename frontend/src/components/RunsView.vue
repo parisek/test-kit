@@ -6,7 +6,7 @@ import { cellsText, estimateText, runStateWord } from '../state/progress.js';
 import { clockTime, localTime } from '../state/time.js';
 import { previewPath, previewPosition } from '../state/index-list.js';
 import { sameOriginUrl } from '../../../src/report/safe.js';
-import { countsOf, durationTrend, filterRows, filtersOf, formatDuration, formatRatio, reportDuration, rowVerdict, runsRows, unexplainedTrend } from '../state/runs-model.js';
+import { countsOf, durationTrend, filterRows, filtersOf, formatDuration, formatRatio, reportDuration, rowRecord, rowVerdict, runsRows, unexplainedTrend } from '../state/runs-model.js';
 
 // `readReport(id)` resolves the parsed report.json of a row, or null when it cannot be read.
 // `running` is the running run of the index with its progress entry (R10.24), or null.
@@ -63,39 +63,43 @@ const imageLoaded = (row) => { loaded.value = new Set([...loaded.value, row.id])
 		</div>
 		<p v-if="trend.length > 1" class="tk-trend" data-trend>
 			Unexplained over the last {{ trend.length }} comparable runs, oldest first:
-			<span v-for="(point, i) in trend" :key="`${i}-${point.id}`">{{ i ? ' · ' : '' }}{{ point.value === null ? 'unknown' : point.value }}</span>
+			<span v-for="(point, i) in trend" :key="`${i}-${point.id}`">{{ i ? ' · ' : '' }}{{ point.value === null ? 'not measured' : point.value }}</span>
 		</p>
 		<p v-if="trend.length > 1 && runTime.state === 'ready'" class="tk-trend" data-run-time>
 			Run time over the same runs, oldest first, measured on the machine of each run:
-			<span v-for="(point, i) in runTime.points" :key="`${i}-${point.id}`">{{ i ? ' · ' : '' }}{{ point.value === null ? 'unknown' : formatDuration(point.value) }}</span>
+			<span v-for="(point, i) in runTime.points" :key="`${i}-${point.id}`">{{ i ? ' · ' : '' }}{{ point.value === null ? 'not measured' : formatDuration(point.value) }}</span>
 		</p>
 		<p v-else-if="trend.length > 1 && runTime.state === 'none'" class="tk-trend" data-run-time>Run time: no durations recorded.</p>
 		<ol v-if="running" class="tk-rows" aria-label="Running run">
-			<li class="tk-row" :data-running="running.id">
-				<a :href="`#run/${running.id}`" class="tk-row-title" :title="running.progress.startedAt">Run {{ localTime(running.progress.startedAt) }}</a>
-				<span class="tk-record tk-muted">{{ running.id }}</span>
-				<span data-run-state>{{ runStateWord(running.progress.view) }}</span>
-				<span class="tk-muted">{{ cellsText(running.progress.cells) }}</span>
-				<span v-if="running.progress.view === 'running'" class="tk-muted" data-running-estimate>{{ estimateText(running.progress, clockTime) }}</span>
+			<li :data-running="running.id">
+				<a :href="`#run/${running.id}`" class="tk-row">
+					<span class="tk-row-title" :title="running.progress.startedAt">Run {{ localTime(running.progress.startedAt) }}</span>
+					<span data-run-state>{{ runStateWord(running.progress.view) }}</span>
+					<span class="tk-muted">{{ cellsText(running.progress.cells) }}</span>
+					<span v-if="running.progress.view === 'running'" class="tk-muted" data-running-estimate>{{ estimateText(running.progress, clockTime) }}</span>
+					<span class="tk-record tk-muted">{{ running.id }}</span>
+				</a>
 			</li>
 		</ol>
 		<ol class="tk-rows">
-			<li v-for="(row, i) in shown" :key="`${i}-${row.id}`" class="tk-row" :data-row="row.id" :data-available="row.available ? 'true' : 'false'">
-				<!-- DESIGN.md (1.x row, kept): a row starts with its thumbnail. -->
-				<div class="tk-row-head">
-					<span v-if="thumb(row)" class="tk-thumb" data-thumb><img :src="thumb(row).src" :alt="thumb(row).alt" :style="{ objectPosition: thumb(row).position }" width="64" height="40" loading="lazy" decoding="async" :class="{ loaded: loaded.has(row.id) }" @load="imageLoaded(row)" @error="broken(row)"><span class="tk-record tk-muted">{{ thumb(row).ratio }}</span></span>
-					<a v-if="row.available" :href="`#r-${row.id}`" class="tk-row-title" :class="{ 'tk-record': !row.title }">{{ row.title ?? row.id }}</a>
-					<span v-else class="tk-row-title"><span :class="{ 'tk-record': !row.title }">{{ row.title ?? row.id }}</span> <span class="tk-muted">(unavailable)</span></span>
-				</div>
-				<span class="tk-record tk-muted" :title="row.createdAt ?? undefined">{{ localTime(row.createdAt) }}</span>
-				<span v-if="rowVerdict(row.summary)" class="tk-verdict" :data-status="rowVerdict(row.summary).name"><span class="tk-dot" aria-hidden="true"></span>{{ rowVerdict(row.summary).word }}</span>
-				<span data-counts>
-					<template v-if="row.summary">
-						<template v-for="(item, i) in countsOf(row.summary)" :key="item.name">{{ i ? ' · ' : '' }}<span class="tk-count" :data-status="item.name" :data-zero="item.value === 0 ? 'true' : undefined">{{ item.value }} {{ item.word }}</span></template>
-					</template>
-					<template v-else>counts unknown</template>
-				</span>
-				<span v-if="row.change" class="tk-muted" data-change>{{ row.change }}</span>
+			<li v-for="(row, i) in shown" :key="`${i}-${row.id}`" :data-row="row.id" :data-available="row.available ? 'true' : 'false'">
+				<!-- DESIGN.md (1.x row, kept): the whole row is a link, and it starts with its thumbnail. -->
+				<component :is="row.available ? 'a' : 'div'" class="tk-row" :href="row.available ? `#r-${row.id}` : undefined">
+					<span class="tk-row-head">
+						<span v-if="thumb(row)" class="tk-thumb" data-thumb><img :src="thumb(row).src" :alt="thumb(row).alt" :style="{ objectPosition: thumb(row).position }" width="64" height="40" loading="lazy" decoding="async" :class="{ loaded: loaded.has(row.id) }" @load="imageLoaded(row)" @error="broken(row)"><span class="tk-record tk-muted">{{ thumb(row).ratio }}</span></span>
+						<span class="tk-row-title"><span :class="{ 'tk-record': !row.title }">{{ row.title ?? row.id }}</span><template v-if="!row.available"> <span class="tk-muted">(unavailable)</span></template></span>
+					</span>
+					<span class="tk-record tk-muted" :title="row.createdAt ?? undefined">{{ localTime(row.createdAt) }}</span>
+					<span v-if="rowVerdict(row.summary)" class="tk-verdict" :data-status="rowVerdict(row.summary).name"><span class="tk-dot" aria-hidden="true"></span>{{ rowVerdict(row.summary).word }}</span>
+					<span data-counts>
+						<template v-if="row.summary">
+							<template v-for="(item, i) in countsOf(row.summary)" :key="item.name">{{ i ? ' · ' : '' }}<span class="tk-count" :data-status="item.name" :data-zero="item.value === 0 ? 'true' : undefined">{{ item.value }} {{ item.word }}</span></template>
+						</template>
+						<template v-else>counts unknown</template>
+					</span>
+					<span v-if="row.change" class="tk-muted" data-change>{{ row.change }}</span>
+					<span v-if="row.title" class="tk-record tk-muted" :title="row.id" data-row-id>{{ rowRecord(row) }}</span>
+				</component>
 			</li>
 		</ol>
 		<p v-if="!rows.length" class="tk-muted" data-no-rows>No report yet. A comparison shows here when its report exists.</p>

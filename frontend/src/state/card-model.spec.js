@@ -1,7 +1,7 @@
 import { mount } from '@vue/test-utils';
 import { describe, expect, it } from 'vitest';
 import ItemNotes from '../components/ItemNotes.vue';
-import { cardThumb, causeLines, cellWarnings, standingNotes } from './card-model.js';
+import { availabilitySignal, cardThumb, causeLines, cellWarnings, sizeSignal, standingNotes } from './card-model.js';
 
 const SOURCE = 'http://127.0.0.1:4173/reports/rep1/report.json';
 const report = (extra = {}) => ({
@@ -36,6 +36,31 @@ describe('card thumbnail (DESIGN.md, Decision card)', () => {
 		failed.entries[0].viewports[0].artifacts.screenshot.state = 'failed';
 		expect(cardThumb(failed, item([], { artifact: 'content' }), SOURCE)).toBeNull();
 		expect(cardThumb(report(), item([], { viewportId: null, artifact: 'lint' }), SOURCE)).toBeNull();
+	});
+});
+
+describe('signals of an item (DESIGN.md, Target list signals)', () => {
+	const cell = (value) => value.entries[0].viewports[0];
+	it('names an availability problem in words, HTTP first, with the full text', () => {
+		const value = report();
+		expect(availabilitySignal(value, item())).toBeNull();
+		cell(value).availability = { a: 'ok', b: 'capture-error' };
+		expect(availabilitySignal(value, item())).toEqual({ text: 'Capture error', title: 'Side B could not be captured.' });
+		cell(value).availability = { a: 'http-error', b: 'capture-error' };
+		expect(availabilitySignal(value, item())).toEqual({ text: 'HTTP error', title: 'Side A answered with an HTTP error status. Side B could not be captured.' });
+		expect(availabilitySignal({ ...value, subject: { runId: 'b' } }, item()), 'one run has no sides').toBeNull();
+		expect(availabilitySignal(value, item([], { viewportId: null }))).toBeNull();
+		const notes = mount(ItemNotes, { props: { report: value, item: item([]) } });
+		expect(notes.find('[data-availability-signal]').attributes('title')).toContain('Side A answered');
+		expect(mount(ItemNotes, { props: { report: value, item: item([]), signals: false } }).find('[data-item-notes]').exists()).toBe(false);
+	});
+	it('shows the size line of a screenshot item only (R8.18)', () => {
+		const value = report();
+		expect(sizeSignal(value, item())).toBeNull();
+		cell(value).artifacts.screenshot.diff.size = { a: { width: 100, height: 200 }, b: { width: 100, height: 150 } };
+		expect(sizeSignal(value, item())).toBe('Size: A 100×200 px · B 100×150 px · height 25.0 %');
+		expect(sizeSignal(value, item([], { artifact: 'content' }))).toBeNull();
+		expect(mount(ItemNotes, { props: { report: value, item: item([]) } }).find('[data-size-signal]').text()).toContain('height 25.0 %');
 	});
 });
 

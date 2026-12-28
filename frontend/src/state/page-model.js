@@ -10,7 +10,7 @@ import { ALL_VIEWPORTS, absoluteLines, catalogRows } from './check-model.js';
 import { allowlistRows, checkRow } from './evidence-model.js';
 import { liveLinkOf } from './live-link.js';
 import { ARTIFACTS, buildRoute } from './route.js';
-import { SIDE_LABEL, strip } from './component-model.js';
+import { SIDE_LABEL, strip, timeChart } from './component-model.js';
 import { ADJACENT, TYPE_LABEL, cellHref, cellView, timeText } from './tests-model.js';
 
 // The evidence types that have a value in the hash of R10.14 (R10.26).
@@ -133,7 +133,7 @@ export function pageView(history, id) {
 		tests: testsOf(reportId, report, entry), checks, checkNotes: checkSentences(report, entry, checks.length > 0), allowed: allowlistRows(report, entry.id),
 		// R10.65 item 2, R10.30: the state of each result and the checks of the catalog, over every viewport of the page.
 		results: absoluteLines(report, entry, ALL_VIEWPORTS), catalog: absoluteCatalog(report, entry),
-		time, timeText: timeText(time, { adjacent: reportId === ADJACENT }),
+		chart: timeChart(history, at, id), time, timeText: timeText(time, { adjacent: reportId === ADJACENT }),
 		strip: strip(history, (other) => {
 			const item = pageOf(other, id);
 			return item ? targetClass(other, item) : undefined;

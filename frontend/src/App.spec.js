@@ -1054,7 +1054,11 @@ describe('Runs (R10.25)', () => {
 		const rows = wrapper.findAll('[data-row]');
 		expect(rows.map((r) => r.attributes('data-row'))).toEqual(['rep2', 'rep1']);
 		expect(rows[0].find('a').attributes('href')).toBe('#r-rep2');
-		expect(rows[0].find('a').text()).toBe('local: <b>main</b> → feature');
+		expect(rows[0].find('.tk-row-title').text()).toBe('local: <b>main</b> → feature');
+		// DESIGN.md "Comparison row": the whole row is one link, and the short identifier follows the kind.
+		expect(rows[0].findAll('a')).toHaveLength(1);
+		expect(rows[0].find('a [data-counts]').exists()).toBe(true);
+		expect(rows[0].find('a [data-row-id]').text()).toBe('update rep2');
 		expect(rows[0].find('b').exists()).toBe(false);
 		expect(rows[0].find('[data-change]').text()).toBe('+1 unexplained, −1 match');
 		expect(rows[1].find('a').exists()).toBe(false);
@@ -1114,7 +1118,7 @@ describe('Runs (R10.25)', () => {
 		});
 		const wrapper = await open();
 		await flushPromises();
-		expect(wrapper.find('[data-run-time]').text()).toMatch(/oldest first, measured on the machine of each run: unknown · 1 min 2 s/);
+		expect(wrapper.find('[data-run-time]').text()).toMatch(/oldest first, measured on the machine of each run: not measured · 1 min 2 s/);
 		wrapper.unmount();
 	});
 });
@@ -2268,8 +2272,9 @@ describe('Component and Page next to an adjacent report.json (R10.60)', () => {
 		await wrapper.find('[data-tab=tests]').trigger('click');
 		expect(wrapper.find('[data-test=screenshot] a').attributes('href')).toBe('#evidence/home/desktop/screenshot');
 		await wrapper.find('[data-tab=history]').trigger('click');
-		expect(wrapper.find('[data-needs-store]').text()).toBe('The run strip needs the store of the project.');
+		expect(wrapper.find('[data-needs-store]').text()).toBe('The run strip and the time chart need the store of the project.');
 		expect(wrapper.find('[data-strip]').exists()).toBe(false);
+		expect(wrapper.find('[data-time-chart]').exists()).toBe(false);
 		expect(wrapper.find('[data-time]').text()).toContain('the median needs the store of the project');
 		expect(wrapper.findAll('[data-path] a').map((a) => a.attributes('href'))).toEqual(['#', '#page/home']);
 		wrapper.unmount();
@@ -2372,7 +2377,16 @@ describe('Tests atlas (R10.60, R10.63)', () => {
 	it('shows the empty state when no report loads', async () => {
 		serve({ 'index.json': index });
 		const wrapper = await open('#tests');
-		expect(wrapper.find('[data-screen=tests] [data-state=empty]').exists()).toBe(true);
+		expect(wrapper.find('[data-screen=tests] [data-state=empty] h2').text()).toBe('No report could be read');
+		expect(wrapper.find('[data-screen=tests] [data-state=empty] pre').text()).toBe('npx test-kit after --side SIDE');
+		wrapper.unmount();
+	});
+	it.each(['#tests', '#component/card', '#page/home'])('shows the state "empty store" at %s for a store without a report (R10.67)', async (hash) => {
+		serve({ 'index.json': { ...index, reports: [] } });
+		const wrapper = await open(hash);
+		const state = wrapper.find('[data-state=empty]');
+		expect(state.find('h2').text()).toBe(index.runs.length ? 'No report yet' : 'No run yet');
+		expect(state.find('[data-start-copy]').exists()).toBe(true);
 		wrapper.unmount();
 	});
 });

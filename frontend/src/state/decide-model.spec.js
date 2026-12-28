@@ -68,7 +68,7 @@ describe('Finished run model (R10.43)', () => {
 					// In a failed cell the page may list more: a complete artifact keeps its own class (R11.6).
 					if (counts.unexplained > 0 ? !items.toDecide.length : cell === 'complete' && items.toDecide.length) checked.push(`decide: ${name}`);
 					if (counts.incomplete > 0 && !items.notMeasured.length) checked.push(`not measured: ${name}`);
-					if (runSentence(items).startsWith('No differences') && counts.match !== 1) checked.push(`match: ${name}`);
+					if (runSentence(items).startsWith('Nothing changed') && counts.match !== 1) checked.push(`match: ${name}`);
 				}
 			}
 		// Status evidence has no target scope (R9.9). In that one impossible case the page shows the finding all the same.
@@ -96,8 +96,10 @@ describe('Finished run model (R10.43)', () => {
 		expect(items.toDecide).toHaveLength(1);
 		expect(items.notMeasured.map((item) => item.word)).toEqual(['missing, its findings are listed above', 'missing']);
 	});
-	it('says "No differences" only when every scope matches', () => {
-		expect(runSentence({ toDecide: [], explained: [], notMeasured: [], match: 4, oracle: 0, unclassified: 0 })).toBe('No differences · 4 results match');
+	it('says "Nothing changed" only when every scope matches', () => {
+		expect(runSentence({ toDecide: [], explained: [], notMeasured: [], match: 4, oracle: 0, unclassified: 0 })).toBe('Nothing changed · 4 results match');
+		// A report of one run compares nothing (R9.7).
+		expect(runSentenceParts({ toDecide: [], explained: [], notMeasured: [], match: 4, oracle: 0, unclassified: 0 }, { subject: true })[0].text).toBe('No finding');
 		// DESIGN.md "Color": each count of the sentence carries its verdict status.
 		expect(runSentenceParts({ toDecide: [], explained: [], notMeasured: [], match: 4, oracle: 0, unclassified: 0 }).map((part) => part.status)).toEqual([null, 'match']);
 		expect(runSentence({ toDecide: [], explained: [], notMeasured: [], match: 4, oracle: 0, unclassified: 1 })).toBe('1 unclassified result · 4 results match');

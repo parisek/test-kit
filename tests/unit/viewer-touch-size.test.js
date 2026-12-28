@@ -15,6 +15,7 @@ test('a coarse pointer gives the links, buttons, tabs, switches, fields and summ
   const coarse = blocks.join('\n');
   const area = coarse.match(/([^{}\n]+)\{ content: ""; position: absolute; left: 50%; top: 50%; width: max\(100%, 2\.75rem\); height: max\(100%, 2\.75rem\); transform: translate\(-50%, -50%\); \}/);
   assert.ok(area, 'the hit area rule');
-  for (const selector of ['.tk-nav a', '.tk-icon-button', '.tk-filter', 'a.tk-row-title', '.tk-chip', '.tk-path a', '.tk-tab', '.tk-toggle']) assert.ok(area[1].split(',').map(part => part.trim()).includes(`${selector}::after`), selector);
-  for (const rule of [/\.tk-slider input\[type=range\] \{ height: 2\.75rem; \}/, /\.tk-search input[^{]*\{ min-height: 2\.75rem; \}/, /\.tk-live-pickers select \{ min-height: 2\.75rem; \}/, /\.tk-folded summary \{ min-height: 2\.75rem;/]) assert.match(coarse, rule);
+  for (const selector of ['.tk-nav a', '.tk-icon-button', '.tk-filter', '.tk-chip', '.tk-path a', '.tk-tab', '.tk-toggle']) assert.ok(area[1].split(',').map(part => part.trim()).includes(`${selector}::after`), selector);
+  // The whole row of Runs is the link (DESIGN.md, Comparison row).
+  for (const rule of [/a\.tk-row \{ min-height: 2\.75rem; \}/, /\.tk-slider input\[type=range\] \{ height: 2\.75rem; \}/, /\.tk-search input[^{]*\{ min-height: 2\.75rem; \}/, /\.tk-live-pickers select \{ min-height: 2\.75rem; \}/, /\.tk-folded summary \{ min-height: 2\.75rem;/]) assert.match(coarse, rule);
 });

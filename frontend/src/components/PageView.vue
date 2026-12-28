@@ -9,7 +9,9 @@ import { buildRoute } from '../state/route.js';
 import { unreadNewer } from '../state/tests-model.js';
 import AllowlistRows from './AllowlistRows.vue';
 import CheckCatalog from './CheckCatalog.vue';
+import EmptyStore from './EmptyStore.vue';
 import RunStrip from './RunStrip.vue';
+import TimeChart from './TimeChart.vue';
 
 // `history` is the state of the walk (state/viewer.js). Next to an adjacent report.json it holds that report only, and a
 // part that needs history says so (R10.60). `error` says why that report cannot be read. `running` says that a run is running now (R10.24).
@@ -66,11 +68,7 @@ const STATE_WORD = { 'not-recorded': 'not recorded' };
 			<span class="sr-only">Loading</span>
 			<div v-for="n in 4" :key="n" class="tk-skeleton" aria-hidden="true"></div>
 		</section>
-		<section v-else-if="!view" class="tk-state" data-state="empty">
-			<h2>No report could be read</h2>
-			<p>The store has no report that loads. The page shows the results of the last finished run once a comparison writes its report:</p>
-			<p><code>npx test-kit run</code></p>
-		</section>
+		<EmptyStore v-else-if="!view" level="h2" :runs="index?.runs.length ?? 0" :reports="index?.reports.length ?? 0" />
 		<section v-else-if="view.missing" class="tk-state" data-state="loading" aria-busy="true"><span class="sr-only">Loading</span></section>
 		<template v-else>
 			<p v-if="view.title" class="tk-muted" data-title>{{ view.title }}</p>
@@ -166,8 +164,9 @@ const STATE_WORD = { 'not-recorded': 'not recorded' };
 						<span class="tk-record tk-muted">{{ view.timeText }}</span>
 						<span v-if="view.time.slower" class="tk-slower">slower than usual</span>
 					</div>
-					<p v-if="adjacent" class="tk-muted" data-needs-store>The run strip needs the store of the project.</p>
+					<p v-if="adjacent" class="tk-muted" data-needs-store>The run strip and the time chart need the store of the project.</p>
 					<RunStrip v-else :strip="view.strip" :time-of="timeOf" :label="`Run strip of ${id}`" />
+					<TimeChart v-if="!adjacent" :chart="view.chart" :time-of="timeOf" :label="`Time chart of ${id}`" />
 					<p v-if="!adjacent" class="tk-muted" data-gap-note>A report of the history that could not be read is a gap mark ("not read").</p>
 					<p class="tk-muted" data-time-note>Time is measured on the machine of each run. Slower than usual is a change of time, never a verdict.</p>
 				</template>

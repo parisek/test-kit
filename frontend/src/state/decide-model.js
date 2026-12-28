@@ -153,12 +153,13 @@ export function runItems(whole) {
 /**
  * The run sentence of a finished run (DESIGN.md, Run sentence): the counts that need a look first. It counts results,
  * one evidence type of one cell, the unit of the cards and of the delta (R9.22), and names the items they are in, so it
- * reads against the per-item counts of Runs. A report exists, so the run has ended; "No differences" shows only when no
+ * reads against the per-item counts of Runs. A report exists, so the run has ended; "Nothing changed" shows only when no
  * result is unexplained, explained, not measured or unclassified.
  */
 // The parts of the run sentence, each with the verdict status of its count (DESIGN.md "Color": a count above zero
 // uses its verdict color). A part without a status uses the body color.
-export function runSentenceParts(items) {
+// A report of one run compares nothing (R9.7), so its matches read "No finding".
+export function runSentenceParts(items, { subject = false } = {}) {
 	const plural = (count, word) => `${count} ${word}${count === 1 ? '' : 's'}`;
 	const inItems = (list) => ` in ${plural(new Set(list.map((item) => item.targetId)).size, 'item')}`;
 	const parts = [
@@ -173,7 +174,7 @@ export function runSentenceParts(items) {
 	// of matches must not read as a run without one.
 	const look = items.toDecide.length || items.explained.length || items.notMeasured.length;
 	if (parts.length) return match && !look ? [...parts, match] : parts;
-	return match ? [{ status: null, text: 'No differences' }, match] : [{ status: null, text: 'The report holds no result' }];
+	return match ? [{ status: null, text: subject ? 'No finding' : 'Nothing changed' }, match] : [{ status: null, text: 'The report holds no result' }];
 }
 
 export const runSentence = (items) => runSentenceParts(items).map((part) => part.text).join(' · ');

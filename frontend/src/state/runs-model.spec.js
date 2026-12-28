@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { changeText, countsOf, durationTrend, filterRows, formatDuration, formatRatio, reportDuration, filtersOf, rowVerdict, runsRows, sameScope, unexplainedTrend } from './runs-model.js';
+import { changeText, countsOf, durationTrend, filterRows, formatDuration, formatRatio, reportDuration, filtersOf, rowRecord, rowVerdict, shortId, runsRows, sameScope, unexplainedTrend } from './runs-model.js';
 
 const summary = (unexplained, incomplete = 0) => ({ unexplained, explained: 0, match: 2 - unexplained < 0 ? 0 : 2, oracle: 0, unclassified: 0, incomplete });
 const row = (id, fields = {}) => ({ id, kind: 'update', targets: 2, viewports: 1, summary: summary(0), available: true, ...fields });
@@ -23,6 +23,17 @@ describe('Runs model (R10.25)', () => {
 		const rows = runsRows([row('a'), row('b', { kind: 'deploy' }), row('c', { kind: null }), row('d', { kind: 'x\u202Ey' }), row('e', { kind: 'All' }), row('f', { kind: 'single-run' })]);
 		expect(filtersOf(rows).map((f) => f.id)).toEqual(['all', 'differences', 'incomplete', 'kind:update', 'kind:deploy', 'kind:single-run']);
 		expect(changeText(row('a', { summary: { ...row('a').summary, unclassified: 1, match: 1 } }), row('b'))).toBe('−1 match, +1 unclassified');
+	});
+	it('gives each kind of the file a filter, also one that this viewer does not know (R10.25)', () => {
+		expect(filtersOf([row('a', { kind: 'later-kind' }), row('b'), row('c', { kind: '<b>x</b>' }), row('d', { kind: null })]).map((f) => f.id)).toEqual(['all', 'differences', 'incomplete', 'kind:update', 'kind:later-kind']);
+	});
+	it('names a row by its kind and a short identifier (DESIGN.md, Comparison row)', () => {
+		expect(rowRecord(row('rep1'))).toBe('update rep1');
+		expect(rowRecord(row('rep1', { kind: 'later-kind' }))).toBe('rep1');
+		expect(shortId('a'.repeat(20) + 'b'.repeat(20))).toBe(`${'a'.repeat(16)}…${'b'.repeat(15)}`);
+	});
+	it('reads a report id with the name of an object method as not read yet', () => {
+		expect(durationTrend([{ id: 'constructor' }, { id: 'a' }], { a: 1 })).toEqual({ state: 'loading', points: [] });
 	});
 	it('never hides a row whose counts are unknown', () => {
 		const rows = runsRows([row('diff', { summary: summary(1) }), row('part', { summary: summary(0, 1) }), row('clean'), row('unknown', { summary: null, kind: 'deploy' })]);

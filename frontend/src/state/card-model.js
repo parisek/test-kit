@@ -3,6 +3,7 @@
 // `runItems`. Report data is untrusted: the view shows every value as text, and builds the image URL from a checked path.
 import { artifactIndex, artifactState } from '../../../src/report/classify.js';
 import { previewFocus, previewPathOk } from '../../../src/export/preview-path.js';
+import { sizeMismatchText } from '../../../src/report/size.js';
 import { cellWarningsText } from '../../../src/report/warnings.js';
 import { sameOriginUrl } from '../../../src/report/safe.js';
 import { standingFor } from '../../../src/standing/model.js';
@@ -75,6 +76,20 @@ export function standingNotes(report, item) {
 	}
 	return { notes: [...found.values()], all: count > 0 && count === item.findings.length };
 }
+
+// The signals of an item (DESIGN.md "Target list signals"), in the words of 1.x. They are measurement notes, never a class.
+export const SIZE_TITLE = 'The screenshots differ in size. The ratio counts the white padding of the smaller image as a match.';
+const rowOf = (report, item) => (item.viewportId === null ? null : targetOf(report, item)?.viewports.find((row) => row.id === item.viewportId) ?? null);
+/** An availability problem of the cell in words, with the full text for its title. A subject report has no sides A and B. */
+export function availabilitySignal(report, item) {
+	const availability = report.subject ? null : rowOf(report, item)?.availability;
+	const sides = (state) => ['a', 'b'].filter((side) => availability?.[side] === state).map((side) => side.toUpperCase()).join(' and ');
+	const http = sides('http-error'), capture = sides('capture-error');
+	if (http) return { text: 'HTTP error', title: `Side ${http} answered with an HTTP error status.${capture ? ` Side ${capture} could not be captured.` : ''}` };
+	return capture ? { text: 'Capture error', title: `Side ${capture} could not be captured.` } : null;
+}
+/** R8.18: the size line of a screenshot item whose images differ in size, or null. */
+export const sizeSignal = (report, item) => (item.artifact === 'screenshot' ? sizeMismatchText(rowOf(report, item)?.artifacts?.screenshot?.diff?.size) : null);
 
 // R5.11: the capture warnings of the cell of an item, "A: LAZY_IMAGES_NOT_SWEPT (7) · B: none", or null. A warning is
 // never a class and never a verdict (owner decision of 2026-11-06).

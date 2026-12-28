@@ -4,6 +4,7 @@ import { validSizes } from '../../../src/report/size.js';
 import { artifactClass, artifactIndex, artifactState, cellClass, cellState, findingIsExplained, worstTarget } from '../../../src/report/classify.js';
 import { findingBasis, isPlain } from '../../../src/report/catalog.js';
 import { allowlistEntriesFor } from '../../../src/allowlist/model.js';
+import { titleOf } from './title.js';
 
 // The evidence types of R10.30 in tab order, with their names.
 // The order is the one of DESIGN.md, "Evidence type tabs".
@@ -40,6 +41,20 @@ export function viewportRow(report, target) {
 		const state = cellState(target, row.id);
 		return { id: row.id, cls, word: cls ? CLASS_WORDS[cls] : (STATE_WORDS[state] ?? state), present: true };
 	});
+}
+
+const PARTS_SHOWN = 20;
+const partId = (part) => (typeof part === 'string' ? part : typeof part?.id === 'string' ? part.id : null);
+/**
+ * R9.5: what an item is composed of (`composedOf` of the report) and the items that are composed of it, as text lines, or
+ * null. The report is untrusted: only ids and titles that are text, and at most 20 names in a line.
+ */
+export function compositionLines(report, target) {
+	const entries = report?.entries ?? [];
+	const line = (names) => (names.length ? `${names.slice(0, PARTS_SHOWN).join(', ')}${names.length > PARTS_SHOWN ? ` and ${names.length - PARTS_SHOWN} more` : ''}` : null);
+	const partsOf = (entry) => (Array.isArray(entry?.composedOf) ? entry.composedOf : []).map(partId).filter(Boolean);
+	const nameOf = (id) => { const entry = entries.find((item) => item.id === id); return entry ? titleOf(entry) : id; };
+	return { composedOf: line([...new Set(partsOf(target))].map(nameOf)), usedOn: line(entries.filter((entry) => target && partsOf(entry).includes(target.id)).map(titleOf)) };
 }
 
 const text = (value, max = 2000) => (typeof value === 'string' && value ? value.slice(0, max) : null);

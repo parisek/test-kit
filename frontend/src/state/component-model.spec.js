@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { componentView, evidenceHref } from './component-model.js';
+import { mount } from '@vue/test-utils';
+import TimeChart from '../components/TimeChart.vue';
+import { componentView, evidenceHref, timeChart } from './component-model.js';
 import { ADJACENT, timeText } from './tests-model.js';
 
 const ID = (n) => `2026-12-18T10-00-${String(n).padStart(2, '0')}-000Z-1-abcdef0`;
@@ -94,5 +96,32 @@ describe('Component model (R10.64, R10.66, R10.67)', () => {
 	});
 	it('says that a report has no component map (R10.64 item 3)', () => {
 		expect(componentView([item(1, report())], 'card').where).toBeNull();
+	});
+});
+
+describe('time chart (R10.62, DESIGN.md "Time chart")', () => {
+	const at = (reportId, ms, { hash = 'h', id = 'home' } = {}) => ({ reportId, report: { pair: { kind: 'update', aRunId: 'a', bRunId: 'b' }, runs: [{ id: 'b', side: 'local', settingsHash: hash }], meta: { viewports: [{ id: 'desktop' }] },
+		entries: [{ id, viewports: [{ id: 'desktop', artifacts: {}, durations: { a: 1, b: ms } }] }] } });
+	const texts = (chart) => mount(TimeChart, { props: { chart, timeOf: (id) => id } });
+	it('marks the run where the row became slower than usual, oldest at the left', () => {
+		const chart = timeChart([at('r6', 4000), at('r5', 4000), at('r4', 1000), at('r3', 1000), at('r2', 1000)], 0, 'home');
+		expect(chart.points.map((p) => [p.reportId, p.share, p.changed])).toEqual([['r2', 25, false], ['r3', 25, false], ['r4', 25, false], ['r5', 100, true], ['r6', 100, false]]);
+		const wrapper = texts(chart);
+		expect(wrapper.find('[data-chart-sentence]').text()).toBe('Run r5 took 4.0 s against a median of 1.0 s, slower than usual (marked). The steps are not in the report.');
+		expect(wrapper.findAll('[data-changed]')).toHaveLength(1);
+		expect(wrapper.find('[data-changed]').text()).toBe('Run r5: 4.0 s, slower than usual from this run');
+		expect(wrapper.find('[data-chart-scale]').text()).toBe('Time of the last 5 runs, oldest first. The tallest bar is 4.0 s.');
+	});
+	it('shows a gap for each run without a time that compares, never 0 (principle 1, R6.10)', () => {
+		const chart = timeChart([at('r5', 1000), at('r4', 900, { hash: 'other' }), at('r3', null), { reportId: 'r2', gap: true }, at('r1', 1000, { id: 'about' })], 0, 'home');
+		expect(chart.points.map((p) => p.state)).toEqual(['absent', 'gap', 'unmeasured', 'other', 'time']);
+		expect(chart.points.slice(0, 4).every((p) => p.ms === null)).toBe(true);
+		const wrapper = texts(chart);
+		expect(wrapper.find('[data-chart-sentence]').text()).toBe('No run has a median yet, so no change is marked. The steps are not in the report.');
+		expect(wrapper.find('[data-chart-scale]').text()).toContain('A dashed place is a run without a time');
+		expect(texts(timeChart([at('r1', null)], 0, 'home')).text()).toBe('No run of the history has a time for it. The steps are not in the report.');
+	});
+	it('says that no run became slower', () => {
+		expect(texts(timeChart(['r4', 'r3', 'r2', 'r1'].map((id) => at(id, 1000)), 0, 'home')).find('[data-chart-sentence]').text()).toBe('No run became slower than usual. The steps are not in the report.');
 	});
 });

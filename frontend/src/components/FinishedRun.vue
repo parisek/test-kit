@@ -18,7 +18,7 @@ import CollectedTray from './CollectedTray.vue';
 import CardThumb from './CardThumb.vue';
 import ItemNotes from './ItemNotes.vue';
 import RunDetails from './RunDetails.vue';
-import { cardThumb, standingNotes } from '../state/card-model.js';
+import { SIZE_TITLE, cardThumb, sizeSignal, standingNotes } from '../state/card-model.js';
 import { blockedText, collectedText, decisionGroup, linesText } from '../state/commands.js';
 import { copyText } from '../state/copy.js';
 import { slowerSentence, slowerView } from '../state/slower-model.js';
@@ -38,7 +38,11 @@ const collect = inject('collect', () => {});
 const report = computed(() => (props.entry?.status === 'ready' ? props.entry.report : null));
 const items = computed(() => (report.value ? runItems(report.value) : null));
 // DESIGN.md "Color": each count of the run sentence uses its verdict color.
-const sentence = computed(() => (items.value ? runSentenceParts(items.value) : []));
+// The number of each count takes the Count style (DESIGN.md Typography).
+const sentence = computed(() => (items.value ? runSentenceParts(items.value, { subject: Boolean(report.value.subject) }) : []).map((part) => {
+	const [, number = null, rest = part.text] = /^(\d+)( .*)$/s.exec(part.text) ?? [];
+	return { ...part, number, rest };
+}));
 const delta = computed(() => deltaLine(report.value?.delta, clockTime));
 const fixed = computed(() => fixedSince(report.value?.delta));
 // R10.62: the times against the median, from the history walk that Tests uses.
@@ -238,7 +242,7 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onKey));
 			<div class="tk-columns">
 			<div class="tk-main-column">
 			<component :is="heading" class="tk-result-title">{{ title }}</component>
-			<p class="tk-sentence" data-run-sentence><template v-for="(part, i) in sentence" :key="i">{{ i ? ' · ' : '' }}<span :class="part.status ? 'tk-count' : undefined" :data-status="part.status ?? undefined">{{ part.text }}</span></template></p>
+			<p class="tk-sentence" data-run-sentence><template v-for="(part, i) in sentence" :key="i">{{ i ? ' · ' : '' }}<span :class="part.status ? 'tk-count' : undefined" :data-status="part.status ?? undefined"><span v-if="part.number" class="tk-number">{{ part.number }}</span>{{ part.rest }}</span></template></p>
 			<p v-if="scopeText" class="tk-muted" data-scope-line>{{ scopeText }}</p>
 			<p v-if="delta" class="tk-muted" :title="sinceIso" data-delta>{{ delta }}</p>
 
@@ -255,13 +259,13 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onKey));
 							<h3>{{ item.title }}</h3>
 							<p class="tk-record">{{ placeText(item) }}</p>
 							<span class="tk-verdict" data-status="unexplained"><span class="tk-dot" aria-hidden="true"></span>unexplained</span>
-							<p v-if="item.change || changeWord(report.delta, item)" class="tk-muted" data-change>{{ [item.change, changeWord(report.delta, item)].filter(Boolean).join(' · ') }}</p>
+							<p v-if="item.change || changeWord(report.delta, item)" class="tk-muted" data-change>{{ item.change }}<span v-if="sizeSignal(report, item)" :title="SIZE_TITLE" data-size-label> · size</span>{{ changeWord(report.delta, item) ? `${item.change ? ' · ' : ''}${changeWord(report.delta, item)}` : '' }}</p>
 							<ItemNotes :report="report" :item="item" />
 							<div class="tk-card-decide tk-mobile-only">
 								<button type="button" class="tk-filter tk-button" aria-haspopup="dialog" :aria-label="`OK…, ${item.title}, ${placeText(item)}`" data-sheet-ok @click="openSheet(i, 'ok', $event.currentTarget)">OK…</button>
 								<button type="button" class="tk-filter tk-button" aria-haspopup="dialog" :aria-label="`Not OK…, ${item.title}, ${placeText(item)}`" data-sheet-not-ok @click="openSheet(i, 'not-ok', $event.currentTarget)">Not OK…</button>
 							</div>
-							<a v-if="evidence(item)" class="tk-filter tk-button" :href="evidence(item)" data-open-evidence><span class="tk-wide-only">Open evidence</span><span class="tk-mobile-only">Evidence</span></a>
+							<a v-if="evidence(item)" class="tk-filter tk-button tk-primary" :href="evidence(item)" data-open-evidence><span class="tk-wide-only">Open evidence</span><span class="tk-mobile-only">Evidence</span></a>
 							<button type="button" class="tk-filter tk-button tk-wide-only" :aria-label="`Decide, ${item.title}, ${placeText(item)}`" data-to-group @click="toGroup(i)">Decide</button>
 						</article>
 					</li>
@@ -275,7 +279,7 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onKey));
 					<li v-for="item in items.explained" :key="keyOf(item)">
 						<span>{{ item.title }} · <span class="tk-record">{{ placeText(item) }}</span></span>
 						<span class="tk-verdict" data-status="explained"><span class="tk-dot" aria-hidden="true"></span>{{ explainedWord(item) }}</span>
-						<span v-if="item.change" class="tk-muted">{{ item.change }}</span>
+						<span v-if="item.change" class="tk-muted">{{ item.change }}<span v-if="sizeSignal(report, item)" :title="SIZE_TITLE" data-size-label> · size</span></span>
 						<a v-if="evidence(item)" :href="evidence(item)">Open evidence</a>
 						<ItemNotes :report="report" :item="item" />
 					</li>
@@ -287,7 +291,7 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onKey));
 				<ul class="tk-list" data-not-measured>
 					<li v-for="item in items.notMeasured" :key="keyOf(item)">
 						<span>{{ item.title }} · <span class="tk-record">{{ placeText(item) }}</span></span>
-						<span class="tk-muted">{{ item.word }}</span>
+						<span class="tk-incomplete">{{ item.word }}</span>
 						<a v-if="evidence(item)" :href="evidence(item)">Open evidence</a>
 						<ItemNotes :report="report" :item="item" />
 					</li>

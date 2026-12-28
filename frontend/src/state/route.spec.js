@@ -46,7 +46,10 @@ describe('parseRoute: store viewer (R10.26)', () => {
 		expect(parseRoute('#run')).toMatchObject({ screen: 'runs', notice: NOTICES.run });
 		expect(parseRoute('#r-rep1/nope')).toMatchObject({ screen: 'report', reportId: 'rep1', view: 'overview', notice: NOTICES.view });
 		expect(parseRoute('#r-rep1/evidence/a/b/screenshot/f/extra')).toMatchObject({ screen: 'report', notice: NOTICES.parts });
-		expect(parseRoute('#r-rep1/evidence/a/b/video')).toMatchObject({ screen: 'report', notice: NOTICES.artifact });
+		// The item is the nearest valid level of a link that names one.
+		expect(parseRoute('#r-rep1/evidence/a/b/video')).toMatchObject({ screen: 'evidence', targetId: 'a', viewportId: 'b', artifact: null, notice: NOTICES.evidenceType });
+		expect(parseRoute('#r-rep1/evidence///video')).toMatchObject({ screen: 'report', notice: NOTICES.artifact });
+		expect(parseRoute('#r-rep1/findings/a/b/video')).toMatchObject({ screen: 'report', notice: NOTICES.artifact });
 		expect(parseRoute('#r-rep1/evidence/%E0%A4%A')).toMatchObject({ screen: 'report', notice: NOTICES.unreadable });
 		expect(parseRoute('#component/')).toMatchObject({ screen: 'tests', notice: NOTICES.item });
 		expect(parseRoute('#page/a/b')).toMatchObject({ screen: 'tests', notice: NOTICES.item });

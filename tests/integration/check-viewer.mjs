@@ -310,6 +310,13 @@ try {
 		await page.goto(`${url}store/`);
 		await page.waitForSelector('[data-screen=runs]');
 		assert.equal(await page.locator('[data-row]').count(), 12, 'Runs lists every report of index.json');
+		// DESIGN.md "Comparison row": the whole row is the link, and it takes the toolbar tint on hover.
+		const row = page.locator('[data-row] > a.tk-row').first();
+		const tint = () => row.evaluate((node) => getComputedStyle(node).backgroundColor);
+		await page.mouse.move(0, 0);
+		const plain = await tint();
+		await row.hover({ position: { x: 4, y: 4 } });
+		assert.notEqual(await tint(), plain, 'a row of Runs shows the hover');
 		await page.waitForSelector('[data-running=run13]');
 		assert.match(await page.locator('[data-run-chip]').textContent(), / · 62 %$/, 'the run chip shows the share of cells done (R10.24)');
 		await page.waitForSelector('[data-thumb] img.loaded');
@@ -720,6 +727,7 @@ try {
 		await page.waitForSelector('[data-targets]');
 		assert.equal(await page.locator('[data-target=card] [data-strip] a').count(), 2, 'a mark of a report that holds the target is a link (R10.66)');
 		assert.equal(await page.locator('[data-target=card] [data-strip] [data-mark=gap]').count(), 1, 'the unread newest report is a gap mark (R10.66)');
+		assert.match(await page.locator('[data-target=card] [data-chart-sentence]').textContent(), /The steps are not in the report\./, 'the time chart names no step (R10.62)');
 		assert.equal(await page.locator('[data-unread]').count(), 1, 'Component names the newer report that it could not read (R10.60)');
 		const checkPage = async (name) => {
 			const scroll = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);

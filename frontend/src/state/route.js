@@ -53,6 +53,7 @@ export const NOTICES = {
 	view: 'The link names an unknown view. The run opens instead.',
 	parts: 'The link has too many parts. The run opens instead.',
 	artifact: 'The link names an unknown evidence type. The run opens instead.',
+	evidenceType: 'The link names an unknown evidence type. The item opens with a type of the report.',
 	mode: 'The link names an unknown mode. Side by side opens instead.',
 	overlay: 'An overlay has no link in this viewer. Side by side opens instead.',
 	item: 'The link names no valid item. Tests opens instead.',
@@ -120,7 +121,10 @@ function parseReport(reportId, segments, query) {
 	if (decoded.length > 1 + PARTS.length) return report(NOTICES.parts);
 	const result = route(view === 'evidence' ? 'evidence' : 'report', { ...at, view });
 	PARTS.forEach((name, i) => { result[name] = decoded[i + 1] ? decoded[i + 1] : null; });
-	if (result.artifact !== null && !ARTIFACTS.includes(result.artifact)) return report(NOTICES.artifact);
+	if (result.artifact !== null && !ARTIFACTS.includes(result.artifact)) {
+		// The nearest valid level is the item, when the link names one (R10.26).
+		return result.screen === 'evidence' && result.targetId ? { ...result, artifact: null, notice: NOTICES.evidenceType } : report(NOTICES.artifact);
+	}
 	if (result.artifact !== null && result.artifact !== 'screenshot') return result;
 	const mode = queryMode(query);
 	if (mode === undefined) return report(NOTICES.unreadable);

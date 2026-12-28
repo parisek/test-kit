@@ -140,7 +140,7 @@ const scrolled = (id) => {
 		<p v-if="sizeLine" class="tk-record" data-size-signal>{{ sizeLine }}</p>
 		<div class="tk-compare-bar" data-controls>
 			<slot name="modes" :view="view" />
-			<nav v-if="modes.length" class="tk-segments" aria-label="Comparison mode" data-modes>
+			<nav v-if="modes.length" class="tk-segments" aria-label="Comparison mode" id="tk-view-modes" data-modes>
 				<a v-for="entry in modes" :key="entry.id" :href="entry.href" class="tk-filter" :aria-current="entry.id === view ? 'true' : undefined" :data-mode-link="entry.id" @click="$emit('follow', entry, $event)">{{ entry.label }}</a>
 			</nav>
 			<div class="tk-segments" role="group" aria-label="Zoom" data-zoom>

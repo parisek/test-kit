@@ -22,7 +22,7 @@ async function submit() {
 		<p>This page found no <code>report.json</code> and no <code>index.json</code> next to it. Enter the path of a <code>report.json</code> in the folder of this page or below it.</p>
 		<form class="tk-source" data-source-form novalidate @submit.prevent="submit">
 			<label class="tk-search">Report path <input v-model="path" type="text" autocomplete="off" spellcheck="false" placeholder="reports/example/report.json" :aria-invalid="message ? 'true' : undefined" :aria-describedby="message ? 'tk-open-message' : undefined"></label>
-			<button type="submit" class="tk-filter tk-button">Open</button>
+			<button type="submit" class="tk-filter tk-button tk-primary">Open</button>
 		</form>
 		<p id="tk-open-message" role="status" data-source-message>{{ message }}</p>
 	</section>

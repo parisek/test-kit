@@ -3,6 +3,7 @@
 // against the median. The facts come from src/report/atlas.js, which `tests --atlas` uses too (R11.32).
 // Report data is untrusted text: only text nodes. Links come from buildRoute.
 import { computed, nextTick, ref, watch } from 'vue';
+import EmptyStore from './EmptyStore.vue';
 import LayerCell from './layers/LayerCell.vue';
 import { clockTime } from '../state/time.js';
 import { NOTICES, buildRoute } from '../state/route.js';
@@ -83,11 +84,7 @@ const shownCount = computed(() => (view.value ? view.value.rows.length + view.va
 			<span class="sr-only">Loading</span>
 			<div v-for="n in 4" :key="n" class="tk-skeleton" aria-hidden="true"></div>
 		</section>
-		<section v-else-if="!view" class="tk-state" data-state="empty">
-			<h2>No report could be read</h2>
-			<p>The store has no report that loads. Tests shows the results of the last finished run once a comparison writes its report:</p>
-			<p><code>npx test-kit run</code></p>
-		</section>
+		<EmptyStore v-else-if="!view" level="h2" :runs="index?.runs.length ?? 0" :reports="index?.reports.length ?? 0" />
 		<template v-else>
 			<p class="tk-muted tk-lead" data-last-finished>Results of the last finished run (<span class="tk-record" :title="view.generated">{{ clockTime(view.generated) }}</span>).<template v-if="running"> A run is running now: this shows the last finished run.</template></p>
 			<p v-for="item in unread" :key="item.id" class="tk-notice" role="status" data-unread>The report of <span v-if="item.createdAt" class="tk-record" :title="item.createdAt">{{ clockTime(item.createdAt) }}</span><span v-else class="tk-record">{{ item.id }}</span> could not be read. This shows an older run.</p>

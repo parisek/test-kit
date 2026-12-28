@@ -166,6 +166,15 @@ export function decisionGroup(report, item, { source = null, page = '', reportId
 	unsure.push(action('pass', 'Pass on', 'link', link ? [link] : [], noLink));
 	if (item?.viewportId == null) unsureNotes.push('Noise or unstable captures one viewport again, and this item has none.');
 	else unsure.push(action('noise', 'Noise or unstable', 're-capture', target && viewport ? [`test-kit run --config FILE --target ${target} --viewport ${viewport}`] : [], unsafe));
+	// R10.40: the group says why an action is absent. These lines name the actions of another kind of finding.
+	if (findings.length) {
+		if (layout) okNotes.push('Known difference does not apply to a Design difference: Record decision takes its place (R9.14).');
+		else {
+			okNotes.push('Record decision applies to a Design difference only (R9.14).');
+			notOkNotes.push('Record decision applies to a Design difference only (R9.14).');
+		}
+		if (!absolute.length) okNotes.push('Allowlist entry applies to an absolute finding only (R9.12).');
+	}
 	const noteOf = (notes) => (notes.length ? notes.join(' ') : null);
 	const first = ok.find((entry) => entry.lines.length) ?? ok[0] ?? null;
 	return {

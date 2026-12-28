@@ -2,8 +2,9 @@
 import { SUMMARY_KEYS } from './index-list.js';
 
 // The kinds a report can hold (R10.13): the pair kinds of the specification (section 3), as in 1.x, and
-// `single-run` of a subject report (src/report/model.js). The filters show them in this order.
+// `single-run` of a subject report (src/report/model.js). The filters show them in this order, then any other kind.
 export const KINDS = ['convergence', 'self-baseline', 'update', 'migration', 'deploy', 'adhoc', 'drift', 'single-run'];
+const KIND_FORM = /^[a-z][a-z0-9-]{0,39}$/;
 export const TREND_ROWS = 8;
 
 // Two rows compare when both name the same kind, targets and viewports, none null (R10.13, R10.25).
@@ -32,8 +33,10 @@ export function runsRows(reports) {
 
 // The filters of R10.25: All, With differences, Incomplete, and one for each kind in the file.
 export function filtersOf(rows) {
-	// One filter for each kind of the file (R10.25) that a report can hold; another value gets none and shows under All.
-	const kinds = KINDS.filter((kind) => rows.some((row) => row.kind === kind));
+	// One filter for each kind of the file (R10.25). The index is untrusted: a value without the form of a kind gets none
+	// and shows under All.
+	const found = new Set(rows.map((row) => row.kind).filter((kind) => typeof kind === 'string' && KIND_FORM.test(kind)));
+	const kinds = [...KINDS.filter((kind) => found.has(kind)), ...[...found].filter((kind) => !KINDS.includes(kind)).sort()];
 	return [
 		{ id: 'all', label: 'All' },
 		{ id: 'differences', label: 'With differences' },
@@ -61,6 +64,15 @@ export function unexplainedTrend(rows) {
 	const points = rows.filter((row, i) => i === 0 || sameScope(newest, row)).slice(0, TREND_ROWS);
 	return points.reverse().map((row) => ({ id: row.id, value: row.summary ? row.summary.unexplained : null }));
 }
+
+// The short identifier of a row (DESIGN.md "Comparison row"): a long id keeps its start and end.
+export function shortId(id, max = 32) {
+	if (id.length <= max) return id;
+	const head = Math.ceil((max - 1) / 2);
+	return `${id.slice(0, head)}…${id.slice(id.length - (max - 1 - head))}`;
+}
+// The kind, when it is one that a report can hold, and the short identifier.
+export const rowRecord = (row) => [KINDS.includes(row.kind) ? row.kind : null, shortId(row.id)].filter(Boolean).join(' ');
 
 // The row verdict of 1.x (DESIGN.md "Kept from 1.x"): the worst class above zero, a word with a dot.
 // Unclassified (an item without a class, also one whose evidence is missing or failed) ranks above every class except unexplained, the only problem signal. Null when unknown.
@@ -94,7 +106,7 @@ export function reportDuration(report) {
 // The run time over the same rows as the unexplained trend. `durations` maps a row id to its duration or null.
 // A row that is not read yet is undefined: the trend waits. With no duration at all, it says so.
 export function durationTrend(trend, durations) {
-	const points = trend.map((point) => ({ id: point.id, value: durations[point.id] }));
+	const points = trend.map((point) => ({ id: point.id, value: Object.hasOwn(durations, point.id) ? durations[point.id] : undefined }));
 	if (points.some((point) => point.value === undefined)) return { state: 'loading', points: [] };
 	if (points.every((point) => point.value === null)) return { state: 'none', points: [] };
 	return { state: 'ready', points };

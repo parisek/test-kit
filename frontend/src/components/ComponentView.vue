@@ -7,7 +7,9 @@ import { clockTime } from '../state/time.js';
 import { SORTS, componentView } from '../state/component-model.js';
 import { buildRoute } from '../state/route.js';
 import { unreadNewer } from '../state/tests-model.js';
+import EmptyStore from './EmptyStore.vue';
 import RunStrip from './RunStrip.vue';
+import TimeChart from './TimeChart.vue';
 
 // `history` is the state of the walk (state/viewer.js). Next to an adjacent report.json it holds that report only, and a
 // part that needs history says so (R10.60). `error` says why that report cannot be read. `running` says that a run is running now (R10.24).
@@ -65,11 +67,7 @@ const timeOf = (reportId) => {
 			<span class="sr-only">Loading</span>
 			<div v-for="n in 4" :key="n" class="tk-skeleton" aria-hidden="true"></div>
 		</section>
-		<section v-else-if="!view" class="tk-state" data-state="empty">
-			<h2>No report could be read</h2>
-			<p>The store has no report that loads. The component shows the results of the last finished run once a comparison writes its report:</p>
-			<p><code>npx test-kit run</code></p>
-		</section>
+		<EmptyStore v-else-if="!view" level="h2" :runs="index?.runs.length ?? 0" :reports="index?.reports.length ?? 0" />
 		<section v-else-if="view.missing" class="tk-state" data-state="loading" aria-busy="true"><span class="sr-only">Loading</span></section>
 		<template v-else>
 			<p class="tk-muted tk-lead" data-last-finished>Results of {{ adjacent ? 'this report' : 'the last finished run' }} (<span class="tk-record" :title="view.generated">{{ clockTime(view.generated) }}</span>).<template v-if="running"> A run is running now: this shows the last finished run.</template></p>
@@ -95,9 +93,10 @@ const timeOf = (reportId) => {
 							<span v-if="target.time.slower" class="tk-slower">slower than usual</span>
 						</div>
 						<RunStrip v-if="!adjacent" :strip="target.strip" :time-of="timeOf" :label="`Run strip of ${target.targetId}`" />
+						<TimeChart v-if="!adjacent" :chart="target.chart" :time-of="timeOf" :label="`Time chart of ${target.targetId}`" />
 					</li>
 				</ul>
-				<p v-if="adjacent && view.targets.length" class="tk-muted" data-needs-store>The run strip needs the store of the project.</p>
+				<p v-if="adjacent && view.targets.length" class="tk-muted" data-needs-store>The run strip and the time chart need the store of the project.</p>
 				<p v-if="!adjacent && view.targets.length" class="tk-muted" data-gap-note>A report of the history that could not be read is a gap mark ("not read"); <code>tests --component</code> skips such a report in its results.</p>
 				<p v-if="view.targets.length" class="tk-muted" data-time-note>Time is measured on the machine of each run. Slower than usual is a change of time, never a verdict.</p>
 				<h2>What is set up</h2>

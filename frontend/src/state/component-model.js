@@ -1,7 +1,7 @@
 // Pure model of the Component screen (R10.64, R10.66, R10.67, R4.4). The facts come from the shared functions of
 // src/report/component.js and src/report/atlas.js, which `tests --component` and `query --components` use too (R11.6).
 // Report data is untrusted: the views put every value in as text, and every link comes from buildRoute.
-import { lastFinished, timeFacts } from '../../../src/report/atlas.js';
+import { comparable, lastFinished, rowTime, timeFacts } from '../../../src/report/atlas.js';
 import { targetClass, targetState } from '../../../src/report/classify.js';
 import {
 	COMPONENT_ID, MAP_COMPONENT_ID, componentEntries, componentSetUp, componentTests, componentTypeClass, contractClass, inMap, mapRows, mapSides,
@@ -32,6 +32,35 @@ export function strip(history, markOf, entryOf, kind = null) {
 		return { ...mark, status: mark.class ?? 'unclassified', href: entry ? evidenceHref(mark.reportId, entry, kind) : null };
 	});
 	return { marks, sentence: stripSentence(marks), changes: stripChanges(marks) };
+}
+
+/**
+ * R10.62, DESIGN.md "Time chart": the time of the row `targetId` in each report of the history, oldest first. Speed parts
+ * compare only runs of the same environment (R6.10), so a report that is not comparable with the shown one (index `at`) is
+ * a gap. `changed` is true where the row is slower than usual and was not in the measured run before.
+ */
+export function timeChart(history, at, targetId) {
+	const shown = history[at]?.report;
+	const points = history.map((item, index) => {
+		const gap = (state, word) => ({ reportId: item.reportId, state, word, ms: null, median: null, slower: null });
+		if (!item.report) return gap('gap', 'not read');
+		const entry = item.report.entries.find((other) => other.id === targetId);
+		if (!entry) return gap('absent', 'not in this run');
+		if (index !== at && !comparable(shown, item.report)) return gap('other', 'not comparable with the last finished run');
+		const ms = rowTime(entry);
+		if (ms === null) return gap('unmeasured', 'not measured');
+		const { median, slower } = timeFacts(history, index, targetId);
+		return { reportId: item.reportId, state: 'time', word: null, ms, median, slower };
+	}).reverse();
+	const times = points.filter((point) => point.ms !== null);
+	const max = Math.max(0, ...times.map((point) => point.ms));
+	let before = null;
+	for (const point of times) {
+		point.share = max > 0 ? Math.max(2, Math.round((point.ms / max) * 100)) : 2;
+		point.changed = point.slower === true && before?.slower !== true;
+		before = point;
+	}
+	return { points, max, measured: times.length, judged: times.some((point) => point.median !== null), changed: times.findLast((point) => point.changed) ?? null, other: times.length < points.length };
 }
 
 const typeTarget = (component, kind) => (report) => componentEntries(report, component).map(({ entry }) => entry)
@@ -74,7 +103,7 @@ export function componentView(history, component, { sort = 'type' } = {}) {
 		const value = targetClass(report, entry);
 		return {
 			targetId: entry.id, byPrefix: Boolean(match.byPrefix), view: cellView({ class: value, state: targetState(entry) }),
-			href: evidenceHref(reportId, entry), time, timeText: timeText(time, { adjacent: reportId === ADJACENT }),
+			chart: timeChart(history, at, entry.id), href: evidenceHref(reportId, entry), time, timeText: timeText(time, { adjacent: reportId === ADJACENT }),
 			strip: strip(history, (other) => {
 				const item = other.entries.find((candidate) => candidate.id === entry.id);
 				return item ? targetClass(other, item) : undefined;

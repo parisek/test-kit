@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { adaptReport } from '../../../src/report/model.js';
-import { availabilityText, cellFacts, evidenceTabs, allowlistRows, checkList, heightChange, reportSizes, resolveItem, sideNames, sizeText, targetOf, viewportRow } from './evidence-model.js';
+import { availabilityText, cellFacts, compositionLines, evidenceTabs, allowlistRows, checkList, heightChange, reportSizes, resolveItem, sideNames, sizeText, targetOf, viewportRow } from './evidence-model.js';
 import { cellResults } from './cell-model.js';
 import { runItems } from './decide-model.js';
 
@@ -19,6 +19,14 @@ describe('Evidence model (R10.30)', () => {
 		expect(viewportRow(wide, home).at(-1)).toEqual({ id: 'mobile', cls: null, word: 'missing', present: false });
 		expect(viewportRow(wide, { id: '@project', viewports: [] }), 'an entry without viewport rows').toEqual([]);
 		expect(resolveItem(wide, { targetId: 'home', viewportId: 'mobile' })).toMatchObject({ viewportId: 'desktop', notice: 'viewport' });
+	});
+	it('says what an item is composed of and where it is used (R9.5)', () => {
+		const value = { entries: [{ id: 'home', title: 'Home', composedOf: ['card', { id: 'hero' }, 'card', 7, null] }, { id: 'card', title: 'Card' }, { id: 'about', composedOf: 'card' }] };
+		expect(compositionLines(value, value.entries[0])).toEqual({ composedOf: 'Card, hero', usedOn: null });
+		expect(compositionLines(value, value.entries[1])).toEqual({ composedOf: null, usedOn: 'Home' });
+		expect(compositionLines(value, null)).toEqual({ composedOf: null, usedOn: null });
+		const many = { id: 'x', composedOf: Array.from({ length: 23 }, (_, i) => `c${i}`) };
+		expect(compositionLines({ entries: [many] }, many).composedOf).toMatch(/, c19 and 3 more$/);
 	});
 	it('reads the diagnostic and the availability of a cell as short text (R10.27)', () => {
 		const target = { viewports: [
