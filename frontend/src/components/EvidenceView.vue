@@ -46,6 +46,8 @@ const facts = computed(() => (item.value?.target ? cellFacts(item.value.target, 
 const composition = computed(() => compositionLines(report.value, item.value?.target));
 // The state of a viewport without a class is a measurement state (DESIGN.md Colors); "unclassified" was measured.
 const incompleteWord = (cell) => !cell.cls && cell.word !== STATE_WORDS.complete;
+// DESIGN.md: "explained (standing)" takes the explained color, and a state without a class the incomplete color.
+const wordMark = (word, cls) => (word === 'explained (standing)' ? 'standing' : incompleteWord({ cls, word }) ? 'incomplete' : undefined);
 const availability = computed(() => availabilityText(facts.value.availability, Boolean(report.value?.subject)));
 // R10.30: the check list of the item, below the tabs: findings of an absolute check outside the evidence types.
 const checks = computed(() => (item.value?.target ? checkList(report.value, item.value.target.id, item.value.viewportId ?? null) : []));
@@ -201,7 +203,7 @@ const label = (id) => EVIDENCE_TYPES.find((type) => type.id === id)?.label ?? id
 				<p v-if="availability" class="tk-record tk-muted" data-availability>{{ availability }}</p>
 				<p v-if="facts.error" class="tk-notice" role="status" data-cell-error>{{ facts.error }}</p>
 				<nav v-if="tabs.length" class="tk-tabs" aria-label="Evidence type" data-tabs>
-					<a v-for="tab in tabs" :key="tab.id" :href="link(item.viewportId, tab.id)" class="tk-tab" :aria-current="tab.id === item.artifact ? 'true' : undefined" :data-tab="tab.id">{{ tab.label }}<span v-if="tab.word" class="tk-verdict" :data-status="tab.cls ?? 'none'">&nbsp;·&nbsp;<span class="tk-dot" aria-hidden="true"></span>{{ tabWord(report, items, item, tab).word }}{{ ' ' }}<span v-if="tabWord(report, items, item, tab).count" class="tk-count" :data-status="tab.cls ?? 'unclassified'" data-tab-count>{{ tabWord(report, items, item, tab).count }}</span></span></a>
+					<a v-for="tab in tabs" :key="tab.id" :href="link(item.viewportId, tab.id)" class="tk-tab" :aria-current="tab.id === item.artifact ? 'true' : undefined" :data-tab="tab.id">{{ tab.label }}<span v-if="tab.word" class="tk-verdict" :data-status="tab.cls ?? 'none'" :data-word="wordMark(tabWord(report, items, item, tab).word, tab.cls)">&nbsp;·&nbsp;<span class="tk-dot" aria-hidden="true"></span>{{ tabWord(report, items, item, tab).word }}{{ ' ' }}<span v-if="tabWord(report, items, item, tab).count" class="tk-count" :data-status="tab.cls ?? 'unclassified'" data-tab-count>{{ tabWord(report, items, item, tab).count }}</span></span></a>
 				</nav>
 				<p v-else-if="!results.rows.length" class="tk-muted" data-no-evidence>This cell has no evidence in this report.</p>
 				</div>
@@ -223,7 +225,7 @@ const label = (id) => EVIDENCE_TYPES.find((type) => type.id === id)?.label ?? id
 				<p v-if="tabs.length" class="tk-muted" data-checks-note>Only the checks set up in the config run. Nothing runs by default.</p>
 				<div v-if="results.rows.length > (item.artifact ? 1 : 0)" class="tk-filters" role="group" aria-label="Result in focus" data-results>
 					<component :is="hrefOf(row, route.mode) ? 'a' : 'button'" v-for="row in results.rows" :key="row.key" :href="hrefOf(row, route.mode) ?? undefined" :type="hrefOf(row, route.mode) ? undefined : 'button'" class="tk-filter tk-button" :aria-current="hrefOf(row, route.mode) && row === result ? 'true' : undefined" :aria-pressed="hrefOf(row, route.mode) ? undefined : row === result ? 'true' : 'false'" :data-result="row.artifact" @click="hrefOf(row, route.mode) ? follow({ key: row.key, href: hrefOf(row, route.mode) }, $event) : open(row.key)">
-						<span class="tk-verdict" :data-status="row.cls ?? 'none'"><span class="tk-dot" aria-hidden="true"></span>{{ row.label }} · {{ row.word }}</span>
+						<span class="tk-verdict" :data-status="row.cls ?? 'none'" :data-word="wordMark(row.word, row.cls)"><span class="tk-dot" aria-hidden="true"></span>{{ row.label }} · {{ row.word }}</span>
 					</component>
 				</div>
 				<p v-if="results.rows.length > (item.artifact ? 1 : 0)" class="tk-muted" data-results-note>This list holds the type in view and each result without a tab. The selected one is the subject of Decide, Where it fails and Runs of this result.<template v-if="movesTo"> The link of a result without a tab opens its item with the {{ movesTo }} evidence.</template></p>

@@ -2,7 +2,7 @@
 // and "fixed since". An item is one scope of the report, as in the delta of R9.22: a target, a viewport (null for
 // an artifact at target scope, R9.9) and an artifact. Report data is untrusted: the view shows these values as text.
 import { artifactClass, artifactIndex, artifactState, cellClass, cellState, findingIsExplained, findingsFor } from '../../../src/report/classify.js';
-import { TARGET_SCOPE_ARTIFACTS } from '../../../src/report/catalog.js';
+import { TARGET_SCOPE_ARTIFACTS, findingBasis } from '../../../src/report/catalog.js';
 import { TEST_TYPES } from '../../../src/report/atlas.js';
 import { ARTIFACT_LABELS } from './header-path.js';
 import { ARTIFACTS, buildRoute } from './route.js';
@@ -158,8 +158,13 @@ export function runItems(whole) {
  */
 // The parts of the run sentence, each with the verdict status of its count (DESIGN.md "Color": a count above zero
 // uses its verdict color). A part without a status uses the body color.
-// A report of one run compares nothing (R9.7), so its matches read "No finding".
-export function runSentenceParts(items, { subject = false } = {}) {
+// Tells whether the report compares two runs (R9.7) and holds a relative result: an absolute check judges one run.
+const RELATIVE = ['screenshot', 'html', 'status', 'layout'];
+export const comparesRuns = (report) => Boolean(report?.pair) && (report.entries ?? []).some((entry) => (entry.viewports ?? []).some((row) => !row.artifacts
+	|| Object.entries(row.artifacts).some(([kind, value]) => RELATIVE.includes(kind) || (Array.isArray(value?.scope?.checks) ? value.scope.checks : []).some((checkId) => findingBasis(report, { checkId }) === 'relative'))));
+
+// Without a comparison (`compared` false) nothing is "changed" or "unchanged", so the matches read "No finding" (principle 1).
+export function runSentenceParts(items, { compared = true } = {}) {
 	const plural = (count, word) => `${count} ${word}${count === 1 ? '' : 's'}`;
 	const inItems = (list) => ` in ${plural(new Set(list.map((item) => item.targetId)).size, 'item')}`;
 	const parts = [
@@ -174,7 +179,7 @@ export function runSentenceParts(items, { subject = false } = {}) {
 	// of matches must not read as a run without one.
 	const look = items.toDecide.length || items.explained.length || items.notMeasured.length;
 	if (parts.length) return match && !look ? [...parts, match] : parts;
-	return match ? [{ status: null, text: subject ? 'No finding' : 'Nothing changed' }, match] : [{ status: null, text: 'The report holds no result' }];
+	return match ? [{ status: null, text: compared ? 'Nothing changed' : 'No finding' }, match] : [{ status: null, text: 'The report holds no result' }];
 }
 
 export const runSentence = (items) => runSentenceParts(items).map((part) => part.text).join(' · ');

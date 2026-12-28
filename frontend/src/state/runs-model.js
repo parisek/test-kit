@@ -5,6 +5,7 @@ import { SUMMARY_KEYS } from './index-list.js';
 // `single-run` of a subject report (src/report/model.js). The filters show them in this order, then any other kind.
 export const KINDS = ['convergence', 'self-baseline', 'update', 'migration', 'deploy', 'adhoc', 'drift', 'single-run'];
 const KIND_FORM = /^[a-z][a-z0-9-]{0,39}$/;
+const OTHER_KINDS = 12;
 export const TREND_ROWS = 8;
 
 // Two rows compare when both name the same kind, targets and viewports, none null (R10.13, R10.25).
@@ -36,7 +37,7 @@ export function filtersOf(rows) {
 	// One filter for each kind of the file (R10.25). The index is untrusted: a value without the form of a kind gets none
 	// and shows under All.
 	const found = new Set(rows.map((row) => row.kind).filter((kind) => typeof kind === 'string' && KIND_FORM.test(kind)));
-	const kinds = [...KINDS.filter((kind) => found.has(kind)), ...[...found].filter((kind) => !KINDS.includes(kind)).sort()];
+	const kinds = [...KINDS.filter((kind) => found.has(kind)), ...[...found].filter((kind) => !KINDS.includes(kind)).sort().slice(0, OTHER_KINDS)];
 	return [
 		{ id: 'all', label: 'All' },
 		{ id: 'differences', label: 'With differences' },
@@ -73,6 +74,12 @@ export function shortId(id, max = 32) {
 }
 // The kind, when it is one that a report can hold, and the short identifier.
 export const rowRecord = (row) => [KINDS.includes(row.kind) ? row.kind : null, shortId(row.id)].filter(Boolean).join(' ');
+
+// The short detail of a row, as in 1.x: how much the report covers.
+export function rowDetail(row) {
+	const count = (n, word) => (Number.isInteger(n) ? `${n} ${word}${n === 1 ? '' : 's'}` : null);
+	return [count(row.targets, 'target') ?? 'targets unknown', count(row.viewports, 'viewport')].filter(Boolean).join(', ');
+}
 
 // The row verdict of 1.x (DESIGN.md "Kept from 1.x"): the worst class above zero, a word with a dot.
 // Unclassified (an item without a class, also one whose evidence is missing or failed) ranks above every class except unexplained, the only problem signal. Null when unknown.

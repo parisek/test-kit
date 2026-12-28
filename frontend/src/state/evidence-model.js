@@ -51,10 +51,10 @@ const partId = (part) => (typeof part === 'string' ? part : typeof part?.id === 
  */
 export function compositionLines(report, target) {
 	const entries = report?.entries ?? [];
-	const line = (names) => (names.length ? `${names.slice(0, PARTS_SHOWN).join(', ')}${names.length > PARTS_SHOWN ? ` and ${names.length - PARTS_SHOWN} more` : ''}` : null);
+	const line = (items, nameOf) => (items.length ? `${items.slice(0, PARTS_SHOWN).map(nameOf).join(', ')}${items.length > PARTS_SHOWN ? ` and ${items.length - PARTS_SHOWN} more` : ''}` : null);
 	const partsOf = (entry) => (Array.isArray(entry?.composedOf) ? entry.composedOf : []).map(partId).filter(Boolean);
 	const nameOf = (id) => { const entry = entries.find((item) => item.id === id); return entry ? titleOf(entry) : id; };
-	return { composedOf: line([...new Set(partsOf(target))].map(nameOf)), usedOn: line(entries.filter((entry) => target && partsOf(entry).includes(target.id)).map(titleOf)) };
+	return { composedOf: line([...new Set(partsOf(target))], nameOf), usedOn: line(entries.filter((entry) => target && partsOf(entry).includes(target.id)), titleOf) };
 }
 
 const text = (value, max = 2000) => (typeof value === 'string' && value ? value.slice(0, max) : null);

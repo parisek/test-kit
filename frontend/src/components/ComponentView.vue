@@ -67,7 +67,7 @@ const timeOf = (reportId) => {
 			<span class="sr-only">Loading</span>
 			<div v-for="n in 4" :key="n" class="tk-skeleton" aria-hidden="true"></div>
 		</section>
-		<EmptyStore v-else-if="!view" level="h2" :runs="index?.runs.length ?? 0" :reports="index?.reports.length ?? 0" />
+		<EmptyStore v-else-if="!view" level="h2" :index="index" />
 		<section v-else-if="view.missing" class="tk-state" data-state="loading" aria-busy="true"><span class="sr-only">Loading</span></section>
 		<template v-else>
 			<p class="tk-muted tk-lead" data-last-finished>Results of {{ adjacent ? 'this report' : 'the last finished run' }} (<span class="tk-record" :title="view.generated">{{ clockTime(view.generated) }}</span>).<template v-if="running"> A run is running now: this shows the last finished run.</template></p>

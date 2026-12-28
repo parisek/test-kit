@@ -29,7 +29,7 @@ const sentence = computed(() => {
 				<span class="tk-chart-bar" :style="point.ms === null ? undefined : { height: `${point.share}%` }" aria-hidden="true"></span><span class="sr-only">{{ nameOf(point) }}</span>
 			</li>
 		</ol>
-		<p v-if="chart.measured" class="tk-muted" data-chart-scale>Time of the last {{ chart.points.length }} {{ chart.points.length === 1 ? 'run' : 'runs' }}, oldest first. The tallest bar is {{ formatDuration(chart.max) }}.<template v-if="chart.other"> A dashed place is a run without a time that compares with the last finished run.</template></p>
+		<p v-if="chart.measured" class="tk-muted" data-chart-scale>Time of the last {{ chart.points.length }} {{ chart.points.length === 1 ? 'run' : 'runs' }}, oldest first. The first time is {{ formatDuration(chart.first) }}, the last {{ formatDuration(chart.last) }}, the tallest bar {{ formatDuration(chart.max) }}.<template v-if="chart.other"> A dashed place is a run without a time that compares with the last finished run.</template></p>
 		<p class="tk-muted" data-chart-sentence>{{ sentence }}</p>
 	</div>
 </template>

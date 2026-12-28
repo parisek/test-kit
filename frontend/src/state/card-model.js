@@ -91,6 +91,13 @@ export function availabilitySignal(report, item) {
 /** R8.18: the size line of a screenshot item whose images differ in size, or null. */
 export const sizeSignal = (report, item) => (item.artifact === 'screenshot' ? sizeMismatchText(rowOf(report, item)?.artifacts?.screenshot?.diff?.size) : null);
 
+// What changed, and whether ` · size` follows it. The label "size" stands alone for a ratio of 0 (R8.18).
+export function changeLabel(report, item) {
+	const size = sizeSignal(report, item) !== null;
+	const zero = size && rowOf(report, item)?.ratio === 0;
+	return { text: zero ? null : item.change ?? null, size };
+}
+
 // R5.11: the capture warnings of the cell of an item, "A: LAZY_IMAGES_NOT_SWEPT (7) · B: none", or null. A warning is
 // never a class and never a verdict (owner decision of 2026-11-06).
 export const cellWarnings = (report, item) => (item.viewportId === null ? null : cellWarningsText(targetOf(report, item)?.viewports.find((row) => row.id === item.viewportId)));

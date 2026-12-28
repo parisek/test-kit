@@ -1,7 +1,7 @@
 import { mount } from '@vue/test-utils';
 import { describe, expect, it } from 'vitest';
 import ItemNotes from '../components/ItemNotes.vue';
-import { availabilitySignal, cardThumb, causeLines, cellWarnings, sizeSignal, standingNotes } from './card-model.js';
+import { availabilitySignal, cardThumb, causeLines, changeLabel, cellWarnings, sizeSignal, standingNotes } from './card-model.js';
 
 const SOURCE = 'http://127.0.0.1:4173/reports/rep1/report.json';
 const report = (extra = {}) => ({
@@ -60,6 +60,9 @@ describe('signals of an item (DESIGN.md, Target list signals)', () => {
 		cell(value).artifacts.screenshot.diff.size = { a: { width: 100, height: 200 }, b: { width: 100, height: 150 } };
 		expect(sizeSignal(value, item())).toBe('Size: A 100×200 px · B 100×150 px · height 25.0 %');
 		expect(sizeSignal(value, item([], { artifact: 'content' }))).toBeNull();
+		expect(changeLabel(value, item([], { change: 'pixel difference 3.1%' }))).toEqual({ text: 'pixel difference 3.1%', size: true });
+		cell(value).ratio = 0;
+		expect(changeLabel(value, item([], { change: 'pixel difference 0%' })), 'size stands alone for a ratio of 0').toEqual({ text: null, size: true });
 		expect(mount(ItemNotes, { props: { report: value, item: item([]) } }).find('[data-size-signal]').text()).toContain('height 25.0 %');
 	});
 });

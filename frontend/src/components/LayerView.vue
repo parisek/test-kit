@@ -4,6 +4,7 @@
 // and folds the rest. No score and no total of different facts (DESIGN.md, Don'ts).
 // Report and sidecar data is untrusted text: only text nodes (R10.86). Links come from buildRoute.
 import { computed } from 'vue';
+import EmptyStore from './EmptyStore.vue';
 import LayerCell from './layers/LayerCell.vue';
 import MeasureBar from './layers/MeasureBar.vue';
 import PartList from './layers/PartList.vue';
@@ -51,10 +52,10 @@ const notSelectedText = computed(() => view.value.notSelected.map((name) => TYPE
 			<span class="sr-only">Loading</span>
 			<div v-for="n in 4" :key="n" class="tk-skeleton" aria-hidden="true"></div>
 		</section>
+		<EmptyStore v-else-if="!view && !error && !adjacent" level="h2" :index="index" />
 		<section v-else-if="!view" class="tk-state" data-state="empty">
 			<h2>No report could be read</h2>
 			<p v-if="error" data-error>{{ error }}</p>
-			<p v-else>The store has no report that loads. The layer shows the pages of the last finished run.</p>
 		</section>
 		<template v-else>
 			<p class="tk-muted tk-lead" data-last-finished>One fact over all pages of {{ adjacent ? 'this report' : 'the last finished run' }} (<span class="tk-record" :title="view.generated">{{ clockTime(view.generated) }}</span>). Exceptions only.<template v-if="running"> A run is running now: this shows the last finished run.</template></p>

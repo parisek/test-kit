@@ -155,7 +155,6 @@ export function decisionGroup(report, item, { source = null, page = '', reportId
 		ok.push(action('allowed', 'Allowlist entry…', 'record-allowed', lines, unsafe, true));
 		const scope = coverage('Allowlist entry', lines.length, 'an absolute finding with a fingerprint and no entry (R9.12)');
 		if (scope) okNotes.push(scope);
-		if (!relative.length) okNotes.push('A known difference applies to a relative check only; an absolute finding uses the allowlist (R9.12).');
 	} else if (matchable.length > listed.length) {
 		if (!okNotes.includes(incomplete)) okNotes.push(incomplete);
 	} else if (absolute.length > matchable.length) {
@@ -168,6 +167,7 @@ export function decisionGroup(report, item, { source = null, page = '', reportId
 	else unsure.push(action('noise', 'Noise or unstable', 're-capture', target && viewport ? [`test-kit run --config FILE --target ${target} --viewport ${viewport}`] : [], unsafe));
 	// R10.40: the group says why an action is absent. These lines name the actions of another kind of finding.
 	if (findings.length) {
+		if (!layout && !relative.length) okNotes.push('Known difference applies to a relative check only; an absolute finding uses the allowlist (R9.12).');
 		if (layout) okNotes.push('Known difference does not apply to a Design difference: Record decision takes its place (R9.14).');
 		else {
 			okNotes.push('Record decision applies to a Design difference only (R9.14).');

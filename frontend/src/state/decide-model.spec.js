@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { adaptReport } from '../../../src/report/model.js';
 import { summarize } from '../../../src/report/classify.js';
 import { buildRoute } from './route.js';
-import { changeWord, deltaLine, evidenceRoute, fixedSince, placeText, runItems, runSentence, runSentenceParts } from './decide-model.js';
+import { changeWord, deltaLine, evidenceRoute, fixedSince, placeText, runItems, runSentence, comparesRuns, runSentenceParts } from './decide-model.js';
 
 const raw = JSON.parse(readFileSync(resolve(process.cwd(), '../tests/fixtures/reports/v4.json'), 'utf8'));
 const report = adaptReport(raw);
@@ -99,7 +99,12 @@ describe('Finished run model (R10.43)', () => {
 	it('says "Nothing changed" only when every scope matches', () => {
 		expect(runSentence({ toDecide: [], explained: [], notMeasured: [], match: 4, oracle: 0, unclassified: 0 })).toBe('Nothing changed · 4 results match');
 		// A report of one run compares nothing (R9.7).
-		expect(runSentenceParts({ toDecide: [], explained: [], notMeasured: [], match: 4, oracle: 0, unclassified: 0 }, { subject: true })[0].text).toBe('No finding');
+		expect(runSentenceParts({ toDecide: [], explained: [], notMeasured: [], match: 4, oracle: 0, unclassified: 0 }, { compared: false })[0].text).toBe('No finding');
+		const pair = (artifacts) => ({ pair: { aRunId: 'a', bRunId: 'b' }, checks: { outline: { basis: 'absolute' }, text: { basis: 'relative' } }, entries: [{ id: 'home', viewports: [{ id: 'desktop', artifacts }] }] });
+		expect(comparesRuns(pair({ content: { scope: { checks: ['outline'] } } })), 'an absolute check judges one run').toBe(false);
+		expect(comparesRuns(pair({ content: { scope: { checks: ['outline', 'text'] } } }))).toBe(true);
+		expect(comparesRuns(pair({ screenshot: {} }))).toBe(true);
+		expect(comparesRuns({ ...pair({ screenshot: {} }), pair: null, subject: { runId: 'b' } })).toBe(false);
 		// DESIGN.md "Color": each count of the sentence carries its verdict status.
 		expect(runSentenceParts({ toDecide: [], explained: [], notMeasured: [], match: 4, oracle: 0, unclassified: 0 }).map((part) => part.status)).toEqual([null, 'match']);
 		expect(runSentence({ toDecide: [], explained: [], notMeasured: [], match: 4, oracle: 0, unclassified: 1 })).toBe('1 unclassified result · 4 results match');

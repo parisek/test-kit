@@ -84,7 +84,7 @@ const shownCount = computed(() => (view.value ? view.value.rows.length + view.va
 			<span class="sr-only">Loading</span>
 			<div v-for="n in 4" :key="n" class="tk-skeleton" aria-hidden="true"></div>
 		</section>
-		<EmptyStore v-else-if="!view" level="h2" :runs="index?.runs.length ?? 0" :reports="index?.reports.length ?? 0" />
+		<EmptyStore v-else-if="!view" level="h2" :index="index" />
 		<template v-else>
 			<p class="tk-muted tk-lead" data-last-finished>Results of the last finished run (<span class="tk-record" :title="view.generated">{{ clockTime(view.generated) }}</span>).<template v-if="running"> A run is running now: this shows the last finished run.</template></p>
 			<p v-for="item in unread" :key="item.id" class="tk-notice" role="status" data-unread>The report of <span v-if="item.createdAt" class="tk-record" :title="item.createdAt">{{ clockTime(item.createdAt) }}</span><span v-else class="tk-record">{{ item.id }}</span> could not be read. This shows an older run.</p>

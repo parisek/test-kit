@@ -6,7 +6,7 @@ import { cellsText, estimateText, runStateWord } from '../state/progress.js';
 import { clockTime, localTime } from '../state/time.js';
 import { previewPath, previewPosition } from '../state/index-list.js';
 import { sameOriginUrl } from '../../../src/report/safe.js';
-import { countsOf, durationTrend, filterRows, filtersOf, formatDuration, formatRatio, reportDuration, rowRecord, rowVerdict, runsRows, unexplainedTrend } from '../state/runs-model.js';
+import { countsOf, durationTrend, filterRows, filtersOf, formatDuration, formatRatio, reportDuration, rowDetail, rowRecord, rowVerdict, runsRows, unexplainedTrend } from '../state/runs-model.js';
 
 // `readReport(id)` resolves the parsed report.json of a row, or null when it cannot be read.
 // `running` is the running run of the index with its progress entry (R10.24), or null.
@@ -97,6 +97,7 @@ const imageLoaded = (row) => { loaded.value = new Set([...loaded.value, row.id])
 						</template>
 						<template v-else>counts unknown</template>
 					</span>
+					<span class="tk-muted" data-detail>{{ rowDetail(row) }}</span>
 					<span v-if="row.change" class="tk-muted" data-change>{{ row.change }}</span>
 					<span v-if="row.title" class="tk-record tk-muted" :title="row.id" data-row-id>{{ rowRecord(row) }}</span>
 				</component>

@@ -110,7 +110,7 @@ describe('time chart (R10.62, DESIGN.md "Time chart")', () => {
 		expect(wrapper.find('[data-chart-sentence]').text()).toBe('Run r5 took 4.0 s against a median of 1.0 s, slower than usual (marked). The steps are not in the report.');
 		expect(wrapper.findAll('[data-changed]')).toHaveLength(1);
 		expect(wrapper.find('[data-changed]').text()).toBe('Run r5: 4.0 s, slower than usual from this run');
-		expect(wrapper.find('[data-chart-scale]').text()).toBe('Time of the last 5 runs, oldest first. The tallest bar is 4.0 s.');
+		expect(wrapper.find('[data-chart-scale]').text()).toBe('Time of the last 5 runs, oldest first. The first time is 1.0 s, the last 4.0 s, the tallest bar 4.0 s.');
 	});
 	it('shows a gap for each run without a time that compares, never 0 (principle 1, R6.10)', () => {
 		const chart = timeChart([at('r5', 1000), at('r4', 900, { hash: 'other' }), at('r3', null), { reportId: 'r2', gap: true }, at('r1', 1000, { id: 'about' })], 0, 'home');

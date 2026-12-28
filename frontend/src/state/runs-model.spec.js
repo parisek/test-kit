@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { changeText, countsOf, durationTrend, filterRows, formatDuration, formatRatio, reportDuration, filtersOf, rowRecord, rowVerdict, shortId, runsRows, sameScope, unexplainedTrend } from './runs-model.js';
+import { changeText, countsOf, durationTrend, filterRows, formatDuration, formatRatio, reportDuration, filtersOf, rowDetail, rowRecord, rowVerdict, shortId, runsRows, sameScope, unexplainedTrend } from './runs-model.js';
 
 const summary = (unexplained, incomplete = 0) => ({ unexplained, explained: 0, match: 2 - unexplained < 0 ? 0 : 2, oracle: 0, unclassified: 0, incomplete });
 const row = (id, fields = {}) => ({ id, kind: 'update', targets: 2, viewports: 1, summary: summary(0), available: true, ...fields });
@@ -26,6 +26,13 @@ describe('Runs model (R10.25)', () => {
 	});
 	it('gives each kind of the file a filter, also one that this viewer does not know (R10.25)', () => {
 		expect(filtersOf([row('a', { kind: 'later-kind' }), row('b'), row('c', { kind: '<b>x</b>' }), row('d', { kind: null })]).map((f) => f.id)).toEqual(['all', 'differences', 'incomplete', 'kind:update', 'kind:later-kind']);
+	});
+	it('caps the filters of unknown kinds, because the index is untrusted', () => {
+		expect(filtersOf(Array.from({ length: 300 }, (_, i) => row(`r${i}`, { kind: `k${i}` })))).toHaveLength(15);
+	});
+	it('says how much a report covers', () => {
+		expect(rowDetail(row('a'))).toBe('2 targets, 1 viewport');
+		expect(rowDetail(row('a', { targets: null, viewports: null }))).toBe('targets unknown');
 	});
 	it('names a row by its kind and a short identifier (DESIGN.md, Comparison row)', () => {
 		expect(rowRecord(row('rep1'))).toBe('update rep1');

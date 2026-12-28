@@ -68,6 +68,12 @@ describe('Decision group (R10.40, R10.41)', () => {
 			.toEqual(['Record decision applies to a Design difference only (R9.14). Allowlist entry applies to an absolute finding only (R9.12).', 'Record decision applies to a Design difference only (R9.14).', null]);
 		expect(groupOf([absolute, { ...absolute, id: 'bare', evidenceFingerprint: undefined }]).groups[0].note).toMatch(/^Allowlist entry covers 1 of the 2 /);
 	});
+	it('says why Known difference is absent for an item with absolute findings only, also without a fingerprint (R10.40)', () => {
+		const bare = { ...report.findings.find((f) => f.checkId === 'heading-outline'), evidenceFingerprint: undefined };
+		const group = decisionGroup({ ...report, findings: [bare] }, { targetId: 'home', viewportId: 'desktop', artifact: 'content' }, opts).groups[0];
+		expect(group.actions).toEqual([]);
+		expect(group.note).toMatch(/Known difference applies to a relative check only/);
+	});
 	it('says that Record decision leaves out the differences without a finding (R9.13)', () => {
 		const diff = (extra) => ({ state: 'complete', diff: { kind: 'layout', ...extra } });
 		const of = (extra, more = {}) => decisionGroup({ ...report, ...more, findings: [{ id: 'l1', targetId: 'home', viewportId: 'desktop', artifact: 'layout', part: 'hero', property: 'layout.width', designFingerprint: HASH, message: 'x' }],

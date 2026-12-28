@@ -60,7 +60,7 @@ export function timeChart(history, at, targetId) {
 		point.changed = point.slower === true && before?.slower !== true;
 		before = point;
 	}
-	return { points, max, measured: times.length, judged: times.some((point) => point.median !== null), changed: times.findLast((point) => point.changed) ?? null, other: times.length < points.length };
+	return { points, max, first: times[0]?.ms ?? null, last: times.at(-1)?.ms ?? null, measured: times.length, judged: times.some((point) => point.median !== null), changed: times.findLast((point) => point.changed) ?? null, other: times.length < points.length };
 }
 
 const typeTarget = (component, kind) => (report) => componentEntries(report, component).map(({ entry }) => entry)

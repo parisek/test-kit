@@ -45,7 +45,12 @@ describe('parseRoute: store viewer (R10.26)', () => {
 		expect(parseRoute('#run/../x')).toMatchObject({ screen: 'runs', notice: NOTICES.run });
 		expect(parseRoute('#run')).toMatchObject({ screen: 'runs', notice: NOTICES.run });
 		expect(parseRoute('#r-rep1/nope')).toMatchObject({ screen: 'report', reportId: 'rep1', view: 'overview', notice: NOTICES.view });
-		expect(parseRoute('#r-rep1/evidence/a/b/screenshot/f/extra')).toMatchObject({ screen: 'report', notice: NOTICES.parts });
+		expect(parseRoute('#r-rep1/evidence/a/b/screenshot/f/extra')).toMatchObject({ screen: 'evidence', targetId: 'a', viewportId: 'b', artifact: 'screenshot', findingId: 'f', notice: NOTICES.itemParts });
+		expect(parseRoute('#r-rep1/findings/a/b/screenshot/f/extra')).toMatchObject({ screen: 'report', notice: NOTICES.parts });
+		expect(parseRoute('#r-rep1/evidence/a/b/%ZZ')).toMatchObject({ screen: 'evidence', targetId: 'a', viewportId: 'b', artifact: null, notice: NOTICES.unreadable });
+		expect(parseRoute('#r-rep1/evidence/a/b/screenshot/x%ZZ')).toMatchObject({ screen: 'evidence', artifact: 'screenshot', findingId: null, notice: NOTICES.unreadable });
+		expect(parseRoute('#r-rep1/evidence/a/b/screenshot?mode=%ZZ')).toMatchObject({ screen: 'evidence', artifact: 'screenshot', mode: null, notice: NOTICES.unreadable });
+		expect(parseRoute('#r-rep1/evidence/a/https%3A%2F%2Fx')).toMatchObject({ screen: 'evidence', targetId: 'a', viewportId: null, notice: NOTICES.url });
 		// The item is the nearest valid level of a link that names one.
 		expect(parseRoute('#r-rep1/evidence/a/b/video')).toMatchObject({ screen: 'evidence', targetId: 'a', viewportId: 'b', artifact: null, notice: NOTICES.evidenceType });
 		expect(parseRoute('#r-rep1/evidence///video')).toMatchObject({ screen: 'report', notice: NOTICES.artifact });
@@ -69,7 +74,7 @@ describe('parseRoute: store viewer (R10.26)', () => {
 	it('never takes a URL from the hash', () => {
 		expect(parseRoute('#javascript:alert(1)')).toMatchObject({ screen: 'runs', notice: NOTICES.unknown });
 		expect(parseRoute('#r-rep1/evidence/https%3A%2F%2Fexample.com')).toMatchObject({ screen: 'report', notice: NOTICES.url });
-		expect(parseRoute('#r-rep1/evidence/a?mode=java%0Ascript%3Ax')).toMatchObject({ screen: 'report', notice: NOTICES.url });
+		expect(parseRoute('#r-rep1/evidence/a?mode=java%0Ascript%3Ax')).toMatchObject({ screen: 'evidence', targetId: 'a', mode: null, notice: NOTICES.url });
 		expect(parseRoute('#component/http%3A%2F%2Fexample.com')).toMatchObject({ screen: 'tests', notice: NOTICES.item });
 		expect(parseRoute('#page/a%5Cb')).toMatchObject({ screen: 'tests', notice: NOTICES.item });
 	});

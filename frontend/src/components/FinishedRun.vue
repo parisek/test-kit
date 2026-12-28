@@ -7,7 +7,7 @@
 // the group opens in a sheet instead (R10.45). Report data is untrusted: only text nodes,
 // and links built by buildRoute.
 import { computed, inject, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
-import { changeWord, deltaLine, evidenceHref, fixedSince, placeText, runItems, runSentenceParts } from '../state/decide-model.js';
+import { changeWord, comparesRuns, deltaLine, evidenceHref, fixedSince, placeText, runItems, runSentenceParts } from '../state/decide-model.js';
 import { singleKey } from '../state/keys.js';
 import { headerLine } from '../../../src/report/scope.js';
 import { buildRoute } from '../state/route.js';
@@ -16,9 +16,10 @@ import DecisionGroup from './DecisionGroup.vue';
 import DecisionSheet from './DecisionSheet.vue';
 import CollectedTray from './CollectedTray.vue';
 import CardThumb from './CardThumb.vue';
+import ChangeText from './ChangeText.vue';
 import ItemNotes from './ItemNotes.vue';
 import RunDetails from './RunDetails.vue';
-import { SIZE_TITLE, cardThumb, sizeSignal, standingNotes } from '../state/card-model.js';
+import { cardThumb, changeLabel, standingNotes } from '../state/card-model.js';
 import { blockedText, collectedText, decisionGroup, linesText } from '../state/commands.js';
 import { copyText } from '../state/copy.js';
 import { slowerSentence, slowerView } from '../state/slower-model.js';
@@ -39,7 +40,7 @@ const report = computed(() => (props.entry?.status === 'ready' ? props.entry.rep
 const items = computed(() => (report.value ? runItems(report.value) : null));
 // DESIGN.md "Color": each count of the run sentence uses its verdict color.
 // The number of each count takes the Count style (DESIGN.md Typography).
-const sentence = computed(() => (items.value ? runSentenceParts(items.value, { subject: Boolean(report.value.subject) }) : []).map((part) => {
+const sentence = computed(() => (items.value ? runSentenceParts(items.value, { compared: comparesRuns(report.value) }) : []).map((part) => {
 	const [, number = null, rest = part.text] = /^(\d+)( .*)$/s.exec(part.text) ?? [];
 	return { ...part, number, rest };
 }));
@@ -259,7 +260,7 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onKey));
 							<h3>{{ item.title }}</h3>
 							<p class="tk-record">{{ placeText(item) }}</p>
 							<span class="tk-verdict" data-status="unexplained"><span class="tk-dot" aria-hidden="true"></span>unexplained</span>
-							<p v-if="item.change || changeWord(report.delta, item)" class="tk-muted" data-change>{{ item.change }}<span v-if="sizeSignal(report, item)" :title="SIZE_TITLE" data-size-label> · size</span>{{ changeWord(report.delta, item) ? `${item.change ? ' · ' : ''}${changeWord(report.delta, item)}` : '' }}</p>
+							<p v-if="item.change || changeWord(report.delta, item)" class="tk-muted" data-change><ChangeText :change="changeLabel(report, item)" />{{ changeWord(report.delta, item) ? `${item.change ? ' · ' : ''}${changeWord(report.delta, item)}` : '' }}</p>
 							<ItemNotes :report="report" :item="item" />
 							<div class="tk-card-decide tk-mobile-only">
 								<button type="button" class="tk-filter tk-button" aria-haspopup="dialog" :aria-label="`OK…, ${item.title}, ${placeText(item)}`" data-sheet-ok @click="openSheet(i, 'ok', $event.currentTarget)">OK…</button>
@@ -279,7 +280,7 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onKey));
 					<li v-for="item in items.explained" :key="keyOf(item)">
 						<span>{{ item.title }} · <span class="tk-record">{{ placeText(item) }}</span></span>
 						<span class="tk-verdict" data-status="explained"><span class="tk-dot" aria-hidden="true"></span>{{ explainedWord(item) }}</span>
-						<span v-if="item.change" class="tk-muted">{{ item.change }}<span v-if="sizeSignal(report, item)" :title="SIZE_TITLE" data-size-label> · size</span></span>
+						<span v-if="item.change" class="tk-muted"><ChangeText :change="changeLabel(report, item)" /></span>
 						<a v-if="evidence(item)" :href="evidence(item)">Open evidence</a>
 						<ItemNotes :report="report" :item="item" />
 					</li>

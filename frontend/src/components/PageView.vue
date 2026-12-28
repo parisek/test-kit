@@ -68,7 +68,7 @@ const STATE_WORD = { 'not-recorded': 'not recorded' };
 			<span class="sr-only">Loading</span>
 			<div v-for="n in 4" :key="n" class="tk-skeleton" aria-hidden="true"></div>
 		</section>
-		<EmptyStore v-else-if="!view" level="h2" :runs="index?.runs.length ?? 0" :reports="index?.reports.length ?? 0" />
+		<EmptyStore v-else-if="!view" level="h2" :index="index" />
 		<section v-else-if="view.missing" class="tk-state" data-state="loading" aria-busy="true"><span class="sr-only">Loading</span></section>
 		<template v-else>
 			<p v-if="view.title" class="tk-muted" data-title>{{ view.title }}</p>

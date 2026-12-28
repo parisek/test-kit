@@ -52,6 +52,7 @@ export const NOTICES = {
 	runGone: 'No progress of the run of the link can be read. Runs opens instead.',
 	view: 'The link names an unknown view. The run opens instead.',
 	parts: 'The link has too many parts. The run opens instead.',
+	itemParts: 'The link has too many parts. The item opens without the last ones.',
 	artifact: 'The link names an unknown evidence type. The run opens instead.',
 	evidenceType: 'The link names an unknown evidence type. The item opens with a type of the report.',
 	mode: 'The link names an unknown mode. Side by side opens instead.',
@@ -111,23 +112,30 @@ function parseReport(reportId, segments, query) {
 	const report = (notice) => route('report', { ...at, view: 'overview', notice });
 	const decoded = segments.map(decode);
 	const queryParts = query === '' ? [] : query.split(/[&=]/).map(decode);
-	if (decoded.includes(undefined) || queryParts.includes(undefined)) return report(NOTICES.unreadable);
-	if (decoded.some(urlLike) || queryParts.some(urlLike)) return report(NOTICES.url);
+	// R10.26: a bad part opens the nearest valid level. That is the item, when the link names one before the bad part.
+	const problem = (part) => (part === undefined ? NOTICES.unreadable : urlLike(part) ? NOTICES.url : null);
+	const bad = decoded.findIndex((part) => problem(part) !== null);
+	const badQuery = queryParts.map(problem).find(Boolean) ?? null;
+	if (bad === 0) return report(problem(decoded[0]));
 	const view = decoded[0] || 'overview';
 	if (!VIEWS.includes(view)) return report(NOTICES.view);
+	const place = view === 'evidence' && bad !== 1 && Boolean(decoded[1]);
+	if (!place && (bad > 0 || badQuery)) return report(bad > 0 ? problem(decoded[bad]) : badQuery);
 	// R10.44: the form of Exceptions has no more parts and no query.
 	if (view === 'exceptions') return route('exceptions', { ...at, view, notice: decoded.length > 1 || query !== '' ? NOTICES.query : null });
 	if (view !== 'evidence' && view !== 'findings') return route('report', { ...at, view });
-	if (decoded.length > 1 + PARTS.length) return report(NOTICES.parts);
+	if (!place && decoded.length > 1 + PARTS.length) return report(NOTICES.parts);
 	const result = route(view === 'evidence' ? 'evidence' : 'report', { ...at, view });
-	PARTS.forEach((name, i) => { result[name] = decoded[i + 1] ? decoded[i + 1] : null; });
+	PARTS.forEach((name, i) => { result[name] = (bad < 0 || i + 1 < bad) && decoded[i + 1] ? decoded[i + 1] : null; });
+	if (bad > 0) return { ...result, notice: problem(decoded[bad]) };
+	if (decoded.length > 1 + PARTS.length) return { ...result, notice: NOTICES.itemParts };
 	if (result.artifact !== null && !ARTIFACTS.includes(result.artifact)) {
 		// The nearest valid level is the item, when the link names one (R10.26).
 		return result.screen === 'evidence' && result.targetId ? { ...result, artifact: null, notice: NOTICES.evidenceType } : report(NOTICES.artifact);
 	}
+	if (badQuery) return { ...result, notice: badQuery };
 	if (result.artifact !== null && result.artifact !== 'screenshot') return result;
 	const mode = queryMode(query);
-	if (mode === undefined) return report(NOTICES.unreadable);
 	if (mode === 'overlay') return { ...result, mode: 'side-by-side', notice: NOTICES.overlay };
 	if (mode !== null && !MODES.includes(mode)) return { ...result, mode: 'side-by-side', notice: NOTICES.mode };
 	result.mode = mode;

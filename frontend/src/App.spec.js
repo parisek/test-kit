@@ -2378,10 +2378,18 @@ describe('Tests atlas (R10.60, R10.63)', () => {
 		serve({ 'index.json': index });
 		const wrapper = await open('#tests');
 		expect(wrapper.find('[data-screen=tests] [data-state=empty] h2').text()).toBe('No report could be read');
-		expect(wrapper.find('[data-screen=tests] [data-state=empty] pre').text()).toBe('npx test-kit after --side SIDE');
+		expect(wrapper.find('[data-screen=tests] [data-state=empty] pre').text()).toBe('npx test-kit before --side SIDE\nnpx test-kit after --side SIDE');
 		wrapper.unmount();
 	});
-	it.each(['#tests', '#component/card', '#page/home'])('shows the state "empty store" at %s for a store without a report (R10.67)', async (hash) => {
+	it('never says that a report with a name of its own does not load (R10.16, R10.60)', async () => {
+		serve({ 'index.json': { ...index, reports: [{ ...index.reports[0], id: 'review-1', path: 'reports/review-1/report.json' }] } });
+		const wrapper = await open('#tests');
+		const text = wrapper.find('[data-state=empty]').text();
+		expect(text).toContain('The store lists 1 report with a name of its own.');
+		expect(text).not.toContain('not load');
+		wrapper.unmount();
+	});
+	it.each(['#tests', '#component/card', '#page/home', '#layer/contrast'])('shows the state "empty store" at %s for a store without a report (R10.67)', async (hash) => {
 		serve({ 'index.json': { ...index, reports: [] } });
 		const wrapper = await open(hash);
 		const state = wrapper.find('[data-state=empty]');

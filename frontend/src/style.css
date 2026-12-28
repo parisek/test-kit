@@ -37,7 +37,9 @@
 .tk-tooltip { border: 1px solid var(--ui-border); border-radius: 0.25rem; background: var(--ui-surface); color: var(--ui-text); padding: 4px 8px; font-size: 0.8125rem; }
 .tk-main { padding: 24px 16px; min-width: 0; }
 /* DESIGN.md Typography: a line stays under 75 characters. A `ch` is the width of a zero, wider than a usual letter. */
-.tk-main p { max-width: 55ch; }
+.tk-main p { max-width: 55ch; overflow-wrap: anywhere; }
+/* A caption in the Label style is smaller, so more of it fits. */
+.tk-main p.tk-muted, .tk-main p.tk-trend { max-width: 75ch; }
 /* DESIGN.md "Link": the text color with an underline on hover. */
 .tk-path a:hover, .tk-atlas tbody th a:hover, .tk-target-line > a:hover, .tk-plain-list a:hover, .tk-check-rows a:hover, .tk-measures a:hover { text-decoration: underline; }
 [data-report-wait] a, [data-state=no-progress] a { text-decoration: underline; }
@@ -119,7 +121,7 @@
 .tk-count[data-status=unexplained] { color: var(--verdict-unexplained); }
 .tk-count[data-status=explained] { color: var(--verdict-explained); }
 /* DESIGN.md "Explained (standing)": the class word in the explained color. */
-[data-explained] .tk-verdict[data-status=explained] { color: var(--verdict-explained); }
+:is(.tk-tab, a.tk-filter:not([aria-current]), .tk-filter[aria-pressed=false]) > .tk-verdict[data-word=standing], [data-explained] .tk-verdict[data-status=explained] { color: var(--verdict-explained); }
 .tk-count[data-status=match] { color: var(--verdict-match); }
 .tk-count[data-status=incomplete] { color: var(--verdict-incomplete); }
 .tk-count[data-status=oracle], .tk-count[data-status=unclassified], .tk-count[data-zero] { color: var(--ui-muted); }
@@ -158,7 +160,7 @@ a.tk-row:hover { background: var(--ui-toolbar); }
 .tk-shot { background: var(--ui-surface); margin: 0; min-width: 0; border: 1px solid var(--ui-border); border-radius: 0.25rem; overflow: hidden; }
 .tk-shot figcaption { display: flex; flex-wrap: wrap; gap: 8px; padding: 8px 16px; border-bottom: 1px solid var(--ui-border); font-size: 0.8125rem; font-weight: 500; }
 .tk-shot img { display: block; width: 100%; height: auto; }
-.tk-shot p { padding: 24px 16px; text-align: center; }
+.tk-main .tk-shot p { max-width: none; padding: 24px 16px; text-align: center; }
 .tk-filter-static { display: inline-flex; align-items: center; border-style: dashed; color: var(--ui-muted); }
 .tk-filter[aria-current=true] { background: var(--ui-active-surface); color: var(--ui-active-text); }
 .tk-segments .tk-filter, .tk-blink-bar .tk-filter { display: inline-flex; align-items: center; }
@@ -182,6 +184,7 @@ a.tk-row:hover { background: var(--ui-toolbar); }
 .tk-area span { position: absolute; top: 0; left: 0; padding: 0 4px; background: var(--ui-active-surface); color: var(--ui-active-text); font: 500 0.75rem/1.4 ui-monospace, SFMono-Regular, Menlo, monospace; }
 .tk-changed { margin-top: 24px; }
 .tk-changed h2 { font-size: 1.125rem; font-weight: 600; line-height: 1.3; margin: 0 0 8px; }
+.tk-changed li { max-width: 55ch; }
 .tk-changed ol { margin: 0 0 8px; padding-left: 24px; list-style: decimal; font-size: 0.9375rem; }
 .tk-source { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; margin: 16px 0 8px; }
 .tk-state h1 { font-size: 1.875rem; font-weight: 600; line-height: 1.2; }
@@ -232,6 +235,8 @@ a.tk-row:hover { background: var(--ui-toolbar); }
 a.tk-cell:hover .tk-verdict { text-decoration: underline; }
 .tk-hatch { padding: 0 8px; border-radius: 0.25rem; background-image: repeating-linear-gradient(135deg, var(--ui-border) 0 1px, transparent 1px 6px); }
 .tk-incomplete { color: var(--verdict-incomplete); font-size: 0.8125rem; font-weight: 500; }
+/* The same color for a result of Evidence without a class; the selected button keeps the color of its fill. */
+:is(.tk-tab, a.tk-filter:not([aria-current]), .tk-filter[aria-pressed=false]) > .tk-verdict[data-word=incomplete] { color: var(--verdict-incomplete); }
 /* On the active surface the amber has too little contrast. */
 [aria-current=true] > .tk-verdict .tk-incomplete { color: inherit; }
 .tk-slower { font-weight: 500; }
@@ -278,9 +283,9 @@ button.tk-tab[aria-selected=true] { color: var(--ui-text); border-bottom-color: 
 .tk-chart-box p { margin: 4px 0 0; }
 .tk-chart { display: flex; align-items: flex-end; gap: 4px; height: 4rem; max-width: 20rem; margin: 0; padding: 0; list-style: none; border-bottom: 1px solid var(--ui-border); }
 .tk-chart li { position: relative; display: flex; flex: 1 1 0; align-items: flex-end; min-width: 0; max-width: 1.5rem; height: 100%; }
-.tk-chart-bar { display: block; width: 100%; background: var(--ui-muted); opacity: 0.5; }
-.tk-chart li[data-changed] .tk-chart-bar { background: var(--ui-text); opacity: 1; }
-.tk-chart li:not([data-point=time]) .tk-chart-bar { height: 50%; border: 1px dashed var(--ui-control-border); background: transparent; opacity: 1; }
+.tk-chart-bar { display: block; width: 100%; background: var(--ui-muted); }
+.tk-chart li[data-changed] .tk-chart-bar { background: var(--ui-text); outline: 2px solid var(--ui-text); outline-offset: 1px; }
+.tk-chart li:not([data-point=time]) .tk-chart-bar { height: 50%; border: 1px dashed var(--ui-muted); background: transparent; }
 @media (pointer: coarse) {
 	/* Each mark is a 2.75rem hit area in both directions; the strip wraps at 390 px. */
 	.tk-strip { flex-wrap: wrap; gap: 0; }
