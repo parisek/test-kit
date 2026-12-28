@@ -336,7 +336,7 @@ describe('sources and states (R10.23, R10.27)', () => {
 	});
 	it('keeps the form with a message when the path of the form gives no report (R10.10, R10.6)', async () => {
 		const at = (path) => new URL(path, window.location.href).href;
-		serve({ [at('page.json')]: '<!doctype html>', [at('bad.json')]: '{', [at('other.json')]: { schemaVersion: 99 } });
+		serve({ [at('page.json')]: '<!doctype html>', [at('bad.json')]: '{', [at('other.json')]: { schemaVersion: 99 }, [at('store/index.json')]: INDEX, [at('progress.json')]: { schemaVersion: 1, runId: 'run-1', cells: [] } });
 		const wrapper = await open();
 		const message = async (path) => {
 			await wrapper.find('[data-source-form] input').setValue(path);
@@ -352,6 +352,10 @@ describe('sources and states (R10.23, R10.27)', () => {
 		for (const path of ['page.json', 'gone.json']) expect(await message(path)).toBe('There is no report at this path.');
 		expect(await message('bad.json')).toMatch(/not valid JSON/);
 		expect(await message('other.json')).not.toBe('');
+		// An index and a progress file have schemaVersion 1. They must not open as an empty version 1 report.
+		expect(await message('store/index.json')).toMatch(/an index, not a report/);
+		expect(await message('progress.json')).toBe('This file is not a report.');
+		expect(await message('my report/report.json')).toMatch(/%20/);
 		wrapper.unmount();
 	});
 	it('shows no form when a source loads or fails for another reason than missing (R10.10)', async () => {

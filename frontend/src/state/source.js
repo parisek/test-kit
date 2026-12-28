@@ -25,6 +25,7 @@ export function classifySource(status, text) {
 export async function openSource(path, get, page) {
 	const failed = (message) => ({ source: 'error', message });
 	if (!path) return failed('Enter the path of a report.json.');
+	if (/\s/.test(path)) return failed('The path has a space. Write a space as %20.');
 	const url = sameOriginUrl(path, page);
 	if (url === null) return failed('The path must stay on the origin of this page and in its folder.');
 	let result;
@@ -36,6 +37,10 @@ export async function openSource(path, get, page) {
 	}
 	if (result.kind === 'missing') return failed('There is no report at this path.');
 	if (result.kind === 'error') return failed(result.message);
+	// The adapter reads a version 1 object without entries as an empty report. An index and a progress file
+	// have version 1 too, so the form asks for the entries: an empty run must not stand for another file.
+	if (Array.isArray(result.data.reports)) return failed('This file is an index, not a report. Open the viewer of its store, or enter the path of a report.json.');
+	if (result.data.schemaVersion === 1 && !Array.isArray(result.data.entries)) return failed('This file is not a report.');
 	try {
 		adaptReport(result.data);
 	} catch (problem) {

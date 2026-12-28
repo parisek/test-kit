@@ -56,6 +56,10 @@ describe('parseRoute: store viewer (R10.26)', () => {
 		expect(parseRoute('#r-rep1/evidence///video')).toMatchObject({ screen: 'report', notice: NOTICES.artifact });
 		expect(parseRoute('#r-rep1/findings/a/b/video')).toMatchObject({ screen: 'report', notice: NOTICES.artifact });
 		expect(parseRoute('#r-rep1/evidence/%E0%A4%A')).toMatchObject({ screen: 'report', notice: NOTICES.unreadable });
+		// A bad query keeps the screen that the path names.
+		expect(parseRoute('#r-rep1/exceptions?a=%ZZ')).toMatchObject({ screen: 'exceptions', notice: NOTICES.unreadable });
+		expect(parseRoute('#r-rep1/evidence?mode=%ZZ')).toMatchObject({ screen: 'evidence', targetId: null, mode: null, notice: NOTICES.unreadable });
+		expect(parseRoute('#r-rep1/info?a=https%3A%2F%2Fx')).toMatchObject({ screen: 'report', view: 'info', notice: NOTICES.url });
 		expect(parseRoute('#component/')).toMatchObject({ screen: 'tests', notice: NOTICES.item });
 		expect(parseRoute('#page/a/b')).toMatchObject({ screen: 'tests', notice: NOTICES.item });
 	});

@@ -120,10 +120,11 @@ function parseReport(reportId, segments, query) {
 	const view = decoded[0] || 'overview';
 	if (!VIEWS.includes(view)) return report(NOTICES.view);
 	const place = view === 'evidence' && bad !== 1 && Boolean(decoded[1]);
-	if (!place && (bad > 0 || badQuery)) return report(bad > 0 ? problem(decoded[bad]) : badQuery);
+	if (!place && bad > 0) return report(problem(decoded[bad]));
+	// The path is valid, so a bad query keeps the screen that the path names (R10.26).
 	// R10.44: the form of Exceptions has no more parts and no query.
-	if (view === 'exceptions') return route('exceptions', { ...at, view, notice: decoded.length > 1 || query !== '' ? NOTICES.query : null });
-	if (view !== 'evidence' && view !== 'findings') return route('report', { ...at, view });
+	if (view === 'exceptions') return route('exceptions', { ...at, view, notice: badQuery ?? (decoded.length > 1 || query !== '' ? NOTICES.query : null) });
+	if (view !== 'evidence' && view !== 'findings') return route('report', { ...at, view, notice: badQuery });
 	if (!place && decoded.length > 1 + PARTS.length) return report(NOTICES.parts);
 	const result = route(view === 'evidence' ? 'evidence' : 'report', { ...at, view });
 	PARTS.forEach((name, i) => { result[name] = (bad < 0 || i + 1 < bad) && decoded[i + 1] ? decoded[i + 1] : null; });
