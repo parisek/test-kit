@@ -2,7 +2,7 @@ import { mount } from '@vue/test-utils';
 import { describe, expect, it } from 'vitest';
 import { headerLine } from '../../../src/report/scope.js';
 import RunDetails from '../components/RunDetails.vue';
-import { captureNotes, runFacts, scopeRows, settleRows } from './run-details.js';
+import { captureNotes, noiseFloor, runFacts, scopeRows, settleRows } from './run-details.js';
 
 const report = (extra = {}) => ({
 	pair: { kind: 'update', aRunId: 'a', bRunId: 'b' }, runs: [{ id: 'a', side: 'local', label: 'before', at: '2026-12-01T10:00:00.000Z', durationMs: 1200, state: 'partial', settingsHash: 'sha256:1', tools: [{ name: 'playwright', version: '1.0.0' }, null], settings: { sides: { local: { settle: { waitMs: 5 } } }, targets: [{ id: 'home', settle: { waitMs: 9 } }] } }, { id: 'b', side: 'stage' }],
@@ -12,6 +12,16 @@ const report = (extra = {}) => ({
 const rows = (mobile, desktop) => report({ entries: [{ id: 'home', kind: 'page', title: 'Home', viewports: [{ id: 'mobile', ...mobile }, { id: 'desktop', ...desktop }] }] });
 
 const NOTHING = { label: null, state: null, at: null, settingsHash: null, tools: [], ownTools: false, settle: [], overrides: [], design: false };
+
+describe('noise floor (R8.3)', () => {
+	it('shows the floor of a pair, and null as not measured', () => {
+		const shown = (floor) => mount(RunDetails, { props: { report: report({ meta: { viewports: [], noiseFloor: floor } }) } }).find('[data-noise-floor]').text();
+		expect(shown(0.123)).toMatch(/Noise floor\s*0\.12/);
+		expect(shown(null)).toContain('not measured');
+		expect(noiseFloor(report({ meta: { noiseFloor: '0' } }))).toBe(null);
+		expect(noiseFloor(report({ pair: undefined, subject: { runId: 'b' } }))).toBe(undefined);
+	});
+});
 
 describe('run facts (R6.41, R9.7)', () => {
 	it('gives both runs of a pair, and a missing value is null, never 0', () => {

@@ -3,12 +3,13 @@
 // a report. Each list is folded behind its count. Report data is untrusted: only text nodes, no link from the report.
 import { computed } from 'vue';
 import PartList from './layers/PartList.vue';
-import { captureNotes, runFacts, scopeRows } from '../state/run-details.js';
-import { formatDuration } from '../state/runs-model.js';
+import { captureNotes, noiseFloor, runFacts, scopeRows } from '../state/run-details.js';
+import { formatDuration, formatRatio } from '../state/runs-model.js';
 import { localTime } from '../state/time.js';
 const props = defineProps({ report: { type: Object, required: true } });
 const runs = computed(() => runFacts(props.report));
 const scope = computed(() => scopeRows(props.report));
+const floor = computed(() => noiseFloor(props.report));
 const notes = computed(() => captureNotes(props.report));
 // R10.21: a value that the report does not hold names what adds it. A run without a measurement has null (R6.41).
 const runTime = (ms) => (ms === undefined ? 'not in this report: a comparison that writes schema version 4 adds it (R6.41)' : ms === null ? 'not measured' : formatDuration(ms));
@@ -48,6 +49,9 @@ const NO_HASH = 'not in this report: a comparison that writes schema version 4 a
 				</template>
 			</details>
 		</template>
+		<dl v-if="floor !== undefined" class="tk-facts" data-noise-floor>
+			<dt>Noise floor</dt><dd>{{ floor === null ? 'not measured, so every pixel difference is a finding' : formatRatio(floor) }}</dd>
+		</dl>
 		<details v-if="scope.length" class="tk-folded" data-scope-details>
 			<summary>Scope details</summary>
 			<dl class="tk-facts tk-facts-stacked">

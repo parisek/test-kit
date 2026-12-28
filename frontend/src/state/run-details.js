@@ -12,6 +12,14 @@ const text = (value) => (typeof value === 'string' && value.trim() ? value : nul
 // Undefined when the report holds no such key, null when the run was not measured (R6.41): two different facts (R10.21).
 const duration = (run) => (run?.durationMs === undefined ? undefined : Number.isSafeInteger(run.durationMs) && run.durationMs >= 0 ? run.durationMs : null);
 
+// R8.3: a pair shows its noise floor, in percent of the pixels as the ratio of a screenshot. An unmeasured floor is null,
+// never 0. A report of one run has no pair, so it has no floor.
+export function noiseFloor(report) {
+	if (!report?.pair) return undefined;
+	const floor = report.meta?.noiseFloor;
+	return typeof floor === 'number' && Number.isFinite(floor) && floor >= 0 ? floor : null;
+}
+
 const isPlain = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
 // The settle recipe in words (R5.4, R5.8): the viewer shows no raw JSON (PRODUCT.md). A key that this viewer does not
 // know keeps its own name, so the recipe is never shorter than the report says.

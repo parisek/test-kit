@@ -24,7 +24,8 @@ import { holdsComponent } from './state/component-model.js';
 import { headerPath } from './state/header-path.js';
 import { chipText, reportCandidates, runningRunId } from './state/progress.js';
 import { createRunWatch } from './state/run-watch.js';
-import { clockTime } from './state/time.js';
+import { clockTime, localTime } from './state/time.js';
+import { pageTitle } from './state/page-title.js';
 import { classifySource, loadSource, openSource } from './state/source.js';
 import { createViewer, runReportKey } from './state/viewer.js';
 import { adaptReport } from '../../src/report/model.js';
@@ -311,6 +312,10 @@ const view = computed(() => {
 	// The router sends every other route to Runs, or to the report of a viewer that holds one report.
 	if (!state.index) return 'report';
 	return state.index.reports.length || state.index.runs.length || state.index.skipped ? 'runs' : 'empty';
+});
+watchEffect(() => {
+	const progress = state.route.screen === 'run' ? state.progress[state.route.runId]?.progress ?? null : null;
+	document.title = pageTitle({ view: view.value, route: state.route, report: loadedReport.value, progress, date: localTime, clock: clockTime });
 });
 </script>
 

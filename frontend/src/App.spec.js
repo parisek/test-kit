@@ -379,6 +379,17 @@ describe('sources and states (R10.23, R10.27)', () => {
 		expect(wrapper.find('main').text()).toBe(text);
 		wrapper.unmount();
 	});
+	it('names the screen and the report in the title of the page (#148)', async () => {
+		serve({ 'index.json': INDEX, 'reports/rep2/report.json': V4 });
+		const wrapper = await open('#runs');
+		expect(document.title).toBe('Runs · test kit');
+		window.location.hash = '#r-rep2/exceptions';
+		window.dispatchEvent(new HashChangeEvent('hashchange'));
+		await flushPromises();
+		expect(document.title).toMatch(/^Exceptions · .+ · .*2026.* · test kit$/);
+		expect(document.title).toContain(V4.meta.title);
+		wrapper.unmount();
+	});
 	it('reads a report whose id is the name of an object property (R10.13, R10.26)', async () => {
 		const row = { ...INDEX.reports[0], id: 'constructor', path: 'reports/constructor/report.json' };
 		for (const hash of ['#r-constructor', '#r-constructor/evidence', '#r-constructor/exceptions']) {

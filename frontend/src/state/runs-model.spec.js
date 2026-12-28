@@ -26,8 +26,10 @@ describe('Runs model (R10.25)', () => {
 	});
 	it('gives each kind of the file a filter, also one that this viewer does not know (R10.25)', () => {
 		expect(filtersOf([row('a', { kind: 'later-kind' }), row('b'), row('c', { kind: 'All' }), row('d', { kind: null }), row('e', { kind: '' })]).slice(3)).toEqual([
-			{ id: 'kind:update', label: 'update' }, { id: 'kind:', label: 'Kind: empty' }, { id: 'kind:All', label: 'Kind: All' }, { id: 'kind:later-kind', label: 'Kind: later-kind' },
+			{ id: 'kind:update', label: 'update' }, { id: 'kind:', label: 'Kind: ""' }, { id: 'kind:All', label: 'Kind: All' }, { id: 'kind:later-kind', label: 'Kind: later-kind' },
 		]);
+		expect(filtersOf(['empty', '', ' ', '\t', 'a', 'a ', '"a "'].map((kind, i) => row(`r${i}`, { kind }))).slice(3).map((f) => f.label)).toEqual(
+			['Kind: ""', 'Kind: "\\t"', 'Kind: " "', 'Kind: "\\"a \\""', 'Kind: a', 'Kind: "a "', 'Kind: empty']);
 		const many = Array.from({ length: 13 }, (_, i) => row(`r${i}`, { kind: `k${i}` }));
 		expect(filtersOf(many)).toHaveLength(16);
 		for (const { id, kind } of many) expect(filterRows(many, `kind:${kind}`).map((item) => item.id)).toEqual([id]);
