@@ -119,14 +119,17 @@ function parseReport(reportId, segments, query) {
 	if (bad === 0) return report(problem(decoded[0]));
 	const view = decoded[0] || 'overview';
 	if (!VIEWS.includes(view)) return report(NOTICES.view);
-	const place = view === 'evidence' && bad !== 1 && Boolean(decoded[1]);
+	// R10.26, R10.50: a 1.x link of Findings that names a finding opens the evidence of that finding.
+	const named = view === 'findings' && Boolean(decoded[PARTS.length]) && (bad < 0 || bad > PARTS.length);
+	const evidence = view === 'evidence' || named;
+	const place = named || (evidence && bad !== 1 && Boolean(decoded[1]));
 	if (!place && bad > 0) return report(problem(decoded[bad]));
 	// The path is valid, so a bad query keeps the screen that the path names (R10.26).
 	// R10.44: the form of Exceptions has no more parts and no query.
 	if (view === 'exceptions') return route('exceptions', { ...at, view, notice: badQuery ?? (decoded.length > 1 || query !== '' ? NOTICES.query : null) });
 	if (view !== 'evidence' && view !== 'findings') return route('report', { ...at, view, notice: badQuery });
 	if (!place && decoded.length > 1 + PARTS.length) return report(NOTICES.parts);
-	const result = route(view === 'evidence' ? 'evidence' : 'report', { ...at, view });
+	const result = route(evidence ? 'evidence' : 'report', { ...at, view: evidence ? 'evidence' : view });
 	PARTS.forEach((name, i) => { result[name] = (bad < 0 || i + 1 < bad) && decoded[i + 1] ? decoded[i + 1] : null; });
 	if (bad > 0) return { ...result, notice: problem(decoded[bad]) };
 	if (decoded.length > 1 + PARTS.length) return { ...result, notice: NOTICES.itemParts };

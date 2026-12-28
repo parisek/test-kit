@@ -46,7 +46,7 @@ describe('parseRoute: store viewer (R10.26)', () => {
 		expect(parseRoute('#run')).toMatchObject({ screen: 'runs', notice: NOTICES.run });
 		expect(parseRoute('#r-rep1/nope')).toMatchObject({ screen: 'report', reportId: 'rep1', view: 'overview', notice: NOTICES.view });
 		expect(parseRoute('#r-rep1/evidence/a/b/screenshot/f/extra')).toMatchObject({ screen: 'evidence', targetId: 'a', viewportId: 'b', artifact: 'screenshot', findingId: 'f', notice: NOTICES.itemParts });
-		expect(parseRoute('#r-rep1/findings/a/b/screenshot/f/extra')).toMatchObject({ screen: 'report', notice: NOTICES.parts });
+		expect(parseRoute('#r-rep1/findings/a/b/screenshot//extra')).toMatchObject({ screen: 'report', notice: NOTICES.parts });
 		expect(parseRoute('#r-rep1/evidence/a/b/%ZZ')).toMatchObject({ screen: 'evidence', targetId: 'a', viewportId: 'b', artifact: null, notice: NOTICES.unreadable });
 		expect(parseRoute('#r-rep1/evidence/a/b/screenshot/x%ZZ')).toMatchObject({ screen: 'evidence', artifact: 'screenshot', findingId: null, notice: NOTICES.unreadable });
 		expect(parseRoute('#r-rep1/evidence/a/b/screenshot?mode=%ZZ')).toMatchObject({ screen: 'evidence', artifact: 'screenshot', mode: null, notice: NOTICES.unreadable });
@@ -169,6 +169,19 @@ describe('the view state of Component and Page (R10.64, R10.65)', () => {
 		expect(buildRoute({ screen: 'component', id: 'card', tab: 'history' })).toBe(null);
 		expect(buildRoute({ screen: 'component', id: 'card', sort: 'name' })).toBe(null);
 		expect(buildRoute({ screen: 'page', id: 'https://x', tab: 'tests' })).toBe(null);
+	});
+});
+
+describe('a 1.x link of Findings (R10.26, R10.50)', () => {
+	it('opens the evidence of the finding that it names', () => {
+		expect(parseRoute('#r-rep1/findings////f1')).toMatchObject({ screen: 'evidence', view: 'evidence', reportId: 'rep1', targetId: null, artifact: null, findingId: 'f1', notice: null });
+		expect(parseRoute('#findings/a/b/screenshot/f1?mode=blink', { adjacent: true })).toMatchObject({ screen: 'evidence', targetId: 'a', viewportId: 'b', artifact: 'screenshot', findingId: 'f1', mode: 'blink', notice: null });
+		expect(parseRoute('#r-rep1/findings/a/b/screenshot/f/extra')).toMatchObject({ screen: 'evidence', findingId: 'f', notice: NOTICES.itemParts });
+	});
+	it('opens the Finished run without a finding, or with a bad one', () => {
+		expect(parseRoute('#r-rep1/findings/a/b')).toMatchObject({ screen: 'report', view: 'findings', notice: null });
+		expect(parseRoute('#r-rep1/findings////%ZZ')).toMatchObject({ screen: 'report', notice: NOTICES.unreadable });
+		expect(parseRoute('#r-rep1/findings/%ZZ///f1')).toMatchObject({ screen: 'report', notice: NOTICES.unreadable });
 	});
 });
 

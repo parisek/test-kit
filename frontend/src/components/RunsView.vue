@@ -2,7 +2,7 @@
 // Runs (R10.25): the reports of index.json, newest first, with counts, the change against the next older
 // row when the two compare, filters and the unexplained trend. Report data is untrusted text: only text nodes.
 import { computed, ref, watch } from 'vue';
-import { cellsText, estimateText, runStateWord } from '../state/progress.js';
+import { basisText, cellsText, estimateText, runStateWord } from '../state/progress.js';
 import { clockTime, localTime } from '../state/time.js';
 import { previewPath, previewPosition } from '../state/index-list.js';
 import { sameOriginUrl } from '../../../src/report/safe.js';
@@ -76,7 +76,7 @@ const imageLoaded = (row) => { loaded.value = new Set([...loaded.value, row.id])
 					<span class="tk-row-title" :title="running.progress.startedAt">Run {{ localTime(running.progress.startedAt) }}</span>
 					<span data-run-state>{{ runStateWord(running.progress.view) }}</span>
 					<span class="tk-muted">{{ cellsText(running.progress.cells) }}</span>
-					<span v-if="running.progress.view === 'running'" class="tk-muted" data-running-estimate>{{ estimateText(running.progress, clockTime) }}</span>
+					<span v-if="running.progress.view === 'running'" class="tk-muted" data-running-estimate>{{ estimateText(running.progress, clockTime) }}<template v-if="basisText(running.progress.estimate)"> ({{ basisText(running.progress.estimate) }})</template></span>
 					<span class="tk-record tk-muted">{{ running.id }}</span>
 				</a>
 			</li>

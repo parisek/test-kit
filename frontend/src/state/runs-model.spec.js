@@ -20,15 +20,17 @@ describe('Runs model (R10.25)', () => {
 		expect(runsRows(undefined)).toEqual([]);
 	});
 	it('offers All, With differences, Incomplete and one filter for each kind', () => {
-		const rows = runsRows([row('a'), row('b', { kind: 'deploy' }), row('c', { kind: null }), row('d', { kind: 'x\u202Ey' }), row('e', { kind: 'All' }), row('f', { kind: 'single-run' })]);
+		const rows = runsRows([row('a'), row('b', { kind: 'deploy' }), row('c', { kind: null }), row('f', { kind: 'single-run' })]);
 		expect(filtersOf(rows).map((f) => f.id)).toEqual(['all', 'differences', 'incomplete', 'kind:update', 'kind:deploy', 'kind:single-run']);
 		expect(changeText(row('a', { summary: { ...row('a').summary, unclassified: 1, match: 1 } }), row('b'))).toBe('−1 match, +1 unclassified');
 	});
 	it('gives each kind of the file a filter, also one that this viewer does not know (R10.25)', () => {
-		expect(filtersOf([row('a', { kind: 'later-kind' }), row('b'), row('c', { kind: '<b>x</b>' }), row('d', { kind: null })]).map((f) => f.id)).toEqual(['all', 'differences', 'incomplete', 'kind:update', 'kind:later-kind']);
-	});
-	it('caps the filters of unknown kinds, because the index is untrusted', () => {
-		expect(filtersOf(Array.from({ length: 300 }, (_, i) => row(`r${i}`, { kind: `k${i}` })))).toHaveLength(15);
+		expect(filtersOf([row('a', { kind: 'later-kind' }), row('b'), row('c', { kind: 'All' }), row('d', { kind: null }), row('e', { kind: '' })]).slice(3)).toEqual([
+			{ id: 'kind:update', label: 'update' }, { id: 'kind:', label: 'Kind: empty' }, { id: 'kind:All', label: 'Kind: All' }, { id: 'kind:later-kind', label: 'Kind: later-kind' },
+		]);
+		const many = Array.from({ length: 13 }, (_, i) => row(`r${i}`, { kind: `k${i}` }));
+		expect(filtersOf(many)).toHaveLength(16);
+		for (const { id, kind } of many) expect(filterRows(many, `kind:${kind}`).map((item) => item.id)).toEqual([id]);
 	});
 	it('says how much a report covers', () => {
 		expect(rowDetail(row('a'))).toBe('2 targets, 1 viewport');

@@ -4,8 +4,6 @@ import { SUMMARY_KEYS } from './index-list.js';
 // The kinds a report can hold (R10.13): the pair kinds of the specification (section 3), as in 1.x, and
 // `single-run` of a subject report (src/report/model.js). The filters show them in this order, then any other kind.
 export const KINDS = ['convergence', 'self-baseline', 'update', 'migration', 'deploy', 'adhoc', 'drift', 'single-run'];
-const KIND_FORM = /^[a-z][a-z0-9-]{0,39}$/;
-const OTHER_KINDS = 12;
 export const TREND_ROWS = 8;
 
 // Two rows compare when both name the same kind, targets and viewports, none null (R10.13, R10.25).
@@ -34,15 +32,15 @@ export function runsRows(reports) {
 
 // The filters of R10.25: All, With differences, Incomplete, and one for each kind in the file.
 export function filtersOf(rows) {
-	// One filter for each kind of the file (R10.25). The index is untrusted: a value without the form of a kind gets none
-	// and shows under All.
-	const found = new Set(rows.map((row) => row.kind).filter((kind) => typeof kind === 'string' && KIND_FORM.test(kind)));
-	const kinds = [...KINDS.filter((kind) => found.has(kind)), ...[...found].filter((kind) => !KINDS.includes(kind)).sort().slice(0, OTHER_KINDS)];
+	// Every kind of the file gets its filter (R10.25). The label says "Kind:" before a kind that this viewer does not
+	// know, because the index is untrusted and its text can equal the name of another filter.
+	const found = new Set(rows.map((row) => row.kind).filter((kind) => typeof kind === 'string'));
+	const kinds = [...KINDS.filter((kind) => found.has(kind)), ...[...found].filter((kind) => !KINDS.includes(kind)).sort()];
 	return [
 		{ id: 'all', label: 'All' },
 		{ id: 'differences', label: 'With differences' },
 		{ id: 'incomplete', label: 'Incomplete' },
-		...kinds.map((kind) => ({ id: `kind:${kind}`, label: kind })),
+		...kinds.map((kind) => ({ id: `kind:${kind}`, label: KINDS.includes(kind) ? kind : `Kind: ${kind.trim() || 'empty'}` })),
 	];
 }
 

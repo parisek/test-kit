@@ -366,6 +366,19 @@ describe('sources and states (R10.23, R10.27)', () => {
 			wrapper.unmount();
 		}
 	});
+	it('opens the evidence of the finding that a 1.x link of Findings names (R10.26, R10.50)', async () => {
+		const finding = V4.findings.at(-1);
+		serve({ 'index.json': INDEX, 'reports/rep2/report.json': V4 });
+		const direct = await open(`#r-rep2/evidence////${encodeURIComponent(finding.id)}`);
+		await flushPromises();
+		const text = direct.find('main').text();
+		direct.unmount();
+		const wrapper = await open(`#r-rep2/findings////${encodeURIComponent(finding.id)}`);
+		await flushPromises();
+		expect(wrapper.find('[data-screen=evidence]').exists()).toBe(true);
+		expect(wrapper.find('main').text()).toBe(text);
+		wrapper.unmount();
+	});
 	it('reads a report whose id is the name of an object property (R10.13, R10.26)', async () => {
 		const row = { ...INDEX.reports[0], id: 'constructor', path: 'reports/constructor/report.json' };
 		for (const hash of ['#r-constructor', '#r-constructor/evidence', '#r-constructor/exceptions']) {
@@ -1146,6 +1159,12 @@ describe('running run (R10.24, R10.27)', () => {
 		expect(row.find('a').attributes('href')).toBe('#run/run9');
 		expect(row.text()).toContain('5 of 8 cells done');
 		expect(row.find('[data-running-estimate]').text()).toBe('estimate not ready yet');
+		wrapper.unmount();
+	});
+	it('names the basis of the estimate in the running row (PRODUCT.md)', async () => {
+		serve({ 'index.json': index, 'runs/run9/progress.json': progress({ estimate: { remainingMs: 60000, basis: 'this-run' } }) });
+		const wrapper = await open('#runs');
+		expect(wrapper.find('[data-running-estimate]').text()).toMatch(/^about 1 min 0 s left, done around .+ \(estimate from the cells of this run\)$/);
 		wrapper.unmount();
 	});
 	it('shows the progress block with the estimate not ready yet', async () => {
