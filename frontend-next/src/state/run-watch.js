@@ -1,7 +1,7 @@
 // Follows running runs (R10.24): reads each progress file again while its state is running or stalled, and waits for
 // the report of a run of `after`. Timers, the clock and the reads are parameters, so the order is testable. Every
 // state change goes through `dispatch` (R10.7).
-import { pollDelay, progressPath, reportNamesOther, reportNamesRun, reportWaitDelay, reportsSince, writesReport } from './progress.js';
+import { pollDelay, progressPath, readProgress, reportNamesOther, reportNamesRun, reportWaitDelay, reportsSince, writesReport } from './progress.js';
 import { validId } from './route.js';
 
 /**
@@ -39,6 +39,24 @@ export function createRunWatch({ state, dispatch, get, readReport, reloadIndex, 
 		if (delay !== null) schedule(watch, () => readOnce(id), delay);
 		else if ((view === 'complete' || view === 'partial') && writesReport(entry.progress)) waitForReport(id);
 	}
+	// R10.24: a comparison that fails writes `failed` after the capture ended, so the wait reads the file again too. Only a
+	// valid file with that state ends the wait. A failed read, or a file that is missing or invalid, changes nothing: the
+	// report can still come. It is also true when the page is hidden or a newer read took over: those start the wait again
+	// themselves.
+	async function comparisonFailed(id) {
+		const watch = runs.get(id);
+		if (!watch || !visible()) return true;
+		const { token } = watch;
+		let text = null;
+		try {
+			const response = await get(progressPath(id));
+			if (response.status >= 200 && response.status < 300) text = response.text;
+		} catch { /* The wait goes on. */ }
+		if (runs.get(id) !== watch || token !== watch.token) return true;
+		if (readProgress(text, id, now())?.view !== 'failed') return false;
+		dispatch('progress', { runId: id, text, now: now() });
+		return true;
+	}
 	// `again` checks although a report was found, which stays until another one is found: 'newer' reads only the reports
 	// newer than the found one, 'all' reads the found one too.
 	async function waitForReport(id, again = null) {
@@ -75,9 +93,7 @@ export function createRunWatch({ state, dispatch, get, readReport, reloadIndex, 
 		schedule(watch, async () => {
 			if (runs.get(id) !== watch) return;
 			await reloadIndex();
-			// R10.24: a comparison that fails writes `failed` after the capture ended, so the file is read again too. A run that
-			// still says ended goes on waiting.
-			await readOnce(id);
+			if (!(await comparisonFailed(id))) await waitForReport(id);
 		}, delay);
 	}
 
