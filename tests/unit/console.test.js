@@ -86,6 +86,11 @@ test('the console log keeps error and warning messages, page errors and failed r
   recordRequestFailed(thrown, { url: 'http://[::1]:8080/private?token=secret', errorText: 'net::ERR_CONNECTION_REFUSED' });
   assert.deepEqual(consoleRecord(thrown).items.map(item => [item.text, item.source]), [
     ['Load failed for https://third.example-site.net', 'http://127.0.0.1:9'], ['no frame', null], ['net::ERR_CONNECTION_REFUSED http://[::1]:8080', 'http://[::1]:8080']]);
+  // #676: a message of blank lines costs linear time. The quadratic search took over a minute for this size.
+  const blank = createConsoleLog(), started = performance.now();
+  recordPageError(blank, { message: 'x', stack: `Error: ${'\n '.repeat(200_000)}x\n\tat http://127.0.0.1:9/:1:1` });
+  assert.ok(performance.now() - started < 5000);
+  assert.equal(consoleRecord(blank).items[0].source, 'http://127.0.0.1:9');
   const long = createConsoleLog();
   recordConsoleMessage(long, { type: 'error', text: 'x'.repeat(900), url: null });
   assert.equal(consoleRecord(long).items[0].text.length, 500);

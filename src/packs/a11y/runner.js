@@ -9,6 +9,7 @@
 // - After a timeout, axe may still run on the page. Do not reuse that page. A second run on it returns `failed`.
 // - With CDP (Chromium) axe runs in an isolated world, so page script cannot replace `window.axe` there. Without CDP the top document runs in the main world and a hostile page can fake a result.
 //   In both cases a hostile page can still change the DOM that axe reads. Run it on pages you control.
+import { errorText } from '../../report/safe.js';
 import { createRequire } from 'node:module';
 import { readFile } from 'node:fs/promises';
 import { reduceAxeResults, mergeFrameResult, gapArtifact } from './axe.js';
@@ -161,7 +162,7 @@ export async function runAxe(page, options) {
     run.catch(() => {}); // a late failure after a timeout is not an unhandled rejection
     return await Promise.race([run, new Promise((_, reject) => { timer = setTimeout(() => { timedOut = true; reject(new Error(`axe did not finish in ${timeoutMs} ms. Do not reuse this page.`)); }, timeoutMs); })]);
   } catch (error) {
-    return gapArtifact('failed', error?.message ?? error);
+    return gapArtifact('failed', errorText(error));
   } finally {
     clearTimeout(timer);
   }

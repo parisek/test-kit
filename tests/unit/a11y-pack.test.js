@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs';
 import { resolveChecks, runChecks } from '../../src/packs/index.js';
 import { safeUrl } from '../../src/packs/a11y/axe.js';
 import { a11yPack, reduceAxeResults, gapArtifact, axeFindings, IMPACT_SEVERITY, LIMITS } from '../../src/packs/a11y/index.js';
+import { runAxe } from '../../src/packs/a11y/runner.js';
 
 const raw = () => JSON.parse(readFileSync(new URL('../fixtures/a11y/axe-result.json', import.meta.url), 'utf8'));
 const plan = () => resolveChecks({ available: [a11yPack], packs: ['a11y'] });
@@ -211,4 +212,14 @@ test('the pure module does not import axe-core or a browser', () => {
     assert.doesNotMatch(source, /from 'axe-core|from '@playwright|from 'playwright|require\(/);
   }
   assert.equal(typeof axeFindings, 'function');
+});
+
+test('a failed run stores no local path and never throws (#677)', async () => {
+  const lost = Object.assign(new Error("ENOENT: no such file, open '/lost/a.js'"), { code: 'ENOENT', syscall: 'open' });
+  const page = { evaluate: async () => { throw lost; } };
+  const failed = await runAxe(page, { axePath: import.meta.filename });
+  assert.deepEqual([failed.status, failed.reason], ['failed', 'A system error (ENOENT).']);
+  const hostile = Object.defineProperty({}, 'violations', { enumerable: true, get() { throw Object.defineProperty({}, 'message', { get() { throw new Error('trap'); } }); } });
+  assert.equal(reduceAxeResults(hostile).status, 'failed');
+  assert.equal(reduceAxeResults(Object.defineProperty({ ...raw() }, 'testEngine', { get() { throw lost; } })).reason, 'A system error (ENOENT).');
 });

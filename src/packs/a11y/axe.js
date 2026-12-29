@@ -1,5 +1,6 @@
 // Pure. No DOM, no file system, no axe-core import (R4.4).
 // It turns an axe-core result into a stored `a11y` artifact, and the artifact into findings.
+import { errorText } from '../../report/safe.js';
 import { CONTRAST_RULE, contrastNode, contrastRan, contrastFacts, fitContrast } from './contrast.js';
 // Axe impact maps to severity: minor is info, moderate is warning, serious and critical are error (R7.2).
 export const IMPACT_SEVERITY = Object.freeze({ minor: 'info', moderate: 'warning', serious: 'error', critical: 'error' });
@@ -191,7 +192,7 @@ export function reduceAxeResults(raw, frames) {
     // R6.47: the key never fails the artifact. Its nodes leave from the end until the sidecar fits its bound.
     return fitContrast(artifact);
   } catch (error) {
-    return gapArtifact('failed', error?.message ?? error);
+    return gapArtifact('failed', errorText(error));
   }
 }
 

@@ -146,3 +146,16 @@ test('the feedback summary uses the contract name and the same catalog key', asy
 		assert.equal(item.checkId, 'behavior.menu');
 	} finally { await rm(root, { recursive: true }); }
 });
+
+test('a contract that throws a value with throwing getters gives a failed step, and the next step runs (R6.78)', async () => {
+	const dir = await fresh();
+	const trap = (...keys) => Object.defineProperties({ message: 'Menu does not open.' }, Object.fromEntries(keys.map(key => [key, { get() { throw new Error('trap'); } }])));
+	const values = [trap('code', 'syscall'), trap('message', 'code', 'toString')];
+	try {
+		const result = await run(dir, [{ ...menu, run: async (_page, instance) => { throw values[instance - 1]; } }]);
+		assert.deepEqual(result.steps.map(step => [step.id, step.state, step.error, step.failure?.cause]), [
+			['menu-detect', 'complete', undefined, undefined], ['menu-1', 'failed', 'Menu does not open.', 'other'],
+			['menu-2', 'failed', 'The thrown value has no text.', 'other'], ['menu-scoping', 'complete', undefined, undefined],
+		]);
+	} finally { await rm(dir, { recursive: true }); }
+});

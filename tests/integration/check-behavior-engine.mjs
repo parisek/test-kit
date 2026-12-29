@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
-import { mkdtemp, rm, stat } from 'node:fs/promises';
+import { mkdir, mkdtemp, rm, stat } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { chromium } from '@playwright/test';
@@ -36,6 +36,15 @@ try {
   assert.equal(compareBehavior(...results).steps[1].state, 'failed');
   // R6.40: the comparison ignores `ms`, so two equal steps stay `same`.
   assert.equal(compareBehavior({ ...results[0], steps: results[0].steps.map(step => ({ ...step, ms: step.ms + 999 })) }, results[0]).steps[0].state, 'same');
+  // #677: a step screenshot and a trace that cannot be written give an error without an absolute path.
+  const lostContext = await browser.newContext(), lostPage = await lostContext.newPage();
+  await lostPage.goto(origin);
+  for (const name of ['disclosure-detect.png', 'disclosure-1.png', 'trace.zip']) await mkdir(join(directory, 'lost', name), { recursive: true });
+  const lost = await runBehavior({ page: lostPage, contracts: [contract], projectName: 'desktop-1280', artifactDir: join(directory, 'lost'), relativeDir: 'behavior/lost', trace: true });
+  assert.equal(lost.traceError, 'A system error (EISDIR).');
+  assert.ok(lost.steps[1].evidence.screenshotError);
+  assert.equal(JSON.stringify(lost).includes(directory), false);
+  await lostContext.close();
   const timedContext = await browser.newContext();
   const timedPage = await timedContext.newPage();
   await timedPage.goto(origin);

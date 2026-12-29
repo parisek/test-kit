@@ -49,6 +49,11 @@ test('compareRuns names the run that lacks a renamed target (R8.19, #412)', { sk
     assert.equal(cell('blog').diagnostic, `Target blog at desktop is not in run A (${A.id}). Capture that side again.`);
     assert.equal(cell('home').diagnostic, undefined);
     assert.equal(cell('news').state, 'missing');
+    // #677: the text of a file system error names no absolute path.
+    await rm(join(dir, 'runs', A.id, 'screenshots/home/desktop.png'));
+    const lost = (await compareRuns({ runsRoot: join(dir, 'runs'), runA: A.id, runB: B.id, outputDir: join(dir, 'report-lost') })).report;
+    assert.equal(lost.entries.find((entry) => entry.id === 'home').viewports[0].diagnostic, 'A system error (ENOENT).');
+    assert.equal(JSON.stringify(lost).includes(dir), false);
     // A pair without the screenshot artifact gets the same diagnostic.
     await fake('2026-11-17T11-00-00-000Z-1-cccccc1', ['home', 'news'], ['status']);
     await fake('2026-11-17T11-00-00-000Z-1-dddddd1', ['home', 'blog'], ['status']);

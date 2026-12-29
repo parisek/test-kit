@@ -5,6 +5,7 @@ import { createRequire } from 'node:module';
 import { performanceSettings, performanceProvenance, performanceConsent, machineLoad, summarizeSamples, extractMetrics } from './model.js';
 import { reachableLocalAddress, localCertificateSpki, startRefusingProxy } from './network.js';
 import { hostResolverRules, proxyBypassList, blockedUrlPatterns, requestEvidence, mergeBlocked, finalOriginProblem } from './isolation.js';
+import { errorText } from '../report/safe.js';
 export * from './model.js';
 
 const require = createRequire(import.meta.url);
@@ -121,7 +122,7 @@ export async function runPerformance({ targets, runDir, settings: options = {}, 
       } catch (error) {
         results.push({ targetId: target.id, artifact: { kind: 'lighthouse', state: 'failed',
           ...performanceProvenance(settings, version, browserVersion ?? 'unknown'), settings, reports: paths,
-          error: { code: 'PERFORMANCE_FAILED', message: error.message } } });
+          error: { code: 'PERFORMANCE_FAILED', message: errorText(error) } } });
         stopped = network.remote;
       }
     }

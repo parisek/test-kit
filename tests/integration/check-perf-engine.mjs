@@ -203,6 +203,11 @@ peer.createDataChannel('probe'); await peer.setLocalDescription(await peer.creat
       targets: [{ id: 'example-site', url: `http://127.0.0.1:${relay.address().port}/` }] });
     assert.equal(relayed.results[0].artifact.state, 'captured', JSON.stringify(relayed.results[0].artifact.error));
     assert.equal(turnConnections, 0, 'No TURN connection leaves a speed run.');
+    // #677: a report that cannot be written gives the code, not the absolute path.
+    await writeFile(join(root, 'not-a-folder'), '');
+    const lost = await runPerformance({ chromePath, allowHighLoad: true, runDir: join(root, 'not-a-folder'),
+      targets: [{ id: 'example-site', url: `http://127.0.0.1:${relay.address().port}/` }] });
+    assert.match(lost.results[0].artifact.error.message, /^A system error \([A-Z]+\)\.$/);
   } finally {
     relay.closeAllConnections(); await new Promise(resolve => relay.close(resolve));
     await new Promise(resolve => turn.close(resolve));
