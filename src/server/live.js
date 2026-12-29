@@ -37,6 +37,8 @@ function handler({ side, sideOrigin, viewerOrigin, state, limits }) {
     const done = () => clearTimeout(timer);
     res.on('close', () => { done(); upstream.destroy(); });
     upstream.on('error', (error) => { done(); plain(res, 502, String(error.code ?? 'UPSTREAM_ERROR')); });
+    // A side that switches the protocol gives no page and no body.
+    upstream.on('upgrade', (incoming, socket) => { done(); socket.destroy(); plain(res, 502, 'INVALID_STATUS'); });
     upstream.on('response', (incoming) => {
       // `writeHead` throws on a status outside this range, and a throw here ends the process (#678).
       if (incoming.statusCode < 200 || incoming.statusCode > 999) { done(); incoming.destroy(); plain(res, 502, 'INVALID_STATUS'); return; }

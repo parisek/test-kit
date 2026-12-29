@@ -1,4 +1,5 @@
 // Pure. Runs a plan over one stored artifact. It fails closed (R8.7, R4.4).
+import { errorText } from '../report/safe.js';
 import { isResolvedPlan } from './layers.js';
 import { snapshotInput, deepFreeze } from './snapshot.js';
 const OPEN_STATES = ['incomplete', 'unknown'];
@@ -17,7 +18,7 @@ const inScope = (scope, facts) => Object.entries(scope).every(([key, values]) =>
 const state = (state, entry, diagnostic) => ({ state, layer: entry.layer, packId: entry.packId, ...(diagnostic ? { diagnostic } : {}) });
 const isPlain = value => value !== null && typeof value === 'object' && [Object.prototype, null].includes(Object.getPrototypeOf(value));
 const describe = error => {
-  try { return String(error?.message ?? error).slice(0, 200); } catch { return 'The check threw a value that cannot be read.'; }
+  try { return errorText(error).slice(0, 200); } catch { return 'The check threw a value that cannot be read.'; }
 };
 const str = (value, max) => typeof value === 'string' && value.trim() !== '' && value.length <= max;
 

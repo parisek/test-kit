@@ -5,10 +5,13 @@ export function relativePath(value) {
 	return value;
 }
 
-// The text of an error for a stored record. A message of the system names an absolute local path, so only its code stays (#677).
+// The text of an error for a stored record. A message of the system or of a failed child process names an absolute local
+// path, so only its code stays (#677). Playwright gives a system error a `code` and no `syscall`.
 export function errorText(error) {
-	if (typeof error?.syscall !== 'string') return String(error?.message ?? error);
-	return `A file system or process error (${/^[A-Z][A-Z0-9_]{0,63}$/.test(error.code) ? error.code : 'UNKNOWN'}).`;
+	const code = typeof error?.code === 'string' && /^E[A-Z0-9]{2,30}$/.test(error.code) ? error.code : null;
+	if (typeof error?.syscall === 'string' || code) return `A file system or process error (${code ?? 'UNKNOWN'}).`;
+	const message = String(error?.message ?? error);
+	return /^(?:Command failed|spawn(?:Sync)? )/.test(message) ? 'A child process failed.' : message;
 }
 
 export function sameOriginUrl(value, base) {

@@ -1,6 +1,7 @@
 // Runs the selected page packs on the page that capture already has open (R13.51).
 // It adds no navigation and no request. The a11y runner injects axe with `page.evaluate` (R4.2, R3.5).
 // A bad run gives a stored artifact with status `missing` or `failed`. It never throws for a pack (R8.7).
+import { errorText } from '../report/safe.js';
 import { mkdir, writeFile, unlink } from 'node:fs/promises';
 import { join, dirname } from 'node:path';
 
@@ -35,7 +36,7 @@ export async function runPagePacks({ page, ids, runDir, targetId, viewportId, ti
         : { ...index, state: 'failed', error: { code: value.status === 'missing' ? 'PACK_MISSING' : 'PACK_FAILED', message: String(value.reason ?? 'The pack did not complete.').slice(0, 300) } };
     } catch (error) {
       if (file) await unlink(file).catch(() => {});
-      artifacts[id] = { ...index, state: 'failed', error: { code: 'PACK_FAILED', message: String(error?.message ?? error).slice(0, 300) } };
+      artifacts[id] = { ...index, state: 'failed', error: { code: 'PACK_FAILED', message: errorText(error).slice(0, 300) } };
     }
   }
   return artifacts;

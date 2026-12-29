@@ -34,9 +34,12 @@ test('history snapshot has relative feedback links and escaped partial-run metad
 
 test('a malformed record does not hide the other runs (#679)', async t => {
   const options = await fixture(t);
+  const bad = { toString: 1, valueOf: 1 };
   await mkdir(join(options.local, 'runs/run-b'));
-  await writeFile(join(options.local, 'runs/run-b/run.json'), JSON.stringify({ label: { toString: 1, valueOf: 1 }, state: 'partial', at: { toString: 1 } }));
+  await writeFile(join(options.local, 'runs/run-b/run.json'), JSON.stringify({ label: bad, state: 'partial', at: bad, settings: { targets: [{ id: bad }, { id: 'home' }], artifacts: [bad, 'html'] } }));
+  await writeFile(join(options.local, 'runs/run-b/feedback.json'), JSON.stringify({ state: bad, findings: [{ message: bad, targetId: bad }, { message: 'Second' }] }));
   await exportHistory(options);
+  assert.ok((await readFile(join(options.outputDir, 'runs/run-b/index.html'), 'utf8')).includes('Second'));
   assert.ok((await readFile(join(options.outputDir, 'index.html'), 'utf8')).includes('&lt;unsafe&gt;'));
 });
 

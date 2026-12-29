@@ -1,5 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { createRequire } from 'node:module';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { planPerfCommand } from '../../src/perf/plan.js';
 const config = { sides: { local: { origin: 'http://localhost:8080' }, other: { origin: 'https://localhost:8443' } },
   targets: [{ id: 'home', kind: 'page', path: '/', paths: { local: '/local-home' } }, { id: 'button', kind: 'component', path: '/' }],
@@ -52,4 +56,18 @@ test('performance fails for a target with a null path on its side (R5.19, #414)'
   const skipped = { ...config, targets: [{ id: 'home', kind: 'page', path: '/', paths: { other: null } }] };
   assert.throws(() => planPerfCommand(skipped, { side: 'other', targetIds: ['home'] }), /does not run on side other/);
   assert.equal(planPerfCommand(skipped, { side: 'local', targetIds: ['home'] }).urls[0].url, 'http://localhost:8080/');
+});
+
+const peer = (() => { try { createRequire(import.meta.url).resolve('lighthouse/package.json'); return true; } catch { return false; } })();
+test('a performance command that fails on a file stores no absolute path (#677)', { skip: !peer && 'lighthouse is not installed' }, async () => {
+  const { runPerfCommand } = await import('../../src/cli/perf.js');
+  const dir = await mkdtemp(join(tmpdir(), 'test-kit-perf-'));
+  try {
+    await writeFile(join(dir, 'test-kit.config.json'), JSON.stringify({ schemaVersion: 1, sides: { live: { origin: 'https://example.com', remote: true, userAgent: 'example-agent/1.0' } },
+      targets: [{ id: 'home', kind: 'page', path: '/' }], viewports: [{ id: 'desktop', width: 1280, height: 900 }], runsRoot: 'runs' }));
+    const fail = async () => { await readFile(join(dir, 'lost.json')); };
+    const { output } = await runPerfCommand({ configPath: join(dir, 'test-kit.config.json'), side: 'live', targetIds: ['home'], consent: true }, { runPerformance: fail });
+    assert.equal(output.error.message, 'A file system or process error (ENOENT).');
+    assert.equal((await readFile(output.manifestPath, 'utf8')).includes(dir), false);
+  } finally { await rm(dir, { recursive: true, force: true }); }
 });

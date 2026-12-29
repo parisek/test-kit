@@ -1,6 +1,7 @@
 // One 1.9 capture artifact of one cell in a pair report (section 6, "New layers"). It reads the two stored files,
 // writes the difference sidecar and returns the index at viewport scope, with `a`, `b`, `diff` and `scope.checks`, and
 // the findings of the selected checks (layer `package`), as the `content` artifact does (R9.10).
+import { errorText } from '../report/safe.js';
 import { createHash } from 'node:crypto';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { join, dirname } from 'node:path';
@@ -47,7 +48,7 @@ export async function compareLayerArtifact({ kind, a, b, ac, bc, runsRoot, outpu
   for (const [index, run, side] of [[indexes[0], a, 'a'], [indexes[1], b, 'b']]) {
     let read;
     try { read = await readLayerFile({ kind, run, index, targetId, viewportId, runsRoot }); }
-    catch (error) { return fail('failed', error.message); }
+    catch (error) { return fail('failed', errorText(error)); }
     const src = `runs/${run.id}/${index.path}`;
     await mkdir(dirname(join(output, src)), { recursive: true }); await writeFile(join(output, src), read.bytes);
     artifact[side] = { kind, src, tool: index.tool, version: index.version, settingsHash: index.settingsHash, browserVersion: index.browserVersion, bytes: read.bytes.length };

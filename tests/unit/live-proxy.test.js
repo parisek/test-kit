@@ -280,12 +280,14 @@ test('a bodiless HTML response gets no script and does not spend the storage cle
 });
 
 test('a side with an invalid status code gives 502, and the proxy goes on (#678)', async () => {
-  const side = createNetServer((socket) => { socket.on('error', () => {}); socket.once('data', (data) => socket.end(`HTTP/1.1 ${String(data).includes('/bad') ? '000' : '200'} X\r\nContent-Type: text/html\r\nContent-Length: 2\r\nConnection: close\r\n\r\nok`)); });
+  const side = createNetServer((socket) => { socket.on('error', () => {}); socket.once('data', (data) => socket.end(`HTTP/1.1 ${String(data).includes('/bad') ? '000' : String(data).includes('/switch') ? '101' : '200'} X\r\n${String(data).includes('/switch') ? 'Upgrade: x\r\nConnection: Upgrade\r\n\r\n' : ''}Content-Type: text/html\r\nContent-Length: 2\r\nConnection: close\r\n\r\nok`)); });
   await new Promise((accept) => side.listen(0, '127.0.0.1', accept));
   const live = await startLiveProxies({ sides: { a: { origin: `http://127.0.0.1:${side.address().port}` } } }, { viewerOrigin: 'http://127.0.0.1:6000' });
   try {
-    const bad = await get(live.origins.a, '/bad');
-    assert.deepEqual([bad.status, bad.body], [502, 'INVALID_STATUS']);
+    for (const path of ['/bad', '/switch']) {
+      const bad = await get(live.origins.a, path);
+      assert.deepEqual([bad.status, bad.body], [502, 'INVALID_STATUS'], path);
+    }
     assert.equal((await get(live.origins.a, '/')).status, 200);
   } finally { await live.close(); side.close(); }
 });

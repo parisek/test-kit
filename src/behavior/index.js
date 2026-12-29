@@ -1,3 +1,4 @@
+import { errorText } from '../report/safe.js';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { resolve, join } from 'node:path';
 import { createHash } from 'node:crypto';
@@ -37,7 +38,7 @@ export async function runBehavior({ page, contracts, enabled, projectName, libra
   const onResponse = response => capture(network, { path: (() => { try { const u = new URL(response.url()); return u.pathname.slice(0, 2000); } catch { return ''; } })(), status: response.status() });
   page.on('console', onConsole); page.on('pageerror', onError); page.on('response', onResponse);
   let timedOut = false, tracing = false, traceError;
-  if (trace) { try { await page.context().tracing.start({ screenshots: true, snapshots: true }); tracing = true; } catch (error) { traceError = text(error.message); } }
+  if (trace) { try { await page.context().tracing.start({ screenshots: true, snapshots: true }); tracing = true; } catch (error) { traceError = text(errorText(error)); } }
   const execute = async (contract, id, title, operation) => {
     const step = { id, title, contract, state: 'complete', result: null, evidence: {} };
     const offsets = [consoleEvents.length, network.length, dataLayer.length];
@@ -49,9 +50,9 @@ export async function runBehavior({ page, contracts, enabled, projectName, libra
     try {
       step.result = bounded(await Promise.race([operation(helper.facts), new Promise((_, reject) => { timer = setTimeout(() => { timedOut = true; reject(new Error('Behavior step timed out.')); }, timeoutMs); })]));
     } catch (error) {
-      step.state = 'failed'; step.error = text(error?.message);
+      step.state = 'failed'; step.error = text(errorText(error));
       // R6.78: the cause comes from the full message, before the 2000-character cut of `error`.
-      step.failure = failureFromError(error?.message, { timedOut });
+      step.failure = failureFromError(errorText(error), { timedOut });
       const target = helper.target();
       if (target) step.failure.target = target;
     }
@@ -60,7 +61,7 @@ export async function runBehavior({ page, contracts, enabled, projectName, libra
     if (!timedOut) try { const layer = await page.evaluate(() => Array.isArray(window.dataLayer) ? window.dataLayer.slice(-100).map(value => { try { const encoded = JSON.stringify(value ?? null); return encoded.length <= 4000 ? JSON.parse(encoded) : { omitted: true }; } catch { return { omitted: true }; } }) : []); dataLayer.splice(0, dataLayer.length, ...layer.map(bounded)); } catch {}
     step.evidence.console = consoleEvents.slice(offsets[0]); step.evidence.network = network.slice(offsets[1]); step.evidence.dataLayer = dataLayer.slice(offsets[2]);
     if (!timedOut) {
-      try { const name = `${id}.png`; await page.screenshot({ path: join(directory, name), timeout: timeoutMs }); step.evidence.screenshot = `${relativeDir}/${name}`; } catch (error) { step.evidence.screenshotError = text(error.message); }
+      try { const name = `${id}.png`; await page.screenshot({ path: join(directory, name), timeout: timeoutMs }); step.evidence.screenshot = `${relativeDir}/${name}`; } catch (error) { step.evidence.screenshotError = text(errorText(error)); }
     }
     step.ms = Math.max(0, Math.round(performance.now() - started));
     steps.push(step);
@@ -80,7 +81,7 @@ export async function runBehavior({ page, contracts, enabled, projectName, libra
     }
   } finally {
     page.off('console', onConsole); page.off('pageerror', onError); page.off('response', onResponse);
-    if (tracing && !timedOut) { try { await page.context().tracing.stop({ path: join(directory, 'trace.zip') }); } catch (error) { traceError = text(error.message); tracing = false; } }
+    if (tracing && !timedOut) { try { await page.context().tracing.stop({ path: join(directory, 'trace.zip') }); } catch (error) { traceError = text(errorText(error)); tracing = false; } }
   }
   const result = { tool: 'test-kit-behavior', version: BEHAVIOR_VERSION, settingsHash, settings, state: steps.some(step => step.state === 'failed' || step.state === 'incompatible') ? 'failed' : steps.some(step => step.state === 'complete' && !step.id.endsWith('-detect')) ? 'complete' : 'missing', steps };
   if (enabled?.length === 0) result.reason = 'No behavior contracts are enabled.';
