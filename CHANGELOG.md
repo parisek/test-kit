@@ -6,7 +6,7 @@ Versions follow semver. Each release uses an immutable git tag.
 
 ### Fixed
 
-- The ESLint rule `portadesign/no-deprecated-dependency` also reports a file inside a retired package (`tippy.js/dist/tippy.css`), a dynamic `import()` and `export ... from`. The longest entry of the list wins. A project that has such an import gets a new error (R13.40). An entry of a project's own `deprecated` list now matches the package and every file in it, not only the exact name. Migration: replace the import, or disable the rule for that line with the reason.
+- The ESLint rule `portadesign/no-deprecated-dependency` also reports a file inside a retired package (`tippy.js/dist/tippy.css`), a dynamic `import()` and `export ... from`. The longest entry of the list wins. A project that has such an import gets a new error (R13.40). An entry of a project's own `deprecated` list now matches its path and every path below it, not only the exact name. Migration: replace the import, or disable the rule for that line with the reason.
 
 ## [2.0.1] - 2026-12-29
 
