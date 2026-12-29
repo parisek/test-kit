@@ -4,6 +4,10 @@ Versions follow semver. Each release uses an immutable git tag.
 
 ## [Unreleased]
 
+### Fixed
+
+- The ESLint rule `portadesign/no-deprecated-dependency` also reports a file inside a retired package (`tippy.js/dist/tippy.css`), a dynamic `import()` and `export ... from`. The longest entry of the list wins. A project that has such an import gets a new error (R13.40). Migration: replace the import, or disable the rule for that line with the reason.
+
 ## [2.0.1] - 2026-12-29
 
 One fix of the capture. No new option, no change of a default, no change of the report schema. The capture engine version stays 1, so a baseline of a page with `sizes="auto"` can differ once when `settle.lazyImages` is on. Run `before` again for it.
@@ -118,7 +122,6 @@ First release candidate for 2.0.0. It is not a stable release. `package.json` sa
 
 ### Fixed
 
-- The ESLint rule `portadesign/no-deprecated-dependency` also reports a file inside a retired package (`tippy.js/dist/tippy.css`), a dynamic `import()` and `export ... from`. The longest entry of the list wins. A project that has such an import gets a new error (R13.40). Migration: replace the import, or disable the rule for that line with the reason.
 - Security audit of the release: an export and a publish directory no longer hold a Playwright trace, which can hold session cookies (R6.3, #675). The viewer of an export shows no command for a trace. A page error with many blank lines no longer blocks a capture with the `console` artifact (R6.65, #676). A system error or a module loader error with a code gives its code in a record, not its message with a local path (#677). The Live proxy answers 502 to a status code outside 200 to 999 and to a protocol switch (R10.18, #678). One malformed record no longer hides the history page (#679).
 - Home thumbnail (R10.13, #563): `preview.focus` is the centre of the topmost region with at least 10 % of the changed pixels of the largest region. Content that is inserted in a tall page shifts the rest down, and the thumbnail no longer shows that rest. The cards of the 2.0 viewer use the same point.
 - Allowlist file (R9.12, #552): the reader refuses a symbolic link, a FIFO, a device and a directory before any read, as the decisions and standing files do. A FIFO at the allowlist path no longer hangs `diff`, `after` or `record-allowed`.
