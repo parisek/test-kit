@@ -4,6 +4,12 @@ Versions follow semver. Each release uses an immutable git tag.
 
 ## [Unreleased]
 
+## [2.0.1] - 2026-12-29
+
+One fix of the capture. No new option, no change of a default, no change of the report schema. The capture engine version stays 1, so a baseline of a page with `sizes="auto"` can differ once when `settle.lazyImages` is on. Run `before` again for it.
+
+**Security:** the two low findings of 2.0.0 stay open (#680, #681).
+
 ### Fixed
 
 - `settle.lazyImages` keeps the loaded file of an image with `sizes="auto"` (R5.9, #694). The sweep makes a lazy image eager, and `auto` does not work on an eager image, so the full-page screenshot requested another file and could show the image blank. The sweep now writes the rendered width after `auto` first. A baseline of such a page can differ once: run `before` again for it.
