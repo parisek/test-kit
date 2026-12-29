@@ -11,7 +11,20 @@ import { compareRuns } from '../../src/compare/runs.js';
 // Slice 4 of #49 (R5.9): lazy-image settlement gives the same result for a full-page, a viewport-only (overlay), an element and a clip capture.
 // A script sets the image source only when the image scrolls into view (a common lazy loader). Unloaded, it shows red. Loaded, it shows blue.
 // A screenshot alone does not scroll, so only the settlement sweep loads it.
+// #694: `sizes="auto"` ends when the sweep makes the image eager. The 400w file is blue. The larger file is red and slow, and no capture may ask for it.
+const autoImage = attributes => `<img loading="lazy" width="400" height="200" alt="" ${attributes}>`;
+const autoSet = 'srcset="/400.svg 400w, /1600.svg 1600w" sizes="auto, 100vw"';
+const requested = [];
 const site = createServer((request, response) => {
+  const file = /^\/(400|1600)\.svg$/.exec(request.url);
+  if (file) {
+    requested.push(file[1]);
+    response.setHeader('Content-Type', 'image/svg+xml');
+    const body = `<svg xmlns="http://www.w3.org/2000/svg" width="${file[1]}" height="${file[1] / 2}"><rect width="100%" height="100%" fill="${file[1] === '400' ? 'blue' : 'red'}"/></svg>`;
+    if (file[1] === '400') response.end(body); else setTimeout(() => response.end(body), 500);
+    return;
+  }
+  if (request.url === '/auto') { response.setHeader('Content-Type', 'text/html'); response.end(`<!doctype html><title>Example site</title><style>body{margin:0;padding-top:4000px;height:1000px}img{display:block;width:400px;height:200px}</style>${autoImage(`src="/400.svg" ${autoSet}`)}<picture><source ${autoSet}>${autoImage('src="/400.svg" sizes="auto"')}</picture>`); return; }
   if (request.url === '/image.svg') {
     response.setHeader('Content-Type', 'image/svg+xml');
     response.end('<svg xmlns="http://www.w3.org/2000/svg" width="40" height="40"><rect width="40" height="40" fill="blue"/></svg>');
@@ -71,6 +84,13 @@ try {
   await writeFile(configPath, JSON.stringify(viewportConfig(false)));
   const viewportOff = await capture({ configPath, side: 'local' });
   assert.deepEqual(await colorAt(viewportOff.run, 'overlay', 20, 120), [255, 0, 0], 'Without settlement the viewport-only loader never runs.');
+  // #694: the sweep keeps the file that `sizes="auto"` selected, on an image and on a source of a picture.
+  await writeFile(configPath, JSON.stringify({ ...config(true), viewports: [{ id: 'wide', width: 1200, height: 800 }], targets: [{ id: 'auto', kind: 'page', path: '/auto', settle: { lazyImages: true } }] }));
+  const auto = await capture({ configPath, side: 'local' });
+  assert.equal(auto.run.state, 'complete');
+  assert.deepEqual([...new Set(requested)], ['400'], 'The capture requests only the file of the rendered width.');
+  assert.deepEqual(await colorAt(auto.run, 'auto', 200, 4100), [0, 0, 255], 'The image shows its loaded file.');
+  assert.deepEqual(await colorAt(auto.run, 'auto', 200, 4300), [0, 0, 255], 'The picture shows its loaded file.');
   console.log('Lazy-image settlement: full-page, element, clip and viewport-only captures show the loaded image and record the recipe.');
 } finally {
   site.close(); await rm(directory, { recursive: true, force: true });

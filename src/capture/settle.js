@@ -74,7 +74,15 @@ export async function settlePage({ page, recipe, active = () => true, progress =
       }
       const images = [...document.images].filter(image => image.getClientRects().length > 0);
       if (images.length > 1000) throw new Error('Lazy-image page exceeds the image limit.');
-      for (const image of images) if (image.loading === 'lazy') image.loading = 'eager';
+      // `auto` in `sizes` works only on a lazy image. An eager one falls through to the next size, and the screenshot then
+      // requests another file and can catch the image blank (#694). `width` is the rendered content width that `auto` stood for.
+      // The sources come first: `auto` on a source ends as soon as the image itself has no `auto`.
+      const fixAutoSizes = image => {
+        const picture = image.parentElement?.localName === 'picture' ? image.parentElement : null;
+        const sources = picture ? [...picture.children].filter(child => child.localName === 'source') : [];
+        if (image.width > 0) for (const element of [...sources, image]) if (/^\s*auto\s*(,|$)/i.test(element.sizes)) element.sizes = `${image.width}px`;
+      };
+      for (const image of images) if (image.loading === 'lazy') { fixAutoSizes(image); image.loading = 'eager'; }
       await Promise.all(images.map(image => new Promise(resolve => {
         if (image.complete) { resolve(); return; }
         const complete = () => { clearTimeout(timer); image.removeEventListener('load', complete); image.removeEventListener('error', complete); resolve(); };
