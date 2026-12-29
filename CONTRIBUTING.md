@@ -16,7 +16,7 @@ npx playwright install chromium
 npm run demo -- --port 4183
 ```
 
-The demo captures five anonymous local pages at two widths and opens the report. It has an unexplained change, a small size change, an accepted price change, an unchanged page and an HTTP 503. Its data stays in `.test-kit/demo/`. `npm run demo:perf` makes real local Lighthouse measurements. The pictures of the README come from this demo.
+The demo captures five anonymous local targets (three pages and two components) at two widths and opens the report. It has an unexplained change, a small size change, an accepted price change, an unchanged page and an HTTP 503. Its data stays in `.test-kit/demo/`. `npm run demo:perf` makes real local Lighthouse measurements. The pictures of the README come from this demo.
 
 ## Work on the viewer
 

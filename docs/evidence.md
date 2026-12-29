@@ -71,6 +71,8 @@ test-kit query report/report.json --artifact site-files
 test-kit query report/report.json --layer health
 ```
 
+`consent` on a local side needs `"thirdParty": "drop"`. Without it the configuration fails. Set the key on both sides of a pair, also on a remote side (R6.60).
+
 A run that selects `consent` or `interaction` must not select `behavior`, because each of them changes the page.
 
 ## Layout records
@@ -117,7 +119,7 @@ to open them. Scoped queries accept `--artifact behavior --max-lines 10`.
 
 The package needs Node 22.19 or newer. Lighthouse 13.6 needs the same version
 and the optional `lighthouse` peer. The development dependency
-is pinned to 13.6.0. Measurement accepts page targets on a local or a remote
+is pinned to 13.7.0. Measurement accepts page targets on a local or a remote
 side, over HTTP or HTTPS. Component targets fail explicitly.
 
 Speed isolates its requests with host rules (R6.16). Chrome resolves only the

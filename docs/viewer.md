@@ -44,7 +44,7 @@ Tests, Component and Page show the last finished run. They read the newest 10 re
 
 ## Live
 
-`serve REPORT --live` starts one local proxy for each local side. Read the known risks in [Live proxy](usage.md#live-proxy) first. Two effects are normal:
+`serve REPORT --live` starts one local proxy for each local side. Read the known risks in [Live proxy](usage.md#live-proxy) first. The trial of `2.0.0-rc.1` on one local site showed two effects:
 
-- The browser console can show two `postMessage` warnings on each load, because the viewer asks a frame for its scroll position before the page in it is ready.
+- The browser console showed two `postMessage` warnings on each load. The frames and the scroll worked. The cause is not known, and the example site of this repository does not show the warnings.
 - With synchronous scroll, the two pages can stand at different places until their images load. The viewer sends the position as a share of the page height, and the height grows with each image.

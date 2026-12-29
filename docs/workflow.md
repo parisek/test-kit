@@ -89,7 +89,7 @@ links point to the safe text copies. The source evidence stays unchanged.
 The workflow commands `run`, `before`, `after`, `report` and project `perf` refresh a static viewer at the store root. So do `capture`, `import` and plain `perf`, when they write the default store. `diff` does so only when it writes the default store and its `--output` is a folder directly in `reports/` of that store (#566). `run`, `before`, `after` and `capture` refresh it once more at the start, so the index lists the running run (R10.24). No flag is needed (R10.16, #312). The store then holds `index.html`, `app.js`, `style.css`, `favicon.svg` and `index.json` beside `runs/` and `reports/`. Serve the store from any static server and open it:
 
 ```sh
-cd test-kit && python3 -m http.server --bind 127.0.0.1 8080
+cd test-kit && python3 -m http.server --bind 127.0.0.1 8090
 ```
 
 The viewer reads `runs/<id>/run.json` and `reports/<id>/report.json` in place. It copies nothing. Each file is written as a temp file plus a rename, so there is no folder swap and no lock folder. Deleting the store loses the viewer. The next command writes it again.

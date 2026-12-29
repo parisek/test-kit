@@ -1,6 +1,6 @@
 # Configuration
 
-A project keeps one file, `test-kit.config.json`. This page holds the sides, the targets and the settle recipe. [The project seam](seam.md) lists every key.
+A project keeps one file, `test-kit.config.json`. This page holds the sides, the targets and the settle recipe. [The project seam](seam.md) lists the keys and says which are stable. `components` is in [Page to component map](evidence.md#page-to-component-map) and `cookieBar` in [Page and site facts](evidence.md#page-and-site-facts).
 
 ## Configure
 

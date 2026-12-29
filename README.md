@@ -32,14 +32,14 @@ The picture shows the demo of this repository. Run it with `npm run demo`.
 | Accessibility | The axe pack, contrast of texts, control names, keyboard and reflow probes |
 | Site facts | Console errors, security headers, requests before consent, `robots.txt` and `llms.txt` |
 
-The sides can be a local site, a deployed site, a styleguide or a design. [Evidence](docs/evidence.md) describes each kind.
+The sides can be a local site, a deployed site, a styleguide or a design. [Evidence](docs/evidence.md) describes the artifacts and checks, and [Usage in detail](docs/usage.md#compare-with-supplied-design-images) the design sides.
 
 ## Install
 
-You need Node 22.19 or newer. Install an exact git tag. The package is not in the npm registry. The [releases](https://github.com/parisek/test-kit/releases) list the tags.
+You need Node 22.19 or newer. Install an exact git tag. The package is not in the npm registry. Replace `TAG` with a tag from the [releases](https://github.com/parisek/test-kit/releases).
 
 ```sh
-npm install -D git+https://github.com/parisek/test-kit.git#v2.0.0
+npm install -D git+https://github.com/parisek/test-kit.git#TAG
 npm install -D @playwright/test
 npx playwright install chromium
 ```
@@ -90,7 +90,7 @@ The viewer shows the results that need a decision first. Open one to see the evi
 `report` opens one comparison. To see all runs, the tests by page and component, and the history, serve the folder `test-kit/` with any local static server:
 
 ```sh
-cd test-kit && python3 -m http.server --bind 127.0.0.1 8080
+cd test-kit && python3 -m http.server --bind 127.0.0.1 8090
 ```
 
 [The viewer](docs/viewer.md) describes the screens, the links and the Live page with two sites next to each other.
@@ -106,7 +106,7 @@ npx test-kit delta test-kit/reports/<id>/report.json --since previous
 npx test-kit status
 ```
 
-Each answer has a size limit and says how much it left out. `summary` and `query` name the next useful command. `npx test-kit --help` lists every command and flag.
+The answers of `summary`, `query` and `delta` have a size limit and say how much they left out. `summary` and `query` name the next useful command. `npx test-kit --help` lists the commands.
 
 ## Documents
 
