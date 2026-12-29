@@ -108,8 +108,8 @@ and the project lockfile bind the exact contract policy.
 `behavior.projects` maps viewport IDs to contract project names.
 `behavior.emulate` sets media before navigation. Contracts that need other media
 record incompatible evidence. Passive artifacts run first. Contract steps run
-on the same guarded local page. Remote requests, submissions and WebSockets
-remain blocked. Missing contract markers do not prove a pass.
+on the same guarded page. Requests outside the request policy of the side,
+submissions and WebSockets remain blocked. Missing contract markers do not prove a pass.
 
 The viewer shows A/B steps, errors, screenshots and event evidence.
 With `behavior.trace: true`, traces stay local. The viewer shows the command

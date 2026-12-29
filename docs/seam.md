@@ -74,9 +74,11 @@ Marking of the file as a whole: frozen for the keys in the table, with `schemaVe
 | `viewports` | list | none | yes | 1 to 20 entries. |
 | `viewports[].id`, `width`, `height` | string, number, number | none | yes | Width and height 1 to 4096. At most 32 million physical pixels. |
 | `viewports[].deviceScaleFactor` | number | `1` | no | 0.5 to 3. |
-| `artifacts` | list | `["screenshot"]` | no | 1 to 6 of `screenshot`, `html`, `status`, `content`, `behavior`, `layout`. Additive only. `layout` and the cap of 6 (was 5) are an addition: every old list still passes (R6.14, #350). |
+| `artifacts` | list | `["screenshot"]` | no | 1 to 12 of `screenshot`, `html`, `status`, `content`, `behavior`, `layout`, `site-files`, `console`, `security`, `aria`, `consent`, `interaction`. Additive only: every old list still passes. `layout` is an addition (R6.14, #350), and so are the last six (R6.60 to R6.77, R11.50). |
 | `layout` | object | none | no | R6.15. `{ aliases? }`: a token name of side A to a token name of side B, at most 500 entries. Comparison policy only. Not in the capture settings hash. An addition (#350). |
-| `checks` | list | `[]` | no | At most 7 built-in content check IDs (one of each). Needs the `content` artifact. |
+| `components` | object | none | no | R6.50. `{ classPrefix }`: 1 to 64 characters, a letter, then letters, digits, `_` and `-`. In no hash. An addition in 1.8 (#523). |
+| `cookieBar` | object | none | no | R6.60. `{ accept?, waitMs? }` for the artifact `consent`: a selector of the accept button, and 0 to 10000 ms (default 3000). Only in the settings hash of that artifact. An addition in 1.9 (#531). |
+| `checks` | list | `[]` | no | At most 15 built-in content check IDs (one of each), or the group `machine-readability`. Needs the `content` artifact. |
 | `packs` | list | `[]` | no | Built-in pack IDs: `a11y`, `lint`, `swiper`. No duplicates. No options. Nothing runs when the key is absent (R13.44, R5.1). Added after 0.5.0. |
 | `runsRoot` | string | `test-kit/runs` | no | Plain relative path. The default was `.test-kit/runs` before 1.2.0 (one-time exception to the freeze rule, #312) and `tests/visual/runs` before 1.0.0 (R12.1). See section 8, gap 6. Since R12.6 (#352) a path equal to or inside `test-kit/inputs` fails. |
 | `screenshot.timeoutMs` | number | `30000` | no | 1 to 120000. |

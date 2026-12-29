@@ -1,6 +1,6 @@
 # Configuration
 
-A project keeps one file, `test-kit.config.json`. This page holds the sides, the targets and the settle recipe. [The project seam](seam.md) lists the keys and says which are stable. `components` is in [Page to component map](evidence.md#page-to-component-map) and `cookieBar` in [Page and site facts](evidence.md#page-and-site-facts).
+A project keeps one file, `test-kit.config.json`. This page holds the sides, the targets and the settle recipe. [The project seam](seam.md) lists every key and says which are stable.
 
 ## Configure
 
@@ -104,8 +104,8 @@ with another side replaces the first baseline. A baseline made before 1.2 needs
 A remote capture is read-only. It sends GET and HEAD requests to its own origin.
 It aborts frames and subresources of other origins, such as a tag manager, and
 keeps the capture. It fails the capture on a redirect, popup or top-level
-navigation to another origin, and on any method other than GET and HEAD, to any origin. It does not send
-cookies or credentials. A remote side verifies TLS certificates. A local side ignores certificate errors for self-signed DDEV certificates. `--ddev` refuses a remote side. `perf` may measure one, and a side with `"production": true` needs `--consent` for each measurement (R6.5). Use the same
+navigation to another origin, and on any method other than GET and HEAD, to any origin. Each capture
+starts without cookies and credentials. The browser sends back only the cookies that the site sets during that capture. A remote side verifies TLS certificates. A local side ignores certificate errors for self-signed DDEV certificates. `--ddev` refuses a remote side. `perf` may measure one, and a side with `"production": true` needs `--consent` for each measurement (R6.5). Use the same
 `settle` recipe on both sides, or the comparison reports incompatible settings.
 
 A site firewall can block the default User-Agent of headless Chromium, which
@@ -167,7 +167,7 @@ set `thirdParty` on both sides (R3.10):
 A local side sends nothing to that origin, unless `allowOrigins` names it. On a local side the key applies to a non-local origin only: a request to another loopback or DDEV host (`localhost`, `127.x.x.x`, `*.ddev.site`) stays allowed, with any port. `"block"` fails the capture, with the error that names the
 request. Without the key, a local side blocks and a remote side drops. A top-level navigation to another
 origin, a redirect that leaves the permitted origins and every other method still fail the capture. The
-value is part of the capture settings hash, so set the same value on both sides. The template sets `"thirdParty": "drop"` on its one side. A project that adds a second side sets the same value there. A pair with different
+value is part of the capture settings hash, so set the same value on both sides. The template sets `"thirdParty": "drop"` on the side `local` only. Set it on the other side too before you compare the two. A pair with different
 values is incompatible, and the diagnostic names `thirdParty`. Each dropped request appears in the
 `dropped` record of the capture, on a local and on a remote side.
 

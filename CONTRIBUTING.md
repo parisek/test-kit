@@ -3,10 +3,11 @@
 ## Run the tests
 
 ```bash
+npm ci
 npm test
 ```
 
-The suite needs Node 22.19 or newer and nothing else. CI runs it on Node 22.19 and 24.
+The suite needs Node 22.19 or newer. It needs no browser and no network. CI runs it on Node 22.19 and 24.
 
 ## See the viewer with demo data
 

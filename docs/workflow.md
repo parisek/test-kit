@@ -67,17 +67,19 @@ Export a comparison or the stored history without starting a Node server:
 ```sh
 test-kit report --export test-kit/export/pair-001
 test-kit report --run RUN_ID --export test-kit/export/pair-002
-test-kit history --export test-kit/export/history-001
+test-kit history --export history-001
 ```
+
+A report export may be inside the store. A history export must be outside it, else the command fails.
 
 Output paths are relative to the project config directory. The destination must
 not exist. Exports contain the viewer and only allowed evidence. History uses
 relative links to saved report viewers and standalone feedback pages.
 A static host can mount the directory at `/` or at a nested URL prefix.
 No hosting, authentication, retention, or deletion is configured by this command.
-Ignore the export directory in the consuming project.
+Add an export directory outside the store to `.gitignore`: only the store ignores itself.
 
-The exports under `test-kit/export/` hold HTML evidence. A local static server serves it as active content. Open the exports only on a local site. Never deploy the folder.
+An export holds captured pages as images and inert text files. Never deploy it, wherever it is.
 
 Raw page HTML and Lighthouse HTML use generated text filenames. They cannot
 execute as HTML under normal static MIME handling. Open a downloaded Lighthouse
