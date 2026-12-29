@@ -1,9 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { lstat, mkdir, mkdtemp, readFile, readdir, realpath, rename, rm, symlink, writeFile } from 'node:fs/promises';
+import { lstat, mkdir, mkdtemp, readFile, readdir, realpath, rename, rm, symlink, truncate, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { exportReport } from '../../src/export/report.js';
+import { reportProblem } from '../../src/export/store-viewer.js';
+import { MAX_BYTES } from '../../src/server/files.js';
 import { MARKER, MARKER_VALUE, publishHistory, recoveryAction } from '../../src/export/publish.js';
 import { parseCommand, run } from '../../src/cli/run.js';
 import { validId } from '../../src/history/valid-id.js';
@@ -926,8 +928,8 @@ test('the index preview names the published difference image, which is in the di
   assert.equal(await readFile(join(f.dir, 'reports/rep-d', entry.preview.src), 'utf8'), 'png-bytes');
 });
 
-test('an export and a publish clear the trace references of a behavior comparison and keep contract data with the same names (R6.2, R6.3, #675)', async (t) => {
-  const f = await fixture(t);
+// A report with one behavior comparison and its two traces.
+async function traceReport(f) {
   const reportDir = join(f.local, 'reports', 'rep-t');
   const result = (value) => ({ state: 'complete', result: value, evidence: {} });
   const steps = [{ id: 'menu-1', title: 'menu', contract: 'menu', state: 'changed', resultA: result({ traceA: 1, traceB: 'own' }), resultB: result({ traceA: 2, list: [{ traceB: 'traces/b.zip' }] }) }];
@@ -943,6 +945,12 @@ test('an export and a publish clear the trace references of a behavior compariso
     entries: [{ id: 'home', viewports: [{ id: 'mobile', ratio: 0, state: 'complete', artifacts: { behavior: { state: 'failed', diagnostic: 'A step failed.', diff: { src: 'diff/home.json' } } } }] }],
     causes: [], findings: [], rules: { traceA: 'own' },
   }));
+  return { reportDir, steps };
+}
+
+test('an export and a publish clear the trace references of a behavior comparison and keep contract data with the same names (R6.2, R6.3, #675)', async (t) => {
+  const f = await fixture(t);
+  const { reportDir, steps } = await traceReport(f);
   const outputDir = join(f.root, 'export');
   const { paths } = await exportReport({ reportPath: join(reportDir, 'report.json'), outputDir });
   await publishHistory(f.base);
@@ -952,4 +960,25 @@ test('an export and a publish clear the trace references of a behavior compariso
     assert.equal((await readJson(join(dir, 'report.json'))).rules.traceA, 'own');
     assert.equal((await tree(dir)).some((name) => name.endsWith('.zip')), false);
   }
+});
+
+test('a missing or oversized trace is missing evidence for the store, a publish and an export (R10.12, R10.16)', async (t) => {
+  const f = await fixture(t);
+  const { reportDir } = await traceReport(f);
+  assert.equal(await reportProblem(f.local, 'rep-t'), null);
+  const trace = join(reportDir, 'traces/b.zip');
+  const refused = async (code) => {
+    assert.match(await reportProblem(f.local, 'rep-t'), /missing or oversized evidence/);
+    const result = await publishHistory(f.base);
+    assert.deepEqual(result.unavailable, ['rep-t']);
+    assert.ok(result.warnings[0].includes(code));
+    assert.equal((await readJson(join(f.dir, 'index.json'))).reports[0].path, null);
+    await assert.rejects(exportReport({ reportPath: join(reportDir, 'report.json'), outputDir: join(f.root, 'export') }), { code });
+    assert.equal(await exists(join(f.root, 'export')), false);
+  };
+  await rm(trace);
+  await refused('ENOENT');
+  await writeFile(trace, '');
+  await truncate(trace, MAX_BYTES + 1);
+  await refused('EFBIG');
 });
