@@ -16,5 +16,9 @@ test('the text of an error for a record names no absolute local path (#677)', as
   // The messages of the package and of a contract stay.
   assert.equal(errorText(new Error('PNG exceeds the pixel limit.')), 'PNG exceeds the pixel limit.');
   assert.equal(errorText(Object.assign(new Error('No match.'), { code: 'PIN_NO_MATCH' })), 'No match.');
+  const module = await import('./lost-example-site.mjs').catch((error) => error);
+  assert.equal(errorText(module), 'A file system or process error (ERR_MODULE_NOT_FOUND).');
+  assert.equal(errorText(Object.create(null)), 'The thrown value has no text.');
+  assert.throws(() => assert.equal(1, 2, 'Own text.'), (error) => errorText(error).startsWith('Own text.'));
   for (const value of ['text', null, undefined, 5]) assert.equal(errorText(value), String(value));
 });
