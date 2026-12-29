@@ -7,6 +7,7 @@ import { findingBasis } from '../../../src/report/catalog.js';
 import { PART, PROPERTY } from '../../../src/layout/compare.js';
 import { isHash } from '../../../src/rules/model.js';
 import { relativePath } from '../../../src/report/safe.js';
+import { designSides } from './evidence-model.js';
 import { evidenceHref, exactHref, findingsOmitted, omittedText } from './decide-model.js';
 
 // R10.41: 1 to 160 ASCII characters, the first a letter, a digit, `_` or `@`, so a value never reads as a flag.
@@ -63,6 +64,20 @@ const hasDecision = (report, finding) => (Array.isArray(report?.decisions) ? rep
 // and `record-allowed` refuses a second one.
 const hasEntry = (report, finding) => (Array.isArray(report?.allowlist) ? report.allowlist : []).some((entry) => entry?.checkId === finding.checkId
 	&& entry.targetId === finding.targetId && entry.fingerprint === finding.evidenceFingerprint);
+
+// The side of the re-capture (R10.40): the compared side, or the other side when the compared one is a design, which no
+// browser captures (R8.15). `run` takes the side `local` without it, which can be another side, so a side that no command
+// can name gives a reason and no command (R10.41). With designs only the action cannot apply: `absent` says why (R10.40).
+function captureSide(report, unsafe) {
+	const isDesign = (id) => designSides({ runs: report?.runs, pair: { bRunId: id } }).b;
+	const ids = report?.pair ? [report.pair.bRunId, report.pair.aRunId] : [report?.subject?.runId];
+	const id = ids.find((item) => !isDesign(item));
+	if (ids.every(isDesign)) return { absent: 'Noise or unstable captures a side in a browser again, and this result holds only a design. Import the design again (R8.15).' };
+	const run = Array.isArray(report?.runs) ? report.runs.find((item) => item?.id === id) : null;
+	if (run?.side == null) return { reason: 'The report does not name the side of this run, so the viewer copies no command for it.' };
+	const side = plainId(run.side);
+	return side ? { side } : { reason: unsafe };
+}
 
 /**
  * The decision group of one item (one scope: target, viewport, artifact) of a report (R10.40): three groups with their
@@ -164,7 +179,11 @@ export function decisionGroup(report, item, { source = null, page = '', reportId
 
 	unsure.push(action('pass', 'Pass on', 'link', link ? [link] : [], noLink));
 	if (item?.viewportId == null) unsureNotes.push('Noise or unstable captures one viewport again, and this item has none.');
-	else unsure.push(action('noise', 'Noise or unstable', 're-capture', target && viewport ? [`test-kit run --config FILE --target ${target} --viewport ${viewport}`] : [], unsafe));
+	else {
+		const again = captureSide(report, unsafe);
+		if (again.absent) unsureNotes.push(again.absent);
+		else unsure.push(action('noise', 'Noise or unstable', 're-capture', target && viewport && again.side ? [`test-kit run --config FILE --side ${again.side} --target ${target} --viewport ${viewport}`] : [], again.reason ?? unsafe));
+	}
 	// R10.40: the group says why an action is absent. These lines name the actions of another kind of finding.
 	if (findings.length) {
 		if (!layout && !relative.length) okNotes.push('Known difference applies to a relative check only; an absolute finding uses the allowlist (R9.12).');
@@ -183,7 +202,7 @@ export function decisionGroup(report, item, { source = null, page = '', reportId
 			{ id: 'not-ok', label: 'This is not OK', actions: notOk, note: noteOf(notOkNotes) },
 			{ id: 'unsure', label: 'Not sure yet', actions: unsure, note: noteOf(unsureNotes) },
 		],
-		keys: { 1: first?.id ?? null, 2: 'fix', 3: 'pass', 4: 'noise' },
+		keys: { 1: first?.id ?? null, 2: 'fix', 3: 'pass', 4: unsure.some((entry) => entry.id === 'noise') ? 'noise' : null },
 	};
 }
 

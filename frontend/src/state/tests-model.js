@@ -140,8 +140,11 @@ export function testsView(history, { filter = null, viewport = null, q = null } 
 		if (filter === 'slower') return row.time.slower === true;
 		return true;
 	});
-	// R10.61 item 4: the "cannot run" rows show with Everything only; a filter names a fact they do not have.
-	const cannotRun = filter ? [] : model.cannotRun.filter((item) => !needle || searchable(item.targetId).includes(needle));
+	// R10.63: the "cannot run" rows show with Everything; with No design check those of components without a layout record.
+	// Every other filter names a fact that they do not have.
+	const cannotRun = model.cannotRun.filter((item) => (!filter || filter === 'all'
+		|| (filter === 'no-design' && item.kind === 'component' && !hasDesignCheck(history, item.targetId)))
+		&& (!needle || searchable(item.targetId).includes(needle)));
 	const project = Object.entries(model.project).map(([kind, cell]) => ({ kind, label: TYPE_LABEL[kind] ?? kind, view: cellView(cell), href: cellHref(reportId, report, entries.get('@project'), kind, cell, null) }));
 	return {
 		reportId, generated: report.meta.generated, viewports, viewportId,

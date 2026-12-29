@@ -1,5 +1,5 @@
 <script setup>
-// The state "Empty store" (R10.27, DESIGN.md "Empty store"): what the configuration holds and the command of the first run,
+// The state "Empty store" (R10.27, DESIGN.md "Empty store"): what is missing and the command of the first run,
 // with Copy. The store holds no configuration, so the page names its content and no value. The test screens use it too
 // (R10.67): `level` is their heading level, and `index` tells what the store lists, so the text stays true for a store
 // with runs and no report, with reports that do not load, or with reports that the history does not read (R10.60).

@@ -75,5 +75,5 @@ export function syncedScroll(from, to) {
 }
 
 // R10.31 key s: toggles sync scroll. WCAG 2.1.4: the key acts only while the focus is inside the comparison, and never
-// in a form control or a frame (PRODUCT.md, the space bar rule of R10.17), never with a modifier and never on repeat.
+// in a form control or a frame (PRODUCT.md, R10.29), never with a modifier and never on repeat.
 export const isSyncKey = (event) => singleKey(event) === 's';

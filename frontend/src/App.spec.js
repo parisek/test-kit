@@ -948,7 +948,7 @@ describe('Finished run and keys (R10.43, R10.29)', () => {
 		await vi.waitFor(() => expect(document.activeElement).toBe(sheet.querySelector('[data-group=not-ok]')));
 		sheet.querySelector('[data-action=noise]').click();
 		await flushPromises();
-		expect(writes).toEqual(['test-kit run --config FILE --target home --viewport desktop']);
+		expect(writes).toEqual(['test-kit run --config FILE --side local --target home --viewport desktop']);
 		expect(sheet.querySelector('[data-copy-status]').textContent).toContain('Collected: 1 re-capture');
 		sheet.querySelector('[data-sheet-close]').click();
 		await flushPromises();
@@ -1004,7 +1004,7 @@ describe('Finished run and keys (R10.43, R10.29)', () => {
 		const panel = wrapper.find('[data-decisions]');
 		await panel.find('[data-action=noise]').trigger('click');
 		await flushPromises();
-		expect(panel.find('[data-command-box] pre').text()).toBe('test-kit run --config FILE --target home --viewport desktop');
+		expect(panel.find('[data-command-box] pre').text()).toBe('test-kit run --config FILE --side local --target home --viewport desktop');
 		expect(panel.find('[data-copy-status]').text()).toMatch(/^The browser refused the copy/);
 		expect(wrapper.find('[data-collected-count]').text()).toBe('1 re-capture');
 		wrapper.unmount();

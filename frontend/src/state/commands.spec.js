@@ -24,8 +24,31 @@ describe('Decision group (R10.40, R10.41)', () => {
 		]);
 		expect(action(group, 'known').lines).toEqual(['test-kit record-known reports/rep2/report.json --config FILE --target home --viewport desktop --artifact screenshot --cause ID --reason TEXT']);
 		expect(action(group, 'fix').lines).toEqual([`${PAGE}#r-rep2/evidence/home/desktop/screenshot`]);
-		expect(action(group, 'noise').lines).toEqual(['test-kit run --config FILE --target home --viewport desktop']);
+		expect(action(group, 'noise').lines).toEqual(['test-kit run --config FILE --side local --target home --viewport desktop']);
 		expect(group.keys).toEqual({ 1: 'known', 2: 'fix', 3: 'pass', 4: 'noise' });
+	});
+	it('captures the compared side again, never a design, and says why a side gives no command (R10.41)', () => {
+		const noise = (change) => action(decisionGroup({ ...report, ...change }, shot, opts), 'noise');
+		const line = (change) => noise(change).lines[0];
+		const [a, b] = report.runs;
+		const design = { ...b, side: 'mock', settings: { sides: { mock: { kind: 'design' } } } };
+		expect(line({ runs: [a, { ...b, side: 'stage' }] })).toContain(' --side stage ');
+		expect(line({ runs: [{ ...a, side: 'stage' }, design] })).toContain(' --side stage ');
+		expect(line({ pair: undefined, subject: { runId: b.id }, runs: [{ ...b, side: 'stage' }] })).toContain(' --side stage ');
+		const refused = [...['x; rm', '--ddev', ['x']].map((side) => [{ runs: [a, { ...b, side }] }, /not a plain id/]),
+			...[null, undefined].map((side) => [{ runs: [a, { ...b, side }] }, /does not name the side/]),
+			[{ runs: undefined }, /does not name the side/]];
+		for (const [change, reason] of refused) {
+			expect(noise(change).lines).toEqual([]);
+			expect(noise(change).reason).toMatch(reason);
+		}
+		// R10.40: with designs only the action cannot apply, so it is absent, its group says why and key 4 does nothing.
+		for (const change of [{ runs: [{ ...design, id: a.id }, design] }, { pair: undefined, subject: { runId: b.id }, runs: [design] }]) {
+			const group = decisionGroup({ ...report, ...change }, shot, opts);
+			expect(action(group, 'noise')).toBeUndefined();
+			expect(group.groups[2].note).toMatch(/holds only a design/);
+			expect(group.keys[4]).toBeNull();
+		}
 	});
 	it('offers Allowlist entry for an absolute finding, one line per finding with its fingerprint (R9.12)', () => {
 		const content = { targetId: 'home', viewportId: 'desktop', artifact: 'content' };

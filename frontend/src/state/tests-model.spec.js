@@ -125,7 +125,12 @@ describe('Tests atlas model (R10.60 to R10.63)', () => {
 		expect(testsView(history, { q: ' CARD ' }).rows.map((r) => r.targetId)).toEqual(['card']);
 		expect(testsView(history, { filter: 'not-selected' }).rows.map((r) => r.targetId)).toEqual(['card']);
 		expect(testsView(history, { filter: 'no-design' }).rows.map((r) => r.targetId)).toEqual(['card']);
-		expect(testsView(history, { filter: 'differences' }).cannotRun).toEqual([]);
+		for (const filter of ['not-selected', 'differences', 'slower']) expect(testsView(history, { filter }).cannotRun).toEqual([]);
+		// #673: a component that cannot run has no design check either, unless an older report has its layout record.
+		expect(testsView(history, { filter: 'no-design' }).body.map((line) => line.row?.targetId ?? line.item.targetId)).toEqual(['card', 'hero']);
+		expect(testsView(history, { filter: 'no-design', q: 'card' }).cannotRun).toEqual([]);
+		const pages = [item(9, report({ noFixture: ['page--home', 'hero'] })), item(8, report({ entries: [{ ...card(), id: 'hero', artifacts: { layout: {} } }] }))];
+		expect(testsView(pages, { filter: 'no-design' }).cannotRun).toEqual([]);
 		expect(testsView(history, { q: 'HOME PAGE' }).rows.map((r) => r.targetId)).toEqual(['home']);
 		const mobile = testsView(history, { viewport: 'mobile' });
 		expect(mobile.rows[1].cells[0].view.kind).toBe('no-instance');
