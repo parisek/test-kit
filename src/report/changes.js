@@ -9,7 +9,8 @@ const own = (value) => (typeof value === 'string' ? value : null);
 const keyOf = (...parts) => JSON.stringify(parts);
 
 // The first rule of R10.91 that fits the finding: the key of its change and the values that name the change.
-function placeOf(finding) {
+// `serial` is a number that no other finding has.
+function placeOf(finding, serial) {
 	const { targetId, artifact } = finding;
 	if (artifact === 'screenshot' || artifact === 'html' || finding.checkId === 'text-difference') {
 		return { key: keyOf('appearance', targetId), kind: 'appearance', check: null, message: null, targetId, layoutPart: null };
@@ -20,8 +21,10 @@ function placeOf(finding) {
 	// The key says whether the name is a check or an artifact, so a check with the name of an artifact stays on its own.
 	// An empty name or message is a value of the report, and not an absent one.
 	const check = own(finding.checkId), message = own(finding.message);
-	// The key holds the message as the report has it: the report check accepts a message that is not text.
-	return { key: keyOf('check', check !== null, check ?? artifact, finding.message), kind: 'check', check: check ?? artifact, message, targetId: null, layoutPart: null };
+	// The report check accepts a message that is not text. A number stays as it is. An object can be nested without a limit, so
+	// nothing walks through it: its finding is a change of its own.
+	const exact = finding.message !== null && typeof finding.message === 'object' ? { serial } : finding.message;
+	return { key: keyOf('check', check !== null, check ?? artifact, exact), kind: 'check', check: check ?? artifact, message, targetId: null, layoutPart: null };
 }
 
 /**
@@ -38,7 +41,7 @@ export function reportChanges(report, items = runItems(report)) {
 			if (findingIsExplained(report, finding)) continue;
 			let part = placed.get(finding);
 			if (!part) {
-				const { key, ...name } = placeOf(finding);
+				const { key, ...name } = placeOf(finding, placed.size);
 				if (!changes.has(key)) changes.set(key, { key, ...name, properties: name.kind === 'design' ? [] : null, count: 0, parts: [] });
 				const change = changes.get(key);
 				part = change.parts.find((each) => each.artifact === finding.artifact);
