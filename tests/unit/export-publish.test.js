@@ -925,3 +925,31 @@ test('the index preview names the published difference image, which is in the di
   assert.deepEqual({ ...entry.preview, src: null }, { targetId: 'home', viewportId: 'mobile', ratio: 0.04, src: null, focus: null });
   assert.equal(await readFile(join(f.dir, 'reports/rep-d', entry.preview.src), 'utf8'), 'png-bytes');
 });
+
+test('an export and a publish clear the trace references of a behavior comparison and keep contract data with the same names (R6.2, R6.3, #675)', async (t) => {
+  const f = await fixture(t);
+  const reportDir = join(f.local, 'reports', 'rep-t');
+  const result = (value) => ({ state: 'complete', result: value, evidence: {} });
+  const steps = [{ id: 'menu-1', title: 'menu', contract: 'menu', state: 'changed', resultA: result({ traceA: 1, traceB: 'own' }), resultB: result({ traceA: 2, list: [{ traceB: 'traces/b.zip' }] }) }];
+  await mkdir(join(reportDir, 'diff'), { recursive: true });
+  await mkdir(join(reportDir, 'traces'));
+  for (const side of ['a', 'b']) await writeFile(join(reportDir, `traces/${side}.zip`), 'cookie');
+  await writeFile(join(reportDir, 'diff/home.json'), JSON.stringify({ state: 'failed', changed: true, steps, traceA: 'traces/a.zip', traceB: 'traces/b.zip' }));
+  await writeFile(join(reportDir, 'report.json'), JSON.stringify({
+    schemaVersion: 2,
+    meta: { generated: '2026-01-03T00:00:00.000Z', matchBelow: 3, viewports: [{ id: 'mobile' }] },
+    runs: [{ id: 'run-a' }, { id: 'run-b' }],
+    pair: { kind: 'update', aRunId: 'run-a', bRunId: 'run-b' },
+    entries: [{ id: 'home', viewports: [{ id: 'mobile', ratio: 0, state: 'complete', artifacts: { behavior: { state: 'failed', diagnostic: 'A step failed.', diff: { src: 'diff/home.json' } } } }] }],
+    causes: [], findings: [], rules: { traceA: 'own' },
+  }));
+  const outputDir = join(f.root, 'export');
+  const { paths } = await exportReport({ reportPath: join(reportDir, 'report.json'), outputDir });
+  await publishHistory(f.base);
+  for (const dir of [outputDir, join(f.dir, 'reports/rep-t')]) {
+    const detail = await readJson(join(dir, paths['diff/home.json']));
+    assert.deepEqual([detail.traceA, detail.traceB, detail.steps], [null, null, steps]);
+    assert.equal((await readJson(join(dir, 'report.json'))).rules.traceA, 'own');
+    assert.equal((await tree(dir)).some((name) => name.endsWith('.zip')), false);
+  }
+});

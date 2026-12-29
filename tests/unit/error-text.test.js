@@ -19,6 +19,9 @@ test('the text of an error for a record names no absolute local path (#677)', as
   const module = await import('./lost-example-site.mjs').catch((error) => error);
   assert.equal(errorText(module), 'A file system or process error (ERR_MODULE_NOT_FOUND).');
   assert.equal(errorText(Object.create(null)), 'The thrown value has no text.');
+  const trap = (keys, rest = {}) => Object.defineProperties({ ...rest }, Object.fromEntries(keys.map((key) => [key, { get() { throw new Error('trap'); } }])));
+  assert.equal(errorText(trap(['code', 'syscall'], { message: 'Readable.' })), 'Readable.');
+  assert.equal(typeof errorText(trap(['code', 'syscall', 'message'])), 'string');
   assert.throws(() => assert.equal(1, 2, 'Own text.'), (error) => errorText(error).startsWith('Own text.'));
   for (const value of ['text', null, undefined, 5]) assert.equal(errorText(value), String(value));
 });

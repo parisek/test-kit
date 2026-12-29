@@ -50,9 +50,10 @@ export async function runBehavior({ page, contracts, enabled, projectName, libra
     try {
       step.result = bounded(await Promise.race([operation(helper.facts), new Promise((_, reject) => { timer = setTimeout(() => { timedOut = true; reject(new Error('Behavior step timed out.')); }, timeoutMs); })]));
     } catch (error) {
-      step.state = 'failed'; step.error = text(errorText(error));
+      const message = errorText(error);
+      step.state = 'failed'; step.error = text(message);
       // R6.78: the cause comes from the full message, before the 2000-character cut of `error`.
-      step.failure = failureFromError(errorText(error), { timedOut });
+      step.failure = failureFromError(message, { timedOut });
       const target = helper.target();
       if (target) step.failure.target = target;
     }
