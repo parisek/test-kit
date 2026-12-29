@@ -21,8 +21,9 @@ export function errorText(error) {
 	if (LOADER_CODES.has(code)) return `A module does not load (${code}).`;
 	let message;
 	try { message = String(read('message') ?? error); } catch { return 'The thrown value has no text.'; }
-	if (code && /^E[A-Z0-9]+$/.test(code) && (message === '' || message.includes(code))) return `A system error (${code}).`;
-	return /^(?:Command failed|spawn(?:Sync)? )/.test(message) ? 'A child process failed.' : message;
+	if (code && /^E[A-Z0-9]+$/.test(code) && (message === '' || message.includes(`${code}: `))) return `A system error (${code}).`;
+	// An error of a child process holds its command or its exit status. An own text can start with the same words.
+	return message.startsWith('Command failed') && ['cmd', 'status', 'spawnargs'].some((key) => read(key) !== undefined) ? 'A child process failed.' : message;
 }
 
 export function sameOriginUrl(value, base) {
