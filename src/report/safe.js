@@ -6,16 +6,18 @@ export function relativePath(value) {
 }
 
 // The text of an error for a stored record. A message of the system or of a failed child process names an absolute local
-// path, so only its code stays (#677). So does the message of a module that cannot be found. Playwright gives a system
-// error a `code` and no `syscall`. A thrown value can have no text form, and this function never throws.
+// path, so only its code stays (#677). So does the message of a module that cannot load. Playwright gives a system error
+// a `code` and no `syscall`, and the code is in the message. An own error of a contract keeps its text. A thrown value can have no text form, and this function never throws.
 export function errorText(error) {
 	// A thrown value is untrusted: each property can be a getter that throws.
 	const read = (key) => { try { return error?.[key]; } catch { return undefined; } };
 	const name = read('code');
-	const code = typeof name === 'string' && /^(?:E[A-Z0-9]{2,30}|(?:ERR_)?MODULE_NOT_FOUND)$/.test(name) ? name : null;
-	if (typeof read('syscall') === 'string' || code) return `A file system or process error (${code ?? 'UNKNOWN'}).`;
+	const code = typeof name === 'string' && /^[A-Z][A-Z0-9_]{2,60}$/.test(name) ? name : null;
+	if (typeof read('syscall') === 'string') return `A system error (${code ?? 'UNKNOWN'}).`;
+	if (code && /^(?:MODULE_NOT_FOUND|ERR_\w*(?:MODULE|PACKAGE|REQUIRE|IMPORT|FILE_EXTENSION|DLOPEN)\w*)$/.test(code)) return `A module does not load (${code}).`;
 	let message;
 	try { message = String(read('message') ?? error); } catch { return 'The thrown value has no text.'; }
+	if (code && /^E[A-Z0-9]+$/.test(code) && message.includes(code)) return `A system error (${code}).`;
 	return /^(?:Command failed|spawn(?:Sync)? )/.test(message) ? 'A child process failed.' : message;
 }
 

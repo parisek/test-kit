@@ -67,7 +67,7 @@ test('a performance command that fails on a file stores no absolute path (#677)'
       targets: [{ id: 'home', kind: 'page', path: '/' }], viewports: [{ id: 'desktop', width: 1280, height: 900 }], runsRoot: 'runs' }));
     const fail = async () => { await readFile(join(dir, 'lost.json')); };
     const { output } = await runPerfCommand({ configPath: join(dir, 'test-kit.config.json'), side: 'live', targetIds: ['home'], consent: true }, { runPerformance: fail });
-    assert.equal(output.error.message, 'A file system or process error (ENOENT).');
+    assert.equal(output.error.message, 'A system error (ENOENT).');
     assert.equal((await readFile(output.manifestPath, 'utf8')).includes(dir), false);
   } finally { await rm(dir, { recursive: true, force: true }); }
 });

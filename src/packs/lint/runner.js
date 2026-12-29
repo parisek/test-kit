@@ -1,6 +1,5 @@
 // Impure. Runs the project's own ESLint and Stylelint and returns the `lint` artifact value (R9.9).
 // It never bundles a linter and never runs unless a project calls it with explicit tools and paths (G3, R5.1).
-import { errorText } from '../../report/safe.js';
 import { spawn } from 'node:child_process';
 import { mkdtemp, readFile, realpath, rm, stat } from 'node:fs/promises';
 import { existsSync, readFileSync } from 'node:fs';
@@ -138,7 +137,7 @@ async function runTool(root, roots, tool, config, options) {
     const { items, total } = NORMALIZERS[tool](judged.output, { root: roots });
     return { status: 'ok', version: found.version, items, total };
   } catch (error) {
-    return { status: 'failed', diagnostic: `${tool} output could not be used: ${errorText(error).slice(0, 200)}` };
+    return { status: 'failed', diagnostic: `${tool} output could not be used: ${String(error?.message ?? error).slice(0, 200)}` };
   } finally {
     await rm(dir, { recursive: true, force: true });
   }

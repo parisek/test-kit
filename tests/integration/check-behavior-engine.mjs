@@ -41,7 +41,7 @@ try {
   await lostPage.goto(origin);
   for (const name of ['disclosure-detect.png', 'disclosure-1.png', 'trace.zip']) await mkdir(join(directory, 'lost', name), { recursive: true });
   const lost = await runBehavior({ page: lostPage, contracts: [contract], projectName: 'desktop-1280', artifactDir: join(directory, 'lost'), relativeDir: 'behavior/lost', trace: true });
-  assert.equal(lost.traceError, 'A file system or process error (EISDIR).');
+  assert.equal(lost.traceError, 'A system error (EISDIR).');
   assert.ok(lost.steps[1].evidence.screenshotError);
   assert.equal(JSON.stringify(lost).includes(directory), false);
   await lostContext.close();

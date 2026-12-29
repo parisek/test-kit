@@ -17,9 +17,7 @@ const inScope = (scope, facts) => Object.entries(scope).every(([key, values]) =>
 });
 const state = (state, entry, diagnostic) => ({ state, layer: entry.layer, packId: entry.packId, ...(diagnostic ? { diagnostic } : {}) });
 const isPlain = value => value !== null && typeof value === 'object' && [Object.prototype, null].includes(Object.getPrototypeOf(value));
-const describe = error => {
-  try { return errorText(error).slice(0, 200); } catch { return 'The check threw a value that cannot be read.'; }
-};
+const describe = error => errorText(error).slice(0, 200);
 const str = (value, max) => typeof value === 'string' && value.trim() !== '' && value.length <= max;
 
 // A location is `{ file, line?, column? }` or `{ selector }`, bounded in size (R9.11, ADR 0004). It returns a new object.

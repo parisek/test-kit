@@ -207,7 +207,7 @@ peer.createDataChannel('probe'); await peer.setLocalDescription(await peer.creat
     await writeFile(join(root, 'not-a-folder'), '');
     const lost = await runPerformance({ chromePath, allowHighLoad: true, runDir: join(root, 'not-a-folder'),
       targets: [{ id: 'example-site', url: `http://127.0.0.1:${relay.address().port}/` }] });
-    assert.match(lost.results[0].artifact.error.message, /^A file system or process error \([A-Z]+\)\.$/);
+    assert.match(lost.results[0].artifact.error.message, /^A system error \([A-Z]+\)\.$/);
   } finally {
     relay.closeAllConnections(); await new Promise(resolve => relay.close(resolve));
     await new Promise(resolve => turn.close(resolve));

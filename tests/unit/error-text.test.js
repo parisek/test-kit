@@ -8,16 +8,21 @@ import { errorText } from '../../src/report/safe.js';
 
 test('the text of an error for a record names no absolute local path (#677)', async () => {
   const lost = await readFile('/lost/example-site/file.png').catch((error) => error);
-  assert.equal(errorText(lost), 'A file system or process error (ENOENT).');
-  assert.equal(errorText(Object.assign(new Error("EISDIR: open '/lost/a.png'"), { code: 'EISDIR' })), 'A file system or process error (EISDIR).');
+  assert.equal(errorText(lost), 'A system error (ENOENT).');
+  assert.equal(errorText(Object.assign(new Error("EISDIR: open '/lost/a.png'"), { code: 'EISDIR' })), 'A system error (EISDIR).');
   let failed; try { execFileSync(process.execPath, ['-e', 'console.error("/lost/a"); process.exit(1)'], { stdio: 'pipe' }); } catch (error) { failed = error; }
   assert.equal(errorText(failed), 'A child process failed.');
-  assert.equal(errorText(Object.assign(new Error('x /lost'), { syscall: 'open', code: '/lost' })), 'A file system or process error (UNKNOWN).');
+  assert.equal(errorText(Object.assign(new Error('x /lost'), { syscall: 'open', code: '/lost' })), 'A system error (UNKNOWN).');
+  for (const code of ['MODULE_NOT_FOUND', 'ERR_PACKAGE_PATH_NOT_EXPORTED', 'ERR_UNKNOWN_FILE_EXTENSION', 'ERR_UNSUPPORTED_DIR_IMPORT', 'ERR_DLOPEN_FAILED', 'ERR_REQUIRE_ESM', 'ERR_INVALID_PACKAGE_CONFIG', 'ERR_REQUIRE_CYCLE_MODULE']) {
+    assert.equal(errorText(Object.assign(new Error('Broken: /lost/example-site'), { code })), `A module does not load (${code}).`);
+  }
   // The messages of the package and of a contract stay.
+  assert.equal(errorText(Object.assign(new Error('File exceeds the size limit.'), { code: 'EFBIG' })), 'File exceeds the size limit.');
+  assert.equal(errorText(Object.assign(new Error('Menu closed.'), { code: 'EXPECTED' })), 'Menu closed.');
   assert.equal(errorText(new Error('PNG exceeds the pixel limit.')), 'PNG exceeds the pixel limit.');
   assert.equal(errorText(Object.assign(new Error('No match.'), { code: 'PIN_NO_MATCH' })), 'No match.');
   const module = await import('./lost-example-site.mjs').catch((error) => error);
-  assert.equal(errorText(module), 'A file system or process error (ERR_MODULE_NOT_FOUND).');
+  assert.equal(errorText(module), 'A module does not load (ERR_MODULE_NOT_FOUND).');
   assert.equal(errorText(Object.create(null)), 'The thrown value has no text.');
   const trap = (keys, rest = {}) => Object.defineProperties({ ...rest }, Object.fromEntries(keys.map((key) => [key, { get() { throw new Error('trap'); } }])));
   assert.equal(errorText(trap(['code', 'syscall'], { message: 'Readable.' })), 'Readable.');
