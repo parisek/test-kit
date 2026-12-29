@@ -161,6 +161,14 @@ test('R11.2, R11.34: a hostile report stays under the limit, and each cut is cou
 			});
 		}
 	}
+	// The cells alone fit with a few bytes to spare: the changes still do not leave the answer.
+	await withReport(cells(400, (index) => `Message ${index % 5}`, 14), async (path) => {
+		const full = await queryChanges(path, { maxTargets: 1000, limit: 10_000_000 });
+		const limit = outputBytes({ ...full, changes: [], changesOmitted: 5 }) + 20;
+		const answer = await queryChanges(path, { maxTargets: 1000, limit });
+		assert.ok(outputBytes(answer) <= limit);
+		assert.deepEqual([answer.changes.length, answer.changesOmitted], [5, 0]);
+	});
 });
 
 test('R11.2, R11.34: a long ID carries a flag, a long list of properties is cut, and gaps are counted', async () => {
