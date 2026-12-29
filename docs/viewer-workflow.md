@@ -105,11 +105,11 @@ The exact flags of `record-decision` in the command box follow R9.14 when wave 2
 
 ## Review screen (2.1)
 
-Status: approved by the owner on 2026-12-29 (#698, option 1), not built. Until step 5 of 2.1 (#703) merges, the screens Finished run, Exceptions and Evidence and the table "Decision actions" above hold. After it this section takes their place for a finding to decide, and step 6 (#704) removes the replaced text. The rules are R10.90 to R10.95.
+Status: approved by the owner on 2026-12-29 (#698, option 1), not built. Until step 5 of 2.1 (#703) merges, the screens Finished run, Exceptions and Evidence, the cards and Collected of Run review, and the table "Decision actions" above hold. After it this section takes their place for a finding to decide, and step 6 (#704) removes the replaced text. The rules are R10.90 to R10.95.
 
 | Part | Holds |
 | --- | --- |
-| List (left) | One row for each change: what changed, where, its parts, its decision. How many are left. How many results are not measured. |
+| List (left) | The run sentence and the scope line. How many changes are left. One row for each change: what changed, where, its parts, its decision. A part, a target or a viewport can be split off and decided alone. |
 | Evidence (right) | The changed area before and after, the viewports, the other parts, the measured values, where it fails and what is different there. |
 | Decisions (bottom) | This is OK (1), Fix it (2), Not sure yet (3). Always in view. |
 | About this run (closed) | Fixed since, slower than usual, explained, not measured, near misses, run details. |
@@ -120,7 +120,7 @@ flowchart TD
   RUNS -->|running row| PROG[Run review: progress]
   PROG -->|the report exists| REVIEW
   FL[Link to a finding to decide] --> REVIEW
-  TESTS[Tests, Component, Page, Site layer] -->|finding to decide| REVIEW
+  TESTS[Tests, Component, Page, Site layer] -->|scope with a finding to decide| REVIEW
   TESTS -->|any other cell| EV[Evidence]
   REVIEW -->|1, 2, 3| REVIEW
   REVIEW -->|Copy for the agent| TEXT[One text with all decisions]
