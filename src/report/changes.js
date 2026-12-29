@@ -1,5 +1,5 @@
-// The findings to decide of a report, grouped into changes (R10.91). Pure (R4.4). The viewer and `query --changes` use
-// this one function (R11.6). A change is a way to read findings: it is not a class, it states no cause, and it enters no
+// The findings to decide of a report, grouped into changes (R10.91). Pure (R4.4). `query --changes` uses this
+// function, and the review screen of #703 will use the same one (R11.6). A change is a way to read findings: it is not a class, it states no cause, and it enters no
 // stored file. Report data is untrusted: a caller shows each value as text and cuts it.
 import { findingIsExplained } from './classify.js';
 import { findingsOmitted, runItems } from './run-items.js';

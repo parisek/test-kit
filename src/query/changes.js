@@ -1,5 +1,5 @@
 // `query REPORT --changes [--max-targets N]` (R11.34, #702): the findings to decide, grouped into changes. The model is
-// pure and shared with the viewer (`src/report/changes.js`, R11.6); this file adds the file and the bounds. The report is
+// pure and in `src/report/changes.js`, for the review screen of #703 too (R11.6); this file adds the file and the bounds. The report is
 // untrusted: `adaptReport` validates it, and every list and text of the answer is bounded (R11.2). The query writes nothing.
 import { dirname, basename, resolve } from 'node:path';
 import { adaptReport } from '../report/model.js';
@@ -11,7 +11,7 @@ import { nextCommand } from './exceptions.js';
 import { OUTPUT_BYTE_LIMIT, markCut, outputBytes, wasCut } from './bound.js';
 
 const MAX_MESSAGE = 300;
-// The property names of a design change: R6.14 has fewer, but the report is untrusted.
+// The property names of a design change. The report check tests their form, not their number or their length.
 const MAX_PROPERTIES = 50;
 const VIEWER = 'Open the report in the viewer with test-kit serve.';
 const NOTHING = 'No finding to decide. Use summary for the counts of the other results.';
@@ -71,6 +71,19 @@ export async function queryChanges(reportPath, { maxTargets = 20, limit = OUTPUT
 			result = answer(max);
 		}
 	}
+	// A long list of cells can empty the changes before its own cut makes room. What fits comes back: changes first, and
+	// findings only when no change is left out.
+	const grow = (key, full) => {
+		while (max[key] < full) {
+			const size = max[key], next = Math.min(full, size * 2 || 1);
+			max[key] = next;
+			const larger = answer(max);
+			if (outputBytes(larger) > limit) { max[key] = size; return false; }
+			result = larger;
+		}
+		return true;
+	};
+	if (outputBytes(result) <= limit && grow('changes', Math.min(maxTargets, changes.length)) && !result.changesOmitted) grow('findings', maxTargets);
 	if (outputBytes(result) > limit) throw new Error('The answer exceeds the query byte limit.');
 	return result;
 }

@@ -146,7 +146,32 @@ test('R11.2, R11.34: a hostile report stays under the limit, and each cut is cou
 		assert.ok(outputBytes(answer) <= 9000);
 		assert.equal(answer.layoutOmitted.length + answer.layoutOmittedLeftOut, 400);
 		assert.ok(answer.layoutOmittedLeftOut > 0);
-		assert.equal(answer.changes.length + answer.changesOmitted, 1);
+		assert.deepEqual([answer.changes.length, answer.changesOmitted], [1, 0]);
+	});
+});
+
+test('R11.2, R11.34: a long ID carries a flag, a long list of properties is cut, and gaps are counted', async () => {
+	const part = (index) => ({ id: `layout-${index}`, targetId: 'page-0', viewportId: 'desktop', artifact: 'layout', checkId: 'layout', layer: 'package', severity: 'warning', message: 'm', part: 'heading', property: `paint.p${'x'.repeat(index)}` });
+	await withReport((value) => {
+		many(1)(value);
+		value.findings = Array.from({ length: 60 }, (_, index) => part(index));
+		value.findings[0].id = 'x'.repeat(300);
+		value.checks = { ...value.checks, layout: { basis: 'relative', layer: 'package', title: 'Layout' } };
+		value.entries.push({ ...structuredClone(value.entries[0]), id: 'late', viewports: [{ id: 'desktop', state: 'failed', error: 'No answer.' }] });
+	}, async (path) => {
+		const answer = await queryChanges(path);
+		const [change] = answer.changes;
+		assert.deepEqual([change.kind, change.layoutPart, change.properties.length, change.propertiesOmitted], ['design', 'heading', 50, 10]);
+		assert.equal(change.parts[0].findings[0].idTruncated, true);
+		assert.equal(change.parts[0].findings[1].idTruncated, undefined);
+		assert.ok(answer.notMeasured > 0);
+		assert.equal(answer.notMeasured, runItems(JSON.parse(readFileSync(path, 'utf8'))).notMeasured.length);
+		// The layout artifact is not in the index, so no query command can read it (R11.5).
+		assert.deepEqual(answer.next, ['Open the report in the viewer with test-kit serve.']);
+	});
+	// A finding without a viewport on a target without that artifact: `query` needs a viewport for `content`.
+	await withReport((value) => { many(1)(value); value.findings[0].viewportId = null; value.entries[0].artifacts = { content: structuredClone(value.entries[0].viewports[0].artifacts.content) }; delete value.entries[0].viewports[0].artifacts.content; }, async (path) => {
+		assert.deepEqual((await queryChanges(path)).next, ['Open the report in the viewer with test-kit serve.']);
 	});
 });
 
