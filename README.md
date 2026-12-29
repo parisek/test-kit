@@ -106,7 +106,7 @@ npx test-kit delta test-kit/reports/<id>/report.json --since previous
 npx test-kit status
 ```
 
-The answers of `summary`, `query` and `delta` have a size limit and say how much they left out. `summary` and `query` name the next useful command. `npx test-kit --help` lists the commands.
+The answers of `summary`, `query` and `delta` have a size limit and say how much they left out. `summary` and `query` name the next useful step. `npx test-kit --help` lists the commands.
 
 ## Documents
 
