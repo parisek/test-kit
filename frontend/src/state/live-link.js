@@ -1,7 +1,7 @@
-// Pure parse, check and build functions of the Live page (R10.17 item 5, R4.4).
+// Pure parse, check and build functions of the Live page (R10.17 item 5, R10.70, R4.4), the same rules as the 1.x viewer.
 // #live/<target id>/<side A>/<side B>/<viewport id>?layout=swap|side-by-side&zoom=fit|50|75|100&show=a|b&sync=on|off&height=viewport|window
 // The hash and /live.json are untrusted. The hash never carries a URL (R10.14).
-import { validId } from './index-list.js';
+import { validId } from './route.js';
 
 export const LAYOUTS = ['swap', 'side-by-side'];
 export const ZOOMS = ['fit', '50', '75', '100'];
@@ -10,6 +10,9 @@ export const SYNCS = ['on', 'off'];
 export const HEIGHTS = ['viewport', 'window'];
 const PROXY_ORIGIN = /^http:\/\/127\.0\.0\.1:([1-9]\d{0,4})$/;
 const MAX_SIZE = 20000;
+// The bound of each list of /live.json. A configuration holds at most 1000 targets (src/config/normalize.js), and `serve --live`
+// lists each of them, so no target of a valid file is dropped (R10.17 item 1).
+const MAX_LIST = 1000;
 
 // R10.14: a Live hash is `#live`, or starts with `#live/` or `#live?`.
 export function isLiveHash(hash) {
@@ -39,12 +42,18 @@ export function parseLiveHash(hash) {
 		return validId(value) ? value : undefined;
 	};
 	const result = { targetId: id(0), sideA: id(1), sideB: id(2), viewportId: id(3), layout: null, zoom: null, show: null, sync: null, height: null, extra: parts.length > 4 };
+	const seen = new Set();
 	for (const pair of query ? query.split('&') : []) {
 		const eq = pair.indexOf('=');
 		const key = decode(eq < 0 ? pair : pair.slice(0, eq));
 		const value = decode(eq < 0 ? '' : pair.slice(eq + 1));
-		const allowed = { layout: LAYOUTS, zoom: ZOOMS, show: SHOWS, sync: SYNCS, height: HEIGHTS }[key];
+		// The key is text of a link: a name that every object inherits ("constructor") is an unknown key too.
+		const known = { layout: LAYOUTS, zoom: ZOOMS, show: SHOWS, sync: SYNCS, height: HEIGHTS };
+		const allowed = Object.hasOwn(known, key) ? known[key] : null;
 		if (!allowed) { result.extra = true; continue; }
+		// A repeated key is an unknown part too: the first value stands, so a later one never hides a bad one.
+		if (seen.has(key)) { result.extra = true; continue; }
+		seen.add(key);
 		result[key] = allowed.includes(value) ? value : undefined;
 	}
 	return result;
@@ -62,7 +71,7 @@ const size = (value) => Number.isSafeInteger(value) && value > 0 && value <= MAX
 // Every side with a repeated origin or a repeated id is dropped.
 export function readLiveIndex(input, { viewerOrigin = null } = {}) {
 	if (!input || typeof input !== 'object') return null;
-	const list = (value) => (Array.isArray(value) ? value.slice(0, 500) : []);
+	const list = (value) => (Array.isArray(value) ? value.slice(0, MAX_LIST) : []);
 	const valid = list(input.sides).filter((side) => side && validId(side.id) && typeof side.origin === 'string' && PROXY_ORIGIN.test(side.origin) && Number(PROXY_ORIGIN.exec(side.origin)[1]) <= 65535);
 	const count = new Map();
 	for (const side of valid) for (const key of [`o:${side.origin}`, `i:${side.id}`]) count.set(key, (count.get(key) ?? 0) + 1);
@@ -107,10 +116,18 @@ export function resolveLive(parsed, index) {
 
 // `sync` is the scroll sync of `side-by-side` (#468). An omitted value is `on`. `swap` keeps the value and ignores it.
 // `height` is the frame height (#469). An omitted value is `viewport`.
-export function buildLiveHash({ targetId, sideA, sideB, viewportId, layout, zoom, show, sync = 'on', height = 'viewport' }) {
+// Two sides without a common target leave the target empty (`#live//a/b/desktop?...`): the link keeps the picked sides, the
+// viewport and the view settings, and the parser reads an empty part as an omitted one (R10.17 item 5).
+// `path: true` builds the path part only, for a link into the Live page (R10.75): side B may be null and is then left
+// out (`#live/<target>/<side A>//<viewport>`), and an id that fails gives null.
+export function buildLiveHash({ targetId, sideA, sideB, viewportId, layout, zoom, show, sync = 'on', height = 'viewport' }, { path = false } = {}) {
+	if (path) {
+		if (![targetId, sideA, viewportId].every(validId) || (sideB !== null && !validId(sideB))) return null;
+		return `#live/${encodeURIComponent(targetId)}/${encodeURIComponent(sideA)}/${sideB === null ? '' : encodeURIComponent(sideB)}/${encodeURIComponent(viewportId)}`;
+	}
 	const ids = [targetId, sideA, sideB, viewportId];
-	if (!ids.every(validId) || !LAYOUTS.includes(layout) || !ZOOMS.includes(zoom) || !SHOWS.includes(show) || !SYNCS.includes(sync) || !HEIGHTS.includes(height)) return '#live';
-	return `#live/${ids.map(encodeURIComponent).join('/')}?layout=${layout}&zoom=${zoom}&show=${show}&sync=${sync}&height=${height}`;
+	if (!(targetId === null || validId(targetId)) || !ids.slice(1).every(validId) || !LAYOUTS.includes(layout) || !ZOOMS.includes(zoom) || !SHOWS.includes(show) || !SYNCS.includes(sync) || !HEIGHTS.includes(height)) return '#live';
+	return `#live/${ids.map((id) => encodeURIComponent(id ?? '')).join('/')}?layout=${layout}&zoom=${zoom}&show=${show}&sync=${sync}&height=${height}`;
 }
 
 // R10.17 item 4: the frame src is the proxy origin of the side plus the target path, or null.
@@ -200,4 +217,20 @@ export function syncSettle(guard, ratios, now) {
 		}
 	}
 	return { guard: next, post };
+}
+
+// R10.75: "Open in Live" of Evidence and Page. The Live link of one cell of a report: side A is the side of the run
+// of `pair.aRunId`, side B the side of the run of `pair.bRunId`. When the two are the same side (a pair of `before`
+// and `after`), or the report is a subject report, side B is left out and the Live page takes the first side that is
+// not side A (R10.17 item 5). A design side is not offered (R5.5): the browser side of that pair is then side A, and a
+// pair of two design sides has no link. Returns null when an id fails `validId`.
+export function liveLinkOf(report, targetId, viewportId) {
+	const runOf = (runId) => (typeof runId === 'string' ? report?.runs?.find((run) => run.id === runId) ?? null : null);
+	const isDesign = (run) => run?.settings?.sides?.[run.side]?.kind === 'design';
+	const runs = report?.pair ? [runOf(report.pair.aRunId), runOf(report.pair.bRunId)] : [runOf(report?.subject?.runId)];
+	const sides = runs.filter((run) => !isDesign(run)).map((run) => run?.side ?? null);
+	const [sideA, sideB = null] = sides;
+	// A side that the report does not name in a usable form gives no link: Live must not show another side in its place.
+	if (!sides.length || !sides.every(validId)) return null;
+	return buildLiveHash({ targetId, sideA, sideB: sideB !== sideA ? sideB : null, viewportId }, { path: true });
 }

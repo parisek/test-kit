@@ -305,7 +305,7 @@ bounds steps by count and serialized size and records omissions.
 
 ## Opt-in Lighthouse extension (v0.2.0)
 
-Requirements: R6.5–R6.12, R6.16, R6.17, R8.7–R8.9, R9.2, R10.4, R11.6.
+Requirements: R6.5–R6.12, R6.16, R6.17, R8.7–R8.9, R9.2, R10.30, R11.6.
 
 `perf` selects explicit page IDs and a configured local or remote side, over HTTP or HTTPS. It writes
 an initial partial manifest before browser requests, then an atomic final

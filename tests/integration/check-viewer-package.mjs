@@ -71,9 +71,10 @@ try {
 	const errors = [];
 	page.on('pageerror', (error) => errors.push(error.message));
 	await page.goto(viewer.origin);
-	await page.locator('#notice').filter({ hasText: 'Loaded' }).waitFor();
-	await page.locator('[data-view=evidence]').click();
-	assert.match(await page.locator('#content').textContent(), /Capture failed/);
+	await page.locator('[data-screen=report]').waitFor();
+	await page.goto(`${viewer.origin}/#evidence/home/phone/screenshot`);
+	await page.locator('[data-screen=evidence]').waitFor();
+	assert.match(await page.locator('[data-screen=evidence]').textContent(), /Capture failed/);
 	assert.deepEqual(errors, []);
 	console.log('Installed viewer works without frontend source, dependencies, or a build step.');
 } finally {

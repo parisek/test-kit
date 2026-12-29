@@ -106,17 +106,16 @@ try {
     try {
       const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
       const errors = []; page.on('pageerror', error => errors.push(error.message));
-      await page.goto(viewer.origin);
-      await page.locator('[data-view=evidence]').click();
-      await page.getByRole('button', { name: 'Lighthouse', exact: true }).click();
-      await page.locator('[aria-label="Measured performance comparison"]').waitFor();
-      assert.equal(await page.getByRole('heading', { name: 'Performance lab', exact: true }).isVisible(), true);
+      const cell = compared.report.entries[0];
+      await page.goto(`${viewer.origin}/#evidence/${cell.id}/${cell.viewports[0].id}/lighthouse`);
+      const speed = page.locator('[data-detail=lighthouse]');
+      await speed.locator('[data-speed-metrics]').waitFor();
       const downloadEvent = page.waitForEvent('download');
-      await page.getByRole('link', { name: 'A audit 1 · Original Lighthouse HTML', exact: true }).click();
+      await page.locator('[data-speed-reports] a[download="lighthouse-a-1.html"]').click();
       const download = await downloadEvent;
       assert.equal(download.suggestedFilename(), 'lighthouse-a-1.html');
       assert.equal(await readFile(await download.path(), 'utf8'), await readFile(join(dirname(compared.reportPath), html), 'utf8'));
-      assert.equal(await page.getByRole('heading', { name: 'Largest contentful paint', exact: true }).isVisible(), true);
+      assert.equal(await speed.locator('[data-speed-metric=lcp_ms]').isVisible(), true);
       for (const width of [390, 860, 1100, 1440]) {
         await page.setViewportSize({ width, height: 900 });
         assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, `Performance evidence overflows at ${width}`);
@@ -204,6 +203,11 @@ peer.createDataChannel('probe'); await peer.setLocalDescription(await peer.creat
       targets: [{ id: 'example-site', url: `http://127.0.0.1:${relay.address().port}/` }] });
     assert.equal(relayed.results[0].artifact.state, 'captured', JSON.stringify(relayed.results[0].artifact.error));
     assert.equal(turnConnections, 0, 'No TURN connection leaves a speed run.');
+    // #677: a report that cannot be written gives the code, not the absolute path.
+    await writeFile(join(root, 'not-a-folder'), '');
+    const lost = await runPerformance({ chromePath, allowHighLoad: true, runDir: join(root, 'not-a-folder'),
+      targets: [{ id: 'example-site', url: `http://127.0.0.1:${relay.address().port}/` }] });
+    assert.match(lost.results[0].artifact.error.message, /^A system error \([A-Z]+\)\.$/);
   } finally {
     relay.closeAllConnections(); await new Promise(resolve => relay.close(resolve));
     await new Promise(resolve => turn.close(resolve));

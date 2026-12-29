@@ -10,7 +10,7 @@ import { compareResponseArtifact } from '../artifacts/compare.js';
 import { statusDifference } from '../artifacts/schema.js';
 import { readFile, mkdir, writeFile, realpath, readdir, open } from 'node:fs/promises';
 import { resolve, join, relative, dirname } from 'node:path';
-import { relativePath } from '../report/safe.js';
+import { errorText, relativePath } from '../report/safe.js';
 import { SCHEMA_VERSION, validateReport } from '../report/model.js';
 import { artifactBinding } from './binding.js';
 import { durationOf } from '../capture/timings.js';
@@ -337,7 +337,7 @@ export async function compareRuns({ runsRoot, runA: aId, runB: bId, outputDir, k
 					row.artifacts.screenshot[key] = { src, kind: 'screenshot', tool: tool.name, version: tool.version, settingsHash: tool.settingsHash };
 					images.push(image);
 				} catch (error) {
-					row.state = 'failed'; row.diagnostic = String(error.message); images.push(null);
+					row.state = 'failed'; row.diagnostic = errorText(error); images.push(null);
 				}
 			}
 			if (row.state === 'complete' && images.every(Boolean)) {

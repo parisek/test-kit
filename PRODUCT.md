@@ -4,7 +4,7 @@
 
 Tier 3 by the owner's rule of 2026-10-20 (see #151): the owner approves a change to this file.
 
-Status: design authority for viewer 2.0 (milestone 2.0, roadmap #5, gate 5). The owner accepted variant M of the design canvas as the binding design of 2.0 on 2026-12-06 (#515). The viewer in `frontend/` follows the 1.x text of this file (commit `dfcd55b`) until wave 2.0-R (R10.50); the 2.0 viewer is built in `frontend-next/` (R10.20). R10.20 to R10.89 hold the 2.0 rules, and R10.21 maps every requirement outside section 10 that names a 1.x view to its 2.0 place. The specification wins where it disagrees (`docs/vision.md`, "Design authority", rule 1).
+Status: design authority for viewer 2.0 (milestone 2.0, roadmap #5, gate 5). The owner accepted variant M of the design canvas as the binding design of 2.0 on 2026-12-06 (#515). Since wave 2.0-R (R10.50) `frontend/` holds the 2.0 viewer (R10.20). R10.20 to R10.89 hold the 2.0 rules, and R10.21 maps every requirement outside section 10 that names a 1.x view to its 2.0 place. The specification wins where it disagrees (`docs/vision.md`, "Design authority", rule 1).
 
 ## Platform
 
@@ -49,7 +49,7 @@ The tool measures and reports. It does not gate and does not fix (N1, N4). A mis
 
 ## Brand Commitments
 
-The name is `test kit`. The viewer shows a `tk` mark and the project name. No other identity commitment is recorded.
+The name is `test kit`. The viewer shows a `tk` mark, and the project name when a loaded file holds it (R10.22). No other identity commitment is recorded.
 
 ## Evidence on Hand
 
@@ -68,4 +68,4 @@ These are viewer principles V1 to V6. They refine the numbered principles of `do
 
 ## Accessibility & Inclusion
 
-Keyboard operation for every action. Keys: j and k move between items. 1 to 4 pick a decision when an item has focus. s toggles sync scroll. A single-key shortcut works only when the focus is not in a form control or a frame, as the space bar rule of R10.17. The help lists every key and lets the person turn the single-key shortcuts off (WCAG 2.1.4). Every action has a named control. Contrast meets WCAG AA. Color never carries a verdict alone. The viewer has a light and a dark theme with a toggle. The choice stays in the browser storage and the default is light. Following the system theme is a target, not a fact today. Every control has a 44 px touch area on a coarse pointer.
+Keyboard operation for every action. Keys: j and k move between items. 1 to 4 pick a decision when an item has focus. s toggles sync scroll. A single-key shortcut works only when the focus is not in a form control (an input, a select, a text area or editable text) or a frame (R10.29). The space bar follows R10.17. The help lists every key and lets the person turn the single-key shortcuts off (WCAG 2.1.4). Every action has a named control. Contrast meets WCAG AA. Color never carries a verdict alone. The viewer has a light and a dark theme with a toggle. The choice stays in the browser storage and the default is light. Following the system theme is a target, not a fact today. Every control has a 44 px touch area on a coarse pointer.

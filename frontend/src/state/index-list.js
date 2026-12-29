@@ -1,25 +1,23 @@
-// Pure reader for the publish directory index (R10.13). Input is untrusted.
+// Pure reader of index.json (R10.13), shared rules with the 1.x reader. Input is untrusted.
+// The runs of the file also carry the progress of a running run (R10.24): only its exact path counts.
 import { previewPathOk } from '../../../src/export/preview-path.js';
+import { validId } from './route.js';
 export const INDEX_SCHEMA_VERSION = 1;
-const ID = /^[A-Za-z0-9][A-Za-z0-9_-]{0,159}$/;
 const TIME = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/;
 
-export const validId = (value) => typeof value === 'string' && ID.test(value);
 export const reportPath = (id) => `reports/${id}/report.json`;
 export const runPath = (id) => `runs/${id}/run.json`;
-export const anchorFor = (id) => `#r-${id}`;
-export function idFromAnchor(hash) {
-	const match = typeof hash === 'string' ? /^#r-(.+)$/.exec(hash) : null;
-	return match && validId(match[1]) ? match[1] : null;
-}
+export const progressPath = (id) => `runs/${id}/progress.json`;
 // "sha256:" and the first 12 characters of the hex digest.
 export function shortHash(value) {
 	return typeof value === 'string' && /^sha256:[0-9a-f]+$/i.test(value) ? value.slice(0, 19) : null;
 }
 
-// R10.13 (#391): a title is short text with no control or format character. Anything else is unknown.
+// R10.13 (#391): a title is short text with no control or format character. Anything else is unknown. The longest title of
+// the writer has 245 characters: a side and two labels of 80 and the signs between them (`<side>: <A> → <B>`).
+const TITLE_MAX = 245;
 function titleOf(value) {
-	return typeof value === 'string' && value.length > 0 && value.length <= 200 && !/[\p{Cc}\p{Cf}]/u.test(value) ? value : null;
+	return typeof value === 'string' && value.length > 0 && value.length <= TITLE_MAX && !/[\p{Cc}\p{Cf}]/u.test(value) ? value : null;
 }
 // R10.13 (#391): the thumbnail of a row. Every part must hold, else there is no thumbnail.
 function previewOf(value) {
@@ -104,6 +102,10 @@ export function parseIndex(data) {
 			preview: base.available ? previewOf(row.preview) : null,
 		};
 	});
-	const runs = list(data.runs, (row) => common(row, runPath));
+	const runs = list(data.runs, (row) => {
+		const base = common(row, runPath);
+		// R10.13: `progress` is the exact path of the progress file of the run, else the run has none.
+		return base && { ...base, progress: row.progress === progressPath(row.id) };
+	});
 	return { ok: true, reports, runs, skipped };
 }

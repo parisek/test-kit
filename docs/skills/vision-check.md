@@ -29,7 +29,7 @@ Judge whether an issue or a pull request fits `docs/vision.md`. Design: `docs/pr
 5. Check the tests. Does a test fail when the change is removed? A test that cannot fail is a finding.
 6. Check for security impact: report data as untrusted text, paths, shell use, data that leaves the machine, new network calls.
 7. Check for unexpected files in the diff: files that the change has no reason to touch.
-8. Viewer change only. When the diff touches `frontend/`, `frontend-next/`, `viewer/`, `PRODUCT.md`, `DESIGN.md` or `docs/viewer-workflow.md`:
+8. Viewer change only. When the diff touches `frontend/`, `viewer/`, `PRODUCT.md`, `DESIGN.md` or `docs/viewer-workflow.md`:
    - A change that touches a screen, a path or a component: cite the lines of `PRODUCT.md`, `DESIGN.md` and `docs/viewer-workflow.md` that it follows. Check tokens, sizes, copy and paths against `DESIGN.md`.
    - A bug, accessibility or copy fix that touches no design point passes without a citation. Say that you checked.
    - A deviation from the files is the verdict `conflicts`. The author must open a design-decision item (`docs/vision.md`, "Design authority", rule 4).

@@ -633,7 +633,7 @@ async function readStyleguideTargets(tool, config, side) {
   } finally { await context.dispose().catch(() => {}); }
 }
 
-export async function capture({ configPath, side, label = '', runsRoot, artifacts: requested, targets: selectedTargets, viewports: selectedViewports, packs: runPacks = false, retries: retryInput, keepExisting = false, baseDir, originBound = false, command = 'capture' }, dependencies = {}) {
+export async function capture({ configPath, side, label = '', runsRoot, artifacts: requested, targets: selectedTargets, viewports: selectedViewports, packs: runPacks = false, retries: retryInput, keepExisting = false, baseDir, originBound = false, command = 'capture', onStarted = null }, dependencies = {}) {
   // R5.14: the retry bound is checked before anything starts.
   const retries = parseRetries(retryInput);
   // R6.40: the run duration counts from the start of the capture to the last write of run.json.
@@ -701,7 +701,9 @@ export async function capture({ configPath, side, label = '', runsRoot, artifact
     previousMeanMs: await previousMeanMs(root, { side, settingsHash: hash, excludeId: id }).catch(() => null),
     write: async (text) => { const temp = join(runDir, `.progress-${randomUUID()}.tmp`); try { await writeFile(temp, text); await rename(temp, join(runDir, PROGRESS_FILE)); } catch (error) { await unlink(temp).catch(() => {}); throw error; } },
     warn: dependencies.warn ?? (line => process.stderr.write(`${line}\n`)), ...(dependencies.progressClock ?? {}) });
-  progress.start();
+  const firstWrite = progress.start();
+  // R10.24: the caller refreshes the store viewer once, so its index lists the running run. It never fails the capture.
+  if (onStarted) { await firstWrite; await onStarted(id); }
   let browser;
   let proxy;
   try {

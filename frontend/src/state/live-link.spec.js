@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { WINDOW_MARGIN, frameHeight, SYNC_HOLD_MS, SYNC_MAX_MS, SYNC_SETTLE_MS, buildLiveHash, syncSettle, syncStep, frameSource, isLiveHash, measureCommand, parseLiveHash, readLiveIndex, resolveLive, scaleFactor, targetsFor, validRatio } from './live-link.js';
+import { liveLinkOf, WINDOW_MARGIN, frameHeight, SYNC_HOLD_MS, SYNC_MAX_MS, SYNC_SETTLE_MS, buildLiveHash, syncSettle, syncStep, frameSource, isLiveHash, measureCommand, parseLiveHash, readLiveIndex, resolveLive, scaleFactor, targetsFor, validRatio } from './live-link.js';
 
 const raw = {
 	sides: [{ id: 'local', origin: 'http://127.0.0.1:4101' }, { id: 'production', origin: 'http://127.0.0.1:4102' }, { id: 'staging', origin: 'http://127.0.0.1:4103' }],
@@ -26,9 +26,17 @@ describe('the Live hash (R10.14, R10.17 item 5)', () => {
 		expect(resolveLive(parseLiveHash('#live/home/local/production/desktop?layout=side-by-side&zoom=fit&show=a'), index)).toMatchObject({ sync: 'on', height: 'viewport', notice: null });
 		expect(buildLiveHash({ targetId: 'home', sideA: 'local', sideB: 'production', viewportId: 'desktop', layout: 'swap', zoom: 'fit', show: 'a' })).toBe('#live/home/local/production/desktop?layout=swap&zoom=fit&show=a&sync=on&height=viewport');
 	});
+	it('says so for a repeated part and keeps its first value (R10.17 item 5)', () => {
+		const notice = expect.stringMatching(/unknown part/);
+		expect(resolveLive(parseLiveHash('#live?layout=grid&layout=side-by-side'), index)).toMatchObject({ layout: 'swap', notice });
+		expect(resolveLive(parseLiveHash('#live?layout=side-by-side&layout=grid'), index)).toMatchObject({ layout: 'side-by-side', notice });
+	});
 	it('replaces an unknown part and says so, without repeating the link', () => {
 		expect(resolveLive(parseLiveHash('#live?sync=maybe'), index)).toMatchObject({ sync: 'on', notice: expect.stringMatching(/unknown part/) });
 		expect(resolveLive(parseLiveHash('#live?height=page'), index)).toMatchObject({ height: 'viewport', notice: expect.stringMatching(/unknown part/) });
+		for (const key of ['constructor', 'toString', '__proto__', 'hasOwnProperty']) {
+			expect(resolveLive(parseLiveHash(`#live/home/local/production/desktop?${key}=1&show=b`), index)).toMatchObject({ show: 'b', notice: expect.stringMatching(/unknown part/) });
+		}
 		const resolved = resolveLive(parseLiveHash('#live/<script>/local/nope/desktop?layout=grid&extra=1'), index);
 		expect(resolved).toMatchObject({ targetId: 'home', sideA: 'local', sideB: 'production', layout: 'swap' });
 		expect(resolved.notice).toMatch(/unknown part/);
@@ -42,11 +50,20 @@ describe('the Live hash (R10.14, R10.17 item 5)', () => {
 		expect(buildLiveHash({ targetId: 'a/b', sideA: 'x', sideB: 'y', viewportId: 'd', layout: 'swap', zoom: 'fit', show: 'a' })).toBe('#live');
 		expect(buildLiveHash({ targetId: 'home', sideA: 'x', sideB: 'y', viewportId: 'd', layout: 'swap', zoom: 'fit', show: 'a', sync: 'yes' })).toBe('#live');
 		expect(buildLiveHash({ targetId: 'home', sideA: 'x', sideB: 'y', viewportId: 'd', layout: 'swap', zoom: 'fit', show: 'a', height: 'page' })).toBe('#live');
+		expect(buildLiveHash({ targetId: null, sideA: 'x', sideB: 'y', viewportId: 'd', layout: 'swap', zoom: 'fit', show: 'a' })).toBe('#live//x/y/d?layout=swap&zoom=fit&show=a&sync=on&height=viewport');
+		expect(buildLiveHash({ targetId: null, sideA: null, sideB: null, viewportId: 'd', layout: 'swap', zoom: 'fit', show: 'a' })).toBe('#live');
 		expect(buildLiveHash({ targetId: 'https://evil.example', sideA: 'x', sideB: 'y', viewportId: 'd', layout: 'swap', zoom: 'fit', show: 'a' })).toBe('#live');
 	});
 });
 
 describe('/live.json is untrusted (R10.17 items 1 and 4)', () => {
+	it('keeps every target of the largest configuration (R10.17 item 1)', () => {
+		const targets = Array.from({ length: 1000 }, (_, i) => ({ id: `page${i}`, paths: { local: '/', production: '/' } }));
+		const read = readLiveIndex({ ...raw, targets });
+		expect(read.targets).toHaveLength(1000);
+		expect(resolveLive(parseLiveHash('#live/page999/local/production/desktop'), read)).toMatchObject({ targetId: 'page999', notice: null });
+		expect(readLiveIndex({ ...raw, targets: [...targets, { id: 'more', paths: {} }] }).targets).toHaveLength(1000);
+	});
 	it('keeps only loopback proxy origins, valid ids, valid paths and sizes', () => {
 		const read = readLiveIndex({
 			sides: [...raw.sides, { id: 'evil', origin: 'https://evil.example' }, { id: 'bad id', origin: 'http://127.0.0.1:1' }, { id: 'port', origin: 'http://127.0.0.1:99999' }, { id: 'path', origin: 'http://127.0.0.1:5/x' }],
@@ -178,5 +195,44 @@ describe('the frame height (R10.17 item 3, #469)', () => {
 		expect(frameHeight('window', 900, 1248 + WINDOW_MARGIN - WINDOW_MARGIN, 1)).toBe(1200);
 		expect(frameHeight('window', 900, 600, 1)).toBe(900);
 		expect(frameHeight('window', 900, 100000, 0.01)).toBe(20000);
+	});
+});
+
+describe('the Live link of a report cell (R10.75)', () => {
+	it('is built by buildLiveHash in its path form', () => {
+		expect(buildLiveHash({ targetId: 'home', sideA: 'local', sideB: null, viewportId: 'desktop' }, { path: true })).toBe('#live/home/local//desktop');
+		expect(buildLiveHash({ targetId: 'home', sideA: 'local', sideB: 'a b', viewportId: 'desktop' }, { path: true })).toBe(null);
+	});
+	const runs = [{ id: 'r1', side: 'production' }, { id: 'r2', side: 'local' }];
+	it('takes side A and side B from the runs of the pair', () => {
+		const report = { runs, pair: { aRunId: 'r1', bRunId: 'r2' } };
+		expect(liveLinkOf(report, 'home', 'desktop')).toBe('#live/home/production/local/desktop');
+		const link = liveLinkOf(report, 'home', 'desktop');
+		const parsed = parseLiveHash(link);
+		expect([parsed.targetId, parsed.sideA, parsed.sideB, parsed.viewportId]).toEqual(['home', 'production', 'local', 'desktop']);
+	});
+	it('leaves out side B for a pair on one side and for a subject report', () => {
+		const one = { runs: [{ id: 'r1', side: 'local' }, { id: 'r2', side: 'local' }], pair: { aRunId: 'r1', bRunId: 'r2' } };
+		expect(liveLinkOf(one, 'home', 'desktop')).toBe('#live/home/local//desktop');
+		// The Live page takes the first side that is not side A (R10.17 item 5).
+		expect(resolveLive(parseLiveHash('#live/home/local//desktop'), index)).toMatchObject({ sideA: 'local', sideB: 'production', notice: null });
+		expect(liveLinkOf({ runs, subject: { runId: 'r2' } }, 'home', 'desktop')).toBe('#live/home/local//desktop');
+	});
+	it('does not offer a design side (R10.75, R5.5)', () => {
+		const design = (id) => ({ id, side: 'figma', settings: { sides: { figma: { kind: 'design' } } } });
+		const pair = { aRunId: 'r1', bRunId: 'r2' };
+		expect(liveLinkOf({ runs: [design('r1'), { id: 'r2', side: 'production' }], pair }, 'home', 'desktop')).toBe('#live/home/production//desktop');
+		expect(liveLinkOf({ runs: [{ id: 'r1', side: 'local' }, design('r2')], pair }, 'home', 'desktop')).toBe('#live/home/local//desktop');
+		expect(liveLinkOf({ runs: [design('r1'), design('r2')], pair }, 'home', 'desktop')).toBe(null);
+	});
+	it('gives no link for an id that fails validId or a run with no side', () => {
+		const report = { runs, pair: { aRunId: 'r1', bRunId: 'r2' } };
+		expect(liveLinkOf(report, 'a b', 'desktop')).toBe(null);
+		expect(liveLinkOf(report, 'home', '../x')).toBe(null);
+		expect(liveLinkOf({ runs, pair: { aRunId: 'nope', bRunId: 'r2' } }, 'home', 'desktop')).toBe(null);
+		// Side B too: a link without it would open another side with no notice (R10.75).
+		expect(liveLinkOf({ runs, pair: { aRunId: 'r1', bRunId: 'nope' } }, 'home', 'desktop')).toBe(null);
+		expect(liveLinkOf({ runs: [{ id: 'r1', side: 'local' }, { id: 'r2', side: 'bad id' }], pair: { aRunId: 'r1', bRunId: 'r2' } }, 'home', 'desktop')).toBe(null);
+		expect(liveLinkOf({ runs: [{ id: 'r1', side: 'http://x' }, { id: 'r2', side: 'local' }], pair: { aRunId: 'r1', bRunId: 'r2' } }, 'home', 'desktop')).toBe(null);
 	});
 });

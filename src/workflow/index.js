@@ -9,6 +9,7 @@ import { selectConfig } from './selection.js';
 import { allowlistPath, readAllowlist } from '../allowlist/file.js';
 import { standingPath, readStanding } from '../standing/file.js';
 import { DEFAULT_STORE, DEFAULT_RUNS_ROOT, ensureStoreIgnore, assertOutsideInputs } from '../config/store.js';
+import { failEndedProgress } from '../capture/progress-file.js';
 export { selectConfig } from './selection.js';
 const execute = promisify(execFile);
 const NO_BASELINE = 'No baseline in the store. Run before again, then run after.';
@@ -74,16 +75,43 @@ export async function refreshViewerAfter(result, dependencies = {}, storePath = 
   }
 }
 
+// R10.24: the one refresh right after the first write of `progress.json`, so `index.json` lists the running run.
+// `onStarted` is for `capture` and never throws. The refresh at the end repeats the warnings about the store. A command that
+// fails has no such refresh (R10.16), so it calls `failed`, which prints them.
+export function startedRefresh(storePath, dependencies = {}) {
+  const warn = dependencies.warn ?? (line => process.stderr.write(`${line}\n`));
+  let held = [];
+  const onStarted = async () => {
+    try {
+      const refresh = dependencies.refreshStoreViewer ?? (await import('../export/store-viewer.js')).refreshStoreViewer;
+      held = (await refresh({ store: storePath })).warnings ?? [];
+    } catch (error) { warn(`test-kit: warning: the store viewer was not refreshed at the start of the run (${error.message}).`); }
+  };
+  return { onStarted, warn, failed: () => { for (const line of held.splice(0)) warn(line); } };
+}
+
+// The default store when the configuration writes its runs there, else null (#312).
+async function defaultStore(configPath) {
+  const { loadConfig } = await import('../config/index.js');
+  const loaded = await loadConfig(configPath);
+  const defaultRoot = resolve(loaded.configDir, DEFAULT_RUNS_ROOT);
+  return loaded.runsRoot === defaultRoot ? dirname(defaultRoot) : null;
+}
+
+// `startedRefresh` of `capture`: only for the default store, as its refresh at the end (R10.16). Null without one. A
+// configuration that does not load gives null here: the capture then says why.
+export async function defaultStartedRefresh(configPath, dependencies = {}) {
+  const store = await defaultStore(configPath).catch(() => null);
+  return store ? startedRefresh(store, dependencies) : null;
+}
+
 // `capture`, `import` and plain `perf` refresh the viewer only when they wrote the default store (#312),
 // the same condition as `ensureDefaultRunsIgnore`. An explicit `runsRoot` is the project's own folder.
 // A failed refresh is a warning. It never changes the result or the exit code.
 export async function refreshDefaultStoreViewer(result, configPath, dependencies = {}) {
   try {
-    const { loadConfig } = await import('../config/index.js');
-    const loaded = await loadConfig(configPath);
-    const defaultRoot = resolve(loaded.configDir, DEFAULT_RUNS_ROOT);
-    if (loaded.runsRoot !== defaultRoot) return result;
-    return await refreshViewerAfter(result, dependencies, dirname(defaultRoot));
+    const store = await defaultStore(configPath);
+    return store ? await refreshViewerAfter(result, dependencies, store) : result;
   } catch (error) {
     return { ...result, stderr: [...(result.stderr ?? []), `test-kit: warning: the store viewer was not refreshed (${error.message}).`] };
   }
@@ -199,6 +227,10 @@ async function executeWorkflow(command, options = {}, dependencies = {}) {
   try { await mkdir(lock); } catch (error) { if (error.code === 'EEXIST') throw new Error('A workflow already owns this store. Remove its lock only after the process stops.'); throw error; }
   // The runtime copy lives in the store, so the project root stays free of stray files (#312).
   const runtime = join(storePath, `.runtime-${randomUUID()}.json`);
+  const started = startedRefresh(storePath, dependencies);
+  // R6.44: the run of `after` from its start until its report is written. The capture can fail in its cleanup too, after
+  // its progress file says `complete`, so the ID comes from the start of the run.
+  let uncompared = null;
   try {
     const input = await json(configPath);
     const side = options.side ?? 'local';
@@ -260,8 +292,9 @@ async function executeWorkflow(command, options = {}, dependencies = {}) {
     await writeFile(runtime, JSON.stringify(config), { mode: 0o600, flag: 'wx' });
     const capture = dependencies.capture ?? (await import('../capture/index.js')).capture;
     // R13.13, #348: a --ddev capture fails when the page redirects away from the discovered origin.
-    const result = await capture({ configPath: runtime, baseDir: configDir, side, label: options.label ?? command, command, ...(subset ?? {}), ...(options.ddev ? { originBound: true } : {}) });
+    const result = await capture({ configPath: runtime, baseDir: configDir, side, label: options.label ?? command, command, onStarted: async (id) => { if (command === 'after') uncompared = id; await started.onStarted(); }, ...(subset ?? {}), ...(options.ddev ? { originBound: true } : {}) });
     const run = result.run;
+    if (command === 'after') uncompared = run.id;
     const output = { id: run.id, state: run.state, manifestPath: result.manifestPath, storePath, scope, ...(subset ? { subset } : {}) };
     const exitCode = run.state === 'complete' ? 0 : 1;
     // R5.11, R5.17: the same warning lines as `capture`. Stdout stays one JSON line.
@@ -287,10 +320,15 @@ async function executeWorkflow(command, options = {}, dependencies = {}) {
       const comparison = await compare({ runsRoot: join(storePath, 'runs'), runA: profile.before, runB: run.id, outputDir: join(storePath, 'reports', run.id), kind, rules: config.rules, known_diffs: config.known_diffs, contentChecks: config.checks, contentExpectedLanguage: config.content?.expectedLanguage, componentClassPrefix: config.components?.classPrefix, allowlistEntries, standingEntries,
         // R9.22: with --delta, the report stores its delta against the newest comparable report of the store.
         ...(options.delta ? { delta: async (report) => (await import('../delta/store.js')).deltaSincePrevious(storePath, report, { excludeId: run.id }) } : {}) });
+      uncompared = null;
       state.report = `reports/${run.id}/report.json`;
       output.reportPath = comparison.reportPath;
     }
     await save(statePath, state);
     return { output, exitCode, ...warned };
+  } catch (error) {
+    if (uncompared) await failEndedProgress(storePath, uncompared, { warn: started.warn, move: dependencies.moveProgress });
+    started.failed();
+    throw error;
   } finally { await rm(runtime, { force: true }); await rm(lock, { recursive: true, force: true }); }
 }

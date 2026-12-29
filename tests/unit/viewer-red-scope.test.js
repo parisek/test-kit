@@ -19,12 +19,11 @@ test('no viewer state other than unexplained uses a red utility class', () => {
   }
 });
 
-test('a failed target dot uses the incomplete color, not the unexplained one', () => {
+test('red marks only the verdict unexplained: a dot, a count or a mark of the run strip', () => {
   const css = readFileSync(join(root, 'style.css'), 'utf8');
-  const rule = css.match(/([^\n}]*\[data-status=failed\][^{]*)\{ background: (#[0-9a-f]{6}); \}/);
-  assert.ok(rule, 'status-dot failed rule');
-  assert.equal(rule[2], '#fbbf24');
-  assert.doesNotMatch(rule[1], /unexplained/);
+  const uses = [...css.matchAll(/([^{}\n]+)\{[^{}]*var\(--verdict-unexplained\)[^{}]*\}/g)].map(([, selector]) => selector.trim());
+  assert.ok(uses.length > 0);
+  for (const selector of uses) assert.match(selector, /\[data-status=unexplained\]/, selector);
 });
 
 // A literal red in style.css is an unexplained verdict token of DESIGN.md, and nothing else.
@@ -50,11 +49,4 @@ test('a literal red color in style.css is an unexplained verdict token', () => {
       }
     }
   }
-});
-
-test('the selected target row uses the neutral active surface, and a capture error stays amber', () => {
-  const css = readFileSync(join(root, 'style.css'), 'utf8');
-  assert.match(css, /\.target-row\.selected \{ background: #f4f4f5; border-color: #f4f4f5; color: #18181b; \}/);
-  assert.match(css, /\.sidebar-availability\[data-availability=capture-error\] \{ color: #fbbf24; \}/);
-  assert.match(css, /\.target-row\.selected \.sidebar-availability\[data-availability=capture-error\] \{ color: #b45309; \}/);
 });
