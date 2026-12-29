@@ -5,6 +5,9 @@ export function relativePath(value) {
 	return value;
 }
 
+// The Node.js errors of a module that cannot load. Their messages name the absolute path of a file.
+const LOADER_CODES = new Set(['MODULE_NOT_FOUND', 'ERR_MODULE_NOT_FOUND', 'ERR_PACKAGE_PATH_NOT_EXPORTED', 'ERR_PACKAGE_IMPORT_NOT_DEFINED', 'ERR_INVALID_PACKAGE_CONFIG', 'ERR_INVALID_PACKAGE_TARGET', 'ERR_INVALID_MODULE_SPECIFIER', 'ERR_UNKNOWN_FILE_EXTENSION', 'ERR_UNKNOWN_MODULE_FORMAT', 'ERR_UNSUPPORTED_DIR_IMPORT', 'ERR_UNSUPPORTED_NODE_MODULES_TYPE_STRIPPING', 'ERR_IMPORT_ATTRIBUTE_MISSING', 'ERR_IMPORT_ATTRIBUTE_TYPE_INCOMPATIBLE', 'ERR_REQUIRE_ESM', 'ERR_REQUIRE_ASYNC_MODULE', 'ERR_REQUIRE_CYCLE_MODULE', 'ERR_DLOPEN_FAILED']);
+
 // The text of an error for a stored record. A message of the system or of a failed child process names an absolute local
 // path, so only its code stays (#677). So does the message of a module that cannot load. Playwright gives a system error
 // a `code` and no `syscall`, and the code is in the message. An own error of a contract keeps its text. A thrown value can have no text form, and this function never throws.
@@ -14,10 +17,10 @@ export function errorText(error) {
 	const name = read('code');
 	const code = typeof name === 'string' && /^[A-Z][A-Z0-9_]{2,60}$/.test(name) ? name : null;
 	if (typeof read('syscall') === 'string') return `A system error (${code ?? 'UNKNOWN'}).`;
-	if (code && /^(?:MODULE_NOT_FOUND|ERR_\w*(?:MODULE|PACKAGE|REQUIRE|IMPORT|FILE_EXTENSION|DLOPEN)\w*)$/.test(code)) return `A module does not load (${code}).`;
+	if (LOADER_CODES.has(code)) return `A module does not load (${code}).`;
 	let message;
 	try { message = String(read('message') ?? error); } catch { return 'The thrown value has no text.'; }
-	if (code && /^E[A-Z0-9]+$/.test(code) && message.includes(code)) return `A system error (${code}).`;
+	if (code && /^E[A-Z0-9]+$/.test(code) && (message === '' || message.includes(code))) return `A system error (${code}).`;
 	return /^(?:Command failed|spawn(?:Sync)? )/.test(message) ? 'A child process failed.' : message;
 }
 

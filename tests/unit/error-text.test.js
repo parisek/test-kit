@@ -18,6 +18,8 @@ test('the text of an error for a record names no absolute local path (#677)', as
   }
   // The messages of the package and of a contract stay.
   assert.equal(errorText(Object.assign(new Error('File exceeds the size limit.'), { code: 'EFBIG' })), 'File exceeds the size limit.');
+  assert.equal(errorText(Object.assign(new Error('The login form is required.'), { code: 'ERR_LOGIN_REQUIRED' })), 'The login form is required.');
+  assert.equal(errorText(Object.assign(new AggregateError([]), { code: 'ECONNREFUSED' })), 'A system error (ECONNREFUSED).');
   assert.equal(errorText(Object.assign(new Error('Menu closed.'), { code: 'EXPECTED' })), 'Menu closed.');
   assert.equal(errorText(new Error('PNG exceeds the pixel limit.')), 'PNG exceeds the pixel limit.');
   assert.equal(errorText(Object.assign(new Error('No match.'), { code: 'PIN_NO_MATCH' })), 'No match.');
