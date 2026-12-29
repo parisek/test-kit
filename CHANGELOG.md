@@ -4,6 +4,47 @@ Versions follow semver. Each release uses an immutable git tag.
 
 ## [Unreleased]
 
+## [2.0.1] - 2026-12-29
+
+One fix of the capture. No new option, no change of a default, no change of the report schema. The capture engine version stays 1, so a baseline of a page with `sizes="auto"` can differ once when `settle.lazyImages` is on. Run `before` again for it.
+
+**Security:** the two low findings of 2.0.0 stay open (#680, #681).
+
+### Fixed
+
+- `settle.lazyImages` keeps the loaded file of an image with `sizes="auto"` (R5.9, #694). The sweep makes a lazy image eager, and `auto` does not work on an eager image, so the full-page screenshot requested another file and could show the image blank. The sweep now writes the rendered width after `auto` first. A baseline of such a page can differ once: run `before` again for it.
+
+## [2.0.0] - 2026-12-29
+
+Stable release of 2.0. It holds `2.0.0-rc.1` (commit b72f31f) and two corrected texts of the command line. The README and the documents are new. The details of each change since 1.6 are in the section `[2.0.0-rc.1]`.
+
+New since 1.6:
+
+- **A new viewer.** It shows the results to decide first, then the evidence of each item, the tests by page and component, one fact over all pages, and two sites as live pages. The finding links of 1.x still open.
+- **What changed since the last time.** `delta` and `after --delta` list what is fixed, new, changed or open since an earlier report. `query --exceptions` shows where one check fails and what is different there. `query --near` lists the results close to their limit.
+- **A running run shows its progress.** `status` and the viewer show the step and an estimate of the end.
+- **An inventory of the tests.** `tests` lists what is set up and the last results of a component, a page or the whole site.
+- **New artifacts and checks:** `console`, `security`, `aria`, `consent`, `interaction`, `site-files`, and the check group `machine-readability`. Nothing new runs by default (R5.1).
+
+**Migration from 1.6:** a project changes nothing in its configuration. The report has schema version 4, and a 1.6 reader refuses it, so update every place that reads the reports. Do not run an older version on the same store: it replaces the viewer with its own. A script that reads the markup of the 1.x viewer must change; `report.json` is the interface for scripts. An export and a publish directory no longer hold Playwright traces. The allowlist file must be a regular file; a symbolic link is refused. Versions 1.6.1, 1.8 and 1.9 have no release of their own; 2.0.0 holds their work.
+
+**Trial:** `v2.0.0-rc.1` was installed from its tag in a downstream project and run against 1.5.0 on a local site. The commands, a seeded change, the viewer and Live worked. Not tried there: `perf`, a remote side, `--live-remote` and `history --publish`. The findings are fixed or documented (#689).
+
+**Security:** the release review (`docs/process.md` section 6, with a full audit of every security path) found no critical or high finding. Two low findings are open in milestone 2.0.1: the check of a hostile report can be slow (#680), and a compressed response can use much memory (#681).
+
+### Changed
+
+- The README is one page for a new reader, with pictures of the 2.0 viewer from the demo. The details are in `docs/configuration.md`, `docs/workflow.md`, `docs/evidence.md` and `docs/viewer.md`, and `docs/README.md` lists all documents (#616).
+
+### Fixed
+
+- The capture warning `LAZY_IMAGES_NOT_SWEPT` says where to set `settle.lazyImages`: on the side or on the target (R5.11, #689). The configuration refuses `settle` at its root.
+- `--help` says what `--store` takes: a plain path relative to the folder of the config file, and for `status` and `query --durations` a path from the working directory (R6.41, R12.1, #689).
+
+## [2.0.0-rc.1] - 2026-12-29
+
+First release candidate for 2.0.0. It is not a stable release. `package.json` says `2.0.0`, so `--version` prints `2.0.0` for this candidate too; `npm ls @parisek/test-kit` shows the commit. 2.0.0 also holds the planned 1.6.1, 1.8 and 1.9 work; these versions have no release of their own. New since 1.6: the viewer 2.0, the delta between two reports, the progress of a run, the test inventory, near misses and exceptions, the new opt-in artifacts, and report schema 4. No new check or artifact runs by default (R5.1). **Migration:** a project changes nothing in its config. A 1.6 reader refuses a report of version 4, so update every place that reads the reports. A script that reads the markup of the 1.x viewer must change; `report.json` is the interface for scripts. An export and a publish directory no longer hold Playwright traces. The details are under "Changed" and "Fixed". The release security review (`docs/process.md` section 6, full audit of every security path) found no critical or high finding. Two medium and three low findings are fixed (#675 to #679). Two low findings are open in milestone 2.0.1: the check of a hostile report can be slow (#680), and a compressed response can use much memory (#681). #616 rewrites the README and the documents for 2.0 before the stable release.
+
 ### Added
 
 - The site layers in the CLI (R10.80 to R10.86, R11.33, #579): `query REPORT --layer contrast|speed|readability|health` returns one fact over all pages of a report, by page (worst first) and by cause, with the cell of each page for the Tests atlas. It lists the exceptions and counts the rest. It says what it did not read, what the report does not record and what the run did not select, and it gives no score. The pure functions in `src/report/site-layers.js` are for the 2.0 viewer too.

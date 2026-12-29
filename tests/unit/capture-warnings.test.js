@@ -108,7 +108,7 @@ test('the capture line is one stderr line, only for the lazy-image code (R5.11)'
   assert.equal(warningLine({ captures: [{ state: 'captured' }] }), null);
   assert.equal(warningLine({ captures: [{ warnings: [{ code: 'OTHER', count: 2 }] }, { warnings: 'x' }] }), null);
   const line = warningLine({ captures: [{ warnings: [{ code: CODE, count: 2 }] }, { warnings: [{ code: CODE, count: 5 }] }, { warnings: [{ code: CODE, count: 0 }] }] });
-  assert.match(line, /^Warning LAZY_IMAGES_NOT_SWEPT: 2 captures hold lazy images that did not load \(7 in all\)\. Set settle\.lazyImages to true to load them\.$/);
+  assert.match(line, /^Warning LAZY_IMAGES_NOT_SWEPT: 2 captures hold lazy images that did not load \(7 in all\)\. Set settle\.lazyImages to true on the side \(sides\.<id>\.settle\) or on the target \(settle\) to load them\.$/);
   assert.doesNotMatch(line, /\n/);
   assert.match(warningLine({ captures: [{ warnings: [{ code: CODE, count: 1 }] }] }), /1 capture holds/);
 });

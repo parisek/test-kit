@@ -10,6 +10,14 @@ test('help lists every command', async () => {
 	for (const name of Object.keys(COMMANDS)) assert.match(out.text, new RegExp(`\\b${name}\\b`));
 });
 
+test('the help says what --store takes, with the exception of status and query --durations (R12.1, R6.41, #689)', async () => {
+	const out = sink();
+	await run(['--help'], { out, err: sink() });
+	const line = out.text.split('\n').find((text) => text.startsWith('  --store PATH '));
+	assert.match(line, /relative to the folder of the config file/);
+	assert.match(line, /status and query --durations read it from the working directory/);
+});
+
 test('no argument prints the help', async () => {
 	const out = sink();
 	assert.equal(await run([], { out, err: sink() }), 0);
