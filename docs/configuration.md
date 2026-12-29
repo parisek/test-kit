@@ -105,7 +105,7 @@ A remote capture is read-only. It sends GET and HEAD requests to its own origin.
 It aborts frames and subresources of other origins, such as a tag manager, and
 keeps the capture. It fails the capture on a redirect, popup or top-level
 navigation to another origin, and on any method other than GET and HEAD, to any origin. It does not send
-cookies or credentials. A remote side verifies TLS certificates. A local side ignores certificate errors for self-signed DDEV certificates. `perf` and `--ddev` refuse a remote side. Use the same
+cookies or credentials. A remote side verifies TLS certificates. A local side ignores certificate errors for self-signed DDEV certificates. `--ddev` refuses a remote side. `perf` may measure one, and a side with `"production": true` needs `--consent` for each measurement (R6.5). Use the same
 `settle` recipe on both sides, or the comparison reports incompatible settings.
 
 A site firewall can block the default User-Agent of headless Chromium, which

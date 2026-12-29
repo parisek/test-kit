@@ -120,7 +120,7 @@ The answers of `summary`, `query` and `delta` have a size limit and say how much
 | Upgrade from an older version | [Changelog](CHANGELOG.md) and [older versions](docs/README.md#older-versions) |
 | Everything else | [All documents](docs/README.md) |
 
-PHP and Twig lint rules are in [`lint-kit`](https://github.com/parisek/lint-kit).
+test-kit covers the Node side: capture, comparison, behavior, checks, speed, and the ESLint and Stylelint rules. A project installs it with npm from a git tag. PHP and Twig lint rules are in a second package, [`lint-kit`](https://github.com/parisek/lint-kit), which a project installs with Composer from Packagist.
 
 ## Development
 
