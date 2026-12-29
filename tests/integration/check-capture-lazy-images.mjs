@@ -24,7 +24,7 @@ const site = createServer((request, response) => {
     if (file[1] === '400') response.end(body); else setTimeout(() => response.end(body), 500);
     return;
   }
-  if (request.url === '/auto') { response.setHeader('Content-Type', 'text/html'); response.end(`<!doctype html><title>Example site</title><style>body{margin:0;padding-top:4000px;padding-bottom:1000px}img{display:block;width:400px;height:200px}</style>${autoImage(`src="/400.svg" ${autoSet}`)}<picture><source ${autoSet}>${autoImage('src="/400.svg" sizes="auto"')}</picture><img loading="lazy" width="400" height="100" alt="" style="height:auto" src="/400.svg" sizes="auto"><div style="height:200px"><img loading="lazy" alt="" style="height:auto" src="/400.svg" sizes=" auto, 100vw"></div>`); return; }
+  if (request.url === '/auto') { response.setHeader('Content-Type', 'text/html'); response.end(`<!doctype html><title>Example site</title><style>body{margin:0;padding-top:4000px;padding-bottom:1000px}img{display:block;width:400px;height:200px}</style>${autoImage(`src="/400.svg" ${autoSet}`)}<picture><source ${autoSet}>${autoImage('src="/400.svg" sizes="auto"')}</picture><img loading="lazy" width="400" height="100" alt="" style="height:auto" src="/400.svg" sizes="auto"><div style="height:200px"><img loading="lazy" alt="" style="height:auto" src="/400.svg" sizes=" auto, 100vw"></div>${autoImage(`style="position:absolute;top:4050px;width:.3px;height:1px" src="/400.svg" ${autoSet}`)}`); return; }
   if (request.url === '/image.svg') {
     response.setHeader('Content-Type', 'image/svg+xml');
     response.end('<svg xmlns="http://www.w3.org/2000/svg" width="40" height="40"><rect width="40" height="40" fill="blue"/></svg>');

@@ -81,7 +81,7 @@ export async function settlePage({ page, recipe, active = () => true, progress =
       // The browser reads `auto` only at the very start of the value of the image itself. Any other image stays as it is.
       const auto = element => /^auto(,|$)/i.test(element.sizes);
       const fixAutoSizes = image => {
-        if (image.width <= 0 || !auto(image)) return;
+        if (!auto(image)) return;
         const siblings = image.parentElement?.localName === 'picture' ? [...image.parentElement.children] : [];
         const elements = [image, ...siblings.filter(child => child.localName === 'source' && auto(child))];
         for (const element of elements) element.sizes = `auto, ${image.width}px`;
