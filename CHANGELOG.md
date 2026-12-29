@@ -7,7 +7,7 @@ Versions follow semver. Each release uses an immutable git tag.
 ### Fixed
 
 - The capture warning `LAZY_IMAGES_NOT_SWEPT` says where to set `settle.lazyImages`: on the side or on the target (R5.11, #689). The configuration refuses `settle` at its root.
-- `--help` says that `--store` takes a path relative to the folder of the config file (R12.1, #689).
+- `--help` says what `--store` takes: a plain path relative to the folder of the config file, and for `status` and `query --durations` a path from the working directory (R6.41, R12.1, #689).
 
 ## [2.0.0-rc.1] - 2026-12-29
 
