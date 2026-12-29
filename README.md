@@ -124,6 +124,6 @@ test-kit covers the Node side: capture, comparison, behavior, checks, speed, and
 
 ## Development
 
-See [CONTRIBUTING.md](CONTRIBUTING.md). The plan is the [roadmap](https://github.com/parisek/test-kit/issues/5).
+See [CONTRIBUTING.md](CONTRIBUTING.md). The plan is the [roadmap](https://github.com/parisek/test-kit/issues/5). A change to the [specification](docs/specification.md) also updates [the parent issue](https://github.com/portadesign/tailwind-base/issues/873).
 
 The package uses the [MIT licence](LICENSE).
