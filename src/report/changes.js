@@ -5,6 +5,7 @@ import { findingIsExplained } from './classify.js';
 import { findingsOmitted, runItems } from './run-items.js';
 
 const text = (value) => (typeof value === 'string' && value ? value : null);
+const own = (value) => (typeof value === 'string' ? value : null);
 const keyOf = (...parts) => JSON.stringify(parts);
 
 // The first rule of R10.91 that fits the finding: the key of its change and the values that name the change.
@@ -17,7 +18,8 @@ function placeOf(finding) {
 		return { key: keyOf('design', targetId, finding.part), kind: 'design', check: null, message: null, targetId, layoutPart: finding.part };
 	}
 	// The key says whether the name is a check or an artifact, so a check with the name of an artifact stays on its own.
-	const check = text(finding.checkId), message = text(finding.message);
+	// An empty name or message is a value of the report, and not an absent one.
+	const check = own(finding.checkId), message = own(finding.message);
 	return { key: keyOf('check', check !== null, check ?? artifact, message), kind: 'check', check: check ?? artifact, message, targetId: null, layoutPart: null };
 }
 

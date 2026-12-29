@@ -17,6 +17,12 @@ const VIEWER = 'Open the report in the viewer with test-kit serve.';
 const NOTHING = 'No finding to decide. Use summary for the counts of the other results.';
 
 const id = (value) => (value === null || value === undefined ? null : markCut(value));
+// R11.34: the limit of a message counts characters, so the cut never splits one that takes two UTF-16 units.
+function messageOf(message) {
+	if (message === null) return { message };
+	const characters = [...message.slice(0, 2 * MAX_MESSAGE + 1)];
+	return characters.length > MAX_MESSAGE ? { message: `${characters.slice(0, MAX_MESSAGE - 1).join('')}…`, messageTruncated: true } : { message };
+}
 const cutFlag = (...values) => (values.some((value) => wasCut(value)) ? { idTruncated: true } : {});
 
 function partOf({ artifact, findings }, maxFindings) {
@@ -26,9 +32,10 @@ function partOf({ artifact, findings }, maxFindings) {
 		findingsLeftOut: findings.length - shown.length };
 }
 function changeOf({ kind, check, message, targetId, layoutPart, properties, count, parts }, maxFindings) {
-	return { kind, check: id(check), message: message === null ? null : markCut(message, MAX_MESSAGE), ...(wasCut(message, MAX_MESSAGE) ? { messageTruncated: true } : {}),
-		targetId: id(targetId), layoutPart: id(layoutPart), ...cutFlag(check, targetId, layoutPart),
-		properties: properties?.slice(0, MAX_PROPERTIES).map((property) => markCut(property)) ?? null, ...(properties?.length > MAX_PROPERTIES ? { propertiesOmitted: properties.length - MAX_PROPERTIES } : {}),
+	const named = properties?.slice(0, MAX_PROPERTIES) ?? null;
+	return { kind, check: id(check), ...messageOf(message),
+		targetId: id(targetId), layoutPart: id(layoutPart), ...cutFlag(check, targetId, layoutPart, ...(named ?? [])),
+		properties: named?.map(id) ?? null, ...(properties?.length > MAX_PROPERTIES ? { propertiesOmitted: properties.length - MAX_PROPERTIES } : {}),
 		count, parts: parts.map((part) => partOf(part, maxFindings)) };
 }
 

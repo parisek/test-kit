@@ -52,6 +52,8 @@ test('R10.91 rule 3: the same check with exactly the same message is one change 
 	assert.deepEqual(changes.map(({ kind, check, message, targetId, count }) => [kind, check, message, targetId, count]), [
 		['check', 'internal-links', 'A link is broken.', null, 3], ['check', 'status', 'A link is broken.', null, 1],
 		['check', 'internal-links', 'A link is broken', null, 1], ['check', 'status', 'A link is broken.', null, 1], ['check', 'internal-links', null, null, 1]]);
+	// An empty message is not an absent one.
+	assert.deepEqual(reportChanges(report([entry('home', cells)], [link('home', 'desktop', ''), link('home', 'mobile', null)])).map(({ message, count }) => [message, count]), [['', 1], [null, 1]]);
 });
 
 test('R10.91: each finding to decide is in exactly one change, and no other finding is in one', () => {
@@ -194,6 +196,29 @@ test('R11.2, R11.34: a long ID carries a flag, a long list of properties is cut,
 	await withReport((value) => { many(1)(value); value.findings[0].viewportId = null; value.entries[0].artifacts = { content: structuredClone(value.entries[0].viewports[0].artifacts.content) }; delete value.entries[0].viewports[0].artifacts.content; }, async (path) => {
 		assert.deepEqual((await queryChanges(path)).next, ['Open the report in the viewer with test-kit serve.']);
 	});
+});
+
+test('R11.34: a message is cut at 300 characters, and never inside one', async () => {
+	const messages = ['', `${'x'.repeat(298)}😀y`, `${'x'.repeat(298)}😀yz`, '😀'.repeat(300), '😀'.repeat(301)];
+	await withReport(many(messages.length, (index) => messages[index]), async (path) => {
+		const { changes } = await queryChanges(path);
+		assert.deepEqual(changes.map(({ message, messageTruncated }) => [message, messageTruncated]), [['', undefined], [messages[1], undefined], [`${'x'.repeat(298)}😀…`, true], [messages[3], undefined], [`${'😀'.repeat(299)}…`, true]]);
+	});
+});
+
+test('R11.2: a cut property of a design change carries the flag', async () => {
+	const property = (length) => (value) => {
+		many(1)(value);
+		Object.assign(value.findings[0], { artifact: 'layout', checkId: 'layout', part: 'heading', property: `paint.${'p'.repeat(length - 6)}` });
+		value.checks = { ...value.checks, layout: { basis: 'relative', layer: 'package', title: 'Layout' } };
+		delete value.findings[0].runId;
+	};
+	for (const [length, flag] of [[200, undefined], [201, true]]) {
+		await withReport(property(length), async (path) => {
+			const [change] = (await queryChanges(path)).changes;
+			assert.deepEqual([change.kind, change.idTruncated, change.properties[0].length], ['design', flag, 200]);
+		});
+	}
 });
 
 test('R11.34: the command line takes --changes with --max-targets only', async () => {
