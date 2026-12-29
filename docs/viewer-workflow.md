@@ -99,7 +99,7 @@ The viewer is a static application. It cannot run a command or write a file. A d
 | This is not OK | Fix (2) | The link to the item. | Every finding. |
 | This is not OK | Record decision… implement | `test-kit record-decision ...` with `implement` (R9.14). `implement` labels the difference and never explains it (gate 8, 2026-12-15). | A layout finding. |
 | Not sure yet | Pass on (3) | The link, or the bundle command of R11.10 with `--output DIR` as a placeholder. | Every finding. |
-| Not sure yet | Noise or unstable (4) | `test-kit run --config FILE --side ID --target ID --viewport ID`. The side is the compared side of the report; when that side is a design, it is the other side. A pair of two designs copies no command, and the action says why. Copying it stores nothing; the run stores its evidence as any run does. | Every finding. |
+| Not sure yet | Noise or unstable (4) | `test-kit run --config FILE --side ID --target ID --viewport ID`. The side is the compared side of the report; when that side is a design, it is the other side. With designs only, the action is absent and its group says why. Copying it stores nothing; the run stores its evidence as any run does. | Every finding. |
 
 The exact flags of `record-decision` in the command box follow R9.14 when wave 2.0-2 (#576) is built; the part and the property are copied in single quotes (R10.41). `--reason` and `--owner` stay placeholders.
 

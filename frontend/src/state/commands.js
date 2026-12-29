@@ -67,12 +67,12 @@ const hasEntry = (report, finding) => (Array.isArray(report?.allowlist) ? report
 
 // The side of the re-capture (R10.40): the compared side, or the other side when the compared one is a design, which no
 // browser captures (R8.15). `run` takes the side `local` without it, which can be another side, so a side that no command
-// can name gives a reason and no command (R10.41).
+// can name gives a reason and no command (R10.41). With designs only the action cannot apply: `absent` says why (R10.40).
 function captureSide(report, unsafe) {
 	const isDesign = (id) => designSides({ runs: report?.runs, pair: { bRunId: id } }).b;
 	const ids = report?.pair ? [report.pair.bRunId, report.pair.aRunId] : [report?.subject?.runId];
 	const id = ids.find((item) => !isDesign(item));
-	if (ids.every(isDesign)) return { reason: 'This result has no side that a browser captures, only a design. Import the design again (R8.15).' };
+	if (ids.every(isDesign)) return { absent: 'Noise or unstable captures a side in a browser again, and this result holds only a design. Import the design again (R8.15).' };
 	const run = Array.isArray(report?.runs) ? report.runs.find((item) => item?.id === id) : null;
 	if (run?.side == null) return { reason: 'The report does not name the side of this run, so the viewer copies no command for it.' };
 	const side = plainId(run.side);
@@ -181,7 +181,8 @@ export function decisionGroup(report, item, { source = null, page = '', reportId
 	if (item?.viewportId == null) unsureNotes.push('Noise or unstable captures one viewport again, and this item has none.');
 	else {
 		const again = captureSide(report, unsafe);
-		unsure.push(action('noise', 'Noise or unstable', 're-capture', target && viewport && again.side ? [`test-kit run --config FILE --side ${again.side} --target ${target} --viewport ${viewport}`] : [], again.reason ?? unsafe));
+		if (again.absent) unsureNotes.push(again.absent);
+		else unsure.push(action('noise', 'Noise or unstable', 're-capture', target && viewport && again.side ? [`test-kit run --config FILE --side ${again.side} --target ${target} --viewport ${viewport}`] : [], again.reason ?? unsafe));
 	}
 	// R10.40: the group says why an action is absent. These lines name the actions of another kind of finding.
 	if (findings.length) {
@@ -201,7 +202,7 @@ export function decisionGroup(report, item, { source = null, page = '', reportId
 			{ id: 'not-ok', label: 'This is not OK', actions: notOk, note: noteOf(notOkNotes) },
 			{ id: 'unsure', label: 'Not sure yet', actions: unsure, note: noteOf(unsureNotes) },
 		],
-		keys: { 1: first?.id ?? null, 2: 'fix', 3: 'pass', 4: 'noise' },
+		keys: { 1: first?.id ?? null, 2: 'fix', 3: 'pass', 4: unsure.some((entry) => entry.id === 'noise') ? 'noise' : null },
 	};
 }
 

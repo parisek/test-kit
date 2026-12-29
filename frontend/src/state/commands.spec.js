@@ -37,10 +37,17 @@ describe('Decision group (R10.40, R10.41)', () => {
 		expect(line({ pair: undefined, subject: { runId: b.id }, runs: [{ ...b, side: 'stage' }] })).toContain(' --side stage ');
 		const refused = [...['x; rm', '--ddev', ['x']].map((side) => [{ runs: [a, { ...b, side }] }, /not a plain id/]),
 			...[null, undefined].map((side) => [{ runs: [a, { ...b, side }] }, /does not name the side/]),
-			[{ runs: undefined }, /does not name the side/], [{ runs: [{ ...design, id: a.id }, design] }, /only a design/], [{ pair: undefined, subject: { runId: b.id }, runs: [design] }, /only a design/]];
+			[{ runs: undefined }, /does not name the side/]];
 		for (const [change, reason] of refused) {
 			expect(noise(change).lines).toEqual([]);
 			expect(noise(change).reason).toMatch(reason);
+		}
+		// R10.40: with designs only the action cannot apply, so it is absent, its group says why and key 4 does nothing.
+		for (const change of [{ runs: [{ ...design, id: a.id }, design] }, { pair: undefined, subject: { runId: b.id }, runs: [design] }]) {
+			const group = decisionGroup({ ...report, ...change }, shot, opts);
+			expect(action(group, 'noise')).toBeUndefined();
+			expect(group.groups[2].note).toMatch(/holds only a design/);
+			expect(group.keys[4]).toBeNull();
 		}
 	});
 	it('offers Allowlist entry for an absolute finding, one line per finding with its fingerprint (R9.12)', () => {
