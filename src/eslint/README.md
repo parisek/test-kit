@@ -44,7 +44,7 @@ The config also turns on `import/no-duplicates` and `import/no-self-import`. Sin
 | Rule | Level | Reports |
 | --- | --- | --- |
 | `portadesign/no-top-level-heavy-lib-import` | error | A top-level import of a heavy library (option `heavyLibs`). |
-| `portadesign/no-deprecated-dependency` | error | An import of a retired package (option `deprecated`). |
+| `portadesign/no-deprecated-dependency` | error | An import, a dynamic `import()` or an `export ... from` of a retired package or of a file inside it (option `deprecated`). An entry covers its own path and every path below it: `a/sub` covers `a/sub/x`, not `a/other`. When two entries match, the longer one gives the message. |
 | `portadesign/no-top-level-throw` | error | A `throw` at module top level, outside `try` and functions. |
 | `portadesign/require-reduced-motion-guard` | warn | A direct animation-library import in a file with no `prefers-reduced-motion` in code (option `animationLibs`). |
 

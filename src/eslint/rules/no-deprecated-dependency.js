@@ -57,17 +57,33 @@ export default {
 		const options = context.options[0] || {};
 		const deprecated = options.deprecated || DEFAULT_DEPRECATED;
 
+		// The longest entry wins, so the order of the entries does not matter.
+		const names = Object.keys(deprecated).sort((a, b) => b.length - a.length);
+
+		function check(node) {
+			// A template literal without a variable is a plain string: import(`jquery`).
+			const source = node.source?.type === "TemplateLiteral" && node.source.expressions.length === 0
+				? node.source.quasis[0].value.cooked
+				: node.source?.value;
+			if (typeof source !== "string") {
+				return; // `export { x }`, or `import(variable)`.
+			}
+			// A file inside the package counts too: `tippy.js/dist/tippy.css`.
+			const name = names.find((key) => source === key || source.startsWith(`${key}/`));
+			if (name) {
+				context.report({
+					node,
+					messageId: "deprecated",
+					data: { source, reason: deprecated[name] },
+				});
+			}
+		}
+
 		return {
-			ImportDeclaration(node) {
-				const source = node.source.value;
-				if (Object.prototype.hasOwnProperty.call(deprecated, source)) {
-					context.report({
-						node,
-						messageId: "deprecated",
-						data: { source, reason: deprecated[source] },
-					});
-				}
-			},
+			ImportDeclaration: check,
+			ImportExpression: check,
+			ExportNamedDeclaration: check,
+			ExportAllDeclaration: check,
 		};
 	},
 };
