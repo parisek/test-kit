@@ -24,7 +24,7 @@ const site = createServer((request, response) => {
     if (file[1] === '400') response.end(body); else setTimeout(() => response.end(body), 500);
     return;
   }
-  if (request.url === '/auto') { response.setHeader('Content-Type', 'text/html'); response.end(`<!doctype html><title>Example site</title><style>body{margin:0;padding-top:4000px;height:1000px}img{display:block;width:400px;height:200px}</style>${autoImage(`src="/400.svg" ${autoSet}`)}<picture><source ${autoSet}>${autoImage('src="/400.svg" sizes="auto"')}</picture>`); return; }
+  if (request.url === '/auto') { response.setHeader('Content-Type', 'text/html'); response.end(`<!doctype html><title>Example site</title><style>body{margin:0;padding-top:4000px;padding-bottom:1000px}img{display:block;width:400px;height:200px}</style>${autoImage(`src="/400.svg" ${autoSet}`)}<picture><source ${autoSet}>${autoImage('src="/400.svg" sizes="auto"')}</picture><img loading="lazy" width="400" height="100" alt="" style="height:auto" src="/400.svg" sizes="auto">`); return; }
   if (request.url === '/image.svg') {
     response.setHeader('Content-Type', 'image/svg+xml');
     response.end('<svg xmlns="http://www.w3.org/2000/svg" width="40" height="40"><rect width="40" height="40" fill="blue"/></svg>');
@@ -90,6 +90,7 @@ try {
   assert.equal(auto.run.state, 'complete');
   assert.deepEqual([...new Set(requested)], ['400'], 'The capture requests only the file of the rendered width.');
   assert.deepEqual(await colorAt(auto.run, 'auto', 200, 4100), [0, 0, 255], 'The image shows its loaded file.');
+  assert.equal(auto.run.captures[0].height, 5500, 'The page keeps its height when the ratio of a file differs from the attributes.');
   assert.deepEqual(await colorAt(auto.run, 'auto', 200, 4300), [0, 0, 255], 'The picture shows its loaded file.');
   console.log('Lazy-image settlement: full-page, element, clip and viewport-only captures show the loaded image and record the recipe.');
 } finally {
