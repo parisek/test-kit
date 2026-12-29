@@ -54,6 +54,8 @@ test('R10.91 rule 3: the same check with exactly the same message is one change 
 		['check', 'internal-links', 'A link is broken', null, 1], ['check', 'status', 'A link is broken.', null, 1], ['check', 'internal-links', null, null, 1]]);
 	// An empty message is not an absent one.
 	assert.deepEqual(reportChanges(report([entry('home', cells)], [link('home', 'desktop', ''), link('home', 'mobile', null)])).map(({ message, count }) => [message, count]), [['', 1], [null, 1]]);
+	// Two messages that are not text are not the same message, and none of them is shown.
+	assert.deepEqual(reportChanges(report([entry('home', cells)], [7, { a: 1 }, 7, undefined].map((message) => link('home', 'desktop', message)))).map(({ message, count }) => [message, count]), [[null, 2], [null, 1], ['A link is broken.', 1]]);
 });
 
 test('R10.91: each finding to decide is in exactly one change, and no other finding is in one', () => {

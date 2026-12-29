@@ -20,7 +20,8 @@ function placeOf(finding) {
 	// The key says whether the name is a check or an artifact, so a check with the name of an artifact stays on its own.
 	// An empty name or message is a value of the report, and not an absent one.
 	const check = own(finding.checkId), message = own(finding.message);
-	return { key: keyOf('check', check !== null, check ?? artifact, message), kind: 'check', check: check ?? artifact, message, targetId: null, layoutPart: null };
+	// The key holds the message as the report has it: the report check accepts a message that is not text.
+	return { key: keyOf('check', check !== null, check ?? artifact, finding.message), kind: 'check', check: check ?? artifact, message, targetId: null, layoutPart: null };
 }
 
 /**
