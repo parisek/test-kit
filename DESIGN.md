@@ -101,6 +101,28 @@ Status: design authority for viewer 2.0 (milestone 2.0, roadmap #5, gate 5). The
 
 Kept from 1.x: the token contract, the verdict colors, the type scale, flat surfaces, the touch size (#194), the verdict wording (#186, #188), the scope line and the cell warning line (#287, #290, #329), the allowlist list and action (#331), the target list signals (#474 point 3), the comparison row thumbnail (#474 point 7) and the favicon. Their 1.x text at commit `dfcd55b` stays valid (for example the limit of 5 warning codes, the 19-character fingerprint, the thumbnail sizes, the touch-size details) and moves into the 2.0 components below without a change of meaning. Two changes to that text. First, the owner decided on 2026-12-29 (#673) that the scope line shows only with the result of a finished run (Finished run, and Run review when it shows that result), and that a cell of Tests shows no warning line: it shows on decision cards and on Evidence. Second, the owner decided on 2026-12-09, after the trial of 1.6.0-rc.1, that the thumbnail is no longer cropped from the top left. It is placed at the change of its image that `preview.focus` names (R10.13: the topmost region with at least 10 % of the pixels of the largest region, #563), and at the top left only when that point is unknown.
 
+## Stock look (2.1)
+
+Status: approved by the owner on 2026-12-29 (#698, option 1). The code follows in milestone 2.1 (#706). A screen follows this section from the pull request that moves it to the stock components (#703, #705). Until then the sections below hold for that screen. After that pull request, the rules below on size, type, radius, shadow and neutral colors no longer hold for it. The rules on meaning always hold: verdicts, words, states, gaps and links. The last pull request of 2.1 removes the replaced rules.
+
+**shadcn-vue decides the look.** The viewer uses the style `new-york-v4` with zinc colors. Size, spacing, type, radius and shadow are those of the stock component (R10.96).
+
+- Use a stock component before you write one. Use its variants before you add a class.
+- Do not edit a file in `frontend/src/components/ui/`. A part that shadcn-vue does not have lives outside that folder and is built from stock components and theme variables.
+- A class on a stock component sets its place and its width. It does not set its color, its radius or its type.
+
+What stays our own:
+
+| Exception | Why |
+| --- | --- |
+| The four verdict colors, each with a word and a dot | shadcn has no such meaning. Color never carries a verdict alone. |
+| A touch area of 44px at 390px | R10.28. The stock button is 36px high. |
+| The value of `--ring`, when the stock value has less than 3:1 on its surface | Keyboard focus must be visible. #700 measures it. |
+| The system font | The viewer CSP loads no font. |
+| The native select element and native scrolling | The stock Select, Combobox, ScrollArea, Resizable and Chart break the viewer CSP (R10.98). |
+
+**Review screen.** The list is at the left, 20rem wide. The evidence takes the rest. The decisions are a bar at the bottom of the evidence. Below 1024px the list and the evidence are two steps. The content is in `docs/viewer-workflow.md`, "Review screen (2.1)". With it, a second page beside Live has a left panel.
+
 ## Overview
 
 **Creative North Star: "The Laboratory Notebook, open at the exceptions"**

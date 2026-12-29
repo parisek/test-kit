@@ -13,4 +13,6 @@ One action dispatcher owns viewer state. Components emit actions. A copied UI co
 
 The initial view followed the prototype pair mapping in R10.5. The specification now opens every report on Overview (R10.5, owner design round of 2026-10-20). The viewer cannot record a known difference (R5.3). Note of 2026-12-27: R10.5 is removed. A report opens on the Finished run (R10.26, R10.50).
 
+Note of 2026-12-29: the owner confirmed Vue after a trial of one screen in React and in Vue (#698). Both looked and worked the same. The JavaScript was 110 KB in React and 66 KB in Vue (gzip, one build on one machine). A move to React would rewrite about 75 components of the viewer and the styleguide.
+
 Pinia, Vue Router, remote token imports, and a consumer build are left out. The current views need none of them. Source maps are left out of the distributed viewer.

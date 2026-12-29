@@ -103,6 +103,37 @@ The viewer is a static application. It cannot run a command or write a file. A d
 
 The exact flags of `record-decision` in the command box follow R9.14 when wave 2.0-2 (#576) is built; the part and the property are copied in single quotes (R10.41). `--reason` and `--owner` stay placeholders.
 
+## Review screen (2.1)
+
+Status: approved by the owner on 2026-12-29 (#698, option 1), not built. Until step 5 of 2.1 (#703) merges, the screens Finished run, Exceptions and Evidence, the cards and Collected of Run review, and the table "Decision actions" above hold. After it this section takes their place for a finding to decide, and step 6 (#704) removes the replaced text. The rules are R10.90 to R10.95.
+
+| Part | Holds |
+| --- | --- |
+| List (left) | The run sentence and the scope line. How many changes are left. One row for each change: what changed, where, its parts, its decision. A part, a target or a viewport can be split off and decided alone. |
+| Evidence (right) | The changed area before and after, the viewports, the other parts, the measured values, where it fails and what is different there. |
+| Decisions (bottom) | This is OK (1), Fix it (2), Not sure yet (3). Always in view. |
+| About this run (closed) | Fixed since, slower than usual, explained, not measured, near misses, run details. |
+
+```mermaid
+flowchart TD
+  RUNS[Runs] -->|finished row| REVIEW[Review screen]
+  RUNS -->|running row| PROG[Run review: progress]
+  PROG -->|the report exists| REVIEW
+  FL[Link to a finding to decide] --> REVIEW
+  TESTS[Tests, Component, Page, Site layer] -->|scope with a finding to decide| REVIEW
+  TESTS -->|any other cell| EV[Evidence]
+  REVIEW -->|1, 2, 3| REVIEW
+  REVIEW -->|Copy for the agent| TEXT[One text with all decisions]
+```
+
+The three decisions replace the actions like this. The person decides, and the agent picks the command:
+
+| Decision | Actions of 2.0 that it covers |
+| --- | --- |
+| This is OK | Known difference, Record decision `report-only`, Allowlist entry |
+| Fix it | Fix, Record decision `implement` |
+| Not sure yet | Pass on, Noise or unstable |
+
 ## Deep link
 
 Decided at gate 8 (#581, 2026-12-15; R10.26). 2.0 adds links for Runs, a run, Tests, a component, a page and a site layer. The viewer keeps `#r-<report id>/<view>/<target id>/<viewport id>/<artifact>/<finding id>?mode=` for the evidence of one finding, so every 1.x finding link still opens its evidence, and adds `#runs`, `#run/<run id>` (the Run review of a running run; a finished run opens through `#r-<report id>`), `#r-<report id>/exceptions` (the Exceptions of a report, owner decision of 2026-12-25, R10.44; `#exceptions` next to an adjacent `report.json`, by the rule of R10.14), `#tests`, `#component/<id>`, `#page/<id>` and `#layer/<id>`. `#tests` keeps its filter, viewport and search in a query, `#tests?filter=&viewport=&q=` (R10.63), `#component/<id>?tab=&sort=` and `#page/<id>?tab=` keep the tab and the sort (R10.64, R10.65, owner decision of 2026-12-26), and `#layer/<id>?page=<target id>` opens a layer filtered to one page (R10.85). Each part is percent-encoded. A report id passes `validId`; the other ids are matched against the report data, as in R10.14, so `@project` works. The hash never carries a URL. `#live/...` stays as in R10.17. `artifact` also takes `a11y` (Accessibility) and `layout` (Design) (owner decision of 2026-12-26, R10.26). The `mode` values change with the screenshot modes of `DESIGN.md` (Side by side, Slider, Difference, Blink); an old link with `mode=overlay` opens Side by side and says so.
