@@ -63,27 +63,33 @@ export async function queryChanges(reportPath, { maxTargets = 20, limit = OUTPUT
 		notMeasured: items.notMeasured.length, next,
 	});
 	// R11.34: the answer lists fewer findings first, then fewer changes, and then fewer cells. Each cut halves one limit.
-	const max = { findings: maxTargets, changes: maxTargets, cells: maxTargets };
+	const max = { findings: maxTargets, changes: Math.min(maxTargets, changes.length), cells: maxTargets };
 	let result = answer(max);
-	for (const key of ['findings', 'changes', 'cells']) {
-		while (max[key] > 0 && outputBytes(result) > limit) {
+	const cut = (key, least, bytes) => {
+		while (max[key] > least && outputBytes(result) > bytes) {
 			max[key] = Math.floor(max[key] / 2);
 			result = answer(max);
 		}
-	}
-	// A long list of cells can empty the changes before its own cut makes room. What fits comes back: changes first, and
-	// findings only when no change is left out.
+	};
 	const grow = (key, full) => {
 		while (max[key] < full) {
-			const size = max[key], next = Math.min(full, size * 2 || 1);
-			max[key] = next;
+			const size = max[key];
+			max[key] = Math.min(full, size * 2 || 1);
 			const larger = answer(max);
-			if (outputBytes(larger) > limit) { max[key] = size; return false; }
+			if (outputBytes(larger) > limit) { max[key] = size; return; }
 			result = larger;
 		}
-		return true;
 	};
-	if (outputBytes(result) <= limit && grow('changes', Math.min(maxTargets, changes.length)) && !result.changesOmitted) grow('findings', maxTargets);
+	cut('findings', 0, limit);
+	cut('changes', 1, limit);
+	if (outputBytes(result) > limit) {
+		// The cells alone are too long. They keep half of the answer, so the changes get the other half back, and the
+		// findings what is then left. Findings come back only when each change of `--max-targets` is in the answer.
+		cut('cells', 0, limit / 2);
+		cut('changes', 0, limit);
+		grow('changes', Math.min(maxTargets, changes.length));
+		if (max.changes === Math.min(maxTargets, changes.length)) grow('findings', maxTargets);
+	}
 	if (outputBytes(result) > limit) throw new Error('The answer exceeds the query byte limit.');
 	return result;
 }

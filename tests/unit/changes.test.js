@@ -138,16 +138,29 @@ test('R11.2, R11.34: a hostile report stays under the limit, and each cut is cou
 		// Fewer findings come first: no change is left out while a part still lists a finding.
 		assert.ok(answer.changes.every((change) => change.parts[0].findingsLeftOut === 1 && change.parts[0].findings.length === 0));
 	});
-	await withReport((value) => {
-		many(400, () => 'Same message.')(value);
-		for (const each of value.entries) each.viewports[0].artifacts.layout = { ...each.viewports[0].artifacts.content, diff: { ...each.viewports[0].artifacts.content.diff, findingsOmitted: 5 }, scope: undefined };
-	}, async (path) => {
-		const answer = await queryChanges(path, { maxTargets: 1000, limit: 9000 });
-		assert.ok(outputBytes(answer) <= 9000);
-		assert.equal(answer.layoutOmitted.length + answer.layoutOmittedLeftOut, 400);
-		assert.ok(answer.layoutOmittedLeftOut > 0);
-		assert.deepEqual([answer.changes.length, answer.changesOmitted], [1, 0]);
-	});
+	// Many cells without a finding, in reports with few and with many changes, for several lengths of an ID.
+	const cells = (count, message, length) => (value) => {
+		many(count, message)(value);
+		value.entries.forEach((each, index) => {
+			each.id = `${'p'.repeat(length)}-${index}`;
+			value.findings[index].targetId = each.id;
+			each.viewports[0].artifacts.layout = { ...each.viewports[0].artifacts.content, diff: { ...each.viewports[0].artifacts.content.diff, findingsOmitted: 5 }, scope: undefined };
+		});
+	};
+	for (const length of [1, 40, 120, 190]) {
+		for (const [message, changes] of [[() => 'Same message.', 1], [(index) => `Message ${index % 5}`, 5], [(index) => `Message ${index}`, 400]]) {
+			await withReport(cells(400, message, length), async (path) => {
+				const answer = await queryChanges(path, { maxTargets: 1000, limit: 12000 });
+				const listed = answer.changes.flatMap((change) => change.parts).reduce((sum, part) => sum + part.findings.length, 0);
+				assert.ok(outputBytes(answer) <= 12000);
+				assert.equal(answer.layoutOmitted.length + answer.layoutOmittedLeftOut, 400);
+				assert.ok(answer.layoutOmitted.length > 0 && answer.layoutOmittedLeftOut > 0);
+				assert.equal(answer.changes.length + answer.changesOmitted, changes);
+				if (changes < 400) assert.ok(answer.changesOmitted === 0 && listed > 0, `${length}, ${changes}`);
+				else assert.ok(answer.changes.length > 1 && answer.changesOmitted > 0 && listed === 0, `${length}, ${changes}`);
+			});
+		}
+	}
 });
 
 test('R11.2, R11.34: a long ID carries a flag, a long list of properties is cut, and gaps are counted', async () => {
