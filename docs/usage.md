@@ -17,7 +17,11 @@ test-kit summary <report.json> --filter all --max-targets 20
 test-kit serve <report.json>
 ```
 
-The CLI prints run IDs and output paths. Use those paths in later commands.
+`<run-a>` and `<run-b>` are run IDs: the directory names under `runsRoot`, for example
+`2026-11-25T10-15-00-000Z-4242-1a2b3c4`. `capture` prints the ID of its run as `id`. A path in
+place of an ID fails. The directory of `diff --output` must be empty or absent.
+The CLI also prints output paths. Use those paths in later commands.
+A pixel ratio is a compass, not a verdict. An unknown noise floor is explicit.
 The viewer and summary use the same classifier. A matching screenshot can have
 an HTTP availability error. Incomplete or incompatible evidence is reported
 separately. Fix capture errors before interpreting the comparison.
