@@ -6,7 +6,7 @@ Versions follow semver. Each release uses an immutable git tag.
 
 ## [2.0.1] - 2026-12-29
 
-One fix of the capture. No new option, no change of a default, no change of the report schema. The capture engine version stays 1, so a page with `sizes="auto"` needs a new `before` run once.
+One fix of the capture. No new option, no change of a default, no change of the report schema. The capture engine version stays 1, so a baseline of a page with `sizes="auto"` can differ once when `settle.lazyImages` is on. Run `before` again for it.
 
 **Security:** the two low findings of 2.0.0 stay open (#680, #681).
 
