@@ -4,6 +4,10 @@ Versions follow semver. Each release uses an immutable git tag.
 
 ## [Unreleased]
 
+### Fixed
+
+- `settle.lazyImages` keeps the loaded file of an image with `sizes="auto"` (R5.9, #694). The sweep makes a lazy image eager, and `auto` does not work on an eager image, so the full-page screenshot requested another file and could show the image blank. The sweep now writes the rendered width after `auto` first. A baseline of such a page can differ once: run `before` again for it.
+
 ## [2.0.0] - 2026-12-29
 
 Stable release of 2.0. It holds `2.0.0-rc.1` (commit b72f31f) and two corrected texts of the command line. The README and the documents are new. The details of each change since 1.6 are in the section `[2.0.0-rc.1]`.
@@ -28,7 +32,6 @@ New since 1.6:
 
 ### Fixed
 
-- `settle.lazyImages` keeps the loaded file of an image with `sizes="auto"` (R5.9, #694). The sweep makes a lazy image eager, and `auto` does not work on an eager image, so the full-page screenshot requested another file and could show the image blank. The sweep now writes the rendered width after `auto` first. A baseline of such a page can differ once: run `before` again for it.
 - The capture warning `LAZY_IMAGES_NOT_SWEPT` says where to set `settle.lazyImages`: on the side or on the target (R5.11, #689). The configuration refuses `settle` at its root.
 - `--help` says what `--store` takes: a plain path relative to the folder of the config file, and for `status` and `query --durations` a path from the working directory (R6.41, R12.1, #689).
 
