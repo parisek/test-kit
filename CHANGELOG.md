@@ -16,7 +16,7 @@ New since 1.6:
 - **An inventory of the tests.** `tests` lists what is set up and the last results of a component, a page or the whole site.
 - **New artifacts and checks:** `console`, `security`, `aria`, `consent`, `interaction`, `site-files`, and the check group `machine-readability`. Nothing new runs by default (R5.1).
 
-**Migration from 1.6:** a project changes nothing in its configuration. The report has schema version 4, and a 1.6 reader refuses it, so update every place that reads the reports. Do not run an older version on the same store: it replaces the viewer with its own. A script that reads the markup of the 1.x viewer must change; `report.json` is the interface for scripts. An export and a publish directory no longer hold Playwright traces. Versions 1.6.1, 1.8 and 1.9 have no release of their own; 2.0.0 holds their work.
+**Migration from 1.6:** a project changes nothing in its configuration. The report has schema version 4, and a 1.6 reader refuses it, so update every place that reads the reports. Do not run an older version on the same store: it replaces the viewer with its own. A script that reads the markup of the 1.x viewer must change; `report.json` is the interface for scripts. An export and a publish directory no longer hold Playwright traces. The allowlist file must be a regular file; a symbolic link is refused. Versions 1.6.1, 1.8 and 1.9 have no release of their own; 2.0.0 holds their work.
 
 **Trial:** `v2.0.0-rc.1` was installed from its tag in a downstream project and run against 1.5.0 on a local site. The commands, a seeded change, the viewer and Live worked. Not tried there: `perf`, a remote side, `--live-remote` and `history --publish`. The findings are fixed or documented (#689).
 
