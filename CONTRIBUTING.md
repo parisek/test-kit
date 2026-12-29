@@ -8,6 +8,29 @@ npm test
 
 The suite needs Node 22.19 or newer and nothing else. CI runs it on Node 22.19 and 24.
 
+## See the viewer with demo data
+
+```sh
+npm ci
+npx playwright install chromium
+npm run demo -- --port 4183
+```
+
+The demo captures five anonymous local pages at two widths and opens the report. It has an unexplained change, a small size change, an accepted price change, an unchanged page and an HTTP 503. Its data stays in `.test-kit/demo/`. `npm run demo:perf` makes real local Lighthouse measurements. The pictures of the README come from this demo.
+
+## Work on the viewer
+
+The package commits the built viewer, so an installation needs no build step. CI compares the build with its source.
+
+```sh
+npm ci --prefix frontend
+npm run test:viewer
+npm run build:viewer
+npm run check:viewer
+```
+
+[Documents](docs/README.md) lists the specification, the vision and the process.
+
 ## Add a test
 
 Put a pure-logic test in `tests/unit/`. Name the file after the module. Use `node:test` and `node:assert/strict`. A browser check belongs in `tests/integration/` and runs explicitly.

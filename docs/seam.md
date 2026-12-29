@@ -151,7 +151,7 @@ Other command facts:
 
 - The code is the source for flags: `FLAGS` in `src/cli/run.js`. Two accepted flags are absent from `--help`: `diff --fail-on-budget` and `run`, `before`, `after` `--label`. Both are marked like their command.
 - The default store directory `test-kit` is stable (R12.1). It was `.test-kit` before 1.2.0 (one-time exception to the freeze rule, #312). Its content layout is not part of the seam. One exception: `inputs/` is reserved for project files, and test-kit never writes there (R12.6, #352).
-- `capture --artifacts` accepts `screenshot`, `html`, `status`, `content`, `behavior`, `layout`. The list is additive only. `layout` is an addition (R6.14, #350). `a11y` and `lint` are not accepted today. Packs run with `--packs`, not with `--artifacts` (R13.51).
+- `capture --artifacts` accepts `screenshot`, `html`, `status`, `content`, `behavior`, `layout`, `site-files`, `console`, `security`, `aria`, `consent`, `interaction`. The list is additive only. `layout` is an addition (R6.14, #350), and so are the last six (R6.60 to R6.77, R11.50). `a11y` and `lint` are not accepted today. Packs run with `--packs`, not with `--artifacts` (R13.51).
 - Exit codes beyond 0 and 1 do not exist in `src/cli/run.js`. `--fail-on-budget` is the only flag that changes an exit code for a finding (R6.11).
 - `COMMANDS` and `run` are also exported from the package root (`src/index.js`). No README documents a project import of them. Experimental.
 
