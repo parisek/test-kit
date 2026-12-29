@@ -4,6 +4,10 @@ Versions follow semver. Each release uses an immutable git tag.
 
 ## [Unreleased]
 
+### Documentation
+
+- The specification and the design files describe milestone 2.1: one review screen, changes grouped by cause, one text for the agent, and the stock shadcn-vue look (R10.90 to R10.98, R11.34, #698). Nothing is built yet.
+
 ### Fixed
 
 - The ESLint rule `portadesign/no-deprecated-dependency` also reports a file inside a retired package (`tippy.js/dist/tippy.css`), a dynamic `import()` and `export ... from`. The longest entry of the list wins. A project that has such an import gets a new error (R13.40). An entry of a project's own `deprecated` list now matches its path and every path below it, not only the exact name. Migration: replace the import, or disable the rule for that line with the reason.
