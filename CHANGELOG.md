@@ -4,6 +4,11 @@ Versions follow semver. Each release uses an immutable git tag.
 
 ## [Unreleased]
 
+### Fixed
+
+- The capture warning `LAZY_IMAGES_NOT_SWEPT` says where to set `settle.lazyImages`: on the side or on the target (R5.11, #689). The configuration refuses `settle` at its root.
+- `--help` says that `--store` takes a path relative to the folder of the config file (R12.1, #689).
+
 ## [2.0.0-rc.1] - 2026-12-29
 
 First release candidate for 2.0.0. It is not a stable release. `package.json` says `2.0.0`, so `--version` prints `2.0.0` for this candidate too; `npm ls @parisek/test-kit` shows the commit. 2.0.0 also holds the planned 1.6.1, 1.8 and 1.9 work; these versions have no release of their own. New since 1.6: the viewer 2.0, the delta between two reports, the progress of a run, the test inventory, near misses and exceptions, the new opt-in artifacts, and report schema 4. No new check or artifact runs by default (R5.1). **Migration:** a project changes nothing in its config. A 1.6 reader refuses a report of version 4, so update every place that reads the reports. A script that reads the markup of the 1.x viewer must change; `report.json` is the interface for scripts. An export and a publish directory no longer hold Playwright traces. The details are under "Changed" and "Fixed". The release security review (`docs/process.md` section 6, full audit of every security path) found no critical or high finding. Two medium and three low findings are fixed (#675 to #679). Two low findings are open in milestone 2.0.1: the check of a hostile report can be slow (#680), and a compressed response can use much memory (#681). #616 rewrites the README and the documents for 2.0 before the stable release.

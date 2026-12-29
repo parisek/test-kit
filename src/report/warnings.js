@@ -89,7 +89,7 @@ export function warningLine(run) {
 		cells += 1;
 		images += item.count;
 	}
-	return cells ? `Warning ${LAZY_IMAGES_NOT_SWEPT}: ${cells} ${cells === 1 ? 'capture holds' : 'captures hold'} lazy images that did not load (${images} in all). Set settle.lazyImages to true to load them.` : null;
+	return cells ? `Warning ${LAZY_IMAGES_NOT_SWEPT}: ${cells} ${cells === 1 ? 'capture holds' : 'captures hold'} lazy images that did not load (${images} in all). Set settle.lazyImages to true on the side (sides.<id>.settle) or on the target (settle) to load them.` : null;
 }
 
 // The stderr lines of the `capture` command, one for each code that the run holds (R5.11, R5.13, R5.14, R5.17, R5.18).

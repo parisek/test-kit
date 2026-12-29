@@ -39,6 +39,7 @@ Usage: test-kit <command> [options]
   diff --since REPORT   Also store in the report its delta against REPORT (R9.22).
   status [--config FILE] [--store PATH] [--run ID] [--watch]   The progress of a run from its progress.json (R11.20): one JSON line, or NDJSON with --watch until the run ends. It writes nothing.
   note RUN [--file FILE] [--config FILE] [--store PATH]   Attach the JSON object in FILE to a stored run as server facts. Without --file, list the notes of the run.
+  --store PATH   The folder of runs, reports and the store viewer: a plain path relative to the folder of the config file, never absolute and without "..". Default test-kit.
   -h, --help     Show this help.
   -v, --version  Show the version.
 `;
