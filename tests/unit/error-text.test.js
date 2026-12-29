@@ -13,7 +13,7 @@ test('the text of an error for a record names no absolute local path (#677)', as
   let failed; try { execFileSync(process.execPath, ['-e', 'console.error("/lost/a"); process.exit(1)'], { stdio: 'pipe' }); } catch (error) { failed = error; }
   assert.equal(errorText(failed), 'A child process failed.');
   assert.equal(errorText(Object.assign(new Error('x /lost'), { syscall: 'open', code: '/lost' })), 'A system error (UNKNOWN).');
-  for (const code of ['MODULE_NOT_FOUND', 'ERR_PACKAGE_PATH_NOT_EXPORTED', 'ERR_UNKNOWN_FILE_EXTENSION', 'ERR_UNSUPPORTED_DIR_IMPORT', 'ERR_DLOPEN_FAILED', 'ERR_REQUIRE_ESM', 'ERR_INVALID_PACKAGE_CONFIG', 'ERR_REQUIRE_CYCLE_MODULE']) {
+  for (const code of ['MODULE_NOT_FOUND', 'ERR_PACKAGE_PATH_NOT_EXPORTED', 'ERR_UNKNOWN_FILE_EXTENSION', 'ERR_UNSUPPORTED_DIR_IMPORT', 'ERR_DLOPEN_FAILED', 'ERR_REQUIRE_ESM', 'ERR_INVALID_PACKAGE_CONFIG', 'ERR_REQUIRE_CYCLE_MODULE', 'ERR_IMPORT_ATTRIBUTE_UNSUPPORTED', 'ERR_UNSUPPORTED_RESOLVE_REQUEST']) {
     assert.equal(errorText(Object.assign(new Error('Broken: /lost/example-site'), { code })), `A module does not load (${code}).`);
   }
   // The messages of the package and of a contract stay.
