@@ -26,7 +26,7 @@ The canvas screen names are in brackets. The data that each screen needs is in #
 | **Component** (M2) | Tabs Overview, Tests, Where used. The tests of the component, the last 10 runs, time on the component, what is set up. | A row of Tests; a component on a Page or in the components panel of Live; the review screen; Evidence next to an adjacent `report.json` |
 | **Page** (M-Page) | Tabs Structure, Tests, History. The page as a whole; the components found by the class prefix; for each component its styleguide result and its behavior contract on this page. | A row of Tests; the review screen; Evidence next to an adjacent `report.json` |
 | **Evidence** (M5, M7, M8, M10, M-Flow, M-Map, M-Contrast) | One item of one run: the viewport row, the evidence of the type (screenshot comparison, behavior steps, page evidence tabs, design overlay, flow paths, map checks, contrast texts), the run strip of the cell. It has no decision. | "About this run"; the other results of the cell, the "where it fails" grid and the run strip of the review screen; an evidence cell of Tests, Component, Page or a site layer, the last comparison of Live, and a finding link. Each opens the review screen when its scope holds a finding to decide. A link that names an explained finding always opens Evidence (R10.94) |
-| **Site layers** (M-ContrastSite, M-Speed, M-Readability, M-Health) | One fact over all pages: contrast, speed, machine readability, site health. By page, worst first; by cause (color pair, column of a template); drill-down to one page. Exceptions only; the rest folds. | Tests (a layer column; a cell of it opens the layer of that page, R10.85); navigation inside Tests; "About this run" next to an adjacent `report.json` (R10.80) |
+| **Site layers** (M-ContrastSite, M-Speed, M-Readability, M-Health) | One fact over all pages: contrast, speed, machine readability, site health. By page, worst first; by cause (color pair, column of a template); drill-down to one page. Exceptions only; the rest folds. | Tests (a layer column; a cell of it opens the layer of that page, R10.85); navigation inside Tests; "About this run" next to an adjacent `report.json` (R10.60) |
 | **Live** (M4) | One page on two sides as live pages. No class, no verdict. | Navigation; "Open in Live" of the review screen, Evidence and Page; a Live link |
 | **States** (M9) | No data ("Open a report", R10.10), empty store, run failed, side not reachable, loading, Live without the proxy, run seems stalled. | Any screen |
 
@@ -60,7 +60,7 @@ flowchart TD
   REVIEW -->|Open the page| PAGE
   EV -->|Open the component, adjacent report| COMP
   EV -->|Open the page, adjacent report| PAGE
-  REVIEW -->|About this run: matching results| TESTS
+  REVIEW -->|About this run of the last finished run: matching results| TESTS
   REVIEW -->|About this run, adjacent report| LAYER
 
   TESTS[Tests atlas] -->|component row| COMP[Component]
