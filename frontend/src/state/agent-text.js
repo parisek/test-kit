@@ -83,8 +83,9 @@ function designCommand(finding, reportArg, decision) {
 	const target = plainId(finding.targetId), viewport = plainId(finding.viewportId), part = quoted(finding.part, PART), property = quoted(finding.property, PROPERTY);
 	return target && viewport && part && property ? `test-kit record-decision ${reportArg} --config FILE --target ${target} --viewport ${viewport} --part ${part} --property ${property} --decision ${decision} --reason TEXT --owner TEXT` : null;
 }
-// The types that `query --artifact` answers for a target. `bundle` writes the evidence of a finding of another type, such as a screenshot.
+// The types that `query --artifact` answers for a target. Without a viewport it answers only the types of WHOLE (src/cli/run.js). `bundle` writes the evidence of a finding of another type, such as a screenshot.
 const QUERY = ['html', 'status', 'content', 'behavior', 'layout', 'lighthouse', 'console', 'lint', 'a11y'];
+const WHOLE = ['lint', 'a11y'];
 
 function bundleCommand(report, finding, reportArg) {
 	const id = bundleId(finding.id);
@@ -145,7 +146,8 @@ export function agentText(report, items, changes, decisions, { source = null, pa
 				if (again.side && cells.some((cell) => cell.viewportId === null)) lines.push('No capture command for the whole item: the finding names no viewport.');
 				if (!again.side) lines.push(again.absent ? 'No new capture: the report compares designs only.' : 'No new capture command: the report names no side that a command can carry.');
 			}
-			commandsOf('Evidence', change.parts.flatMap((part) => (!QUERY.includes(part.artifact) ? part.findings.map((finding) => bundleCommand(report, finding, reportArg)) : part.cells.map((cell) => {
+			commandsOf('Evidence', change.parts.flatMap((part) => (!QUERY.includes(part.artifact) ? part.findings.map((finding) => bundleCommand(report, finding, reportArg)) : part.cells.flatMap((cell) => {
+				if (cell.viewportId === null && !WHOLE.includes(part.artifact)) return part.findings.filter((finding) => finding.targetId === cell.targetId && finding.viewportId == null).map((finding) => bundleCommand(report, finding, reportArg));
 				const target = plainId(cell.targetId), viewport = cell.viewportId === null ? '' : plainId(cell.viewportId);
 				return target && viewport !== null ? `test-kit query ${reportArg} --target ${target}${viewport ? ` --viewport ${viewport}` : ''} --artifact ${part.artifact}` : null;
 			}))));

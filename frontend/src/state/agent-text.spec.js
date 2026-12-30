@@ -101,6 +101,13 @@ describe('Text for the agent (R10.93)', () => {
 			expect([id, !/^--finding must be/.test(error)]).toEqual([id, taken]);
 		}
 	});
+	it('names no `query` without a viewport for a type that needs one', () => {
+		const whole = reportOf([{ ...outline, artifact: 'console', viewportId: undefined }]);
+		const evidence = commands(textOf(whole, 'fix'));
+		expect(evidence).toEqual(['test-kit bundle reports/rep2/report.json --finding c1 --output DIR']);
+		expect(() => parseCommand(evidence[0].split(' ').slice(1))).not.toThrow();
+		expect(commands(textOf(reportOf([{ ...outline, artifact: 'lint', viewportId: undefined }]), 'fix'))).toEqual(['test-kit query reports/rep2/report.json --target home --artifact lint']);
+	});
 	it('says what REPORT is, and why a finding without a viewport gets no capture', () => {
 		const whole = reportOf([{ ...outline, artifact: 'lint', viewportId: undefined }]);
 		expect(textOf(whole, 'unsure')).not.toContain('REPORT is');
