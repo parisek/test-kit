@@ -19,6 +19,7 @@ Versions follow semver. Each release uses an immutable git tag.
 ### Documentation
 
 - The specification and the design files describe the review screen and the stock look (R10.90 to R10.98, R11.34, #698).
+- `scripts/update-stock-components.mjs` copies stock components of shadcn-vue and records their source (R10.96, #701).
 
 ### Fixed
 
