@@ -102,6 +102,7 @@ dirname "$out" > "$GH_T/outdir"
 cat > "$GH_T/prompt.md"
 for f in $(grep -o '[^`]*/base/docs/skills/vision-check.md' "$GH_T/prompt.md"); do cp "$f" "$GH_T/seen-skill.md"; done
 for f in $(grep -o '[^`]*/base/DESIGN.md' "$GH_T/prompt.md"); do cp "$f" "$GH_T/seen-design.md"; done
+[ "${CODEX_SLOW:-0}" = 0 ] || { date -u +%Y-%m-%dT%H:%M:%SZ > "$GH_T/codex-at"; sleep 2; }
 [ "${CODEX_EDITS:-0}" = 1 ] && echo '// weaker' >> "$GH_T/tool/scripts/process/records.mjs"
 [ "${CODEX_TOUCH:-0}" = 1 ] && echo changed >> "$dir/src/a.js"
 spec=$(grep -o '[^`]*/base-spec.md' "$GH_T/prompt.md" | head -1)
@@ -116,7 +117,7 @@ FAKE
 chmod +x "$T/bin/gh" "$T/bin/codex"
 export PATH="$T/bin:$PATH" GH_T="$T" CODEX_GATE_HEAD_TIMEOUT=0 CODEX_GATE_HEAD_INTERVAL=0
 # The fake codex reads these; the gate gives Codex no other variable of this shell.
-export CODEX_GATE_KEEP_ENV="GH_T CODEX_RESULT CODEX_TOUCH CODEX_CITE_COPY CODEX_EDITS"
+export CODEX_GATE_KEEP_ENV="GH_T CODEX_RESULT CODEX_TOUCH CODEX_CITE_COPY CODEX_EDITS CODEX_SLOW"
 
 result() { # result <verdict> <tier> <requirement>
 	jq -n --arg v "$1" --argjson t "$2" --arg r "$3" '{verdict: $v, principle: 2, tier: $t, requirements: [$r], default_behavior: "none",
@@ -322,11 +323,13 @@ cloud_record() {
 		process.exit(read?.base === process.argv[3] && read.rules === process.argv[4] ? 0 : 1);
 	' "$T/comment.md" "$HERE/carry-record.mjs" "$1" "$2"
 }
-reset; echo gate/codex-changes > "$T/labels"; GH_CLOUD=1 CODEX_RESULT=$(result fits 1 R1.1) run_gate
+reset; echo gate/codex-changes > "$T/labels"; GH_CLOUD=1 CODEX_SLOW=1 CODEX_RESULT=$(result fits 1 R1.1) run_gate
 if [ "$rc" -eq 0 ] && [ ! -f "$T/statuses" ] && [ "$(wc -l < "$T/refused")" -eq 1 ] && [ "$(cat "$T/labels")" = gate/codex-approved ] && grep -q 'cannot set review/codex' <<<"$out" \
 	&& cloud_record "$(g rev-parse main)" "$(g rev-parse main)" && ! grep -q "owner's machine" "$T/comment.md"; then
 	pass "gate: in a cloud session the record names the base and the rules, and the gate asks for a status once"
 else bad "gate: cloud session (exit $rc): $out"; fi
+started=$(sed -n 's/.*, started \([0-9TZ:-]*\))\._$/\1/p' "$T/comment.md")
+[ -n "$started" ] && [[ ! "$started" > "$(cat "$T/codex-at")" ]] && pass "gate: the record of a cloud session names the start of the review, not its end" || bad "gate: start '$started', Codex ran at $(cat "$T/codex-at")"
 # voided: the posted comment stops carry-record.mjs at this run, so no older record counts.
 voided() {
 	node --input-type=module -e '
@@ -340,6 +343,11 @@ reset; echo gate/codex-approved > "$T/labels"; GH_CLOUD=1 CODEX_RESULT='not json
 if [ "$rc" -eq 2 ] && voided && grep -q "did not finish on .${HEAD_SHA:0:7}. in a cloud session: No structured result" "$T/comment.md" && [ "$(cat "$T/labels")" = gate/codex-pending ]; then
 	pass "gate: a run in a cloud session that fails voids the earlier records and leaves gate/codex-pending"
 else bad "gate: failed run in a cloud session (exit $rc, $(cat "$T/labels")): $out"; fi
+# A finding that is no text stops jq, and the gate has no message of its own for that.
+reset; GH_CLOUD=1 CODEX_RESULT=$(result fits 1 R1.1 | jq -c '.findings = [1]') run_gate
+if [ "$rc" -ne 0 ] && [ "$rc" -ne 1 ] && voided && grep -q 'The gate stopped before its record' "$T/comment.md" && [ "$(cat "$T/labels")" = gate/codex-pending ]; then
+	pass "gate: a run in a cloud session that stops without a message voids the earlier records"
+else bad "gate: stopped run in a cloud session (exit $rc, $(cat "$T/labels")): $out"; fi
 reset; GH_CLOUD=1 CODEX_RESULT=$(result fits 1 R1.1 | jq -c '.evidence = ["ghp_abcdefghijklmnopqrstuvwxyz0123"]') run_gate
 if [ "$rc" -eq 2 ] && voided && ! grep -q 'ghp_\|```json' "$T/comment.md" && [ "$(cat "$T/labels")" = gate/owner ]; then
 	pass "gate: a held record in a cloud session voids the earlier records and does not show the secret"

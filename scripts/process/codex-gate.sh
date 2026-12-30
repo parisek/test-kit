@@ -179,11 +179,14 @@ set_status() { # set_status <state> <description> [<gh options>]
 }
 post_comment() { jq -Rs '{body: .}' | "$GH" api "repos/{owner}/{repo}/issues/$PR/comments" --method POST --input - --jq .html_url; }
 VOID_FAILED=0
+# 1 while a review of a cloud session runs and has neither a record nor the comment below.
+OPEN=0
 # status <state> <description> [<gh options>]: after the pending status below, which finds out whether this is a cloud session.
 status() {
 	if [ "$CLOUD" -eq 0 ]; then
 		set_status "$@" >/dev/null || echo "codex-gate: could not set $CONTEXT to $1" >&2
 	elif [ "$1" = error ]; then
+		OPEN=0
 		# This comment is no valid record, so carry-record.mjs stops at it and takes no older record.
 		printf '%s\nThe Codex gate did not finish on `%s` in a cloud session: %s. No earlier Codex record counts now. A new run of the gate replaces this comment.' \
 			"$MARKER" "${SHA:0:7}" "$2" | post_comment >/dev/null || { VOID_FAILED=1; echo "codex-gate: could not post the failure on #$PR" >&2; }
@@ -214,6 +217,9 @@ if ! ERROR=$(set_status pending "Codex review running" 2>&1 >/dev/null); then
 	echo "codex-gate: this cloud session cannot set $CONTEXT; the record names the base and the rules instead"
 	# The label shows that a review runs. carry-record.mjs stops for it.
 	"$HERE/gate-label.sh" "$PR" codex-pending >/dev/null || fail "could not set gate/codex-pending on #$PR"
+	OPEN=1
+	# Every other way out of the script, also a command that fails, voids the earlier records too.
+	trap '[ "$OPEN" -eq 0 ] || status error "The gate stopped before its record"; rm -rf "$OUT" "$CODEX_EMPTY_HOME"' EXIT
 fi
 
 # The network stays off: the flag pins it, so no user or project Codex configuration turns it on.
@@ -364,6 +370,7 @@ if [ -n "$held" ]; then
 fi
 
 URL=$(printf '%s' "$COMMENT" | post_comment) || { status error "Could not post the Codex record"; fail "could not post the record on #$PR"; }
+OPEN=0
 # Line 3 of the posted copy is the JSON record (marker, fence, record).
 VERDICT=$(printf '%s\n' "$COMMENT" | sed -n 3p | jq -r .verdict 2>/dev/null) || VERDICT="unknown"
 

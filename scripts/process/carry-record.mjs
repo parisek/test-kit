@@ -297,6 +297,8 @@ function main(argv) {
 	// A rewritten branch can drop a commit with a later result of the gate. The commits of the head then do not show it.
 	// The gate sets a pending status when it starts. In a cloud session its record names the time.
 	const started = reviewed.started ?? gated.find((status) => status.state === 'pending')?.created_at ?? newest.at;
+	// Two runs at the same time, one of them in a cloud session: its result leaves no status, only a comment.
+	if (records.some((entry) => entry !== newest && !isCarried(entry) && entry.at >= started)) return no('another run of the gate ended while this review ran.');
 	const rewritten = (event) => event.event === 'head_ref_force_pushed' && event.created_at >= started;
 	if (allPages(`repos/{owner}/{repo}/issues/${pr}/events`).some(rewritten)) return no('the branch was rewritten (force push) after the review started.');
 	const done = approved ? 0 : 3;

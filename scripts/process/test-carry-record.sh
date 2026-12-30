@@ -355,6 +355,21 @@ setup "$OLD" "$OLD" "$M0"; cloud "$OLD" "$M0"; events head_ref_force_pushed 2025
 setup "$OLD" "$OLD" "$M0"; cloud "$OLD" "$M0"; edit comments.json '.[0].body |= sub("started 2025"; "started 2027")'; no_carry "a start after the record does not count" 'no gate status'
 setup "$OLD" "$OLD" "$M0" needs-owner 3; cloud "$OLD" "$M0"; newer "$OLD" fits; edit comments.json '.[1].body = "<!-- agent:review -->\nThe Codex gate did not finish."'; no_carry "a run in a cloud session that failed voids the earlier record" 'does not parse'
 setup "$OLD" "$OLD" "$M0"; cloud "$OLD" "$M0"; edit pull.json '.labels += [{name: "gate/codex-pending"}]'; no_carry "a run in a cloud session that did not finish stops the proof" 'asks for a review'
+# Two runs at the same time in two places. The review of the first commit starts at 23:50 and ends last.
+# other_run <sha> <time>: the record of another run in a cloud session, which leaves no status.
+other_run() {
+	jq --argjson b "$(record "$1" conflicts 2 "")" --arg at "$2" '. + [.[0] | .id = 9 | .html_url = "u9" | .created_at = $at | .updated_at = $at | .body = $b]' "$T/api/comments.json" > "$T/tmp" && mv "$T/tmp" "$T/api/comments.json"
+}
+for from in machine cloud; do
+	for head in "$GOOD" "$OLD"; do
+		setup "$head" "$OLD" "$M0"; [ "$from" = machine ] || cloud "$OLD" "$M0"
+		other_run "$head" 2025-12-31T23:55:00Z; no_carry "the result of another run during the review stops the proof ($from, ${head:0:7})" 'another run of the gate ended'
+	done
+	edit comments.json '.[-1].body = "<!-- agent:review -->\nThe Codex gate did not finish."'; no_carry "another run that failed during the review stops the proof ($from)" 'another run of the gate ended'
+	setup "$GOOD" "$OLD" "$M0"; [ "$from" = machine ] || cloud "$OLD" "$M0"
+	other_run "$OLD" 2025-12-31T23:49:59Z; carry
+	[ "$rc" -eq 0 ] && pass "carry: the result of a run before the review does not stop the proof ($from)" || bad "carry: earlier run, $from (exit $rc): $out"
+done
 
 # Verdicts.
 setup "$GOOD" "$OLD" "$M0" needs-owner 3; edit pull.json '.labels += [{name: "gate/owner"}]'; carry --post
@@ -600,6 +615,7 @@ done
 # Codex approves the reviewed commit again after a carry. The carried comment below that record no longer explains its status.
 setup "$GOOD" "$OLD" "$M0"; carry --post; first=$rc; rm "$T/posted"; edit pull.json ".head.sha = \"$TWICE\""
 newer "$OLD" fits; edit comments.json '.[-1].created_at = "2026-02-05T00:00:00Z" | .[-1].updated_at = "2026-02-05T00:00:00Z"'
+status "$OLD" review/codex pending "Codex review running" "" 2026-02-04T23:50:00Z
 status "$OLD" review/codex success "Codex: fits (base $M0, rules $M0)" u2 2026-02-05T00:00:00Z
 [ "$first" -eq 0 ] && no_carry "a carried comment below the newest record of the gate explains no status" 'already ran on the later commit' || bad "carry: before the second approval (exit $first)"
 # An earlier run on the same commit failed, then somebody rewrote the branch, then the review ran. Its own start counts.
