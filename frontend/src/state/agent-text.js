@@ -104,7 +104,7 @@ export function agentText(report, items, changes, decisions, { source = null, pa
 	const cut = { values: 0, links: 0, commands: 0 };
 	const lines = ['Decisions of a person on a test-kit report.', `Report: ${reportArg}`,
 		`Changes: ${changes.length}. Decided: ${decided.length}. Open: ${changes.length - decided.length}.`,
-		'FILE is the config file of the project. The words of the pages are not in this text. The queries return the evidence.'];
+		`FILE is the config file of the project.${reportArg === 'REPORT' ? ' REPORT is the path of the report.json: ask the person for it.' : ''} The words of the pages are not in this text. The queries return the evidence.`];
 	let number = 0;
 	const plain = (value) => { const id = plainId(value); if (!id) cut.values += 1; return id ?? '(id left out)'; };
 	const describe = (finding, change) => {
@@ -137,7 +137,8 @@ export function agentText(report, items, changes, decisions, { source = null, pa
 			if (id === 'unsure') {
 				const again = captureSide(report);
 				if (again.side) commandsOf('Capture again', cells.filter((cell) => cell.viewportId !== null).map((cell) => { const [target, viewport] = [plainId(cell.targetId), plainId(cell.viewportId)]; return target && viewport ? `test-kit run --config FILE --side ${again.side} --target ${target} --viewport ${viewport}` : null; }));
-				else lines.push(again.absent ? 'No new capture: the report compares designs only.' : 'No new capture command: the report names no side that a command can carry.');
+				if (again.side && cells.some((cell) => cell.viewportId === null)) lines.push('No capture command for the whole item: the finding names no viewport.');
+				if (!again.side) lines.push(again.absent ? 'No new capture: the report compares designs only.' : 'No new capture command: the report names no side that a command can carry.');
 			}
 			commandsOf('Evidence', change.parts.filter((part) => QUERY.includes(part.artifact)).flatMap((part) => part.cells.map((cell) => {
 				const target = plainId(cell.targetId), viewport = cell.viewportId === null ? '' : plainId(cell.viewportId);

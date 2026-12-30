@@ -85,6 +85,12 @@ describe('Text for the agent (R10.93)', () => {
 		expect(text).toContain('Fix the site, then make a new run');
 		expect(commands(text).filter((line) => line.includes('record-'))).toEqual([expect.stringContaining('--decision implement')]);
 	});
+	it('says what REPORT is, and why a finding without a viewport gets no capture', () => {
+		const whole = reportOf([{ ...outline, artifact: 'lint', viewportId: undefined }]);
+		expect(textOf(whole, 'unsure')).not.toContain('REPORT is');
+		expect(textOf(whole, 'unsure', { source: 'https://elsewhere.test/report.json' })).toContain('REPORT is the path of the report.json: ask the person for it.');
+		expect(textOf(whole, 'unsure')).toContain('No capture command for the whole item: the finding names no viewport.');
+	});
 	it('captures the compared side again for "Not sure yet", never a design (R10.40)', () => {
 		const [a, b] = base.runs, design = { ...b, side: 'mock', settings: { sides: { mock: { kind: 'design' } } } };
 		const text = (runs) => textOf(reportOf([shot], { runs }), 'unsure');

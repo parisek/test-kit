@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { reportChanges } from '../../../src/report/changes.js';
 import { adaptReport } from '../../../src/report/model.js';
 import { runItems } from '../../../src/report/run-items.js';
-import { changeOfFinding, changeText, decideResult, nextOpen, placeHref, placeResult, placesOf, resultPlace, reviewPlace, splitChanges, splitKey, splitOptions, withoutSplit } from './review-model.js';
+import { changeOfFinding, changeText, decideResult, nextOpen, placeHref, placeResult, placesOf, resultPlace, reviewPlace, sameRows, splitChanges, splitKey, splitOptions, withoutSplit } from './review-model.js';
 import { parseRoute } from './route.js';
 
 const V4 = JSON.parse(readFileSync(resolve(process.cwd(), '../tests/fixtures/reports/v4.json'), 'utf8'));
@@ -98,6 +98,24 @@ describe('Links of the review screen (R10.94)', () => {
 		for (const value of [null, 'x', 'review:', 'review:{}', 'review:[99,"desktop","content"]', 'review:[0,"tablet","screenshot"]']) expect(resultPlace(report, items, value)).toBeNull();
 		expect(resultPlace(report, items, decideResult(report, { ...items.toDecide[0], decide: true })).finding.id).toBe('s1');
 		expect(decideResult(report, { ...items.toDecide[0], decide: false })).toBeNull();
+	});
+	it('finds the same place in another content of the report, and never another one (R10.92)', () => {
+		const later = (findings) => { const next = reportOf(findings); return (place) => resultPlace(next, runItems(next), placeResult(report, place))?.finding.id ?? null; };
+		const [shot, , html] = placesOf(changes[0]);
+		const [heading] = placesOf(changes[1]);
+		const moved = later([FINDINGS[4], { ...FINDINGS[2], message: 'HTML differs in 2 lines.' }, FINDINGS[3]]);
+		expect([moved(shot), moved(html), moved(heading)]).toEqual([null, 'h1', 'o1']);
+		// Another finding of the same check at the same place is another thing to decide.
+		expect(later([{ ...FINDINGS[3], message: 'Two h1.' }])(heading)).toBeNull();
+	});
+	it('names the rows that keep their findings when a split ends (R10.92)', () => {
+		const target = { key: changes[1].key, by: 'target', value: 'about' }, viewport = { key: changes[1].key, by: 'viewport', value: 'desktop' };
+		const more = [...FINDINGS, outline('o4', 'home', 'mobile')];
+		const next = reportOf(more), list = reportChanges(next, runItems(next));
+		const before = splitChanges(list, [target, viewport]), after = splitChanges(list, withoutSplit([target, viewport], target));
+		expect(ids(before)).toEqual([['s1', 's2', 'h1'], ['o4'], ['o1'], ['o2', 'o3']]);
+		expect(ids(after)).toEqual([['s1', 's2', 'h1'], ['o4', 'o3'].sort().reverse(), ['o1', 'o2']].map((row) => expect.arrayContaining(row)));
+		expect(sameRows(before, after)).toEqual([changes[0].key]);
 	});
 	it('finds the change of a finding', () => expect([changeOfFinding(changes, report.findings[4]), changeOfFinding(changes, {})]).toEqual([changes[1], null]));
 });

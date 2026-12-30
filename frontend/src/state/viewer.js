@@ -6,7 +6,7 @@ import { readProgress } from './progress.js';
 import { NAV_OF, NOTICES, parseRoute } from './route.js';
 import { runningHistory } from './tests-model.js';
 import { readShortcuts, writeShortcuts } from './keys.js';
-import { splitKey, withoutSplit } from './review-model.js';
+import { withoutSplit } from './review-model.js';
 import { readSidebar, writeSidebar } from './sidebar.js';
 import { nextTheme, readTheme, writeTheme } from './theme.js';
 
@@ -41,7 +41,6 @@ export function createViewer({ storage, hash = '', result = null, adjacent = fal
 		reports: byId(),
 		// R10.10: the URL of the report that the person opened in the form, or null for the adjacent report.json.
 		reportUrl: null,
-		// R10.42: what the person copied in this page view. It lives in the memory of the page; a reload empties it.
 		// R10.92, R10.93: the decisions of the person, by the content of a report: { decisions, splits, copied }. They live in
 		// the memory of the page. The content is the key, so Run review and the link of its report share them, and
 		// another content of the same file starts without any.
@@ -76,16 +75,15 @@ export function createViewer({ storage, hash = '', result = null, adjacent = fal
 		} else if (action === 'live-usable') {
 			state.liveUsable = state.route.screen === 'live';
 		} else if (action === 'review') {
-			const { report, act, change, decision, split } = value;
+			const { report, act, change, decision, split, keep = [] } = value;
 			const now = state.reviews.get(report) ?? { decisions: {}, splits: [], copied: false };
 			const without = (keys) => Object.fromEntries(Object.entries(now.decisions).filter(([key]) => !keys.includes(key)));
 			// The same decision a second time takes the mark away (R10.92). A split and its end change which findings a row names,
-			// so the decisions of these rows go.
+			// so the decisions of these rows go. The end of a split can change other splits too, so the screen names the rows to `keep`.
 			if (act === 'decide') state.reviews.set(report, { ...now, decisions: now.decisions[change] === decision ? without([change]) : { ...now.decisions, [change]: decision }, copied: false });
 			else if (act === 'split') state.reviews.set(report, { ...now, splits: [...now.splits, split], decisions: without([split.key]), copied: false });
 			else if (act === 'join') {
-				const splits = withoutSplit(now.splits, split);
-				state.reviews.set(report, { ...now, splits, decisions: without([split.key, ...now.splits.filter((row) => !splits.includes(row)).map(splitKey)]), copied: false });
+				state.reviews.set(report, { ...now, splits: withoutSplit(now.splits, split), decisions: Object.fromEntries(Object.entries(now.decisions).filter(([key]) => keep.includes(key))), copied: false });
 			} else if (act === 'copied') state.reviews.set(report, { ...now, copied: true });
 		} else if (action === 'hash') {
 			// The address and the result of its history entry change together, so no screen sees the one without the other.

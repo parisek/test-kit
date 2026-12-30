@@ -357,9 +357,6 @@ button.tk-tab[aria-selected=true] { color: var(--ui-text); border-bottom-color: 
 	.tk-layer-rows a { display: inline-flex; align-items: center; }
 	.tk-layer p > .tk-text-link::after { content: ""; position: absolute; left: 50%; top: 50%; width: max(100%, 2.75rem); height: 2.75rem; transform: translate(-50%, -50%); }
 }
-/* Exceptions (R10.44): one row for each check; the row in focus opens in place. */
-@media (pointer: coarse) {
-}
 .tk-where h3 { margin: 16px 0 8px; font-size: 0.9375rem; font-weight: 600; }
 /* The line of a term and of its value keep one baseline. */
 .tk-where .tk-facts { align-items: baseline; margin: 8px 0; }
