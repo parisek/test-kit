@@ -911,6 +911,7 @@ try {
 		await page.click('nav[aria-label=Main] a[href="#runs"]');
 		await page.waitForSelector('[data-live-sentence]', { state: 'detached' });
 		assert.equal(await page.evaluate(() => location.hash), '#runs', `Runs leaves the Live page at ${width} px`);
+		assert.match(await page.locator('.tk-nav [aria-current=page]').evaluate((row) => getComputedStyle(row).backgroundImage), /^linear-gradient/, `the open page has a line in the navigation at ${width} px (PRODUCT.md)`);
 		await page.goBack();
 		await page.waitForSelector('[data-live-sentence]');
 		assert.ok((await page.evaluate(() => location.hash)).startsWith('#live/'), `Back returns to Live at ${width} px`);
