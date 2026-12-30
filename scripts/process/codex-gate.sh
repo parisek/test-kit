@@ -384,11 +384,10 @@ OPEN=0
 VERDICT=$(printf '%s\n' "$COMMENT" | sed -n 3p | jq -r .verdict 2>/dev/null) || VERDICT="unknown"
 
 if printf '%s\n' "$RESULT" | grep -q 'Counts as an approval'; then
-	# The label moves first: a failed move never leaves a success status behind.
+	# The label moves first: a failed move never leaves a success status behind. It also leaves gate/codex-pending on the PR
+	# (gate-label.sh), so the record of a cloud session does not count when GitHub refuses the comment below too.
 	if ! "$HERE/gate-label.sh" "$PR" codex-approved >/dev/null; then
 		status error "Codex approved, but the hand-over label failed" -f target_url="$URL"
-		# Without the comment, only this label stops the record. It is on the PR also when its own check fails.
-		[ "$VOID_FAILED" -eq 0 ] || "$HERE/gate-label.sh" "$PR" codex-pending >/dev/null || echo "codex-gate: could not confirm gate/codex-pending on #$PR; set it by hand" >&2
 		fail "approved, but could not move #$PR to gate/codex-approved"
 	fi
 	status success "Codex: fits $REVIEWED" -f target_url="$URL"
