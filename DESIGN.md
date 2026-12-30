@@ -108,7 +108,7 @@ One system sans for text. One system mono for records: identifiers, times, paths
 The sizes are steps of the stock scale (R10.96). A stock component keeps its own size. Text outside a component uses these:
 
 - **Title** 1.5rem, 600. One per page. On the review screen the number of changes left has this size, because it is what the person looks for first. The title of the report there is 1.125rem.
-- **Heading** 1.125rem, 600. On the review screen the title of the open change is 1.25rem, and a heading inside its evidence is 1rem.
+- **Heading** 1.125rem, 600. On the review screen the title of the open change is 1.25rem, and a heading inside its evidence or inside "About this run" is 1rem. The line "No change to decide" is 1rem too.
 - **Body** 0.875rem, 400. Line length stays under 75 characters.
 - **Label** 0.875rem, 500. Table headers, small captions, the header path.
 - **Record** 0.75rem mono. Text smaller than 0.75rem is not used.
