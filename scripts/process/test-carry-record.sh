@@ -141,12 +141,16 @@ gate_runs() {
 	jq --slurpfile e "$GH_ENDS" '[$e[0].status + {id: (length + 1)}] + .' "$file" > "$GH_T/tmp" && mv "$GH_T/tmp" "$file"
 	jq --slurpfile e "$GH_ENDS" '. + $e[0].comments' "$GH_T/api/comments.json" > "$GH_T/tmp" && mv "$GH_T/tmp" "$GH_T/api/comments.json"
 }
-# GH_AT: right before this call of the run, GH_EVENT happens: the gate starts on the head, a person sets a label or a base, or
-# somebody pushes a commit.
+# GH_AT: right before this call of the run, GH_EVENT happens: the gate starts on the head, a run in a cloud session ends (cloud),
+# a person sets a label or a base, or somebody pushes a commit.
 if [ -n "${GH_AT:-}" ]; then
 	echo call >> "$GH_T/calls"
 	if [ "$(grep -c . "$GH_T/calls")" -eq "$GH_AT" ]; then
-		if [ "$GH_EVENT" = gate ]; then gate_runs; else jq "$GH_EVENT" "$GH_T/api/pull.json" > "$GH_T/tmp" && mv "$GH_T/tmp" "$GH_T/api/pull.json"; fi
+		if [ "$GH_EVENT" = gate ]; then gate_runs
+		elif [ "$GH_EVENT" = cloud ]; then
+			jq '. + [{id: 95, html_url: "u95", author_association: "OWNER", created_at: "2026-03-01T00:00:00Z", updated_at: "2026-03-01T00:00:00Z", body: "<!-- agent:review -->\nThe Codex gate did not finish."}]' \
+				"$GH_T/api/comments.json" > "$GH_T/tmp" && mv "$GH_T/tmp" "$GH_T/api/comments.json"
+		else jq "$GH_EVENT" "$GH_T/api/pull.json" > "$GH_T/tmp" && mv "$GH_T/tmp" "$GH_T/api/pull.json"; fi
 	fi
 fi
 page() { case "$1" in *"&page=1") cat "$2" 2>/dev/null || echo '[]' ;; *"&page=2") cat "${2%.json}-2.json" 2>/dev/null || echo '[]' ;; *) echo '[]' ;; esac; }
@@ -502,14 +506,16 @@ edit pull.json '.labels += [{name: "gate/owner"}]'; no_carry "the label gate/own
 
 # The gate starts on the head while the script runs.
 setup "$GOOD" "$OLD" "$M0"; for n in 1 2; do rm -f "$T/reads"; echo '[]' > "$T/api/statuses-$GOOD.json"; GH_RACE=$n no_carry "a gate run that starts before the first write stops the carry (read $n)" 'the gate (already )?ran on'; done
-# The proof without --post reads the pull request and the statuses of the head again as its last two calls. So it sees a gate run
-# that starts before any call, and a change of the pull request before any call but the last one.
-# proof_sees <name> <event> <setup command...>: the event "gate" before each call, another one after the first and before the last two.
+# The proof without --post reads the pull request, the comments and the statuses of the head again as its last three calls. So it
+# sees a gate run that starts before any call, a run in a cloud session that ends before any call but the last one, and a change of
+# the pull request before any call but the last two.
+# proof_sees <name> <event> <setup command...>: the events "gate" and "cloud" before each such call, another one after the first
+# and before the last three.
 proof_sees() {
 	local name=$1 event=$2 at calls places missed=; shift 2
 	"$@"; rm -f "$T/calls"; GH_AT=0 GH_EVENT=. carry; calls=$(grep -c . "$T/calls" || true)
 	[ "$rc" -eq 0 ] && [ "$calls" -gt 2 ] || { bad "carry: proof before the events, $name (exit $rc, $calls calls): $out"; return; }
-	places="2 $((calls - 1))"; [ "$event" != gate ] || places=$(seq 1 "$calls")
+	case "$event" in gate) places=$(seq 1 "$calls") ;; cloud) places=$(seq 1 $((calls - 1))) ;; *) places="2 $((calls - 2))" ;; esac
 	for at in $places; do
 		"$@"; rm -f "$T/calls"; GH_AT=$at GH_EVENT=$event carry
 		[ "$rc" -eq 1 ] || missed="$missed $at"
@@ -518,12 +524,14 @@ proof_sees() {
 }
 proof_sees "a gate run at any time stops the proof of a carried record" gate on_head .
 proof_sees "a gate run at any time stops the proof of a record on the head" gate setup "$OLD" "$OLD" "$M0"
+proof_sees "a run in a cloud session that ends during the proof of a carried record stops it" cloud on_head .
+proof_sees "a run in a cloud session that ends during the proof of a record on the head stops it" cloud setup "$OLD" "$OLD" "$M0"
 proof_sees "a request for a review during the run stops the proof of a carried record" '.labels += [{name: "gate/codex-pending"}]' on_head .
 proof_sees "the label of a person during the run stops the proof of a record on the head" '.labels += [{name: "gate/codex-changes"}]' setup "$OLD" "$OLD" "$M0"
 proof_sees "a push during the run stops the proof of a carried record" ".head.sha = \"$EVIL\"" on_head .
-# With --post the same two calls come before the first write.
+# With --post the same three calls come before the first write.
 setup "$GOOD" "$OLD" "$M0"; rm -f "$T/calls"; GH_AT=0 GH_EVENT=. carry; last=$(grep -c . "$T/calls"); rm "$T/calls"
-GH_AT=$((last - 1)) GH_EVENT='.base.ref = "other"' no_carry "another base right before the first write stops the carry" 'the pull request changed meanwhile'
+GH_AT=$((last - 2)) GH_EVENT='.base.ref = "other"' no_carry "another base right before the first write stops the carry" 'the pull request changed meanwhile'
 newest() { jq -r '.[0] | .state + " " + .description' "$T/api/statuses-$GOOD.json"; }
 setup "$GOOD" "$OLD" "$M0"; GH_RACE=comment carry --post
 [ "$rc" -eq 1 ] && [ "$(newest)" = 'error Codex: the gate ran at the same time as the carry' ] && grep -q 'Its result counts' <<<"$out" && pass "carry: a gate run between the check and the status takes the success back" || bad "carry: gate run during the writes (exit $rc, $(newest)): $out"

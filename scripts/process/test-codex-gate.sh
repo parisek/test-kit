@@ -261,11 +261,19 @@ for roots in unset empty; do
 	else
 		out=$(cd "$T/wt" && CODEX_GATE_SANDBOX_ROOTS="" TMPDIR="$TMPGATE" CODEX_GATE_DIR="$TMPGATE/gate" CODEX_RESULT="$(result fits 1 R1.1)" "$GATE" 7 "$T/wt" 2>&1) || rc=$?
 	fi
-	if [ "$rc" -eq 2 ] && [ ! -f "$T/statuses" ] && grep -q 'Codex sandbox can write' <<<"$out"; then
+	if [ "$rc" -eq 2 ] && [ ! -f "$T/statuses" ] && grep -q 'the gate folder .* the Codex sandbox can write' <<<"$out"; then
 		pass "gate: with the sandbox list $roots, a gate folder in TMPDIR is refused"
 	else bad "gate: default list ($roots, exit $rc): $out"; fi
 done
 rm -rf "$TMPGATE"
+# The sandbox could change scripts of the gate that are in the reviewed worktree or in a temporary folder.
+for from in "$T/wt" "$T/tool"; do
+	reset; rc=0
+	out=$(cd "$T/wt" && CODEX_GATE_SANDBOX_ROOTS="$T/tmp $T/tool" CODEX_RESULT=$(result fits 1 R1.1) "$from/scripts/process/codex-gate.sh" 7 "$T/wt" 2>&1) || rc=$?
+	if [ "$rc" -eq 2 ] && [ ! -f "$T/statuses" ] && [ ! -f "$T/codex-args" ] && grep -q "the gate scripts in $from/scripts/process are under $from, which the Codex sandbox can write" <<<"$out"; then
+		pass "gate: scripts that the sandbox can write do not run (${from##*/})"
+	else bad "gate: writable scripts (${from##*/}, exit $rc): $out"; fi
+done
 reset; CODEX_GATE_KEEP_ENV="$CODEX_GATE_KEEP_ENV BAD-NAME" CODEX_RESULT=$(result fits 1 R1.1) run_gate
 if [ "$rc" -eq 2 ] && [ ! -f "$T/statuses" ]; then pass "gate: an invalid kept name stops the gate before any status"; else bad "gate: kept name status ($(cat "$T/statuses" 2>/dev/null))"; fi
 reset; GH_FAKE_TOKEN=plainTokenWithoutAKnownPrefix123 CODEX_RESULT=$(result fits 1 R1.1) run_gate

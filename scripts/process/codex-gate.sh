@@ -106,6 +106,7 @@ GATE_DIR=${CODEX_GATE_DIR:-${XDG_CACHE_HOME:-$HOME/.cache}/test-kit-codex-gate}
 mkdir -p "$GATE_DIR" && chmod 700 "$GATE_DIR" || fail "cannot make $GATE_DIR"
 GATE_DIR=$(cd "$GATE_DIR" && pwd -P) || fail "cannot read $GATE_DIR"
 WT_REAL=$(cd "$WT" && pwd -P) || fail "cannot read the worktree $WT"
+HERE_REAL=$(cd "$HERE" && pwd -P) || fail "cannot read $HERE"
 TMP_REAL=$(cd "${TMPDIR:-/tmp}" && pwd -P) || fail "cannot read TMPDIR"
 ROOTS=${CODEX_GATE_SANDBOX_ROOTS:-"$TMP_REAL /tmp /private/tmp"}
 for root in $ROOTS "$WT_REAL"; do
@@ -116,6 +117,8 @@ for root in $ROOTS "$WT_REAL"; do
 		fail "the sandbox folder $root does not exist"
 	fi
 	case "$GATE_DIR/" in "${root%/}"/*) fail "the gate folder $GATE_DIR is under $root, which the Codex sandbox can write; set CODEX_GATE_DIR" ;; esac
+	# bash reads this script while it runs, so a test of the PR head could change the lines that run after the review.
+	case "$HERE_REAL/" in "${root%/}"/*) fail "the gate scripts in $HERE_REAL are under $root, which the Codex sandbox can write; run them from a checkout of $DEFAULT outside of it" ;; esac
 done
 OUT=$(mktemp -d "$GATE_DIR/run.XXXXXX") || fail "cannot make a run folder in $GATE_DIR"
 CODEX_EMPTY_HOME=$(mktemp -d) || fail "cannot make the empty HOME of Codex"

@@ -280,7 +280,8 @@ function main(argv) {
 	// Read before the comments: this script posts its comment before its status, so the comment of each carried status is known.
 	const own = statusesOf(sha);
 
-	const records = codexRecords(allPages(`repos/{owner}/{repo}/issues/${pr}/comments`));
+	const readRecords = () => codexRecords(allPages(`repos/{owner}/{repo}/issues/${pr}/comments`));
+	const records = readRecords();
 	// Each proof starts at the newest record of the gate. A carried comment on top of it is only a copy and proves nothing by itself.
 	const newest = records.find((entry) => !isCarried(entry));
 	const carried = newest ? records.slice(0, records.indexOf(newest)) : [];
@@ -310,12 +311,16 @@ function main(argv) {
 	const blocking = gates.find((name) => name === 'gate/codex-changes' || (approved && name === 'gate/owner'));
 	if (blocking) return no(`the label ${blocking} waits for a person or a fix.`);
 	// What a person or the gate can change during the run is read again as the last step before an answer, and before the first
-	// write. seen: the statuses of the head that the answer rests on.
+	// write. seen: the statuses of the head that the answer rests on. A run in a cloud session sets no status: it posts its
+	// comment and then moves its label. So the labels come before the comments.
+	const ofRuns = (list) => JSON.stringify(list.filter((entry) => !isCarried(entry)));
 	const readAgain = (seen) => {
 		const now = api(`repos/{owner}/{repo}/pulls/${pr}`);
+		const comments = readRecords();
 		const statuses = statusesOf(sha);
 		if (now.state !== 'open' || now.head.sha !== sha || now.base.ref !== pull.base.ref) return { statuses, change: 'the pull request changed meanwhile.' };
 		if (gateLabels(now).join() !== gates.join()) return { statuses, change: 'a gate label changed meanwhile.' };
+		if (ofRuns(comments) !== ofRuns(records)) return { statuses, change: 'a review comment changed meanwhile.' };
 		return { statuses, change: statuses.find(ofGate)?.id === seen.find(ofGate)?.id ? undefined : 'the gate ran on the head meanwhile.' };
 	};
 	// The gate itself reviewed the head. A carried record gets the full proof each time, also with its status: that status
