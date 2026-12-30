@@ -97,7 +97,7 @@ Neutrals come from the contract. The four verdict colors are the only addition. 
 - **Match (green), unexplained (red), explained (blue):** the class colors. Unexplained red is the only red that signals a problem.
 - **Incomplete (amber):** a measurement state (R8.7), shown beside the class, never as a class. "Incomplete is not a verdict."
 - **Oracle, unclassified, not set up, cannot run, no instance:** the muted text color with the word. None of them gets a verdict color. "Not set up" and "not selected" (R10.61) also have a diagonal hatch in the border color, so an empty cell never looks like a pass.
-- **Evidence marks** on an image (changed areas, the design file outline) use the border and primary colors with a dashed or solid line. They carry a legend in words under the image.
+- **Evidence marks** on an image (changed areas, the design file outline) use the border and primary colors with a dashed or solid line. A dashed mark has a line in the background color under it, so it shows on each image. They carry a legend in words under the image.
 
 Counts: a count above zero uses its verdict color. A count of zero uses the muted text color. A verdict color appears on a dot, a count or a word. It never fills a row, a card or a selected state.
 
