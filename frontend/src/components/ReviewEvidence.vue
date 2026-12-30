@@ -123,7 +123,7 @@ const WHY = 'The checks of this place, its last runs and where the check fails';
 
 		<nav v-if="viewports.length" class="flex flex-wrap items-center gap-x-4 gap-y-1" :aria-label="`Viewports of ${title}`" data-viewports>
 			<span class="text-muted-foreground" aria-hidden="true">Viewports</span>
-			<component :is="cell.href ? 'a' : 'span'" v-for="cell in viewports" :key="cell.id" :href="cell.href ?? undefined" :class="cell.href ? 'tk-text-link' : 'text-muted-foreground'" :aria-current="cell.id === place.viewportId ? 'true' : undefined" :data-viewport="cell.id"><span class="tk-verdict" :data-status="cell.cls ?? 'none'"><span class="tk-dot" aria-hidden="true"></span><span>{{ cell.id }} · {{ cell.word }}</span></span></component>
+			<component :is="cell.href ? 'a' : 'span'" v-for="cell in viewports" :key="cell.id" :href="cell.href ?? undefined" :class="cell.href ? 'tk-text-link' : cell.id === place.viewportId ? 'font-medium' : 'text-muted-foreground'" :aria-current="cell.id === place.viewportId ? 'true' : undefined" :data-viewport="cell.id"><span class="tk-verdict" :data-status="cell.cls ?? 'none'"><span class="tk-dot" aria-hidden="true"></span><span :class="cell.href ? 'underline underline-offset-4' : undefined">{{ cell.id }} · {{ cell.word }}</span></span></component>
 		</nav>
 		<p v-if="others.length || liveHref || itemHref || link" class="flex flex-wrap items-center gap-x-4 gap-y-1" data-links>
 			<a v-if="link" :href="link" class="tk-text-link" data-place-link>Link to this place</a>

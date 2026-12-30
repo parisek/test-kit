@@ -128,13 +128,13 @@ export const firstPlace = (report, places) => places.find((place) => hasArea(rep
 
 /**
  * The viewport row of the item of a place (R10.30): each viewport of the report with its class, and the link of its evidence.
- * A viewport where the same change has a finding opens that change.
+ * A viewport where the same change has a finding opens that change. The shown viewport has no link.
  */
 export function placeViewports(report, items, change, place, { reportId = null, adjacent = false } = {}) {
 	const target = targetOf(report, place.targetId);
 	const own = placesOf(change).filter((each) => each.targetId === place.targetId);
 	return viewportRow(report, target).map((row) => {
-		if (!row.present) return { ...row, href: null };
+		if (!row.present || row.id === place.viewportId) return { ...row, href: null };
 		const at = own.filter((each) => each.viewportId === row.id);
 		const same = at.find((each) => each.artifact === place.artifact) ?? at[0];
 		const artifact = evidenceTabs(report, target, row.id).some((tab) => tab.id === place.artifact) ? place.artifact : null;
