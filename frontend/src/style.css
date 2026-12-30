@@ -113,7 +113,6 @@ a.tk-row:hover { background: var(--accent); }
 .tk-evidence h1 { font-size: 1.5rem; font-weight: 600; line-height: 1.33; letter-spacing: -0.025em; margin: 0 0 8px; overflow-wrap: anywhere; }
 .tk-viewports { display: flex; flex-wrap: wrap; gap: 16px 8px; margin: 16px 0; }
 .tk-viewports a { display: inline-flex; align-items: center; text-decoration: none; }
-.tk-viewports a[aria-current=true] { background: var(--accent); color: var(--accent-foreground); }
 /* Wrapped rows of tabs keep 16 px: a 2rem tab with its 2.75rem hit area (shifted 1.5 px down) and the -1px margin need 13.5 px (R10.28). */
 .tk-tabs { display: flex; flex-wrap: wrap; gap: 16px; margin: 0 0 16px; border-bottom: 1px solid var(--border); }
 .tk-tab { display: inline-flex; align-items: center; min-height: 2rem; margin-bottom: -1px; padding: 0 8px; color: var(--muted-foreground); text-decoration: none; font-size: 0.875rem; font-weight: 500; border-bottom: 3px solid transparent; }

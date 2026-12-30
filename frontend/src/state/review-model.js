@@ -76,6 +76,12 @@ export function splitOptions(report, change) {
 	});
 }
 
+/** The words that name one finding of a change (R10.92): its place, its evidence type and what tells it from the others there. */
+export function findingName(report, finding, change) {
+	const own = finding.artifact === 'layout' ? [finding.part, finding.property] : [finding.checkId == null ? null : checkName(report, finding.checkId), finding.message === change.message ? null : finding.message];
+	return [targetTitle(report, finding.targetId), finding.viewportId ?? 'whole item', typeLabel(finding.artifact), ...own.filter((value) => typeof value === 'string' && value).map((value) => cap(value, 200))].join(' · ');
+}
+
 export const targetTitle = (report, targetId) => { const target = targetOf(report, targetId); return (target && titleOf(target)) || String(targetId); };
 
 const NAMES_SHOWN = 3;
