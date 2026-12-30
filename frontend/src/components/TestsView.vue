@@ -131,7 +131,7 @@ const shownCount = computed(() => (view.value ? view.value.rows.length + view.va
 							<th v-for="column in view.columns" :key="column.kind" scope="col">{{ column.label }}</th>
 							<th v-for="layer in view.layers" :key="layer.id" scope="col" :data-layer-column="layer.id">
 								<a :href="layer.href" class="tk-layer-link">{{ layer.label }}</a>
-								<Button variant="outline" size="sm" class="relative ml-2" v-if="layer.reading !== 'ready'" type="button" :aria-disabled="layer.reading === 'loading' ? 'true' : undefined" :data-read-layer="layer.id" @click="layer.reading === 'loading' || readLayer(layer)">{{ layer.reading === 'loading' ? 'Reading' : 'Read' }}<span class="sr-only"> the {{ layer.label }}</span></Button>
+								<Button variant="outline" size="sm" class="relative ml-2 aria-disabled:cursor-not-allowed aria-disabled:border-dashed aria-disabled:text-muted-foreground" v-if="layer.reading !== 'ready'" type="button" :aria-disabled="layer.reading === 'loading' ? 'true' : undefined" :data-read-layer="layer.id" @click="layer.reading === 'loading' || readLayer(layer)">{{ layer.reading === 'loading' ? 'Reading' : 'Read' }}<span class="sr-only"> the {{ layer.label }}</span></Button>
 							</th>
 							<th scope="col">Time</th>
 						</tr>

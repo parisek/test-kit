@@ -419,6 +419,13 @@ try {
 			assert.ok(scroll <= 0, `no horizontal page scroll on ${kind} evidence at ${width} px, got ${scroll}`);
 			if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/detail-${kind}-${width}.png`, fullPage: true });
 		}
+		// A comparison file that cannot be read: the button keeps its whole label.
+		const broken = await browser.newPage({ viewport: { width, height: 900 } });
+		await broken.route((address) => address.pathname.includes('/detail/') && address.pathname.endsWith('.json') && !address.pathname.endsWith('/report.json'), (route) => route.fulfill({ status: 404 }));
+		await broken.goto(`${url}detail/#evidence/home/desktop/content`);
+		const cut = await broken.locator('[data-detail-retry]').evaluate((el) => el.scrollWidth - el.clientWidth);
+		assert.ok(cut <= 0, `"Read it again" shows its whole label at ${width} px, cut by ${cut}`);
+		await broken.close();
 		// R10.35: the overlay lays the two images on one canvas, and the frame scrolls, not the page.
 		await page.locator('[data-tab=layout]').click();
 		await page.locator('[data-design-view=overlay]').click();

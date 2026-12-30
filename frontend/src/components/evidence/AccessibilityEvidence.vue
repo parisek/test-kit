@@ -88,7 +88,7 @@ onBeforeUnmount(() => { request += 1; });
 			<p v-else-if="state.status === 'loading'" class="tk-muted" role="status" data-detail-loading>Reading the contrast data.</p>
 			<Alert class="mb-4" v-else-if="state.status === 'error'" role="status" data-detail-error>
 				<AlertDescription><p>The stored result cannot be read: it is missing, too large or not valid. A published history does not serve it, the store viewer does. This is not a verdict.</p></AlertDescription>
-				<Button variant="outline" size="sm" type="button" data-detail-retry @click="keepFocus($event, load)">Read it again</Button>
+				<Button variant="outline" size="sm" class="col-start-2 mt-2 justify-self-start" type="button" data-detail-retry @click="keepFocus($event, load)">Read it again</Button>
 			</Alert>
 			<p v-else-if="!state.view" class="tk-muted" data-contrast-none>The stored result records no contrast data. This is not a pass.</p>
 			<template v-else>

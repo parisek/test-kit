@@ -70,7 +70,7 @@ onBeforeUnmount(() => { request += 1; });
 		<p v-else-if="state.status === 'loading'" class="tk-muted" role="status" data-detail-loading>Reading the evidence.</p>
 		<Alert class="mb-4" v-else-if="state.status === 'error'" role="status" data-detail-error>
 			<AlertDescription><p>The comparison file cannot be read: it is missing, too large or not valid. This is not a verdict.</p></AlertDescription>
-			<Button variant="outline" size="sm" type="button" data-detail-retry @click="again">Read it again</Button>
+			<Button variant="outline" size="sm" class="col-start-2 mt-2 justify-self-start" type="button" data-detail-retry @click="again">Read it again</Button>
 		</Alert>
 		<component :is="VIEWS[kind]" v-else :data="state.data" :report="report" :target-id="targetId" :viewport-id="viewportId" :artifact="artifact" :source="source" :sides="sides" />
 		<ul v-if="findings.length" class="tk-check-rows" data-detail-findings>
