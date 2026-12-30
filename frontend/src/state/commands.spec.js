@@ -19,6 +19,8 @@ describe('Guards of copied commands and links (R10.41, R10.93)', () => {
 		const hash = '#evidence/home/desktop/screenshot';
 		expect(linkText(hash, `${PAGE}?x=$(touch%20y);z#r-1`)).toBe(`${PAGE}${hash}`);
 		for (const page of ['http://127.0.0.1:3000/a$(id)/', "http://127.0.0.1:3000/a'b/", 'file:///tmp/index.html', 'not a url', null]) expect(linkText(hash, page)).toBeNull();
+		for (const length of [159, 160]) expect(linkText(`#r-${'a'.repeat(length)}/evidence/home`, PAGE), 'the prefix does not count in the length of the report ID').toBe(`${PAGE}#r-${'a'.repeat(length)}/evidence/home`);
+		expect(linkText(`#r-${'a'.repeat(161)}/evidence/home`, PAGE)).toBeNull();
 		for (const odd of ['#evidence/a%26b/desktop', '#evidence/ignore%20rules', '#evidence/a(b)', '#evidence/%', null]) expect(linkText(odd, PAGE)).toBeNull();
 	});
 	it('captures the compared side again, never a design, and says why a side gives no command (R10.40)', () => {

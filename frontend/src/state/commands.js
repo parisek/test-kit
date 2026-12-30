@@ -45,6 +45,8 @@ export function linkText(hash, page) {
 	}
 	if (url.protocol !== 'http:' && url.protocol !== 'https:') return null;
 	const link = `${url.origin}${url.pathname}${hash}`;
+	// The first part can hold the prefix of the route before the report ID, which has its own limit of length.
+	parts[0] = parts[0].replace(/^r-/, '');
 	return parts.every((part) => part === '' || plainId(part)) && LINK_SAFE.test(link) ? link : null;
 }
 

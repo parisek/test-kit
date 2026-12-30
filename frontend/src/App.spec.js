@@ -683,6 +683,37 @@ describe('Review screen (R10.90 to R10.95)', () => {
 		expect(at(linked)).toBe('desktop');
 		linked.unmount();
 	});
+	it('keeps the side-by-side comparison of the whole images in the address (R10.94)', async () => {
+		const report = viewports();
+		Object.assign(report.entries[0].viewports[0].artifacts.screenshot.diff, { size: { a: { width: 400, height: 400 }, b: { width: 400, height: 400 } }, regions: [{ x: 10, y: 10, width: 40, height: 40 }] });
+		serve(files(report));
+		const wrapper = await open('#r-rep2/evidence/home/desktop/screenshot/home-desktop');
+		await wrapper.find('[data-whole]').trigger('click');
+		await flushPromises();
+		const hash = '#r-rep2/evidence/home/desktop/screenshot/home-desktop?mode=side-by-side';
+		expect([window.location.hash, wrapper.find('[data-mode-link=side-by-side]').attributes('href'), wrapper.find('[data-place-link]').attributes('href')]).toEqual([hash, hash, hash]);
+		wrapper.unmount();
+		const again = await open(hash);
+		expect([again.find('[data-evidence=screenshot]').attributes('data-view'), again.find('[data-changed-area]').exists()]).toEqual(['side-by-side', false]);
+		await again.find('[data-to-area]').trigger('click');
+		await flushPromises();
+		expect([window.location.hash, again.find('[data-changed-area]').exists()]).toEqual(['#r-rep2/evidence/home/desktop/screenshot/home-desktop', true]);
+		again.unmount();
+	});
+	it('names the other finding of a result when the link names an explained one (R10.94)', async () => {
+		const report = structuredClone(V4);
+		report.causes = [{ id: 'known', title: 'Known', known: true }];
+		report.findings.push({ ...report.findings[0], id: 'known-1', message: 'Known.', causeId: 'known' });
+		serve(files(report));
+		const wrapper = await open('#r-rep2/evidence/home/desktop/screenshot/known-1');
+		expect(wrapper.find('[data-screen=evidence] [data-no-decision]').text()).toContain('Another finding of the same result needs a decision.');
+		const link = wrapper.find('[data-to-decide]');
+		expect(link.attributes('href')).toBe('#r-rep2/evidence/home/desktop/screenshot/home-desktop');
+		await link.trigger('click');
+		await flushPromises();
+		expect([wrapper.find('[data-screen=review]').exists(), titleOf(wrapper)]).toEqual([true, 'Home looks different']);
+		wrapper.unmount();
+	});
 	it('starts "Where it fails" with the check of the open change, also for two checks of one cell (R10.44, R10.94)', async () => {
 		const report = structuredClone(V4);
 		report.findings.push({ ...report.findings[0], artifact: 'content', id: 'text-1', checkId: 'text-difference', message: 'The text differs.' });

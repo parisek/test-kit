@@ -2,12 +2,12 @@
 // The Evidence screen (R10.30): one item of one report with its viewport row, the evidence type tabs and the evidence
 // of the selected type. Report data is untrusted: only text nodes, and links built by buildRoute from the route.
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
-import { artifactIndex } from '../../../src/report/classify.js';
+import { artifactIndex, findingIsExplained } from '../../../src/report/classify.js';
 import { liveLinkOf } from '../state/live-link.js';
 import { EVIDENCE_NOTICES, EVIDENCE_TYPES, STATE_WORDS, availabilityText, cellFacts, compositionLines, allowlistRows, evidenceTabsWithClass, checkList, checksElsewhere, resolveItem, sideNames, viewportRow } from '../state/evidence-model.js';
 import { absoluteLines, catalogRows } from '../state/check-model.js';
 import { cellResults, cellStrip, tabWord } from '../state/cell-model.js';
-import { resultHref, runItems } from '../state/decide-model.js';
+import { checkHref, resultHref, runItems } from '../state/decide-model.js';
 import { decideResult } from '../state/review-model.js';
 import { MODE_LIST } from '../state/compare-model.js';
 import { buildRoute } from '../state/route.js';
@@ -127,8 +127,14 @@ const times = computed(() => new Map((props.index?.reports ?? []).map((row) => [
 const timeOf = (id) => (times.value.get(id) ? clockTime(times.value.get(id)) : null);
 // R10.94: a result to decide opens the review screen, also when no link can name it (R10.14).
 const keyOf = (row) => decideResult(report.value, row) ?? row.key;
+// A link that names an explained finding opens this page, also when its result holds another finding to decide.
+const toDecide = computed(() => {
+	const finding = result.value?.decide ? result.value.findings.find((row) => !findingIsExplained(report.value, row)) : null;
+	return finding ? { key: keyOf(result.value), href: checkHref({ ...result.value, findings: [finding] }, props.route.reportId, { report: report.value, adjacent: props.adjacent }) } : null;
+});
 const noDecision = computed(() => {
 	if (!result.value) return 'This cell has no result to decide.';
+	if (toDecide.value) return `${result.value.label}: ${result.value.word}. The finding of this link is explained. Another finding of the same result needs a decision.`;
 	if (result.value.decide) return `${result.value.label}: ${result.value.word}. The report has no finding of it, so it is in no change to decide.`;
 	return `${result.value.label}: ${result.value.word}. Only an unexplained result needs a decision.`;
 });
@@ -214,6 +220,7 @@ const label = (id) => EVIDENCE_TYPES.find((type) => type.id === id)?.label ?? id
 				<section data-no-decision>
 					<h2>Decide</h2>
 					<p class="tk-muted">{{ noDecision }}</p>
+					<p v-if="toDecide?.href"><a :href="toDecide.href" class="tk-text-link" data-to-decide @click="follow(toDecide, $event)">Open the finding to decide</a></p>
 				</section>
 				<!-- The key of the screen is s, in the comparison. The help also turns it off (WCAG 2.1.4). -->
 				<div class="tk-position"><KeyHelp /></div>
