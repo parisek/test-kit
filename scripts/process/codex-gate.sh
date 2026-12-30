@@ -366,8 +366,13 @@ else
 fi
 if [ -n "$held" ]; then
 	status error "Codex record held: it looks like a secret"
-	# Nothing else would show this run, so the label that stops carry-record.mjs stays.
-	[ "$VOID_FAILED" -eq 0 ] || fail "the Codex record of #$PR holds $held; no record posted, gate/codex-pending stays. Read the PR head before any rerun."
+	if [ "$VOID_FAILED" -eq 1 ]; then
+		# Nothing else shows this run, so the labels do. gate/codex-changes stops carry-record.mjs for each older record, and
+		# neither label puts the PR into the queue. The second call adds its label and removes none.
+		"$HERE/gate-label.sh" "$PR" codex-changes >/dev/null && "$HERE/gate-label.sh" "$PR" owner --from >/dev/null \
+			|| fail "the Codex record of #$PR holds $held; no record posted, and the labels gate/codex-changes and gate/owner could not be set. Read the PR head before any rerun."
+		fail "the Codex record of #$PR holds $held; no record posted, gate/codex-changes and gate/owner set. Read the PR head before any rerun."
+	fi
 	"$HERE/gate-label.sh" "$PR" owner >/dev/null || echo "codex-gate: could not set gate/owner on #$PR" >&2
 	fail "the Codex record of #$PR holds $held; no record posted, gate/owner set. Read the PR head before any rerun."
 fi

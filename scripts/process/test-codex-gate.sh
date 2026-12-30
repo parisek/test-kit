@@ -361,8 +361,8 @@ if [ "$rc" -eq 2 ] && voided && ! grep -q 'ghp_\|```json' "$T/comment.md" && [ "
 	pass "gate: a held record in a cloud session voids the earlier records and does not show the secret"
 else bad "gate: held record in a cloud session (exit $rc): $out"; fi
 reset; echo gate/codex-approved > "$T/labels"; GH_CLOUD=1 GH_BREAK=comment CODEX_RESULT=$(result fits 1 R1.1 | jq -c '.evidence = ["ghp_abcdefghijklmnopqrstuvwxyz0123"]') run_gate
-if [ "$rc" -eq 2 ] && [ ! -f "$T/comment.md" ] && [ "$(cat "$T/labels")" = gate/codex-pending ] && grep -q 'gate/codex-pending stays' <<<"$out"; then
-	pass "gate: a held record in a cloud session keeps gate/codex-pending when its comment cannot be posted"
+if [ "$rc" -eq 2 ] && [ ! -f "$T/comment.md" ] && [ "$(sort "$T/labels" | paste -sd, -)" = gate/codex-changes,gate/owner ] && grep -q 'gate/codex-changes and gate/owner set' <<<"$out"; then
+	pass "gate: a held record in a cloud session leaves the queue and stops older records when its comment cannot be posted"
 else bad "gate: held record without its comment (exit $rc, $(cat "$T/labels")): $out"; fi
 # The clone of a cloud session holds only the newest commits. Here main moved on, so the merge base is outside of it.
 cp -R "$T/origin.git" "$T/deep.git"
