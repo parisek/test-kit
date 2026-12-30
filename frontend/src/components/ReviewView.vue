@@ -96,6 +96,8 @@ const linkOf = (each, mode = null) => placeHref(report.value, items.value, each,
 // Inside Run review a step keeps the hash of the run, but the place still has its own link (R10.94).
 const hrefOf = (each, mode = null) => (props.embedded ? null : linkOf(each, mode));
 const linkMode = computed(() => (props.route.screen === 'evidence' && !props.embedded ? props.route.mode : null));
+// R10.94: the link of the change is that of its first finding. The change can open at another place, so it shows beside the link of the place then.
+const changeLink = computed(() => (places.value.length && placeKey(places.value[0]) !== placeKey(place.value) ? linkOf(places.value[0]) : null));
 const link = computed(() => (place.value ? linkOf(place.value, linkMode.value) : null));
 
 const root = ref(null);
@@ -306,7 +308,7 @@ const COLORS = { unexplained: 'text-(--verdict-unexplained)', explained: 'text-(
 						<p v-if="places.length > 1" class="text-muted-foreground text-xs" data-places>Place {{ placeAt + 1 }} of {{ places.length }} in this change.</p>
 					</header>
 					<div class="p-4 lg:p-6">
-						<ReviewEvidence :key="`${contentNo} ${placeKey(place)}`" :report="report" :items="items" :change="change" :place="place" :source="source" :report-id="route.reportId" :adjacent="adjacent" :history="cellHistory" :index="index" :mode="linkMode" :href-of="(mode) => hrefOf(place, mode)" :link="link" @mode="(mode) => open(place, { mode })" />
+						<ReviewEvidence :key="`${contentNo} ${placeKey(place)}`" :report="report" :items="items" :change="change" :place="place" :source="source" :report-id="route.reportId" :adjacent="adjacent" :history="cellHistory" :index="index" :mode="linkMode" :href-of="(mode) => hrefOf(place, mode)" :link="link" :change-link="changeLink" @mode="(mode) => open(place, { mode })" />
 						<Collapsible v-if="options.length || change.split" class="mt-6" data-split>
 							<CollapsibleTrigger as-child><Button variant="ghost" size="sm" type="button" class="-ml-3">Decide a part of it alone<ChevronDown aria-hidden="true" /></Button></CollapsibleTrigger>
 							<CollapsibleContent class="flex flex-col items-start gap-2 pt-2">

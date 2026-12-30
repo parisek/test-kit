@@ -3,7 +3,7 @@
 // the package and fixed sentences. A value that fails stays out, and the text counts it. The viewer runs nothing and stores
 // nothing (R5.3, R11.5).
 import { allowlistEntriesFor } from '../../../src/allowlist/model.js';
-import { artifactState, findingIsExplained } from '../../../src/report/classify.js';
+import { artifactState } from '../../../src/report/classify.js';
 import { findingBasis } from '../../../src/report/catalog.js';
 import { PART, PROPERTY } from '../../../src/layout/compare.js';
 import { isHash } from '../../../src/rules/model.js';
@@ -27,9 +27,9 @@ export const WHY = {
 	other: 'a known difference of this viewport and type records another evidence, so it does not explain this finding (R7.3)',
 };
 
-// The first relative finding of a cell and type: `record-known` records its fingerprint (R7.3).
+// The first relative finding of a cell and type, explained or not: `record-known` takes that one (R7.3, src/rules/record.js).
 const recorded = (report, finding) => report.findings.find((row) => row?.targetId === finding.targetId && row.viewportId === finding.viewportId && row.artifact === finding.artifact
-	&& !isAbsolute(report, row) && !findingIsExplained(report, row) && isHash(row.evidenceFingerprint)) ?? null;
+	&& !isAbsolute(report, row)) ?? null;
 
 /** How "This is OK" can explain a finding: `{ by: 'known' | 'allowed' | 'decision' }`, or `{ why }` with a key of WHY. */
 export function okWay(report, finding) {
@@ -138,7 +138,7 @@ export function agentText(report, items, changes, decisions, { source = null, pa
 				lines.push(`Still open, because no record can explain ${rest.length === 1 ? 'it' : 'them'}:`);
 				for (const finding of rest) { describe(finding, change); lines.push(`  Reason: ${WHY[okWay(report, finding).why]}`); }
 			}
-			if (id === 'fix') commandsOf('To plan the fix of a design difference, record the decision', findings.filter((finding) => okWay(report, finding).by === 'decision').map((finding) => designCommand(finding, reportArg, 'implement')));
+			if (id === 'fix') commandsOf('To plan the fix of a design difference, record the decision. The reason and the owner come from the person: ask for them, never invent them', findings.filter((finding) => okWay(report, finding).by === 'decision').map((finding) => designCommand(finding, reportArg, 'implement')));
 			const cells = [...new Map(change.parts.flatMap((part) => part.cells).map((cell) => [JSON.stringify([cell.targetId, cell.viewportId]), cell])).values()];
 			if (id === 'unsure') {
 				const again = captureSide(report);

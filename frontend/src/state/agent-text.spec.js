@@ -53,6 +53,10 @@ describe('This is OK (R10.92)', () => {
 		const report = reportOf([shot, second, { ...shot, id: 's3' }]);
 		const [change] = reportChanges(report);
 		expect(okCover(report, change)).toEqual({ total: 3, covered: 2, others: [{ count: 1, text: WHY.other, findings: [report.findings[1]] }] });
+		// The command takes the first one also when it is explained or has no fingerprint, so it can record no other.
+		for (const first of [{ ...shot, causeId: 'known' }, { ...shot, evidenceFingerprint: undefined }]) {
+			expect(okWay(reportOf([first, second], { causes: [{ id: 'known', title: 'Known', known: true }] }), second)).toEqual({ why: 'other' });
+		}
 	});
 });
 
@@ -85,6 +89,7 @@ describe('Text for the agent (R10.93)', () => {
 		const text = textOf(reportOf([shot, layout]), 'fix');
 		expect(text).toContain('Fix the site, then make a new run');
 		expect(commands(text).filter((line) => line.includes('record-'))).toEqual([expect.stringContaining('--decision implement')]);
+		expect(text).toContain('The reason and the owner come from the person');
 	});
 	it('names `bundle` for a type without a query, and only for an id that names one finding', () => {
 		const evidence = (findings) => commands(textOf(reportOf(findings), 'fix')).filter((line) => !line.includes('record-'));

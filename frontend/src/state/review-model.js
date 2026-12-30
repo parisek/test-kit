@@ -154,9 +154,9 @@ export function reviewPlace(report, items, route) {
 	const named = linkedFinding(report, route);
 	const resolved = resolveItem(report, route);
 	if (resolved.missing) return null;
-	// The type of the link opens, also when the cell does not index it: then no other type took its place.
-	const place = (item, finding) => ({ targetId: item.targetId, viewportId: item.viewportId, artifact: item.artifact, finding,
-		notices: item.artifact === route.artifact ? resolved.notices.filter((notice) => notice !== 'artifact') : resolved.notices });
+	// The type of the link opens, also when the cell does not index it: no other type takes its place here.
+	const notices = resolved.notices.filter((notice) => notice !== 'artifact');
+	const place = (item, finding) => ({ targetId: item.targetId, viewportId: item.viewportId, artifact: item.artifact, finding, notices });
 	if (named) {
 		if (findingIsExplained(report, named)) return null;
 		const at = items.toDecide.filter((item) => item.findings.includes(named));
@@ -166,13 +166,10 @@ export function reviewPlace(report, items, route) {
 	const viewportId = route.viewportId ? resolved.viewportId : null;
 	const first = (artifact) => items.toDecide.find((row) => row.targetId === resolved.target.id && (viewportId === null || row.viewportId === viewportId || row.viewportId === null)
 		&& (artifact === null || row.artifact === artifact) && open(report, row));
-	if (!route.artifact) { const item = first(null); return item ? place(item, open(report, item)) : null; }
-	// The type of the link is the scope, also when the cell does not index it: its findings still count (R8.12). Only a type
-	// without a finding to decide gives way to the tab that the page would show, and then the page says so.
-	const own = first(route.artifact);
-	if (own) return place(own, open(report, own));
-	const shown = first(resolved.artifact);
-	return shown ? place(shown, open(report, shown)) : null;
+	// The type of the link is the scope, also when the cell does not index it: its findings still count (R8.12). Another type
+	// never takes its place: Evidence opens then, and says which type it shows.
+	const item = first(route.artifact || null);
+	return item ? place(item, open(report, item)) : null;
 }
 
 /** The change that holds a finding, or null. */
