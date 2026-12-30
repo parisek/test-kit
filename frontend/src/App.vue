@@ -30,7 +30,6 @@ import { pageTitle } from './state/page-title.js';
 import { classifySource, loadSource, openSource } from './state/source.js';
 import { createViewer, runReportKey } from './state/viewer.js';
 import { adaptReport } from '../../src/report/model.js';
-import { inHistory } from './state/slower-model.js';
 import { historyKey as historyKeyOf, readHistory, runningHistory } from './state/tests-model.js';
 import { Alert, AlertDescription } from './components/ui/alert';
 import { Button } from './components/ui/button';
@@ -180,9 +179,9 @@ const historyCache = new Map();
 // R10.30, R10.66: Evidence shows the run strip of its cell.
 const HISTORY_SCREENS = ['tests', 'component', 'page', 'layer', 'evidence'];
 // R10.60, R10.73: the Live page shows its comparison only with a usable /live.json, so it reads no history before that.
-// R10.62: the review screen needs the history for "slower than usual", and only for a report that the walk holds.
+// R10.62, R10.90: the review screen needs it for the run strip and for "slower than usual".
 const needsHistory = computed(() => HISTORY_SCREENS.includes(state.route.screen) || (state.route.screen === 'live' && state.liveUsable)
-	|| (['report', 'run'].includes(state.route.screen) && Boolean(state.index) && inHistory(state.index, shownReportId.value)));
+	|| (['report', 'exceptions', 'run'].includes(state.route.screen) && Boolean(state.index) && shownReportId.value !== null));
 const historyKey = computed(() => (state.index ? historyKeyOf(state.index) : null));
 let historyReads = 0;
 watch(() => [needsHistory.value, historyKey.value], async ([needed, key]) => {
@@ -264,7 +263,7 @@ const lastWalk = shallowRef(null);
 watch(() => state.history, (history) => { if (history?.status === 'ready') lastWalk.value = history; }, { immediate: true });
 const evidenceHistory = computed(() => {
 	if (state.history?.status === 'ready') return state.history;
-	const id = state.route.reportId;
+	const id = shownReportId.value;
 	const old = lastWalk.value?.history.some((item) => item.reportId === id);
 	return !old && (state.history?.key ?? '').split(',').some((row) => row.slice(0, -2) === id) ? null : lastWalk.value;
 });
@@ -298,7 +297,11 @@ const linksReview = computed(() => Boolean(loadedReport.value) && state.route.sc
 	&& Boolean(resultPlace(loadedReport.value, loadedItems.value, state.result) ?? reviewPlace(loadedReport.value, loadedItems.value, state.route)));
 const review = computed(() => (loadedReport.value ? state.reviews.get(loadedReport.value) ?? null : null));
 // R10.93: the decisions live in the memory of the page, so the browser asks before the page closes while one is not copied.
-const uncopied = computed(() => [...state.reviews.values()].some((row) => Object.keys(row.decisions).length > 0 && !row.copied));
+// A content that another one replaced is gone with its decisions (R10.92), so it asks nothing.
+const uncopied = computed(() => {
+	const held = new Set(Object.values(state.reports).map((entry) => entry?.report));
+	return [...state.reviews].some(([report, row]) => held.has(report) && Object.keys(row.decisions).length > 0 && !row.copied);
+});
 const onLeave = (event) => { if (uncopied.value) event.preventDefault(); };
 onMounted(() => window.addEventListener('beforeunload', onLeave));
 onBeforeUnmount(() => window.removeEventListener('beforeunload', onLeave));

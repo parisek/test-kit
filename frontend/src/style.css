@@ -4,14 +4,14 @@
 @import '../ui-contract/shadcn.css';
 @custom-variant dark (&:where(.dark, .dark *));
 
-/* DESIGN.md: header 52px, touch size 2.75rem, focus ring red, flat surfaces. */
+/* DESIGN.md: header 52px, touch size 2.75rem, flat surfaces. */
 @layer base {
 	/* The base layer of shadcn-vue: the color of a line without its own color (R10.96). */
 	* { @apply border-border outline-ring/50; }
 	html {
 		font-family: ui-sans-serif, system-ui, sans-serif;
 		color: var(--foreground);
-		/* DESIGN.md "Page background": the toolbar color; panels take the surface. */
+		/* DESIGN.md "Page background": the background color of the theme; panels take the card color. */
 		background: var(--background);
 	}
 	body {
@@ -96,7 +96,7 @@
 .tk-rows { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; list-style: none; margin: 0; padding: 0; }
 .tk-rows + .tk-rows { margin-top: 8px; }
 .tk-runs p + .tk-rows { margin-top: 16px; }
-/* DESIGN.md "Comparison row": the whole row is a link; it takes the toolbar tint on hover, and in dark a lighter border. */
+/* DESIGN.md "Comparison row": the whole row is a link and takes the accent color on hover. */
 .tk-row { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: baseline; padding: 8px 16px; border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--card); color: var(--foreground); font-size: 0.875rem; min-width: 0; overflow-wrap: anywhere; text-decoration: none; }
 a.tk-row:hover { background: var(--accent); }
 .tk-row > * { min-width: 0; }
@@ -185,7 +185,7 @@ a.tk-cell:hover .tk-verdict { text-decoration: underline; }
 .tk-incomplete { color: var(--verdict-incomplete); font-size: 0.875rem; font-weight: 500; }
 /* The same color for a result of Evidence without a class; the selected button keeps the color of its fill. */
 :is(.tk-tab, [data-slot=button][data-variant=ghost]) > .tk-verdict[data-word=incomplete] { color: var(--verdict-incomplete); }
-/* On the active surface the amber has too little contrast. */
+/* On the selected button the amber has too little contrast. */
 [aria-current=true] > .tk-verdict .tk-incomplete { color: inherit; }
 .tk-slower { font-weight: 500; }
 @media (pointer: coarse) {
@@ -324,9 +324,6 @@ button.tk-tab[aria-selected=true] { color: var(--foreground); border-bottom-colo
 	.tk-layer-link, .tk-layer-rows a { min-width: 2.75rem; min-height: 2.75rem; }
 	.tk-layer-rows a { display: inline-flex; align-items: center; }
 	.tk-layer p > .tk-text-link::after { content: ""; position: absolute; left: 50%; top: 50%; width: max(100%, 2.75rem); height: 2.75rem; transform: translate(-50%, -50%); }
-}
-/* Exceptions (R10.44): one row for each check; the row in focus opens in place. */
-@media (pointer: coarse) {
 }
 .tk-where h3 { margin: 16px 0 8px; font-size: 0.875rem; font-weight: 600; }
 /* The line of a term and of its value keep one baseline. */

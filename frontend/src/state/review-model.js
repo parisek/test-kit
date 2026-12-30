@@ -59,6 +59,12 @@ export function withoutSplit(splits, split) {
 
 const findingsOf = (change) => change.parts.flatMap((part) => part.findings);
 
+/** The keys of the rows that name the same findings in both lists: only these keep a decision (R10.92). */
+export function sameRows(before, after) {
+	const old = new Map(before.map((row) => [row.key, new Set(findingsOf(row))]));
+	return after.filter((row) => { const own = findingsOf(row), was = old.get(row.key); return was?.size === own.length && own.every((finding) => was.has(finding)); }).map((row) => row.key);
+}
+
 /** What the person can split off a change: `{ by, value, label, count }`, each kind only when the change holds two or more of it. */
 export function splitOptions(report, change) {
 	const findings = findingsOf(change);
@@ -133,14 +139,21 @@ export const changeOfFinding = (changes, finding) => changes.find((change) => ch
 
 // R10.26: a place that no link can name stays in the history entry instead. The prefix keeps it apart from the results of Evidence.
 const PREFIX = 'review:';
-export const placeResult = (report, place) => `${PREFIX}${JSON.stringify([report.findings.indexOf(place.finding), place.viewportId, place.artifact])}`;
+// The entry can outlive its report: a newer report of the run takes its place. So it names the finding by its own values too.
+const text = (value) => (typeof value === 'string' ? value.slice(0, 300) : null);
+const same = (finding) => JSON.stringify([finding.targetId, finding.checkId, finding.message, finding.part, finding.property].map(text));
+export const placeResult = (report, place) => `${PREFIX}${JSON.stringify([report.findings.indexOf(place.finding), place.viewportId, place.artifact, place.targetId, same(place.finding)])}`;
 export function resultPlace(report, items, result) {
 	if (typeof result !== 'string' || !result.startsWith(PREFIX)) return null;
 	try {
-		const [index, viewportId, artifact] = JSON.parse(result.slice(PREFIX.length));
-		const finding = report.findings[index];
-		const item = finding && !findingIsExplained(report, finding) ? items.toDecide.find((row) => row.findings.includes(finding) && row.viewportId === viewportId && row.artifact === artifact) : null;
-		return item ? { targetId: item.targetId, viewportId, artifact, finding, notices: [] } : null;
+		const [index, viewportId, artifact, targetId, name] = JSON.parse(result.slice(PREFIX.length));
+		const item = items.toDecide.find((row) => row.targetId === targetId && row.viewportId === viewportId && row.artifact === artifact);
+		const list = (item?.findings ?? []).filter((finding) => !findingIsExplained(report, finding));
+		// The same finding. The words of a difference can hold a measure, so a difference is also the same one by its place and
+		// part. Another finding of a check there is another thing to decide.
+		const [, check, , part, property] = JSON.parse(name);
+		const finding = list.find((row) => report.findings[index] === row && same(row) === name) ?? list.find((row) => same(row) === name) ?? (check === null ? list.find((row) => row.checkId == null && text(row.part) === part && text(row.property) === property) : null);
+		return finding ? { targetId, viewportId, artifact, finding, notices: [] } : null;
 	} catch {
 		return null;
 	}

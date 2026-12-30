@@ -9,10 +9,10 @@ import { layoutOmitted, reportChanges } from '../../../src/report/changes.js';
 import { headerLine } from '../../../src/report/scope.js';
 import { agentText, okCover } from '../state/agent-text.js';
 import { copyText } from '../state/copy.js';
-import { changeWord, comparesRuns, evidenceHref, placeText, runItems, runSentenceParts } from '../state/decide-model.js';
+import { changeWord, comparesRuns, evidenceHref, placeText, runItems, runSentenceParts, typeLabel } from '../state/decide-model.js';
 import { EVIDENCE_NOTICES } from '../state/evidence-model.js';
 import { singleKey } from '../state/keys.js';
-import { DECISIONS, changeOfFinding, changeText, decisionLabel, nextOpen, placeHref, placeKey, placeResult, placesOf, resultPlace, reviewPlace, splitChanges, splitOptions, targetTitle } from '../state/review-model.js';
+import { DECISIONS, changeOfFinding, changeText, decisionLabel, nextOpen, placeHref, placeKey, placeResult, placesOf, resultPlace, reviewPlace, sameRows, splitChanges, splitOptions, targetTitle, withoutSplit } from '../state/review-model.js';
 import { buildRoute } from '../state/route.js';
 import AboutRun from './AboutRun.vue';
 import KeyHelp from './KeyHelp.vue';
@@ -135,7 +135,9 @@ async function split({ by, value }) {
 }
 async function join() {
 	const finding = place.value.finding;
-	act({ act: 'join', split: change.value.split });
+	const { split } = change.value;
+	const after = splitChanges(reportChanges(report.value, items.value), withoutSplit(props.review.splits, split));
+	act({ act: 'join', split, keep: sameRows(changes.value, after) });
 	await nextTick();
 	const whole = changeOfFinding(changes.value, finding);
 	if (whole) openChange(whole, { focus: true });
@@ -159,10 +161,16 @@ const uncopied = computed(() => Boolean(text.value) && !props.review?.copied);
 // Another content of the report has no decision of the earlier one: the page says so (R10.92).
 const notice = ref(null);
 // For another report of the run, Run review says it (R10.24).
-let last = { report: report.value, id: props.route.reportId, had: 0 };
-watch([report, decisions], ([now, marks]) => {
-	if (now && last.report && now !== last.report) notice.value = last.had && last.id === props.route.reportId ? 'The page shows another content of this report now. The decisions on the earlier content are gone.' : null;
-	if (now) last = { report: now, id: props.route.reportId, had: Object.keys(marks).length };
+const nameOf = () => (linked.value ? [targetTitle(report.value, linked.value.targetId), linked.value.viewportId, typeLabel(linked.value.artifact)].filter(Boolean).join(' · ') : null);
+let last = { report: report.value, id: props.route.reportId, had: 0, picked: props.picked, name: nameOf() };
+watch([report, decisions, linked], ([now, marks]) => {
+	if (now && last.report && now !== last.report) {
+		// The open place that the new content does not hold: the page names it before it shows another one.
+		const lost = last.name && last.picked === props.picked && (props.embedded || last.id === props.route.reportId) && !linked.value;
+		notice.value = [last.had && last.id === props.route.reportId ? 'The page shows another content of this report now. The decisions on the earlier content are gone.' : null,
+			lost ? `The place that was open has no finding to decide now: ${last.name}.` : null].filter(Boolean).join(' ') || null;
+	}
+	if (now) last = { report: now, id: props.route.reportId, had: Object.keys(marks).length, picked: props.picked, name: nameOf() };
 });
 
 const wide = () => window.matchMedia?.('(min-width: 1024px)')?.matches !== false;
@@ -257,7 +265,7 @@ const COLORS = { unexplained: 'text-(--verdict-unexplained)', explained: 'text-(
 					<header class="flex flex-col gap-3 border-b p-4 wrap-anywhere lg:p-6">
 						<div class="flex flex-wrap items-center gap-2">
 							<Button variant="ghost" size="sm" type="button" class="lg:hidden" data-to-list @click="toList"><ArrowLeft aria-hidden="true" />All changes</Button>
-							<span class="text-muted-foreground" role="status" data-position>{{ at + 1 }} of {{ rows.length }} {{ rows.length === 1 ? 'change' : 'changes' }}<span class="sr-only">: {{ row.title }}</span></span>
+							<span class="text-muted-foreground" role="status" data-position>{{ at + 1 }} of {{ rows.length }} to decide<span class="sr-only">: {{ row.title }}</span></span>
 							<span class="ml-auto flex gap-1">
 								<Button variant="outline" size="icon-sm" type="button" aria-label="Previous change" :disabled="at === 0" data-step="previous" @click="step(-1)"><ChevronLeft aria-hidden="true" /></Button>
 								<Button variant="outline" size="icon-sm" type="button" aria-label="Next change" :disabled="at === rows.length - 1" data-step="next" @click="step(1)"><ChevronRight aria-hidden="true" /></Button>

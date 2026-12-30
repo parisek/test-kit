@@ -1,4 +1,4 @@
-Third-party code in the compiled viewer
+Third-party code of the viewer: the compiled viewer and its source
 
 Vue 3.5.46
 

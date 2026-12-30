@@ -475,7 +475,7 @@ describe('Review screen (R10.90 to R10.95)', () => {
 		expect(wrapper.find('[data-left]').text()).toBe('2 to decide');
 		expect(wrapper.find('[data-run-sentence]').text()).toBe('2 unexplained results in 1 item · 1 result not measured in 1 item');
 		expect(rows(wrapper).map((row) => row.text())).toEqual([expect.stringMatching(/^Home looks different.*Home · desktop.*Visual · 1 finding$/), expect.stringMatching(/Home · desktop.*Content · 1 finding$/)]);
-		expect(wrapper.find('[data-position]').text()).toBe('1 of 2 changes: Home looks different');
+		expect(wrapper.find('[data-position]').text()).toBe('1 of 2 to decide: Home looks different');
 		expect(titleOf(wrapper)).toBe('Home looks different');
 		expect(wrapper.find('[data-against]').text()).toBe('Against the previous run: new');
 		expect(wrapper.find('[data-scope-line]').exists(), 'the fixture has no scope, noFixture or warning').toBe(false);
@@ -615,6 +615,44 @@ describe('Review screen (R10.90 to R10.95)', () => {
 		expect([rows(wrapper).length, badges(wrapper)]).toEqual([2, [null, null]]);
 		wrapper.unmount();
 	});
+	it('takes the decision away from each row whose findings change when a split ends (R10.92)', async () => {
+		const report = structuredClone(V4);
+		const [entry] = report.entries;
+		const [desktop] = entry.viewports;
+		entry.viewports = [desktop, { ...structuredClone(desktop), id: 'mobile' }];
+		report.entries = [entry, { ...structuredClone(entry), id: 'about', title: 'About' }];
+		report.meta.viewports = [{ id: 'desktop', width: 1280, height: 900 }, { id: 'mobile', width: 390, height: 800 }];
+		const heading = (id, targetId, viewportId) => ({ id, targetId, viewportId, artifact: 'content', checkId: 'heading-outline', message: 'No h1.', runId: V4.pair.bRunId, severity: 'warning', layer: 'package' });
+		report.findings = [heading('o1', 'home', 'desktop'), heading('o2', 'home', 'mobile'), heading('o3', 'about', 'desktop'), heading('o4', 'about', 'mobile')];
+		delete report.delta;
+		serve(files(report));
+		const wrapper = await open('#r-rep2');
+		const names = () => rows(wrapper).map((row) => row.text());
+		const before = names().length;
+		const split = async (by, at) => {
+			if (!wrapper.find(`[data-split-by=${by}]`).exists()) await wrapper.findAll('button').find((button) => button.text() === 'Decide a part of it alone').trigger('click');
+			await flushPromises();
+			await wrapper.findAll(`[data-split-by=${by}]`)[at].trigger('click');
+			await flushPromises();
+		};
+		const openRow = async (at) => { await rows(wrapper)[at].trigger('click'); await flushPromises(); };
+		const whole = names().findIndex((name) => name.includes('No h1.'));
+		await openRow(whole);
+		await split('target', 1);
+		await openRow(whole);
+		await split('viewport', 1);
+		await press('2');
+		expect(badges(wrapper).filter(Boolean)).toEqual(['Fix']);
+		// The target goes back into its change, so the row of the viewport holds one more finding.
+		await openRow(rows(wrapper).length - 1);
+		if (!wrapper.find('[data-join]').exists()) await wrapper.findAll('button').find((button) => button.text() === 'Decide a part of it alone').trigger('click');
+		await flushPromises();
+		await wrapper.find('[data-join]').trigger('click');
+		await flushPromises();
+		expect(rows(wrapper)).toHaveLength(before + 1);
+		expect(badges(wrapper).filter(Boolean)).toEqual([]);
+		wrapper.unmount();
+	});
 	it('goes back in the history to the change that was open before, and to the list (R10.26)', async () => {
 		serve(files());
 		const wrapper = await open('#r-rep2');
@@ -741,7 +779,7 @@ describe('Review screen (R10.90 to R10.95)', () => {
 		expect(fetch.mock.calls.slice(before).every(([path]) => /^reports\/rep2\//.test(String(path)) || String(path).includes('/reports/rep2/'))).toBe(true);
 		wrapper.unmount();
 	});
-	it('lists the items slower than usual from the history, and reads no history for a report outside it (R10.62)', async () => {
+	it('lists the items slower than usual from the history, and says that a report outside it has no median (R10.62)', async () => {
 		const id = (n) => `2026-12-18T10-00-0${n}-000Z-1-abcdef0`;
 		const timed = (ms) => {
 			const report = structuredClone(V4);
@@ -762,8 +800,21 @@ describe('Review screen (R10.90 to R10.95)', () => {
 		serve(served);
 		const other = await open('#r-rep2');
 		expect((await about(other)).find('[data-slower-note]').text()).toBe('no median: not in the last 10 reports');
-		expect(fetch.mock.calls.filter(([path]) => /^reports\//.test(path)).map(([path]) => path)).toEqual(['reports/rep2/report.json']);
 		other.unmount();
+	});
+	it('reads the history for the run strip of each link that opens the screen, also of an older report (R10.66, R10.90)', async () => {
+		const id = (n) => `2026-12-18T10-00-${String(n).padStart(2, '0')}-000Z-1-abcdef0`;
+		const newer = Array.from({ length: 11 }, (_, n) => ({ ...INDEX.reports[0], id: id(30 - n), path: `reports/${id(30 - n)}/report.json` }));
+		const served = { 'index.json': { ...INDEX, reports: [...newer, INDEX.reports[0]] }, 'reports/rep2/report.json': V4 };
+		for (const row of newer) served[row.path] = V4;
+		for (const hash of ['#r-rep2', '#r-rep2/exceptions', `#r-${id(30)}/exceptions`]) {
+			serve(served);
+			const wrapper = await open(hash);
+			await wrapper.find('[data-more] button').trigger('click');
+			await vi.waitFor(() => expect(wrapper.find('[data-cell-history] [data-strip]').exists(), hash).toBe(true));
+			expect(wrapper.find('[data-history-loading]').exists(), hash).toBe(false);
+			wrapper.unmount();
+		}
 	});
 	it('names a standing record of an explained result (R9.15), and shows report text as text', async () => {
 		const standing = structuredClone(V4);
@@ -1237,6 +1288,22 @@ describe('running run (R10.24, R10.27)', () => {
 		expect(wrapper.find('[data-change][aria-current=true]').attributes('data-change')).toBe(names[1]);
 		expect(wrapper.find('[data-report-changed]').text()).toBe('This run has another report now, and the page shows it.');
 		expect(document.activeElement, 'the focus never falls to the page').not.toBe(document.body);
+		wrapper.unmount();
+	});
+	it('names the open place that another report of the run no longer holds, and asks nothing about its decisions (R10.92, R10.93)', async () => {
+		const leaves = () => window.dispatchEvent(new Event('beforeunload', { cancelable: true }));
+		const { wrapper, names } = await replaceReport(withoutFirst, async (page) => {
+			await page.findAll('[data-change]')[0].trigger('click');
+			await flushPromises();
+			document.body.dispatchEvent(new KeyboardEvent('keydown', { key: '2', bubbles: true }));
+			await flushPromises();
+			expect(leaves()).toBe(false);
+			await page.findAll('[data-change]')[0].trigger('click');
+			await flushPromises();
+		});
+		expect(wrapper.find('[data-change][aria-current=true]').attributes('data-change')).toBe(names[1]);
+		expect(wrapper.find('[data-review-notice]').text()).toBe('The place that was open has no finding to decide now: Home · desktop · Visual.');
+		expect(leaves()).toBe(true);
 		wrapper.unmount();
 	});
 	it('says that a newer report of the run cannot be read while an older one shows (R10.24)', async () => {
