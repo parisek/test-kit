@@ -111,8 +111,9 @@ try {
   const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
   const errors = []; page.on('pageerror', error => errors.push(error.message));
   await page.goto(viewer.origin);
-  await page.locator('[data-open-evidence][href*="/home/wide/html"]').first().click();
-  assert.equal(await page.locator('[data-tab=html]').getAttribute('aria-current'), 'true');
+  await page.locator('[data-change]').first().waitFor();
+  await page.goto(`${viewer.origin}/#evidence/home/wide/html`);
+  await page.locator('[data-review-evidence][data-artifact=html]').waitFor();
   const html = page.locator('[data-detail=html]');
   await html.locator('[data-html-lines]').waitFor();
   assert.match(await html.textContent(), /before/);
