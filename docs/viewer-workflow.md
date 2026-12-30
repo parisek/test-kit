@@ -25,8 +25,8 @@ The canvas screen names are in brackets. The data that each screen needs is in #
 | **Tests** (M1, atlas) | Components and pages by test type, with the result of the last finished run and the time against the median. | Navigation |
 | **Component** (M2) | Tabs Overview, Tests, Where used. The tests of the component, the last 10 runs, time on the component, what is set up. | A row of Tests; a component on a Page |
 | **Page** (M-Page) | Tabs Structure, Tests, History. The page as a whole; the components found by the class prefix; for each component its styleguide result and its behavior contract on this page. | A row of Tests |
-| **Evidence** (M5, M7, M8, M10, M-Flow, M-Map, M-Contrast) | One item of one run: the viewport row, the evidence of the type (screenshot comparison, behavior steps, page evidence tabs, design overlay, flow paths, map checks, contrast texts), the run strip of the cell. It has no decision. | "About this run"; a cell of Tests, Component, Page or a site layer, the last comparison of Live, and a finding link. Each opens the review screen when its scope holds a finding to decide. A link that names an explained finding always opens Evidence (R10.94) |
-| **Site layers** (M-ContrastSite, M-Speed, M-Readability, M-Health) | One fact over all pages: contrast, speed, machine readability, site health. By page, worst first; by cause (color pair, column of a template); drill-down to one page. Exceptions only; the rest folds. | Tests (a layer column); navigation inside Tests |
+| **Evidence** (M5, M7, M8, M10, M-Flow, M-Map, M-Contrast) | One item of one run: the viewport row, the evidence of the type (screenshot comparison, behavior steps, page evidence tabs, design overlay, flow paths, map checks, contrast texts), the run strip of the cell. It has no decision. | "About this run"; an evidence cell of Tests, Component, Page or a site layer, the last comparison of Live, and a finding link. Each opens the review screen when its scope holds a finding to decide. A link that names an explained finding always opens Evidence (R10.94) |
+| **Site layers** (M-ContrastSite, M-Speed, M-Readability, M-Health) | One fact over all pages: contrast, speed, machine readability, site health. By page, worst first; by cause (color pair, column of a template); drill-down to one page. Exceptions only; the rest folds. | Tests (a layer column; a cell of it opens the layer of that page, R10.85); navigation inside Tests |
 | **Live** (M4) | One page on two sides as live pages. No class, no verdict. | Navigation; "Open in Live" of the review screen, Evidence and Page; a Live link |
 | **States** (M9) | No data ("Open a report", R10.10), empty store, run failed, side not reachable, loading, Live without the proxy, run seems stalled. | Any screen |
 
@@ -59,11 +59,11 @@ flowchart TD
 
   TESTS[Tests atlas] -->|component row| COMP[Component]
   TESTS -->|page row| PAGE[Page]
-  TESTS -->|layer| LAYER[Site layer]
+  TESTS -->|layer, or a cell of a layer column: the layer of that page| LAYER[Site layer]
   COMP -->|component on a page| PAGE
   PAGE -->|component| COMP
-  TESTS & COMP & PAGE & LAYER -->|cell with a finding to decide| REVIEW
-  TESTS & COMP & PAGE & LAYER -->|any other cell| EV
+  TESTS & COMP & PAGE & LAYER -->|evidence cell with a finding to decide| REVIEW
+  TESTS & COMP & PAGE & LAYER -->|any other evidence cell| EV
 
   EV[Evidence of one item] -->|viewport, type, mode| EV
   EV -->|viewport or type with a finding to decide| REVIEW
