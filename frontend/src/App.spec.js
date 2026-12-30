@@ -523,7 +523,7 @@ describe('Review screen (R10.90 to R10.95)', () => {
 		const wrapper = await open('#r-rep2');
 		await press('1', document.body);
 		expect(badges(wrapper)).toEqual(['OK', null]);
-		expect(wrapper.find('[data-left]').text()).toBe('1 to decide');
+		expect(wrapper.find('[data-left]').text()).toBe('1 of 2 left to decide');
 		expect(document.activeElement).toBe(wrapper.find('[data-change-title]').element);
 		expect(wrapper.find('[data-position]').text()).toMatch(/^2 of 2/);
 		await press('4');
@@ -1262,7 +1262,7 @@ describe('running run (R10.24, R10.27)', () => {
 		const { wrapper, names, served, refresh } = await replaceReport(withoutFirst, async (page) => {
 			document.body.dispatchEvent(new KeyboardEvent('keydown', { key: '2', bubbles: true }));
 			await flushPromises();
-			expect(page.find('[data-left]').text()).toBe('1 to decide');
+			expect(page.find('[data-left]').text()).toBe('1 of 2 left to decide');
 		});
 		expect(wrapper.findAll('[data-change]').map((row) => row.attributes('data-change'))).toEqual([names[1]]);
 		expect(wrapper.find('[data-left]').text()).toBe('1 to decide');
@@ -1304,6 +1304,49 @@ describe('running run (R10.24, R10.27)', () => {
 		expect(wrapper.find('[data-change][aria-current=true]').attributes('data-change')).toBe(names[1]);
 		expect(wrapper.find('[data-review-notice]').text()).toBe('The place that was open has no finding to decide now: Home · desktop · Visual.');
 		expect(leaves()).toBe(true);
+		wrapper.unmount();
+	});
+	it('names the lost place also when the run has no report for a moment', async () => {
+		const { wrapper, served, refresh } = await replaceReport((report) => report, async (page) => {
+			await page.findAll('[data-change]')[0].trigger('click');
+			await flushPromises();
+			document.body.dispatchEvent(new KeyboardEvent('keydown', { key: '2', bubbles: true }));
+			await flushPromises();
+			await page.findAll('[data-change]')[0].trigger('click');
+			await flushPromises();
+		});
+		expect(wrapper.find('[data-decision-badge]').exists(), 'another report with the same content keeps the decision').toBe(true);
+		expect(wrapper.find('[data-report-changed]').text()).toBe('This run has another report now, and the page shows it.');
+		const { reports } = served['index.json'];
+		served['index.json'] = { ...served['index.json'], reports: [] };
+		await refresh();
+		await vi.waitFor(() => expect(wrapper.find('[data-report-wait="waiting"]').exists()).toBe(true));
+		expect(window.dispatchEvent(new Event('beforeunload', { cancelable: true })), 'the decision can come back').toBe(false);
+		served['reports/rep11/report.json'] = withoutFirst(served['reports/rep10/report.json']);
+		served['index.json'] = { ...served['index.json'], reports: [{ ...reports[0], id: 'rep11', path: 'reports/rep11/report.json', createdAt: new Date(Date.now() + 4000).toISOString() }] };
+		await refresh();
+		// A page that is visible again looks for the report at once.
+		document.dispatchEvent(new Event('visibilitychange'));
+		await vi.waitFor(() => expect(wrapper.find('[data-review-notice]').text()).toBe('The place that was open has no finding to decide now: Home · desktop · Visual.'));
+		expect(wrapper.find('[data-decision-badge]').exists()).toBe(false);
+		expect(window.dispatchEvent(new Event('beforeunload', { cancelable: true }))).toBe(true);
+		wrapper.unmount();
+	});
+	it('keeps the decisions of Run review when the person leaves it and comes back (R10.92, R10.93)', async () => {
+		const go = async (hash) => { window.history.replaceState(null, '', hash); window.dispatchEvent(new HashChangeEvent('hashchange')); await flushPromises(); };
+		const leaves = () => window.dispatchEvent(new Event('beforeunload', { cancelable: true }));
+		const { wrapper } = await replaceReport((report) => report, async (page) => {
+			document.body.dispatchEvent(new KeyboardEvent('keydown', { key: '2', bubbles: true }));
+			await flushPromises();
+			expect(page.findAll('[data-decision-badge]')).toHaveLength(1);
+		});
+		await go('#runs');
+		expect(wrapper.find('[data-screen=run]').exists()).toBe(false);
+		expect(leaves()).toBe(false);
+		await go('#run/run9');
+		await vi.waitFor(() => expect(wrapper.findAll('[data-change]')).toHaveLength(2));
+		expect(wrapper.findAll('[data-decision-badge]')).toHaveLength(1);
+		expect(wrapper.find('[data-left]').text()).toBe('1 of 2 left to decide');
 		wrapper.unmount();
 	});
 	it('says that a newer report of the run cannot be read while an older one shows (R10.24)', async () => {

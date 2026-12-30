@@ -29,6 +29,8 @@ const props = defineProps({
 	route: { type: Object, required: true }, entry: { type: Object, default: null }, source: { type: String, default: null },
 	adjacent: { type: Boolean, default: false }, review: { type: Object, default: null }, picked: { type: String, default: null },
 	embedded: { type: Boolean, default: false }, ended: { type: Boolean, default: true },
+	// Run review keeps what this screen showed last, also while its run has no report.
+	memory: { type: Object, default: () => ({}) },
 	index: { type: Object, default: null }, history: { type: Object, default: null }, cellHistory: { type: Object, default: null },
 	newest: { type: Boolean, default: false }, testsKnown: { type: Boolean, default: true },
 });
@@ -162,16 +164,16 @@ const uncopied = computed(() => Boolean(text.value) && !props.review?.copied);
 const notice = ref(null);
 // For another report of the run, Run review says it (R10.24).
 const nameOf = () => (linked.value ? [targetTitle(report.value, linked.value.targetId), linked.value.viewportId, typeLabel(linked.value.artifact)].filter(Boolean).join(' · ') : null);
-let last = { report: report.value, id: props.route.reportId, had: 0, picked: props.picked, name: nameOf() };
 watch([report, decisions, linked], ([now, marks]) => {
-	if (now && last.report && now !== last.report) {
+	const { last } = props.memory;
+	if (now && last && now !== last.report) {
 		// The open place that the new content does not hold: the page names it before it shows another one.
 		const lost = last.name && last.picked === props.picked && (props.embedded || last.id === props.route.reportId) && !linked.value;
 		notice.value = [last.had && last.id === props.route.reportId ? 'The page shows another content of this report now. The decisions on the earlier content are gone.' : null,
 			lost ? `The place that was open has no finding to decide now: ${last.name}.` : null].filter(Boolean).join(' ') || null;
 	}
-	if (now) last = { report: now, id: props.route.reportId, had: Object.keys(marks).length, picked: props.picked, name: nameOf() };
-});
+	if (now) props.memory.last = { report: now, id: props.route.reportId, had: Object.keys(marks).length, picked: props.picked, name: nameOf() };
+}, { immediate: true });
 
 const wide = () => window.matchMedia?.('(min-width: 1024px)')?.matches !== false;
 const onKey = (event) => {
@@ -228,7 +230,7 @@ const COLORS = { unexplained: 'text-(--verdict-unexplained)', explained: 'text-(
 				<div :class="['flex min-w-0 flex-col gap-4 lg:sticky lg:top-4 lg:max-h-[calc(100dvh-2rem)]', linked ? 'max-lg:hidden' : '']" data-list-step>
 					<div class="flex flex-col gap-2 wrap-anywhere">
 						<component :is="heading" class="text-lg font-semibold" data-review-title>{{ title }}</component>
-						<p v-if="changes.length" class="text-2xl font-semibold tracking-tight" role="status" data-left>{{ left ? `${left} to decide` : 'All changes are decided' }}</p>
+						<p v-if="changes.length" class="text-2xl font-semibold tracking-tight" role="status" data-left>{{ left ? (left === changes.length ? `${left} to decide` : `${left} of ${changes.length} left to decide`) : 'All changes are decided' }}</p>
 						<p v-else-if="none" class="text-base font-medium" data-none>No change to decide<template v-if="beside.length"> · {{ beside.join(' · ') }}</template></p>
 						<p v-else-if="!ended" class="text-muted-foreground" data-not-ended>The run has not ended, so this list is not complete.</p>
 						<p class="text-muted-foreground" data-run-sentence><template v-for="(part, i) in sentence" :key="i">{{ i ? ' · ' : '' }}<span :class="COLORS[part.status]">{{ part.text }}</span></template></p>
