@@ -70,6 +70,7 @@ What stays our own:
 | A touch area of 44px at 390px | R10.28. The stock button is 36px high. |
 | The value of `--ring` (zinc 900 in light, zinc 300 in dark) | Keyboard focus must be visible. A stock control draws the ring at half opacity. The stock value then has 1.55:1 on white and 1.84:1 on zinc 950, and the limit is 3:1 (parisek/styleguide#361). |
 | The light value of `--muted-foreground` (lightness 0.54, not 0.552) | The stock value has 4.39:1 on `--muted`, and the limit for text is 4.5:1 (owner decision of 2026-12-30, parisek/styleguide#361). |
+| The line of the selected state (Colors, "Selected state") | The fill of the stock secondary button has 1.1:1 on white, and a state needs 3:1 (owner decision of 2026-12-30). |
 | The system font | The viewer CSP loads no font. |
 | The native select element and native scrolling | The stock Select, Combobox, ScrollArea, Resizable and Chart break the viewer CSP (R10.98). |
 
@@ -101,7 +102,7 @@ Neutrals come from the contract. The four verdict colors are the only addition. 
 
 Counts: a count above zero uses its verdict color. A count of zero uses the muted text color. A verdict color appears on a dot, a count or a word. It never fills a row, a card or a selected state.
 
-**Selected state.** The selected button of a group (a change, a part, a place, a filter, a viewport, a mode) is the secondary variant of the stock button with a line of 2px in the text color at its bottom edge. The fill alone has a contrast of 1.1:1 on the light page, so it cannot carry the state.
+**Selected state.** The selected button of a group (a change, a part, a place, a filter, a viewport, a mode) and the open page in the navigation have the fill of the stock secondary button and a line of 2px in the text color at its bottom edge. The fill alone has a contrast of 1.1:1 on the light page, so it cannot carry the state (owner decision of 2026-12-30).
 
 ## Typography
 
@@ -160,7 +161,7 @@ Every component below is built from the tokens above. A new component that uses 
 - **Slower than usual:** a list of components and pages with the time and the change against the median of the last 8 runs.
 
 **Evidence**
-- **Viewport row:** the four viewports with the class of each (`mobile · unexplained`, `tablet · match`). On Evidence the selected one is the secondary variant of the stock button. The review screen shows the row under the evidence: the shown viewport is text, each other one is a link.
+- **Viewport row:** the four viewports with the class of each (`mobile · unexplained`, `tablet · match`). On Evidence the selected one is the secondary variant of the stock button. The review screen shows the row under the evidence: the shown viewport is text, each other one is a link. A viewport that the item has no cell for is text with the word "missing".
 - **Screenshot comparison:** modes Side by side, Slider, Difference, Blink (mode values of R10.26; Overlay moves to the design overlay). Zoom Fit, 100 %, 200 %. "Mark changed areas" toggle. Sync scroll toggle (default on, key s). The caption names the sides and the size: "A = reference · B = styleguide · 390 × 1180 px". "What changed" lists the areas in words. "Measured" gives the ratio against its limit and the page height change.
 - **Step table (behavior, flow):** step, expected, seen, result, time. A step that did not finish says why in words ("A cookie bar covered the button on tablet, so the click hit the bar"). "Incomplete is not a verdict."
 - **Where it happens grid:** instances by viewport for one check, with the class of each cell. The failing cells come first. Each unexplained finding outside the measured cells has a line of its own under the grid (R10.44).
