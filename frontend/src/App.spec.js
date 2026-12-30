@@ -545,12 +545,20 @@ describe('Review screen (R10.90 to R10.95)', () => {
 		rows(wrapper)[1].element.focus();
 		await press('2');
 		expect(badges(wrapper), 'the focus is on the second change, the first one is open').toEqual([null, null]);
-		wrapper.find('[data-open-about]').element.focus();
+		(await about(wrapper)).find('a, button, summary').element.focus();
 		await press('2');
-		expect(badges(wrapper), 'the focus is outside the changes').toEqual([null, null]);
-		rows(wrapper)[0].element.focus();
-		await press('2');
-		expect(badges(wrapper)).toEqual(['Fix', null]);
+		expect(badges(wrapper), 'the focus is on a result of "About this run"').toEqual([null, null]);
+		// A click on the text of the evidence puts the focus on <main>. A button outside the items keeps the shortcut too.
+		for (const [name, target] of [['main', wrapper.find('main')], ['a button', wrapper.find('[data-open-about]')], ['its own row', rows(wrapper)[0]]]) {
+			target.element.focus();
+			expect(document.activeElement, name).toBe(target.element);
+			await press('2');
+			expect(badges(wrapper), name).toEqual(['Fix', null]);
+			await rows(wrapper)[0].trigger('click');
+			await flushPromises();
+			await press('2');
+			expect(badges(wrapper), 'the mark goes away').toEqual([null, null]);
+		}
 		wrapper.unmount();
 	});
 	it('names each finding that "This is OK" leaves open, before the decision (R10.92)', async () => {
