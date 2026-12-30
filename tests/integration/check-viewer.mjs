@@ -570,6 +570,29 @@ try {
 		assert.deepEqual(await page.evaluate(() => window.__violations), [], `no CSP violation on Review and the key help at ${width} px`);
 		await page.close();
 	}
+	// R10.8, R10.28: a change that covers several targets, with long titles: the places and the split list wrap. From 7 places a select shows.
+	for (const [width, targets, long] of [[390, 3, 'Example site page with a usual title of some length'], [390, 3, 'x'.repeat(156)], [390, 7, 'x'.repeat(156)], [1024, 3, 'x'.repeat(156)], [1440, 3, 'x'.repeat(156)]]) {
+		const page = await browser.newPage({ viewport: { width, height: 800 }, hasTouch: width === 390, isMobile: width === 390 });
+		await page.route('**/rep12/report.json', async (route) => {
+			const report = await (await route.fetch()).json();
+			const finding = report.findings.find((each) => each.checkId === 'heading-outline');
+			const entry = report.entries.find((each) => each.id === finding.targetId);
+			const more = Array.from({ length: targets - 1 }, (_, i) => `more${i}`);
+			report.entries = [...report.entries, ...more.map((id) => ({ ...entry, id }))].map((each) => ({ ...each, title: `${long} ${each.id}` }));
+			report.findings.push(...more.map((targetId) => ({ ...finding, id: `${finding.id}-${targetId}`, targetId })));
+			await route.fulfill({ json: report });
+		});
+		await page.goto(`${url}store/#r-rep12`);
+		await page.locator('[data-change]', { hasText: 'The page has no h1.' }).click();
+		assert.equal(await page.locator(targets > 6 ? '[data-cell-select] option' : '[data-cell]').count(), targets, `the change covers ${targets} targets`);
+		await page.locator('[data-split] button').first().click();
+		await page.waitForSelector('[data-split-by=target]');
+		const over = await page.evaluate(() => document.documentElement.scrollWidth - Math.min(document.documentElement.clientWidth, screen.width));
+		assert.ok(over <= 0, `no horizontal page scroll on a change of ${targets} targets at ${width} px, got ${over}`);
+		if (width === 390) assert.deepEqual(await missedIn(page, '[data-review] button, [data-review] a, [data-review] select'), [], 'every place and part has a 44 px hit area on a coarse pointer (R10.28)');
+		if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/targets-${width}-${targets}-${long.length}.png`, fullPage: true });
+		await page.close();
+	}
 	// R10.24, R10.90: Run review of an ended run holds the review screen of its report.
 	for (const width of [390, 1440]) {
 		const page = await browser.newPage({ viewport: { width, height: 800 }, hasTouch: width === 390, isMobile: width === 390 });
