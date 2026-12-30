@@ -5,9 +5,8 @@ import { computed, markRaw, nextTick, onBeforeUnmount, onMounted, provide, shall
 import IconTooltip from './components/IconTooltip.vue';
 import EmptyStore from './components/EmptyStore.vue';
 import EvidenceView from './components/EvidenceView.vue';
-import ExceptionsView from './components/ExceptionsView.vue';
-import FinishedRun from './components/FinishedRun.vue';
 import OpenReport from './components/OpenReport.vue';
+import ReviewView from './components/ReviewView.vue';
 import RunReview from './components/RunReview.vue';
 import RunsView from './components/RunsView.vue';
 import TestsView from './components/TestsView.vue';
@@ -24,6 +23,8 @@ import { holdsComponent } from './state/component-model.js';
 import { headerPath } from './state/header-path.js';
 import { chipText, reportCandidates, runningRunId } from './state/progress.js';
 import { createRunWatch } from './state/run-watch.js';
+import { runItems } from './state/decide-model.js';
+import { resultPlace, reviewPlace } from './state/review-model.js';
 import { clockTime, localTime } from './state/time.js';
 import { pageTitle } from './state/page-title.js';
 import { classifySource, loadSource, openSource } from './state/source.js';
@@ -47,13 +48,11 @@ const onHash = () => {
 	// A navigation can fire popstate and then hashchange: the second event finds nothing to change.
 	if (window.location.hash !== state.hash || recorded() !== state.result) dispatch('hash', { hash: window.location.hash, result: recorded() });
 };
-// Two history entries of Evidence can have the same address: only popstate tells of a move between them.
-const onPop = () => { if (state.route.screen === 'evidence') onHash(); };
+// Two history entries of the review screen or of Evidence can have the same address: only popstate tells of a move between them.
+const onPop = () => onHash();
 // PRODUCT.md, WCAG 2.1.4: every single-key shortcut reads this view setting.
 provide('shortcuts', computed(() => state.shortcuts));
 provide('setShortcuts', (on) => dispatch('shortcuts', on));
-provide('collected', computed(() => state.collected));
-provide('collect', (entry) => dispatch('collect', entry));
 
 const get = async (path, options = {}) => {
 	const response = await fetch(path, { cache: 'no-store', ...options });
@@ -290,6 +289,16 @@ const path = computed(() => headerPath(pathRoute.value, {
 	},
 	progress: state.route.screen === 'run' ? state.progress[state.route.runId]?.progress ?? null : null,
 }));
+// R10.94: the scope of an Evidence link decides the screen. One finding to decide in it opens the review screen.
+const loadedItems = computed(() => (loadedReport.value ? runItems(loadedReport.value) : null));
+const linksReview = computed(() => Boolean(loadedReport.value) && state.route.screen === 'evidence'
+	&& Boolean(resultPlace(loadedReport.value, loadedItems.value, state.result) ?? reviewPlace(loadedReport.value, loadedItems.value, state.route)));
+const review = computed(() => (loadedReport.value ? state.reviews.get(loadedReport.value) ?? null : null));
+// R10.93: the decisions live in the memory of the page, so the browser asks before the page closes while one is not copied.
+const uncopied = computed(() => [...state.reviews.values()].some((row) => Object.keys(row.decisions).length > 0 && !row.copied));
+const onLeave = (event) => { if (uncopied.value) event.preventDefault(); };
+onMounted(() => window.addEventListener('beforeunload', onLeave));
+onBeforeUnmount(() => window.removeEventListener('beforeunload', onLeave));
 const themeLabel = computed(() => (state.theme === 'dark' ? 'Light theme' : 'Dark theme'));
 // R10.60: Tests shows the last finished run, the newest report of the history walk that is not a gap. Until the walk is
 // read, or for an id that it never holds (a folder name that is no capture run ID), no report is that one.
@@ -302,15 +311,14 @@ const view = computed(() => {
 	if (state.source === 'error') return 'error';
 	if (state.source === 'none') return 'no-data';
 	if (state.route.screen === 'run' && state.index && state.route.runId) return 'run';
-	if (state.route.screen === 'evidence' && (state.index || state.adjacent)) return 'evidence';
-	if (state.route.screen === 'report' && (state.index || state.adjacent)) return 'report';
-	if (state.route.screen === 'exceptions' && (state.index || state.adjacent)) return 'exceptions';
+	if (state.route.screen === 'evidence' && (state.index || state.adjacent)) return linksReview.value ? 'review' : 'evidence';
+	if (['report', 'exceptions'].includes(state.route.screen) && (state.index || state.adjacent)) return 'review';
 	if (state.route.screen === 'tests' && state.index) return 'tests';
 	if (state.route.screen === 'component' && (state.index || state.adjacent) && state.route.id) return 'component';
 	if (state.route.screen === 'page' && (state.index || state.adjacent) && state.route.id) return 'page';
 	if (state.route.screen === 'layer' && (state.index || state.adjacent)) return 'layer';
 	// The router sends every other route to Runs, or to the report of a viewer that holds one report.
-	if (!state.index) return 'report';
+	if (!state.index) return 'review';
 	return state.index.reports.length || state.index.runs.length || state.index.skipped ? 'runs' : 'empty';
 });
 watchEffect(() => {
@@ -359,12 +367,11 @@ watchEffect(() => {
 		<PageView v-else-if="view === 'page'" :tab="state.route.tab" @query="writeHash" :key="state.route.id" :index="state.index" :history="itemHistory" :id="state.route.id" :running="Boolean(chip)" :adjacent="state.adjacent" :error="state.adjacent ? state.reports['']?.error ?? null : null" @missing="(id) => dispatch('item-gone', id)" />
 		<LayerView v-else-if="view === 'layer'" :key="`${state.route.id}?${state.route.page}`" :index="state.index" :history="state.history" :route="state.route" :source="layerReport" :layers="state.layers" :adjacent="state.adjacent" :error="state.adjacent ? state.reports['']?.error ?? null : null" :running="Boolean(chip)" />
 		<EvidenceView v-else-if="view === 'evidence'" :route="state.route" :entry="state.reports[reportKey] ?? null" :source="reportSource" :adjacent="state.adjacent" :history="evidenceHistory" :index="state.index" :picked="state.result" @open="openResult" @gone="(notice) => dispatch('evidence-gone', notice)" />
-		<ExceptionsView v-else-if="view === 'exceptions'" :key="reportKey" :route="state.route" :entry="state.reports[reportKey] ?? null" :source="reportSource" :adjacent="state.adjacent" />
 		<LiveView v-else-if="view === 'live'" :history="liveHistory" :adjacent="state.adjacent" :adjacent-report="adjacentReport" :loading="liveLoading" :sidebar="state.sidebar" @navigate="writeHash" @usable="dispatch('live-usable')" @sidebar="dispatch('sidebar')" />
-		<FinishedRun v-else-if="view === 'report'" :key="reportKey" :route="state.route" :entry="state.reports[reportKey] ?? null" :adjacent="state.adjacent" :newest="newestReport === state.route.reportId" :tests-known="!needsHistory || state.history?.status === 'ready'" :index="state.index" :history="state.history" :source="reportSource" />
-		<RunReview v-else-if="view === 'run'" :key="state.route.runId" :run-id="state.route.runId" :entry="state.progress[state.route.runId] ?? null" :report-id="shownReportId" :unread="state.runUnread[state.route.runId] ?? null" :report-invalid="state.reports[reportKey]?.status === 'error'">
-			<!-- R10.24, R10.43: the decision cards, the delta and "fixed since" show once the report of the run is listed. -->
-			<FinishedRun v-if="shownReportId" :key="reportKey" embedded :route="{ ...state.route, reportId: shownReportId }" :entry="state.reports[reportKey] ?? null" :newest="newestReport === shownReportId" :tests-known="!needsHistory || state.history?.status === 'ready'" :index="state.index" :history="state.history" :source="reportSource" />
+		<ReviewView v-else-if="view === 'review'" :key="reportKey" :route="state.route" :entry="state.reports[reportKey] ?? null" :source="reportSource" :adjacent="state.adjacent" :review="review" :picked="state.result" :index="state.index" :history="state.history" :cell-history="evidenceHistory" :newest="newestReport === state.route.reportId" :tests-known="!needsHistory || state.history?.status === 'ready'" @open="openResult" @review="(act) => dispatch('review', act)" />
+		<RunReview v-else-if="view === 'run'" :key="state.route.runId" :run-id="state.route.runId" :entry="state.progress[state.route.runId] ?? null" :report-id="shownReportId" :unread="state.runUnread[state.route.runId] ?? null" :report-invalid="state.reports[reportKey]?.status === 'error'" :decided="Object.keys(review?.decisions ?? {}).length > 0">
+			<!-- R10.24, R10.90: the review screen shows once the report of the run is listed. -->
+			<ReviewView v-if="shownReportId" :key="reportKey" embedded :ended="!['running', 'stalled'].includes(state.progress[state.route.runId]?.progress?.view)" :route="{ ...state.route, reportId: shownReportId }" :entry="state.reports[reportKey] ?? null" :source="reportSource" :review="review" :picked="state.result" :index="state.index" :history="state.history" :cell-history="lastWalk" :newest="newestReport === shownReportId" :tests-known="!needsHistory || state.history?.status === 'ready'" @open="openResult" @review="(act) => dispatch('review', act)" />
 		</RunReview>
 	</main>
 	<footer class="tk-footer">Local evidence only</footer>

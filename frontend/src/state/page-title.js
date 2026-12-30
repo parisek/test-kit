@@ -5,7 +5,7 @@ import { LAYER_LABEL } from './layer-model.js';
 const MAX = 200;
 const text = (value) => (typeof value === 'string' && value.trim() ? value.trim().slice(0, MAX) : null);
 const SCREENS = { runs: 'Runs', tests: 'Tests', live: 'Live' };
-const REPORT_SCREENS = { report: null, evidence: 'Evidence', exceptions: 'Exceptions' };
+const REPORT_SCREENS = { review: null, evidence: 'Evidence' };
 
 /**
  * `view` is the part of the page that shows (App.vue), `route` its route. `report` is the loaded report of a report
@@ -15,7 +15,7 @@ export function pageTitle({ view, route, report = null, progress = null, date })
 	const parts = [];
 	if (Object.hasOwn(REPORT_SCREENS, view)) {
 		parts.push(REPORT_SCREENS[view]);
-		if (view === 'evidence') parts.push(text(route.targetId));
+		if (route.screen === 'evidence') parts.push(text(route.targetId));
 		parts.push(report ? text(report.meta?.title) ?? 'Comparison' : text(route.reportId));
 		if (typeof report?.meta?.generated === 'string') parts.push(date(report.meta.generated));
 	} else if (view === 'run') parts.push(progress ? `Run ${date(progress.startedAt)}` : `Run ${route.runId}`);

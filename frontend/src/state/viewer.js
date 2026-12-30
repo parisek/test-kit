@@ -6,6 +6,7 @@ import { readProgress } from './progress.js';
 import { NAV_OF, NOTICES, parseRoute } from './route.js';
 import { runningHistory } from './tests-model.js';
 import { readShortcuts, writeShortcuts } from './keys.js';
+import { splitKey, withoutSplit } from './review-model.js';
 import { readSidebar, writeSidebar } from './sidebar.js';
 import { nextTheme, readTheme, writeTheme } from './theme.js';
 
@@ -41,7 +42,10 @@ export function createViewer({ storage, hash = '', result = null, adjacent = fal
 		// R10.10: the URL of the report that the person opened in the form, or null for the adjacent report.json.
 		reportUrl: null,
 		// R10.42: what the person copied in this page view. It lives in the memory of the page; a reload empties it.
-		collected: [],
+		// R10.92, R10.93: the decisions of the person, by the content of a report: { decisions, splits, copied }. They live in
+		// the memory of the page. The content is the key, so Run review and the link of its report share them, and
+		// another content of the same file starts without any.
+		reviews: new Map(),
 		// R10.60: the history walk of the test screens: { status: 'loading' | 'ready', key, history, reportsOmitted }.
 		// `key` names the index rows it read, so a new index.json reads the history again.
 		history: null,
@@ -71,11 +75,18 @@ export function createViewer({ storage, hash = '', result = null, adjacent = fal
 			writeSidebar(storage, state.sidebar);
 		} else if (action === 'live-usable') {
 			state.liveUsable = state.route.screen === 'live';
-		} else if (action === 'collect') {
-			// Collected keeps every entry until a reload: no entry leaves without a word. The lines are the copied text,
-			// built by state/commands.js. The same action copied twice stays one entry: the CLI refuses a second record.
-			const same = (entry) => entry.label === value.label && entry.lines.join('\n') === value.lines.join('\n');
-			if (value && Array.isArray(value.lines) && value.lines.length && !state.collected.some(same)) state.collected = [...state.collected, value];
+		} else if (action === 'review') {
+			const { report, act, change, decision, split } = value;
+			const now = state.reviews.get(report) ?? { decisions: {}, splits: [], copied: false };
+			const without = (keys) => Object.fromEntries(Object.entries(now.decisions).filter(([key]) => !keys.includes(key)));
+			// The same decision a second time takes the mark away (R10.92). A split and its end change which findings a row names,
+			// so the decisions of these rows go.
+			if (act === 'decide') state.reviews.set(report, { ...now, decisions: now.decisions[change] === decision ? without([change]) : { ...now.decisions, [change]: decision }, copied: false });
+			else if (act === 'split') state.reviews.set(report, { ...now, splits: [...now.splits, split], decisions: without([split.key]), copied: false });
+			else if (act === 'join') {
+				const splits = withoutSplit(now.splits, split);
+				state.reviews.set(report, { ...now, splits, decisions: without([split.key, ...now.splits.filter((row) => !splits.includes(row)).map(splitKey)]), copied: false });
+			} else if (act === 'copied') state.reviews.set(report, { ...now, copied: true });
 		} else if (action === 'hash') {
 			// The address and the result of its history entry change together, so no screen sees the one without the other.
 			const { hash: to, result: key = null } = typeof value === 'string' ? { hash: value } : value;

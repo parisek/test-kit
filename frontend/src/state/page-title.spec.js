@@ -6,10 +6,11 @@ const report = { meta: { title: 'before → after', generated: '2026-12-01T10:00
 
 describe('pageTitle (#148)', () => {
 	it('names the report with its date', () => {
-		expect(title('report', { reportId: 'rep1' }, { report })).toBe('before → after · DATE · test kit');
-		expect(title('exceptions', { reportId: 'rep1' }, { report })).toBe('Exceptions · before → after · DATE · test kit');
-		expect(title('evidence', { targetId: 'home' }, { report })).toBe('Evidence · home · before → after · DATE · test kit');
-		expect(title('report', { reportId: 'rep1' })).toBe('rep1 · test kit');
+		expect(title('review', { reportId: 'rep1' }, { report })).toBe('before → after · DATE · test kit');
+		expect(title('review', { screen: 'exceptions', reportId: 'rep1' }, { report })).toBe('before → after · DATE · test kit');
+		expect(title('evidence', { screen: 'evidence', targetId: 'home' }, { report })).toBe('Evidence · home · before → after · DATE · test kit');
+		expect(title('review', { screen: 'evidence', targetId: 'home' }, { report })).toBe('home · before → after · DATE · test kit');
+		expect(title('review', { reportId: 'rep1' })).toBe('rep1 · test kit');
 	});
 	it('names every other screen', () => {
 		expect([title('runs'), title('tests'), title('live'), title('layer', { id: 'speed' }), title('component', { id: 'card' }), title('page', { id: 'home' })])
@@ -18,8 +19,8 @@ describe('pageTitle (#148)', () => {
 		for (const view of ['loading', 'error', 'no-data', 'empty']) expect(title(view)).toBe('test kit');
 	});
 	it('takes only text from the report', () => {
-		expect(title('report', {}, { report: { meta: { title: { toString: null }, generated: 5 } } })).toBe('Comparison · test kit');
-		expect(title('report', {}, { report: {} })).toBe('Comparison · test kit');
-		expect(title('report', {}, { report: { meta: { title: 'x'.repeat(900) } } }).length).toBeLessThan(220);
+		expect(title('review', {}, { report: { meta: { title: { toString: null }, generated: 5 } } })).toBe('Comparison · test kit');
+		expect(title('review', {}, { report: {} })).toBe('Comparison · test kit');
+		expect(title('review', {}, { report: { meta: { title: 'x'.repeat(900) } } }).length).toBeLessThan(220);
 	});
 });

@@ -6,7 +6,7 @@ Use it before and after an update, a deploy, a rebuild or a redesign. A project 
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/viewer-run-dark.png">
-  <img src="docs/images/viewer-run-light.png" alt="The viewer with one finished comparison: 15 unexplained results in 4 items, 6 explained results, the cards to decide and the decision buttons.">
+  <img src="docs/images/viewer-run-light.png" alt="The viewer with one finished comparison: 15 unexplained results in 4 items, 6 explained results, the list of changes to decide, and the changed area before and after with the three decisions.">
 </picture>
 
 The picture shows the demo of this repository. Run it with `npm run demo`.
@@ -83,9 +83,9 @@ Two deployed or local sites, one page with two paths, lazy images, masks and fix
 
 ## The viewer
 
-The viewer shows the results that need a decision first. Open one to see the evidence of both sides, then copy a command that records your decision. The viewer itself changes nothing.
+The viewer shows the results that need a decision first. It groups them into changes, and shows the changed area before and after. Decide each change: "This is OK", "Fix it" or "Not sure yet". Then copy one text with all decisions for your AI agent. The viewer itself changes nothing.
 
-![The Evidence screen of one page with the slider between the state before and after the change.](docs/images/viewer-evidence.png)
+![The whole images of one page with the slider between the state before and after the change.](docs/images/viewer-evidence.png)
 
 `report` opens one comparison. To see all runs, the tests by page and component, and the history, serve the folder `test-kit/` with any local static server:
 

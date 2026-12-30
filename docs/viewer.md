@@ -18,8 +18,7 @@ The viewer reads the files that the commands write. It stores nothing and change
 | Screen | Shows |
 | --- | --- |
 | Runs | The running run with its progress, and the finished runs, newest first |
-| Run | The results to decide, the explained and matching results, what is fixed since the previous run |
-| Exceptions | Where one check fails, what is different there, and the results close to their limit |
+| Review | The changes to decide, the evidence of the selected one, and the three decisions. "About this run" holds the explained and matching results, what is fixed since the previous run, and the results close to their limit |
 | Evidence | One item: both images, the changed lines, the steps, the measured times |
 | Tests | Components and pages against the kinds of test, with the last result and the time |
 | Component, Page | The tests, the history and the parts of one item |
@@ -32,11 +31,13 @@ A part without data says why, for example "not selected in this run". It never s
 
 ## Decide
 
-Each result to decide has the choices "This is OK", "This is not OK" and "Not sure yet". A choice copies a command or a link and adds it to Collected. You run the command. Collected lives in the open page only, and a reload empties it. The keys `j` and `k` move between the results, and `1` to `4` choose.
+One change holds the findings that belong together, for example the image and the HTML of one page in two viewports. Each change has the choices "This is OK" (key `1`), "Fix it" (key `2`) and "Not sure yet" (key `3`). The keys `j` and `k` move between the changes. You can also decide one part, one page or one viewport of a change alone.
+
+"Copy for the agent" copies one text with all your decisions, the links and the commands that record them. Give it to your AI agent, or run the commands yourself. The reason and the owner come from you. The decisions live in the open page only, and a reload empties it.
 
 ## Links
 
-The address of each screen is a link that you can send, for example `#r-<report id>/evidence/home/desktop/screenshot?mode=slider`. The finding links of 1.x still open their evidence.
+The address of each screen is a link that you can send, for example `#r-<report id>/evidence/home/desktop/screenshot?mode=slider`. The finding links of 1.x still open the finding.
 
 ## Which run is the last one
 

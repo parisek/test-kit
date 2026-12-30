@@ -1,7 +1,7 @@
 import { mount } from '@vue/test-utils';
 import { describe, expect, it } from 'vitest';
 import ItemNotes from '../components/ItemNotes.vue';
-import { availabilitySignal, cardThumb, causeLines, changeLabel, cellWarnings, sizeSignal, standingNotes } from './card-model.js';
+import { availabilitySignal, causeLines, changeLabel, cellWarnings, sizeSignal, standingNotes } from './card-model.js';
 
 const SOURCE = 'http://127.0.0.1:4173/reports/rep1/report.json';
 const report = (extra = {}) => ({
@@ -15,29 +15,6 @@ const report = (extra = {}) => ({
 });
 const finding = (extra = {}) => ({ id: 'f1', targetId: 'home', viewportId: 'desktop', artifact: 'screenshot', ...extra });
 const item = (findings = [finding()], extra = {}) => ({ targetId: 'home', title: 'Home', viewportId: 'desktop', artifact: 'screenshot', findings, ...extra });
-
-describe('card thumbnail (DESIGN.md, Decision card)', () => {
-	it('is the difference image at its change, else the compared side of the cell', () => {
-		expect(cardThumb(report(), item(), SOURCE)).toEqual({ src: 'http://127.0.0.1:4173/reports/rep1/diff/home.png', position: '50% 75%', alt: 'Difference of Home at desktop' });
-		expect(cardThumb(report(), item([], { artifact: 'content' }), SOURCE)).toEqual({ src: 'http://127.0.0.1:4173/reports/rep1/runs/b/home.png', position: '0% 0%', alt: 'Compared side of Home at desktop' });
-	});
-	it('is placed at the topmost notable change and not at the shifted rest of the page (R10.13, #563)', () => {
-		const value = report();
-		value.entries[0].viewports[0].artifacts.screenshot.diff.regions = [{ x: 0, y: 120, width: 100, height: 80, pixels: 1000 }, { x: 0, y: 0, width: 100, height: 10, pixels: 99 }, { x: 0, y: 40, width: 100, height: 20, pixels: 100 }];
-		expect(cardThumb(value, item(), SOURCE).position).toBe('50% 25%');
-	});
-	it('gives none for a path that is not a plain relative PNG path, and without a complete screenshot', () => {
-		for (const src of ['../x.png', '//evil.example/x.png', 'https://evil.example/x.png', 'javascript:alert(1)', 'a%2f..%2fx.png', 'x.svg', undefined]) {
-			const value = report();
-			value.entries[0].viewports[0].artifacts.screenshot.diff.src = src;
-			expect(cardThumb(value, item(), SOURCE), String(src)).toBeNull();
-		}
-		const failed = report();
-		failed.entries[0].viewports[0].artifacts.screenshot.state = 'failed';
-		expect(cardThumb(failed, item([], { artifact: 'content' }), SOURCE)).toBeNull();
-		expect(cardThumb(report(), item([], { viewportId: null, artifact: 'lint' }), SOURCE)).toBeNull();
-	});
-});
 
 describe('signals of an item (DESIGN.md, Target list signals)', () => {
 	const cell = (value) => value.entries[0].viewports[0];

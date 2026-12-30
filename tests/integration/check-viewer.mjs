@@ -233,6 +233,18 @@ const server = createServer(async (req, res) => {
 await new Promise((ok) => server.listen(0, '127.0.0.1', ok));
 const url = `http://127.0.0.1:${server.address().port}/`;
 const browser = await chromium.launch();
+// The report with a cause or an allowlist entry for each finding. Its places have nothing to decide, so they open Evidence (R10.94).
+const explained = (page, pattern) => page.route(pattern, async (route) => {
+	const report = await (await route.fetch()).json();
+	report.causes = [{ id: 'known', title: 'Known', known: true }];
+	report.allowlist = [];
+	for (const finding of report.findings) {
+		if (report.checks?.[finding.checkId]?.basis !== 'absolute') { finding.causeId = 'known'; continue; }
+		finding.evidenceFingerprint = `sha256:${'e'.repeat(64)}`;
+		report.allowlist.push({ checkId: finding.checkId, targetId: finding.targetId, fingerprint: finding.evidenceFingerprint, reason: 'Known.', owner: 'team', status: 'active' });
+	}
+	await route.fulfill({ json: report });
+});
 try {
 	for (const width of [390, 1440]) {
 		const page = await browser.newPage({ viewport: { width, height: 800 } });
@@ -270,10 +282,10 @@ try {
 		await page.waitForFunction(() => /no report/.test(document.querySelector('[data-source-message]').textContent));
 		await page.fill('[data-source-form] input', 'store/reports/rep12/report.json');
 		await page.press('[data-source-form] input', 'Enter');
-		await page.waitForSelector('[data-screen=report]');
+		await page.waitForSelector('[data-screen=review]');
 		await page.evaluate(() => { location.hash = '#evidence/home/desktop/screenshot'; });
-		await page.waitForFunction(() => { const image = document.querySelector('[data-screen=evidence] img'); return image?.complete && image.naturalWidth > 0; });
-		assert.match(await page.locator('[data-screen=evidence] img').first().getAttribute('src'), /\/store\/reports\/rep12\//);
+		await page.waitForFunction(() => { const image = document.querySelector('[data-review-evidence] img'); return image?.complete && image.naturalWidth > 0; });
+		assert.match(await page.locator('[data-review-evidence] img').first().getAttribute('src'), /\/store\/reports\/rep12\//);
 		assert.deepEqual([await page.evaluate(() => window.__violations), errors], [[], []], `the opened report shows without an error at ${width} px`);
 		await page.close();
 	}
@@ -287,7 +299,7 @@ try {
 		await tablet.waitForSelector(hash ? '[data-path] a' : '[data-screen=runs]');
 		await tablet.waitForSelector('[data-run-chip]');
 		// The visible size stays (DESIGN.md, touch size of 1.x); the hit area reaches 22 px from the centre in each direction.
-		const missed = await tablet.evaluate(() => [...document.querySelectorAll('nav a, button, main a, header a')].filter((el) => el.checkVisibility()).filter((el) => {
+		const missed = await tablet.evaluate(() => [...document.querySelectorAll('nav a, button:enabled, main a, header a')].filter((el) => el.checkVisibility()).filter((el) => {
 			// elementFromPoint sees only the viewport: bring each control into it first.
 			el.scrollIntoView({ block: 'center' });
 			const r = el.getBoundingClientRect();
@@ -347,6 +359,7 @@ try {
 			window.__violations = [];
 			document.addEventListener('securitypolicyviolation', (e) => window.__violations.push(`${e.violatedDirective} ${e.blockedURI}`));
 		});
+		await explained(page, '**/rep12/report.json');
 		await page.goto(`${url}store/#r-rep12/evidence/home/desktop/screenshot`);
 		await page.waitForSelector('[data-evidence=screenshot] img');
 		await page.waitForFunction(() => [...document.querySelectorAll('[data-evidence=screenshot] img')].every((img) => img.complete && img.naturalWidth > 0));
@@ -389,6 +402,7 @@ try {
 			window.__violations = [];
 			document.addEventListener('securitypolicyviolation', (e) => window.__violations.push(`${e.violatedDirective} ${e.blockedURI}`));
 		});
+		await explained(page, '**/detail/report.json');
 		await page.goto(`${url}detail/#evidence/home/desktop/content`);
 		for (const [kind, part, text] of [
 			['content', '[data-only-in=B] li >> nth=0', /^New price$/],
@@ -440,6 +454,10 @@ try {
 			document.addEventListener('securitypolicyviolation', (e) => window.__violations.push(`${e.violatedDirective} ${e.blockedURI}`));
 		});
 		await page.goto(`${url}atlas/#r-${ATLAS_IDS[1]}/evidence/home/desktop/screenshot`);
+		// R10.94: a link to a place with a finding to decide opens the review screen, with the facts of the place one step away.
+		await page.waitForSelector('[data-screen=review] [data-review-evidence]');
+		const more = (on) => on.locator('[data-more] button').first().click();
+		await more(page);
 		await page.waitForSelector('[data-cell-history] [data-strip]');
 		assert.equal(await page.locator('[data-cell-history] [data-mark]').count(), 3, 'one mark for each report of the history (R10.66)');
 		assert.equal(await page.locator('[data-where-row=home]').getAttribute('aria-current'), 'true', 'the shown item is in the grid (R10.33)');
@@ -447,28 +465,23 @@ try {
 		const touch = await browser.newContext({ viewport: { width, height: 900 }, hasTouch: true, isMobile: true });
 		const finger = await touch.newPage();
 		await finger.goto(page.url());
+		await finger.waitForSelector('[data-review-evidence]');
+		await more(finger);
 		await finger.waitForSelector('[data-cell-history] [data-current=true]');
 		const area = await finger.locator('[data-cell-history] [data-current=true]').evaluate((mark) => {
 			const box = mark.getBoundingClientRect(), after = getComputedStyle(mark, '::after'), border = parseFloat(getComputedStyle(mark).borderLeftWidth);
 			return { width: box.width - 2 * border - parseFloat(after.left) - parseFloat(after.right), height: box.height - 2 * border - parseFloat(after.top) - parseFloat(after.bottom) };
 		});
 		assert.ok(area.width >= 44 && area.height >= 44, `the mark of the shown report has a 44 px touch area, got ${JSON.stringify(area)}`);
-		// R10.14, R10.28: the page names an item without a link, and Next reads as a link with a 44 px touch area.
-		const odd = await touch.newPage();
-		await odd.route(`**/${ATLAS_IDS[1]}/report.json`, async (route) => {
-			const report = await (await route.fetch()).json();
-			const home = report.findings.filter((row) => row.targetId === 'home');
-			for (const [id, title] of [['c/d', 'Odd'], ['last', 'Last']]) {
-				report.entries.push({ ...structuredClone(report.entries[0]), id, title });
-				report.findings.push(...home.map((row) => ({ ...row, id: `${row.id}-${title}`, targetId: id })));
-			}
-			await route.fulfill({ json: report });
-		});
-		await odd.goto(page.url());
-		await odd.locator('[data-queue-passed]').waitFor();
-		const style = await odd.locator('[data-queue-step=next]').evaluate((link) => ({ height: link.getBoundingClientRect().height, line: getComputedStyle(link).textDecorationLine }));
-		assert.ok(style.height >= 44 && style.line === 'underline', `Next is underlined and 44 px high, got ${JSON.stringify(style)}`);
 		await touch.close();
+		const scroll = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+		assert.ok(scroll <= 0, `no horizontal page scroll on Review with its facts at ${width} px, got ${scroll}`);
+		assert.deepEqual(await page.evaluate(() => window.__violations), [], `no CSP violation on Review with its facts at ${width} px`);
+		if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/review-${width}.png`, fullPage: true });
+		// The same report with a cause or an allowlist entry for each finding: its places open Evidence.
+		await explained(page, `**/${ATLAS_IDS[1]}/report.json`);
+		await page.reload();
+		await page.waitForSelector('[data-screen=evidence] [data-cell-history] [data-strip]');
 		// R10.30, R6.48: the Accessibility tab with its contrast texts from the store.
 		await page.locator('[data-tab=a11y]').click();
 		await page.waitForSelector('[data-contrast-list=below] [data-ratio-scale]');
@@ -478,17 +491,6 @@ try {
 		if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/evidence-a11y-${width}.png`, fullPage: true });
 		await page.locator('[data-tab=screenshot]').click();
 		await page.waitForSelector('[data-evidence=screenshot]');
-		// R10.29: j and k move between the items to decide, and the focus moves with them.
-		const place = await page.locator('[data-queue] [data-position]').textContent();
-		if (await page.locator('[data-queue-step=next]').count()) {
-			const next = await page.locator('[data-queue-step=next]').getAttribute('href');
-			await page.keyboard.press('j');
-			await page.waitForFunction((text) => document.querySelector('[data-queue] [data-position]').textContent !== text, place);
-			assert.equal(new URL(page.url()).hash, next, 'j opens the link of the next item');
-			assert.ok(await page.evaluate(() => document.activeElement.hasAttribute('data-queue')), 'the focus is on the line of the item');
-			await page.keyboard.press('k');
-			await page.waitForFunction((text) => document.querySelector('[data-queue] [data-position]').textContent === text, place);
-		}
 		// R10.26: a result that no link can name lives in the history entry. The tab has the link of the page and still leaves it.
 		const inFocus = () => page.locator('[data-result][aria-current=true], [data-result][aria-pressed=true]').getAttribute('data-result');
 		await page.locator('[data-result=lint]').click();
@@ -516,150 +518,106 @@ try {
 		for (let back = 0; back < 3; back += 1) await page.goBack();
 		assert.equal(await inFocus(), 'screenshot', 'Back passes each change once');
 		assert.match(page.url(), /desktop\/screenshot$/);
-		await page.locator('[data-decisions]').focus();
-		await page.keyboard.press('2');
-		await page.waitForSelector('[data-collected-count]');
-		assert.equal(await page.locator('[data-collected-count]').textContent(), '1 link', 'key 2 copies a link and collects it (R10.42)');
-		const scroll = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
-		assert.ok(scroll <= 0, `no horizontal page scroll on Evidence with a decision at ${width} px, got ${scroll}`);
-		assert.deepEqual(await page.evaluate(() => window.__violations), [], `no CSP violation on Evidence with a decision at ${width} px`);
-		if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/evidence-decide-${width}.png`, fullPage: true });
+		const over = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+		assert.ok(over <= 0, `no horizontal page scroll on Evidence at ${width} px, got ${over}`);
+		assert.deepEqual(await page.evaluate(() => window.__violations), [], `no CSP violation on Evidence at ${width} px`);
+		if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/evidence-${width}.png`, fullPage: true });
 		await page.close();
 	}
-	// R10.43, R10.29: the Finished run with its cards, the keys j and k, and the key help that turns them off.
+	// R10.90 to R10.95: the review screen with its keys, its text for the agent, and two steps below 1024 px.
+	const missedIn = (page, selector) => page.evaluate((sel) => [...document.querySelectorAll(sel)].filter((el) => el.checkVisibility() && el.getAttribute('aria-hidden') !== 'true' && !el.disabled).filter((el) => {
+		el.scrollIntoView({ block: 'center' });
+		const r = el.getBoundingClientRect();
+		const cx = r.left + Math.min(r.width / 2, 40), cy = r.top + r.height / 2;
+		return [[cx, cy - 21], [cx, cy + 21]].map(([x, y]) => document.elementFromPoint(x, y)).some((hit) => !el.contains(hit));
+	}).map((el) => `${el.textContent.trim().slice(0, 30)} ${Math.round(el.getBoundingClientRect().height)}`), selector);
 	for (const width of [390, 1440]) {
-		const page = await browser.newPage({ viewport: { width, height: 800 } });
+		const page = await browser.newPage({ viewport: { width, height: 800 }, hasTouch: width === 390, isMobile: width === 390 });
 		await page.addInitScript(() => { window.__violations = []; document.addEventListener('securitypolicyviolation', (event) => window.__violations.push(event.violatedDirective)); });
 		await page.goto(`${url}store/#r-rep12`);
 		await page.waitForSelector('[data-run-sentence]');
-		assert.equal(await page.locator('[data-card]').count(), 2, 'the v4 fixture has two scopes to decide');
-		await page.keyboard.press('j');
-		assert.equal(await page.evaluate(() => document.activeElement?.hasAttribute('data-card')), true, 'j focuses the first card (R10.29)');
-		// R10.40 to R10.42: key 4 on the card in focus copies the re-capture command and adds it to Collected.
-		await page.keyboard.press('4');
-		await page.waitForSelector('[data-collected-count]');
-		assert.equal(await page.locator('[data-collected-count]').textContent(), '1 re-capture', 'key 4 adds the re-capture command to Collected');
-		// DESIGN.md "Layout": the decision group of the card in focus sits in the context column; j moves it to the next card.
-		assert.equal(await page.locator('[data-context] [data-decisions]').count(), 1, 'the context column holds the decision group of the card in focus');
+		assert.equal(await page.locator('[data-change]').count(), 2, 'the v4 fixture has two changes to decide');
+		const columns = () => page.evaluate(() => ['[data-list-step]', '[data-evidence-step]'].map((sel) => { const r = document.querySelector(sel)?.getBoundingClientRect(); return r && r.width ? [r.left, r.right] : null; }));
 		if (width === 390) {
-			// R10.45: the sheet replaces the group of the context column. Key 4 opened it; "OK…" opens it for its card.
-			await page.locator('[data-sheet-close]').click();
-			assert.equal(await page.locator('[data-decisions]').isVisible(), false, 'the context column shows no second decision group at 390 px');
-			assert.deepEqual(await page.locator('[data-card]').first().locator('button:visible, a:visible').allInnerTexts(), ['OK…', 'Not OK…', 'Evidence'], 'a card has three controls at 390 px (R10.45)');
-			await page.locator('[data-sheet-not-ok]').first().click();
-			await page.waitForSelector('[data-decision-sheet]');
-			assert.equal(await page.evaluate(() => document.activeElement?.dataset.group), 'not-ok', '"Not OK…" starts on its group');
-			const sheet = await page.locator('[data-decision-sheet]').evaluate((el) => { const r = el.getBoundingClientRect(); return [r.left, r.right, r.bottom, el.scrollWidth - el.clientWidth]; });
-			assert.deepEqual(sheet, [0, 390, 800, 0], 'the sheet lies on the bottom edge and does not scroll sideways');
-			const missed = await page.locator('[data-decision-sheet]').evaluate((el) => [...el.querySelectorAll('button')].filter((b) => {
-				b.scrollIntoView({ block: 'center' });
-				const r = b.getBoundingClientRect();
-				return !b.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2));
-			}).map((b) => b.textContent.trim()));
-			assert.deepEqual(missed, [], 'the bottom bar covers no control of the sheet');
-			await page.keyboard.press('Escape');
-			await page.waitForSelector('[data-decision-sheet]', { state: 'detached' });
-			assert.equal(await page.evaluate(() => document.activeElement?.hasAttribute('data-sheet-not-ok')), true, 'Escape returns the focus to the button of the card');
+			assert.equal((await columns())[1], null, 'the list is the first step at 390 px (R10.95)');
+			assert.deepEqual(await missedIn(page, '[data-review] button, [data-review] a'), [], 'every control of the list has a 44 px hit area on a coarse pointer (R10.28)');
+			await page.locator('[data-change]').first().click();
+			await page.waitForSelector('[data-evidence-step]');
+			assert.equal((await columns())[0], null, 'the evidence is the second step at 390 px (R10.95)');
+			assert.deepEqual(await missedIn(page, '[data-review] button, [data-review] a'), [], 'every control of the evidence has a 44 px hit area on a coarse pointer (R10.28)');
+			const bar = await page.evaluate(() => { const [own, nav] = ['[data-decision-bar]', '.tk-nav'].map((sel) => document.querySelector(sel).getBoundingClientRect()); return own.bottom <= nav.top + 1; });
+			assert.ok(bar, 'the decision bar stands above the bottom navigation');
 		} else {
-			// PRODUCT.md: "Decide" on the first card moves the focus to its group, and the next Tab reaches an action of it.
-			assert.equal(await page.locator('[data-sheet-ok]').first().isVisible(), false, 'the sheet buttons show at 390 px only');
-			await page.locator('[data-to-group]').first().press('Enter');
-			await page.keyboard.press('Tab');
-			assert.equal(await page.evaluate(() => Boolean(document.activeElement?.closest('[data-decisions]'))), true, 'Tab after "Decide" reaches the decision group');
+			const [list, evidence] = await columns();
+			assert.ok(evidence[0] >= list[1], 'the evidence stands at the right of the list at 1024 px and wider (R10.90)');
+			await page.keyboard.press('j');
 		}
-		await page.locator('[data-card]').first().focus();
-		const firstItem = await page.locator('[data-decide-item]').textContent();
-		await page.keyboard.press('j');
-		assert.notEqual(await page.locator('[data-decide-item]').textContent(), firstItem, 'j moves the decision group to the next card');
-		await page.keyboard.press('k');
-		const [main, context] = await page.evaluate(() => ['.tk-main-column', '[data-context]'].map((sel) => document.querySelector(sel).getBoundingClientRect()).map((r) => ({ left: r.left, right: r.right, top: r.top, bottom: r.bottom })));
-		if (width >= 1024) assert.ok(context.left >= main.right, 'the context column sits at the right at 1024 px and wider (DESIGN.md)');
-		else assert.ok(context.top >= main.bottom, 'the context column sits under the main column below 1024 px (DESIGN.md)');
+		await page.keyboard.press('2');
+		await page.waitForSelector('[data-decision-badge]', { state: 'attached' });
+		assert.equal(await page.evaluate(() => document.activeElement?.hasAttribute('data-change-title')), true, 'a decision opens the next change, and its title has the focus');
+		await page.keyboard.press('3');
+		await page.waitForSelector('[data-summary]');
+		assert.match(await page.locator('[data-summary] [data-agent-text]').textContent(), /FIX: /, 'the text for the agent shows when no change is open (R10.93)');
+		const scroll = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+		assert.ok(scroll <= 0, `no horizontal page scroll on Review at ${width} px, got ${scroll}`);
 		await page.locator('[data-key-help-open]').first().click();
 		await page.waitForSelector('[data-key-help]');
 		assert.ok(await page.locator('[data-key-help] [data-shortcuts] input').isChecked(), 'the shortcuts are on by default');
-		await page.locator('[data-key-help] [data-shortcuts] input').uncheck();
+		await page.locator('[data-key-help] [data-shortcuts]').click();
 		await page.locator('[data-key-help-close]').click();
 		assert.equal(await page.evaluate(() => window.localStorage.getItem('test-kit-shortcuts')), 'off', 'the key help turns the shortcuts off (WCAG 2.1.4)');
-		const scroll = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
-		assert.ok(scroll <= 0, `no horizontal page scroll on Finished run at ${width} px, got ${scroll}`);
-		assert.deepEqual(await page.evaluate(() => window.__violations), [], `no CSP violation on Finished run and the key help at ${width} px`);
+		assert.deepEqual(await page.evaluate(() => window.__violations), [], `no CSP violation on Review and the key help at ${width} px`);
 		await page.close();
 	}
-	// R10.24, R10.43, R10.45: Run review of an ended run shows the decision cards of its report, with the sheet at 390 px.
+	// R10.24, R10.90: Run review of an ended run holds the review screen of its report.
 	for (const width of [390, 1440]) {
 		const page = await browser.newPage({ viewport: { width, height: 800 } });
 		await page.addInitScript(() => { window.__violations = []; document.addEventListener('securitypolicyviolation', (event) => window.__violations.push(event.violatedDirective)); });
 		// The index read of every 30 seconds, called at once below.
 		await page.addInitScript(() => { const set = window.setInterval; window.setInterval = (fn, ms, ...rest) => { if (ms === 30000) window.__refresh = fn; return set(fn, ms, ...rest); }; });
 		await page.goto(`${url}ended/#run/run14`);
-		await page.waitForSelector('[data-screen=run] [data-card]');
-		// DESIGN.md "Decision card": the thumbnail loads from the folder of the report, and the notes show.
-		await page.waitForSelector('[data-card] [data-card-thumb] img.loaded', { timeout: 5000 });
-		assert.ok(await page.locator('[data-card] [data-cause]').first().isVisible() && await page.locator('[data-card] [data-cell-warnings]').first().isVisible(), 'a card shows its cause and the capture warnings');
-		if (width === 390) {
-			await page.locator('[data-screen=run] [data-sheet-ok]').first().click();
-			await page.waitForSelector('[data-decision-sheet]');
-			assert.equal(await page.evaluate(() => document.activeElement?.dataset.group), 'ok', '"OK…" starts on its group');
-			const over = await page.locator('[data-decision-sheet]').evaluate((el) => el.scrollWidth - el.clientWidth);
-			assert.ok(over <= 0, `a long target title wraps in the sheet, got ${over}`);
-			await page.keyboard.press('Shift+Tab');
-			assert.equal(await page.evaluate(() => document.activeElement?.hasAttribute('data-sheet-close')), true, 'Shift+Tab from the start group wraps to Close');
-			await page.keyboard.press('Tab');
-			assert.equal(await page.evaluate(() => Boolean(document.activeElement?.closest('[data-decision-sheet]'))), true, 'the focus stays in the sheet');
-			await page.keyboard.press('Escape');
-			await page.waitForSelector('[data-decision-sheet]', { state: 'detached' });
-			// A key without an action opens the sheet too: its group says why the action is absent.
-			await page.locator('[data-card]').first().focus();
-			await page.keyboard.press('1');
-			assert.ok(await page.locator('[data-decision-sheet] [data-note=ok]').isVisible(), 'key 1 without an action shows the reason');
-			await page.keyboard.press('Escape');
-		} else assert.equal(await page.locator('[data-screen=run] [data-context] [data-decisions]').isVisible(), true, 'the context column holds the decision group');
-		// Run details close the context column: each folded list opens and wraps its long names.
+		await page.waitForSelector('[data-screen=run] [data-change]');
+		await page.locator('[data-change]').first().click();
+		assert.ok(await page.locator('[data-review-evidence] [data-cell-warnings]').first().isVisible(), 'the evidence shows the capture warnings');
+		assert.equal(await page.evaluate(() => window.location.hash), '#run/run14', 'the person stays on Run review');
+		if (width === 390) await page.locator('[data-to-list]').click();
+		// "About this run": each folded list opens and wraps its long names.
+		await page.locator('[data-open-about]').click();
+		await page.waitForSelector('[data-run-details]');
 		for (const summary of await page.locator('[data-run-details] summary').all()) await summary.click();
 		assert.ok((await page.locator('[data-run-settings] [data-settle]').first().textContent()).startsWith('Wait500 ms'), 'the settle recipe shows in words (R5.4)');
 		assert.ok(await page.locator('[data-capture-note=warnings] li').first().isVisible(), 'Run details name the cells with a capture warning');
 		const scroll = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
 		assert.ok(scroll <= 0, `no horizontal page scroll on an ended Run review at ${width} px, got ${scroll}`);
-		// Another report of the run, with nothing to decide: the notice names the long title and wraps too.
+		// Another report of the run, with nothing to decide: the page says so.
 		const before = JSON.parse(ENDED['index.json']);
 		const empty = { ...JSON.parse(ENDED['reports/rep14/report.json']), entries: [], findings: [] };
 		await page.route('**/ended/index.json', (route) => route.fulfill({ json: { ...before, reports: [{ ...before.reports[0], id: 'rep15', path: 'reports/rep15/report.json', createdAt: '2026-12-19T10:06:00.000Z' }, ...before.reports] } }));
 		await page.route('**/ended/reports/rep15/report.json', (route) => route.fulfill({ json: empty }));
 		await page.evaluate(() => window.__refresh());
 		await page.waitForSelector('[data-report-changed]', { timeout: 5000 });
-		const notice = await page.locator('[data-report-changed]').evaluate((el) => Math.max(el.scrollWidth - el.clientWidth, document.documentElement.scrollWidth - document.documentElement.clientWidth));
-		assert.ok(notice <= 0, `the notice of another report wraps a long title at ${width} px, got ${notice}`);
+		assert.match(await page.locator('[data-none]').textContent(), /^No change to decide/);
 		assert.deepEqual(await page.evaluate(() => window.__violations), [], `no CSP violation on an ended Run review at ${width} px`);
 		await page.close();
 	}
-	// R10.44: Exceptions of a report with a check that fails on one item and matches on another, and of a report with long
-	// titles. The near misses read the sidecars of the page origin under the CSP.
+	// R10.44, rule 7: the near misses of "About this run" read the sidecars of the page origin under the CSP. Long titles wrap.
 	for (const [store, id, width] of [['atlas', ATLAS_IDS[1], 1280], ['atlas', ATLAS_IDS[1], 390], ['ended', 'rep14', 390], ['ended', 'rep14', 360]]) {
 		const page = await browser.newPage({ viewport: { width, height: 800 }, hasTouch: width < 1000, isMobile: width < 1000 });
 		await page.addInitScript(() => { window.__violations = []; document.addEventListener('securitypolicyviolation', (event) => window.__violations.push(event.violatedDirective)); });
 		await page.goto(`${url}${store}/#r-${id}`);
-		await page.click('[data-exceptions-link]');
-		await page.waitForSelector('[data-detail]');
-		assert.equal(await page.evaluate(() => window.location.hash), `#r-${id}/exceptions`, 'Finished run links Exceptions');
-		if (store === 'atlas') assert.ok(await page.locator('[data-facts] [data-fact]').count() > 0, 'a check that fails and matches shows what is different');
-		else assert.ok(await page.locator('[data-nothing-to-compare]').isVisible());
+		await page.waitForSelector('[data-change]');
+		await page.click('[data-open-about]');
 		await page.click('[data-near] summary');
 		await page.waitForSelector('[data-near-kinds]');
-		if (store === 'atlas') assert.equal(await page.locator('[data-near-kind=contrast]').getAttribute('data-near-state'), 'measured', 'the contrast sidecar was read');
-		await page.locator('[data-to-group]').first().click();
-		assert.equal(await page.evaluate(() => document.activeElement?.hasAttribute('data-decisions')), true, '"Decide" moves the focus to the decision group');
-		const scroll = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
-		assert.ok(scroll <= 0, `no horizontal page scroll on Exceptions (${store}) at ${width} px, got ${scroll}`);
-		if (width < 1000) {
-			const small = await page.evaluate(() => [...document.querySelectorAll('.tk-exceptions a, .tk-exceptions button, .tk-exceptions summary')].filter((el) => {
-				const box = el.getBoundingClientRect(), after = getComputedStyle(el, '::after');
-				const size = (own, extra) => Math.max(own, after.content === 'none' ? 0 : Number.parseFloat(extra) || 0);
-				return box.width > 0 && (size(box.width, after.width) < 44 || size(box.height, after.height) < 44);
-			}).map((el) => `${el.textContent.trim().slice(0, 30)} ${Math.round(el.getBoundingClientRect().width)}x${Math.round(el.getBoundingClientRect().height)}`));
-			assert.deepEqual(small, [], `every control of Exceptions has a 44 px touch area at ${width} px`);
+		if (store === 'atlas') {
+			assert.equal(await page.locator('[data-near-kind=contrast]').getAttribute('data-near-state'), 'measured', 'the contrast sidecar was read');
+			await page.waitForSelector('[data-slower-rest]');
+			assert.equal(await page.locator('[data-folded] a').getAttribute('href'), '#tests', 'the folded line links Tests (R10.43)');
 		}
-		assert.deepEqual(await page.evaluate(() => window.__violations), [], `no CSP violation on Exceptions at ${width} px`);
+		const scroll = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+		assert.ok(scroll <= 0, `no horizontal page scroll on "About this run" (${store}) at ${width} px, got ${scroll}`);
+		if (width < 1000) assert.deepEqual(await missedIn(page, '[data-review] a, [data-review] button, [data-review] summary'), [], `every control of Review (${store}) has a 44 px touch area at ${width} px`);
+		assert.deepEqual(await page.evaluate(() => window.__violations), [], `no CSP violation on "About this run" at ${width} px`);
 		if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/${store}-${width}.png`, fullPage: true });
 		await page.close();
 	}
@@ -689,30 +647,6 @@ try {
 			}).map((el) => el.textContent.trim().slice(0, 30) || el.tagName));
 			assert.deepEqual(missed, [], 'every control of Tests has a 44 px hit area on a coarse pointer at 390 px (R10.28)');
 		}
-		await page.close();
-	}
-	// R10.43, R10.28: the folded line of Finished run links Tests, with a 44 px hit area on a coarse pointer, and
-	// "Slower than usual" reads the history of the store (R10.62).
-	{
-		const page = await browser.newPage({ viewport: { width: 390, height: 800 }, hasTouch: true, isMobile: true });
-		await page.goto(`${url}atlas/#r-${ATLAS_IDS[1]}`);
-		await page.waitForSelector('[data-slower-rest]');
-		assert.equal(await page.locator('[data-folded] a').getAttribute('href'), '#tests', 'the folded line links Tests');
-		const missedIn = (selector) => page.evaluate((sel) => [...document.querySelectorAll(sel)].filter((el) => el.checkVisibility()).filter((el) => {
-			el.scrollIntoView({ block: 'center' });
-			const r = el.getBoundingClientRect();
-			const cx = r.left + r.width / 2, cy = r.top + r.height / 2;
-			return [[cx, cy - 21], [cx, cy + 21]].map(([x, y]) => document.elementFromPoint(x, y)).some((hit) => !el.contains(hit));
-		}).map((el) => el.textContent.trim().slice(0, 30)), selector);
-		await page.locator('[data-sheet-ok]').first().click();
-		await page.waitForSelector('[data-decision-sheet]');
-		assert.deepEqual(await missedIn('[data-decision-sheet] button:enabled'), [], 'every control of the decision sheet has a 44 px hit area on a coarse pointer (R10.28)');
-		await page.locator('[data-sheet-close]').click();
-		await page.waitForSelector('[data-decision-sheet]', { state: 'detached' });
-		const missed = await missedIn('main a, main button');
-		assert.deepEqual(missed, [], 'every control of Finished run has a 44 px hit area on a coarse pointer at 390 px (R10.28)');
-		const scroll = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
-		assert.ok(scroll <= 0, `no horizontal page scroll on Finished run with a folded line, got ${scroll}`);
 		await page.close();
 	}
 	// R10.64, R10.66: Component with its run strip and tabs, under the CSP, without sideways scroll, with 44 px hit
@@ -994,7 +928,7 @@ try {
 	await linked.waitForSelector('[data-notice]', { state: 'detached' });
 	assert.equal(await linked.locator('nav a[aria-current=page]').textContent(), 'Tests', 'a page link marks Tests (R10.22)');
 	await linked.close();
-	console.log('viewer: CSP clean, tooltip and theme work, bottom bar at 390 px, 44 px touch targets at 768, 390 and 360 px, hash router notice, Runs from index.json, run chip, header path and Run review, thumbnails, Evidence with screenshots, modes, zoom, marks and sync scroll, Content, HTTP, Speed, HTML and Behavior evidence, Tests atlas with its filter, Component with its run strip and tabs, Page with its tabs, Finished run with keys, decision group, Collected and key help, site layers with their scales, Exceptions with facts and near misses, Live with two side frames, no horizontal scroll');
+	console.log('viewer: CSP clean, tooltip and theme work, bottom bar at 390 px, 44 px touch targets at 768, 390 and 360 px, hash router notice, Runs from index.json, run chip, header path and Run review, thumbnails, Evidence with screenshots, modes, zoom, marks and sync scroll, Content, HTTP, Speed, HTML and Behavior evidence, Tests atlas with its filter, Component with its run strip and tabs, Page with its tabs, Review with keys, its text for the agent, two steps at 390 px and key help, site layers with their scales, About this run with near misses, Live with two side frames, no horizontal scroll');
 } finally {
 	await browser.close();
 	server.close();

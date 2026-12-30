@@ -69,15 +69,15 @@ function changeOf(report, target, scope) {
 /**
  * The scopes of a report by class: `toDecide` (unexplained), `explained`, `notMeasured` (a scope that is not
  * complete: never "fixed" and never "match", principle 1) and the counts of the scopes that are not listed
- * (`match`, `oracle`, `unclassified`), `matchCells`, the cells of class match, and `matchOther`, the matching scopes
+ * (`match`, `oracle`, `unclassified`; `oracleItems` and `unclassifiedItems` name the last two), `matchCells`, the cells of class match, and `matchOther`, the matching scopes
  * outside those cells, and `matchIncomplete`, the scopes without a difference in a cell that is not complete: they are
  * counted, but never as a match. Report order inside each list. An item to decide or explained holds the `findings` that give it
  * its class.
  */
 export function runItems(whole) {
-	const result = { toDecide: [], explained: [], notMeasured: [], match: 0, oracle: 0, unclassified: 0, matchCells: 0, matchOther: 0, matchIncomplete: 0 };
+	const result = { toDecide: [], explained: [], notMeasured: [], match: 0, oracle: 0, unclassified: 0, matchCells: 0, matchOther: 0, matchIncomplete: 0, oracleItems: [], unclassifiedItems: [] };
 	const addLoose = (item) => {
-		if (item.cls === 'oracle') result.oracle += 1;
+		if (item.cls === 'oracle') { result.oracle += 1; result.oracleItems.push(item); }
 		else result[item.cls === 'explained' ? 'explained' : 'toDecide'].push(item);
 	};
 	// The findings of one target at a time: a report can hold many of both.
@@ -124,8 +124,9 @@ export function runItems(whole) {
 			if (cls === 'unexplained') result.toDecide.push({ ...item, cls, findings: scoped(), change: changeOf(report, target, scope) });
 			else if (cls === 'explained') result.explained.push({ ...item, cls, findings: scoped(), change: changeOf(report, target, scope) });
 			else if (cls === 'match' && failed.has(scope.viewportId)) { result.matchIncomplete += 1; continue; }
-			else if (cls === 'match' || cls === 'oracle') result[cls] += 1;
-			else result.unclassified += 1;
+			else if (cls === 'match') result.match += 1;
+			else if (cls === 'oracle') { result.oracle += 1; result.oracleItems.push({ ...item, cls }); }
+			else { result.unclassified += 1; result.unclassifiedItems.push({ ...item, cls: null }); }
 			if (cls === 'match' && !matching.has(scope.viewportId)) result.matchOther += 1;
 		}
 		for (const scope of looseScopes(report, target, scopes)) {

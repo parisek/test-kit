@@ -48,8 +48,6 @@ export function runSentenceParts(items, { compared = true } = {}) {
 	return match ? [{ status: null, text: compared ? 'Nothing changed' : 'No finding' }, match] : [{ status: null, text: 'The report holds no result' }];
 }
 
-export const runSentence = (items) => runSentenceParts(items).map((part) => part.text).join(' · ');
-
 /**
  * The delta line (R9.22, R10.43): the counts of a `complete` delta, each status of R9.21 that has a count, with
  * "new baseline" next to "fixed" when run A changed. The line shows only for a `complete` delta (R10.43; DESIGN.md
@@ -132,9 +130,6 @@ export function exactHref(item, reportId, { report = null, adjacent = false } = 
 export function evidenceHref(item, reportId, { report = null, adjacent = false } = {}) {
 	return exactHref(item, reportId, { report, adjacent }) ?? buildRoute(evidenceRoute(item, reportId), { adjacent });
 }
-
-/** Whether a link can open the item: an id that the hash cannot carry gets no link (R10.14). */
-export const hasAddress = (item, reportId, { adjacent = false } = {}) => buildRoute(evidenceRoute(item, reportId), { adjacent }) !== null;
 
 /**
  * The link that keeps a result without a tab in focus on the shown viewport, with an image mode or without: it names a

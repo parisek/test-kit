@@ -40,12 +40,11 @@ export function writeShortcuts(storage, on) {
 
 // The key help lists every key the viewer reads (PRODUCT.md). Keys of later steps join this list with their screens.
 export const KEY_HELP = [
-	{ keys: ['j'], text: 'Next item to decide (Finished run, Run review and Evidence), next check (Exceptions)' },
-	{ keys: ['k'], text: 'Previous item to decide (Finished run, Run review and Evidence), previous check (Exceptions)' },
-	{ keys: ['1'], text: 'This is OK: the first action of the group (Known difference, Record decision report-only or Allowlist entry), on the card or the item in focus' },
-	{ keys: ['2'], text: 'This is not OK: Fix, on the card or the item in focus' },
-	{ keys: ['3'], text: 'Not sure yet: Pass on, on the card or the item in focus' },
-	{ keys: ['4'], text: 'Not sure yet: Noise or unstable, on the card or the item in focus' },
+	{ keys: ['j'], text: 'Next change (Review)' },
+	{ keys: ['k'], text: 'Previous change (Review)' },
+	{ keys: ['1'], text: 'This is OK, for the change in view (Review)' },
+	{ keys: ['2'], text: 'Fix it, for the change in view (Review)' },
+	{ keys: ['3'], text: 'Not sure yet, for the change in view (Review)' },
 	{ keys: ['s'], text: 'Sync scroll on or off (Side by side, while the focus is in the comparison)' },
 	{ keys: ['Space'], text: 'Swap the sides (Live, layout swap, outside a control)' },
 	{ keys: ['['], text: 'Show or hide the components panel (Live)' },

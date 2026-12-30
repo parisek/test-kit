@@ -1,0 +1,178 @@
+// Pure model of the review screen (R10.90 to R10.94, R4.4): the changes with the parts that a person split off, their words,
+// and the place that a link opens. The changes come from src/report/changes.js, as in `query --changes` (R11.6). Report data
+// is untrusted: the view shows every value as text, and links come from buildRoute.
+import { findingIsExplained } from '../../../src/report/classify.js';
+import { buildRoute, ARTIFACTS } from './route.js';
+import { linkedFinding, resolveItem, targetOf } from './evidence-model.js';
+import { checkName, itemKey } from './exceptions-model.js';
+import { typeLabel } from './decide-model.js';
+import { titleOf } from './title.js';
+
+export const DECISIONS = [
+	{ id: 'ok', key: '1', label: 'This is OK' },
+	{ id: 'fix', key: '2', label: 'Fix it' },
+	{ id: 'unsure', key: '3', label: 'Not sure yet' },
+];
+export const decisionLabel = (id) => DECISIONS.find((row) => row.id === id)?.label ?? null;
+
+const count = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+const cap = (value, max) => (value.length > max ? `${value.slice(0, max)}…` : value);
+const holds = (finding, cell) => finding.targetId === cell.targetId && (finding.viewportId ?? cell.viewportId) === cell.viewportId;
+
+// R10.91: a person can split a part, a target or a viewport off a change.
+const SPLIT = { part: (finding) => finding.artifact, target: (finding) => finding.targetId, viewport: (finding) => finding.viewportId ?? null };
+
+function withFindings(change, keep, more = {}) {
+	const parts = change.parts.map((part) => {
+		const findings = part.findings.filter(keep);
+		return { ...part, findings, cells: part.cells.filter((cell) => findings.some((finding) => holds(finding, cell))) };
+	}).filter((part) => part.findings.length);
+	const findings = parts.flatMap((part) => part.findings);
+	return { ...change, ...more, parts, count: findings.length, properties: change.properties ? [...new Set(findings.map((finding) => finding.property).filter((value) => typeof value === 'string' && value))] : null };
+}
+
+/**
+ * The changes after the splits `{ key, by, value }` of the person, in their order. A split takes the findings that fit out of
+ * the change `key` into a row of its own right after it, with `split` (the split) and `from` (the key of the change). Each
+ * finding stays in exactly one row. A split that would leave one of the two rows empty does nothing.
+ */
+export function splitChanges(changes, splits = []) {
+	const rows = [...changes];
+	for (const split of splits) {
+		const at = rows.findIndex((row) => row.key === split.key);
+		if (at < 0 || !SPLIT[split.by]) continue;
+		const fits = (finding) => SPLIT[split.by](finding) === split.value;
+		const own = withFindings(rows[at], fits, { key: splitKey(split), split, from: split.key });
+		const rest = withFindings(rows[at], (finding) => !fits(finding));
+		if (own.count && rest.count) rows.splice(at, 1, rest, own);
+	}
+	return rows;
+}
+export const splitKey = (split) => JSON.stringify([split.key, split.by, split.value]);
+
+// The splits without `split` and without those of the row that it made.
+export function withoutSplit(splits, split) {
+	const gone = new Set([splitKey(split)]);
+	for (const row of splits) if (gone.has(row.key)) gone.add(splitKey(row));
+	return splits.filter((row) => !gone.has(splitKey(row)));
+}
+
+const findingsOf = (change) => change.parts.flatMap((part) => part.findings);
+
+/** What the person can split off a change: `{ by, value, label, count }`, each kind only when the change holds two or more of it. */
+export function splitOptions(report, change) {
+	const findings = findingsOf(change);
+	const label = { part: (value) => typeLabel(value), target: (value) => targetTitle(report, value), viewport: (value) => value ?? 'whole item' };
+	return Object.keys(SPLIT).flatMap((by) => {
+		const values = new Map();
+		for (const finding of findings) values.set(SPLIT[by](finding), (values.get(SPLIT[by](finding)) ?? 0) + 1);
+		return values.size < 2 ? [] : [...values].map(([value, own]) => ({ by, value, label: label[by](value), count: own }));
+	});
+}
+
+export const targetTitle = (report, targetId) => { const target = targetOf(report, targetId); return (target && titleOf(target)) || String(targetId); };
+
+const NAMES_SHOWN = 3;
+const names = (list) => (list.length > NAMES_SHOWN ? `${list.slice(0, NAMES_SHOWN).join(', ')} and ${list.length - NAMES_SHOWN} more` : list.join(', '));
+/**
+ * The words of a row (R10.90): `title` says what changed, `where` names the targets and the viewports, `parts` the evidence
+ * types with their number of findings. The words state no cause.
+ */
+export function changeText(report, change) {
+	const targets = [...new Set(findingsOf(change).map((finding) => finding.targetId))];
+	const cells = change.parts.flatMap((part) => part.cells);
+	const viewports = [...new Set(cells.map((cell) => cell.viewportId ?? 'whole item'))];
+	const kinds = change.parts.map((part) => part.artifact);
+	let title;
+	if (change.kind === 'appearance') {
+		const name = targetTitle(report, change.targetId);
+		const [html, text] = [kinds.includes('html'), kinds.some((kind) => kind !== 'html' && kind !== 'screenshot')];
+		title = kinds.includes('screenshot') ? `${name} looks different` : html && text ? `The HTML and the text of ${name} are different` : `The ${html ? 'HTML' : 'text'} of ${name} is different`;
+	} else if (change.kind === 'design') title = `${cap(change.layoutPart, 200)} of ${targetTitle(report, change.targetId)} differs`;
+	else title = change.message ? cap(change.message, 300) : checkName(report, change.check);
+	return {
+		title,
+		check: change.kind === 'check' && change.message ? checkName(report, change.check) : null,
+		where: `${names(targets.map((id) => targetTitle(report, id)))} · ${names(viewports)}`,
+		parts: change.parts.map((part) => ({ artifact: part.artifact, label: typeLabel(part.artifact), count: part.findings.length, text: `${typeLabel(part.artifact)} · ${count(part.findings.length, 'finding')}` })),
+		properties: change.properties?.length ? names(change.properties) : null,
+	};
+}
+
+/** The cells of a change by part, in report order: one place for each evidence type of each target and viewport. */
+export const placesOf = (change) => change.parts.flatMap((part) => part.cells.map((cell) => ({ ...cell, artifact: part.artifact, finding: part.findings.find((finding) => holds(finding, cell)) })));
+export const placeKey = (place) => itemKey(place);
+
+// The scopes of the report in the order of the report (`toDecide` of runItems) that hold a finding to decide.
+const open = (report, item) => item.findings.find((finding) => !findingIsExplained(report, finding)) ?? null;
+
+/**
+ * The place of the review screen that a link opens (R10.94), or null when its scope holds no finding to decide: then the
+ * Evidence screen opens. A named finding wins; else the target, the viewport and the artifact of the link are the scope.
+ * `notices` are those of `resolveItem`.
+ */
+export function reviewPlace(report, items, route) {
+	const named = linkedFinding(report, route);
+	const resolved = resolveItem(report, route);
+	if (resolved.missing) return null;
+	const place = (item, finding) => ({ targetId: item.targetId, viewportId: item.viewportId, artifact: item.artifact, finding, notices: resolved.notices });
+	if (named) {
+		if (findingIsExplained(report, named)) return null;
+		const at = items.toDecide.filter((item) => item.findings.includes(named));
+		const item = at.find((row) => row.viewportId === (route.viewportId ?? null)) ?? at[0];
+		return item ? place(item, named) : null;
+	}
+	const scope = { targetId: resolved.target.id, viewportId: route.viewportId ? resolved.viewportId : null, artifact: route.artifact ? resolved.artifact : null };
+	const item = items.toDecide.find((row) => row.targetId === scope.targetId && (scope.viewportId === null || row.viewportId === scope.viewportId || row.viewportId === null)
+		&& (scope.artifact === null || row.artifact === scope.artifact));
+	return item ? place(item, open(report, item)) : null;
+}
+
+/** The change that holds a finding, or null. */
+export const changeOfFinding = (changes, finding) => changes.find((change) => change.parts.some((part) => part.findings.includes(finding))) ?? null;
+
+// R10.26: a place that no link can name stays in the history entry instead. The prefix keeps it apart from the results of Evidence.
+const PREFIX = 'review:';
+export const placeResult = (report, place) => `${PREFIX}${JSON.stringify([report.findings.indexOf(place.finding), place.viewportId, place.artifact])}`;
+export function resultPlace(report, items, result) {
+	if (typeof result !== 'string' || !result.startsWith(PREFIX)) return null;
+	try {
+		const [index, viewportId, artifact] = JSON.parse(result.slice(PREFIX.length));
+		const finding = report.findings[index];
+		const item = finding && !findingIsExplained(report, finding) ? items.toDecide.find((row) => row.findings.includes(finding) && row.viewportId === viewportId && row.artifact === artifact) : null;
+		return item ? { targetId: item.targetId, viewportId, artifact, finding, notices: [] } : null;
+	} catch {
+		return null;
+	}
+}
+
+/**
+ * The link of a place, or null. It names the finding of the place, and it counts only when the same page would open this
+ * place from it: an ID can repeat, or hold a character that no link can carry (R10.14).
+ */
+export function placeHref(report, items, place, { reportId = null, adjacent = false, mode = null } = {}) {
+	const { finding } = place;
+	const base = { screen: 'evidence', reportId, targetId: place.targetId, viewportId: place.viewportId, artifact: ARTIFACTS.includes(place.artifact) ? place.artifact : null, mode };
+	for (const findingId of [typeof finding.id === 'string' ? finding.id : null, null]) {
+		const route = { ...base, findingId };
+		const href = buildRoute(route, { adjacent });
+		const opened = href === null ? null : reviewPlace(report, items, route);
+		if (opened && opened.finding === finding && itemKey(opened) === itemKey(place)) return href;
+	}
+	return null;
+}
+
+/** The next open change after the row `at`, around the end of the list, or null when each change has a decision. */
+export function nextOpen(changes, decisions, at) {
+	for (let step = 1; step <= changes.length; step += 1) {
+		const row = changes[(at + step) % changes.length];
+		if (!decisions[row.key]) return row;
+	}
+	return null;
+}
+
+// The history value of a result to decide of the cell, or null: its first unexplained finding.
+export function decideResult(report, row) {
+	const finding = row.decide ? row.findings.find((each) => !findingIsExplained(report, each)) : null;
+	return finding ? placeResult(report, { ...row, finding }) : null;
+}

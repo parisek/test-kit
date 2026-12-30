@@ -1,12 +1,11 @@
-// Pure model of the Exceptions screen (R10.44, R4.4, #576): one row for each check with an unexplained result, in the
-// order of R10.44, the places where a check fails, the facts that differ (R9.24) and the near misses (R9.26). The cells,
+// Pure model of where a check fails and of the facts of a run (R10.44, R4.4): the parts of the cells in which a check fails,
+// the facts that differ (R9.24) and the near misses (R9.26). The cells,
 // the facts and the near misses come from src/report/, which `query --exceptions` and `query --near` use too (R11.6).
 // Report and sidecar data is untrusted: the view shows every value as text.
 import { findingIsExplained } from '../../../src/report/classify.js';
-import { CHECKLESS, countCells, exceptionCells } from '../../../src/report/exceptions.js';
 import { MAX_NEAR_ITEMS, NEAR_ARTIFACT, NEAR_KINDS } from '../../../src/report/near.js';
 import { LENGTH } from '../../../src/layout/compare.js';
-import { findingsOmitted, omittedText, runItems, typeLabel } from './decide-model.js';
+import { typeLabel } from './decide-model.js';
 import { formatMeasure, metricLabel } from './layer-model.js';
 import { formatRatio } from './runs-model.js';
 import { titleOf } from './title.js';
@@ -23,13 +22,6 @@ export function checkName(report, check) {
 	const title = Object.hasOwn(report.checks ?? {}, check) ? report.checks[check].title : null;
 	if (typeof title === 'string' && title !== '') return title;
 	return typeLabel(check);
-}
-
-// R10.44 rule 5: what the delta says of the scope of a cell. Null: no known change.
-const KNOWN = ['new', 'changed', 'open'];
-function deltaScopes(delta) {
-	if (delta?.state !== 'complete') return null;
-	return new Map((delta.items ?? []).filter((item) => KNOWN.includes(item?.status)).map((item) => [scopeKey(item.targetId, item.viewportId, item.artifact), item.status]));
 }
 
 // The part of the cells in which a check fails, in words: `row` holds `counts` of `countCells`.
@@ -55,62 +47,6 @@ const countOutside = (loose) => new Set(loose.map(({ finding }) => finding)).siz
 export const outsideOf = (report, toDecide, check, cells) => countOutside(outsideCells(cells, toDecide.flatMap((item) => item.findings
 	.filter((finding) => checkOf(finding) === check && !findingIsExplained(report, finding)).map((finding) => ({ item, finding })))));
 
-/**
- * The rows of the page (R10.44, rules 1 to 5 and 9). A row is { check, name, counts, cells, places, outside, new, changed,
- * unknown, share }. A place is { item, findings, outside, status }: a scope with its unexplained findings of the check;
- * `outside` marks a finding that is in no failing cell. `folded` counts the explained checks without a row.
- */
-export function exceptionRows(report) {
-	const items = runItems(report);
-	const byScope = new Map(items.toDecide.map((item) => [itemKey(item), item]));
-	const known = deltaScopes(report.delta);
-	const isOpen = (finding) => !findingIsExplained(report, finding);
-	const catalog = [...CHECKLESS, ...Object.keys(report.checks ?? {})];
-	const checks = [...new Set([...catalog, ...items.toDecide.flatMap((item) => item.findings.filter(isOpen).map(checkOf))])];
-	// Rule 3: also the explained findings of an item that is still to decide.
-	const rows = [], explained = new Set([...items.explained.flatMap((item) => item.findings), ...items.toDecide.flatMap((item) => item.findings.filter((finding) => !isOpen(finding)))].map(checkOf));
-	const byCheck = new Map(checks.map((check) => [check, []]));
-	for (const item of items.toDecide) for (const finding of item.findings) if (isOpen(finding)) byCheck.get(checkOf(finding)).push({ item, finding });
-	for (const [order, check] of checks.entries()) {
-		const cells = exceptionCells(report, check);
-		const counts = countCells(cells);
-		if (counts.explained) explained.add(check);
-		const failing = cells.filter((cell) => cell.group === 'failing');
-		const places = [];
-		const fresh = { new: 0, changed: 0, unknown: 0 };
-		for (const cell of failing) {
-			const statuses = [];
-			for (const artifact of new Set(cell.open.map((finding) => finding.artifact))) {
-				const key = scopeKey(cell.entry.id, cell.viewportId, artifact);
-				const status = known?.get(key) ?? null;
-				statuses.push(status);
-				places.push({ outside: false, status, findings: cell.open.filter((finding) => finding.artifact === artifact),
-					item: byScope.get(key) ?? { targetId: cell.entry.id, title: titleOf(cell.entry), viewportId: cell.viewportId, artifact, state: 'complete', findings: cell.open } });
-			}
-			const word = ['new', 'changed'].find((status) => statuses.includes(status)) ?? (statuses.includes(null) ? 'unknown' : null);
-			if (word) fresh[word] += 1;
-		}
-		// Rule 2: an unexplained finding of an item to decide that is in no failing cell, whatever the reason.
-		const loose = outsideCells(cells, byCheck.get(check));
-		for (const { item, finding } of loose) {
-			const last = places.at(-1);
-			if (last?.outside && last.item === item) last.findings.push(finding);
-			else places.push({ outside: true, status: null, findings: [finding], item });
-		}
-		if (!places.length) continue;
-		const row = { check, order, name: checkName(report, check), counts, cells, places, outside: countOutside(loose), ...fresh };
-		rows.push({ ...row, comparable: counts.failing > 0 && counts.matching > 0, sentence: sentence(row) });
-	}
-	const newness = (row) => (row.new ? 0 : row.changed ? 1 : 2);
-	// Shares compare as integers: failing / (failing + matching) of the one row against the other.
-	const total = (row) => row.counts.failing + row.counts.matching;
-	rows.sort((x, y) => Number(y.comparable) - Number(x.comparable)
-		|| (x.comparable ? x.counts.failing * total(y) - y.counts.failing * total(x) : 0)
-		|| newness(x) - newness(y) || y.counts.failing - x.counts.failing || x.order - y.order);
-	const shown = new Set(rows.map((row) => row.check));
-	return { rows, toDecide: items.toDecide.length, notMeasured: items.notMeasured.length, folded: [...explained].filter((check) => !shown.has(check)).length };
-}
-
 // The counts of a row, each with the verdict of its color (DESIGN.md "Color"). `matching` and `unmeasured` are included, so
 // a small share never reads as "all measured".
 const part = (status, value, words) => ({ status, value, text: `${value} ${words}` });
@@ -129,27 +65,6 @@ export function newnessNote(delta) {
 	if (!delta) return { state: 'none', text: null };
 	if (delta.state !== 'complete') return { state: 'incompatible', text: typeof delta.diagnostic === 'string' ? delta.diagnostic : 'the two reports do not compare.' };
 	return { state: 'complete', text: null };
-}
-
-const MAX_MESSAGES = 3;
-const STATE_TEXT = { failed: 'capture failed', missing: 'missing', incompatible: 'not comparable', complete: 'not measured as a cell of this check' };
-const STATUS_TEXT = { new: 'new', changed: 'changed', open: 'still open' };
-/** The words of a place: its findings, the state of its artifact (rule 2) or its change, and the findings of other checks (rule 6). */
-export function placeView(report, row, place) {
-	const { item, findings } = place;
-	const others = (item.findings ?? []).filter((finding) => checkOf(finding) !== row.check);
-	// The query and Finished run count every finding of the check, so the place names its explained ones too.
-	const settled = (item.findings ?? []).filter((finding) => checkOf(finding) === row.check && findingIsExplained(report, finding)).length;
-	const open = others.filter((finding) => !findingIsExplained(report, finding)).length;
-	const messages = [...new Set(findings.map((finding) => finding.message ?? finding.title).filter((text) => typeof text === 'string' && text.trim() !== '').map((text) => text.slice(0, 500)))];
-	const more = messages.length - MAX_MESSAGES;
-	return {
-		messages: messages.slice(0, MAX_MESSAGES),
-		more: more > 0 ? `${count(more, 'more message', 'more messages')} of this check that the row does not show.` : null,
-		findings: [settled ? `${findings.length} unexplained and ${count(settled, 'explained finding', 'explained findings')} of this check` : count(findings.length, 'finding', 'findings'), omittedText(findingsOmitted(report.entries.find((entry) => entry.id === item.targetId), item.viewportId, item.artifact))].filter(Boolean).join(', '),
-		note: place.outside ? `outside the measured cells: ${STATE_TEXT[item.state] ?? 'not measured'}` : place.status ? STATUS_TEXT[place.status] : report.delta?.state === 'complete' ? 'no known change' : null,
-		others: others.length ? `This item also holds findings of other checks: ${[open ? `${open} unexplained` : null, others.length - open ? `${others.length - open} explained` : null].filter(Boolean).join(', ')}. The decision is for the whole item. A record action that covers only a part of its unexplained findings says so.` : null,
-	};
 }
 
 const FACT_LABEL = { viewportId: 'Viewport', viewportWidth: 'Viewport width', kind: 'Kind', group: 'Group', pathPrefix: 'Path', availabilityB: 'Compared side answers', components: 'Component on the page', steps: 'Behavior step' };
