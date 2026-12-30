@@ -246,6 +246,7 @@ const explained = (page, pattern) => page.route(pattern, async (route) => {
 	await route.fulfill({ json: report });
 });
 try {
+	// A page that is too wide widens the client width of a phone too, so each scroll check also reads the screen width.
 	for (const width of [390, 1440]) {
 		const page = await browser.newPage({ viewport: { width, height: 800 } });
 		await page.addInitScript(() => {
@@ -261,7 +262,7 @@ try {
 		await page.waitForSelector('[data-tooltip]', { timeout: 5000 });
 		await page.click('[data-theme-toggle]');
 		assert.equal(await page.evaluate(() => document.documentElement.classList.contains('dark')), true, `theme toggles at ${width} px`);
-		const scroll = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+		const scroll = await page.evaluate(() => document.documentElement.scrollWidth - Math.min(document.documentElement.clientWidth, screen.width));
 		assert.ok(scroll <= 0, `no horizontal page scroll at ${width} px (R10.8), got ${scroll}`);
 		assert.deepEqual(await page.evaluate(() => window.__violations), [], `no CSP violation at ${width} px`);
 		assert.deepEqual(errors, [], `no page error at ${width} px`);
@@ -335,7 +336,7 @@ try {
 		assert.equal(await page.locator('main img:not([data-thumb] img)').count(), 0, 'a title is text, never markup');
 		assert.equal(await page.locator('[data-thumb] img').first().evaluate((img) => getComputedStyle(img).objectPosition), '50% 20%', 'a thumbnail sits at its focus under the CSP (R10.25)');
 		assert.match(await page.locator('[data-trend]').textContent(), /last 8 comparable runs/);
-		const scroll = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+		const scroll = await page.evaluate(() => document.documentElement.scrollWidth - Math.min(document.documentElement.clientWidth, screen.width));
 		assert.ok(scroll <= 0, `no horizontal page scroll on Runs at ${width} px (R10.22), got ${scroll}`);
 		assert.deepEqual(await page.evaluate(() => window.__violations), [], `no CSP violation on Runs at ${width} px`);
 		await page.close();
@@ -348,7 +349,7 @@ try {
 		assert.match(await page.locator('[data-progress-estimate]').textContent(), /^about 1 min 35 s left, done around /);
 		assert.equal(await page.locator('[data-report-wait]').textContent(), 'Results arrive when the comparison ends.');
 		assert.equal(await page.locator('[data-path] a').getAttribute('href'), '#run/run13', 'the header path links the run (R10.22)');
-		const scroll = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+		const scroll = await page.evaluate(() => document.documentElement.scrollWidth - Math.min(document.documentElement.clientWidth, screen.width));
 		assert.ok(scroll <= 0, `no horizontal page scroll on Run review at ${width} px, got ${scroll}`);
 		await page.close();
 	}
@@ -390,7 +391,7 @@ try {
 		}
 		assert.match(await page.locator('[data-blink-side]').textContent(), /^Showing [AB] · /);
 		assert.equal(await page.evaluate(() => window.location.hash), '#r-rep12/evidence/home/desktop/screenshot?mode=blink', 'the hash holds the mode (R10.26)');
-		const scroll = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+		const scroll = await page.evaluate(() => document.documentElement.scrollWidth - Math.min(document.documentElement.clientWidth, screen.width));
 		assert.ok(scroll <= 0, `no horizontal page scroll on Evidence at ${width} px, got ${scroll}`);
 		assert.deepEqual(await page.evaluate(() => window.__violations), [], `no CSP violation on Evidence at ${width} px`);
 		await page.close();
@@ -415,7 +416,7 @@ try {
 			await page.locator(`[data-tab=${kind}]`).click();
 			await page.waitForSelector(`[data-detail=${kind}] ${part}`);
 			assert.match(await page.locator(`[data-detail=${kind}] ${part}`).textContent(), text, `${kind} evidence shows its comparison (R10.30)`);
-			const scroll = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+			const scroll = await page.evaluate(() => document.documentElement.scrollWidth - Math.min(document.documentElement.clientWidth, screen.width));
 			assert.ok(scroll <= 0, `no horizontal page scroll on ${kind} evidence at ${width} px, got ${scroll}`);
 			if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/detail-${kind}-${width}.png`, fullPage: true });
 		}
@@ -423,7 +424,7 @@ try {
 		await page.locator('[data-tab=layout]').click();
 		await page.locator('[data-design-view=overlay]').click();
 		await page.waitForSelector('[data-side=overlay] img >> nth=1');
-		const over = await page.evaluate(() => { const [a, b] = [...document.querySelectorAll('[data-side=overlay] img')]; return { opacity: getComputedStyle(b).opacity, left: a.getBoundingClientRect().left - b.getBoundingClientRect().left, width: a.getBoundingClientRect().width - b.getBoundingClientRect().width, page: document.documentElement.scrollWidth - document.documentElement.clientWidth }; });
+		const over = await page.evaluate(() => { const [a, b] = [...document.querySelectorAll('[data-side=overlay] img')]; return { opacity: getComputedStyle(b).opacity, left: a.getBoundingClientRect().left - b.getBoundingClientRect().left, width: a.getBoundingClientRect().width - b.getBoundingClientRect().width, page: document.documentElement.scrollWidth - Math.min(document.documentElement.clientWidth, screen.width) }; });
 		assert.deepEqual([over.opacity, over.left, over.width], ['0.5', 0, 0], 'B lies over A at half strength (R10.35)');
 		assert.ok(over.page <= 0, `no horizontal page scroll on the overlay at ${width} px, got ${over.page}`);
 		if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/detail-overlay-${width}.png`, fullPage: true });
@@ -474,7 +475,7 @@ try {
 		});
 		assert.ok(area.width >= 44 && area.height >= 44, `the mark of the shown report has a 44 px touch area, got ${JSON.stringify(area)}`);
 		await touch.close();
-		const scroll = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+		const scroll = await page.evaluate(() => document.documentElement.scrollWidth - Math.min(document.documentElement.clientWidth, screen.width));
 		assert.ok(scroll <= 0, `no horizontal page scroll on Review with its facts at ${width} px, got ${scroll}`);
 		assert.deepEqual(await page.evaluate(() => window.__violations), [], `no CSP violation on Review with its facts at ${width} px`);
 		if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/review-${width}.png`, fullPage: true });
@@ -486,7 +487,7 @@ try {
 		await page.locator('[data-tab=a11y]').click();
 		await page.waitForSelector('[data-contrast-list=below] [data-ratio-scale]');
 		assert.match(await page.locator('[data-contrast-sentence]').textContent(), /^1 text below the limit, 1 undecided or without a ratio/);
-		const wide = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+		const wide = await page.evaluate(() => document.documentElement.scrollWidth - Math.min(document.documentElement.clientWidth, screen.width));
 		assert.ok(wide <= 0, `no horizontal page scroll on the Accessibility tab at ${width} px, got ${wide}`);
 		if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/evidence-a11y-${width}.png`, fullPage: true });
 		await page.locator('[data-tab=screenshot]').click();
@@ -518,7 +519,7 @@ try {
 		for (let back = 0; back < 3; back += 1) await page.goBack();
 		assert.equal(await inFocus(), 'screenshot', 'Back passes each change once');
 		assert.match(page.url(), /desktop\/screenshot$/);
-		const over = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+		const over = await page.evaluate(() => document.documentElement.scrollWidth - Math.min(document.documentElement.clientWidth, screen.width));
 		assert.ok(over <= 0, `no horizontal page scroll on Evidence at ${width} px, got ${over}`);
 		assert.deepEqual(await page.evaluate(() => window.__violations), [], `no CSP violation on Evidence at ${width} px`);
 		if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/evidence-${width}.png`, fullPage: true });
@@ -558,7 +559,7 @@ try {
 		await page.keyboard.press('3');
 		await page.waitForSelector('[data-summary]');
 		assert.match(await page.locator('[data-summary] [data-agent-text]').textContent(), /FIX: /, 'the text for the agent shows when no change is open (R10.93)');
-		const scroll = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+		const scroll = await page.evaluate(() => document.documentElement.scrollWidth - Math.min(document.documentElement.clientWidth, screen.width));
 		assert.ok(scroll <= 0, `no horizontal page scroll on Review at ${width} px, got ${scroll}`);
 		await page.locator('[data-key-help-open]').first().click();
 		await page.waitForSelector('[data-key-help]');
@@ -589,16 +590,21 @@ try {
 		for (const summary of await page.locator('[data-run-details] summary').all()) await summary.click();
 		assert.ok((await page.locator('[data-run-settings] [data-settle]').first().textContent()).startsWith('Wait500 ms'), 'the settle recipe shows in words (R5.4)');
 		assert.ok(await page.locator('[data-capture-note=warnings] li').first().isVisible(), 'Run details name the cells with a capture warning');
-		const scroll = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+		const scroll = await page.evaluate(() => document.documentElement.scrollWidth - Math.min(document.documentElement.clientWidth, screen.width));
 		assert.ok(scroll <= 0, `no horizontal page scroll on an ended Run review at ${width} px, got ${scroll}`);
 		// Another report of the run, with nothing to decide: the page says so.
 		const before = JSON.parse(ENDED['index.json']);
-		const empty = { ...JSON.parse(ENDED['reports/rep14/report.json']), entries: [], findings: [] };
+		const empty = { ...JSON.parse(ENDED['reports/rep14/report.json']), findings: [] };
+		await page.locator('[data-change]').first().click();
 		await page.route('**/ended/index.json', (route) => route.fulfill({ json: { ...before, reports: [{ ...before.reports[0], id: 'rep15', path: 'reports/rep15/report.json', createdAt: '2026-12-19T10:06:00.000Z' }, ...before.reports] } }));
 		await page.route('**/ended/reports/rep15/report.json', (route) => route.fulfill({ json: empty }));
 		await page.evaluate(() => window.__refresh());
 		await page.waitForSelector('[data-report-changed]', { timeout: 5000 });
 		assert.match(await page.locator('[data-none]').textContent(), /^No change to decide/);
+		// The notice names the lost place, with its long title, and wraps (R10.8).
+		assert.match(await page.locator('[data-review-notice]').textContent(), /^The place that was open has no finding to decide now: example/);
+		const wide = await page.evaluate(() => document.documentElement.scrollWidth - Math.min(document.documentElement.clientWidth, screen.width));
+		assert.ok(wide <= 0, `no horizontal page scroll with the notice of a lost place at ${width} px, got ${wide}`);
 		// The link to the decisions on the earlier report has the look and the touch area of the other link of this page (R10.28).
 		const earlier = page.locator('[data-earlier-decisions] a');
 		assert.equal(await earlier.getAttribute('href'), '#r-rep14', 'the notice links the report with the decisions');
@@ -621,7 +627,7 @@ try {
 			await page.waitForSelector('[data-slower-rest]');
 			assert.equal(await page.locator('[data-folded] a').getAttribute('href'), '#tests', 'the folded line links Tests (R10.43)');
 		}
-		const scroll = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+		const scroll = await page.evaluate(() => document.documentElement.scrollWidth - Math.min(document.documentElement.clientWidth, screen.width));
 		assert.ok(scroll <= 0, `no horizontal page scroll on "About this run" (${store}) at ${width} px, got ${scroll}`);
 		if (width < 1000) assert.deepEqual(await missedIn(page, '[data-review] a, [data-review] button, [data-review] summary'), [], `every control of Review (${store}) has a 44 px touch area at ${width} px`);
 		assert.deepEqual(await page.evaluate(() => window.__violations), [], `no CSP violation on "About this run" at ${width} px`);
@@ -642,7 +648,7 @@ try {
 		assert.equal(await page.locator('[data-row=home] [data-cell=screenshot] a').getAttribute('href'), `#r-${ATLAS_IDS[1]}/evidence/home/desktop/screenshot`);
 		await page.click('[data-filter=differences]');
 		assert.equal(await page.evaluate(() => window.location.hash), '#tests?filter=differences', 'the filter stays in the hash (R10.63)');
-		const scroll = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+		const scroll = await page.evaluate(() => document.documentElement.scrollWidth - Math.min(document.documentElement.clientWidth, screen.width));
 		assert.ok(scroll <= 0, `no horizontal page scroll on Tests at ${width} px, got ${scroll}`);
 		assert.deepEqual(await page.evaluate(() => window.__violations), [], `no CSP violation on Tests at ${width} px`);
 		if (width === 390) {
@@ -671,7 +677,7 @@ try {
 		assert.match(await page.locator('[data-target=card] [data-chart-sentence]').textContent(), /The steps are not in the report\./, 'the time chart names no step (R10.62)');
 		assert.equal(await page.locator('[data-unread]').count(), 1, 'Component names the newer report that it could not read (R10.60)');
 		const checkPage = async (name) => {
-			const scroll = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+			const scroll = await page.evaluate(() => document.documentElement.scrollWidth - Math.min(document.documentElement.clientWidth, screen.width));
 			assert.ok(scroll <= 0, `no horizontal page scroll on Component ${name} at ${width} px, got ${scroll}`);
 			if (width === 390) {
 				const missed = await page.evaluate(() => [...document.querySelectorAll('nav a, button, main a, header a')].filter((el) => {
@@ -724,7 +730,7 @@ try {
 		assert.equal(await page.locator('[data-unread]').count(), 1, 'Page names the newer report that it could not read (R10.60)');
 		for (const name of ['structure', 'tests', 'history']) {
 			await page.click(`[data-tab=${name}]`);
-			const scroll = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+			const scroll = await page.evaluate(() => document.documentElement.scrollWidth - Math.min(document.documentElement.clientWidth, screen.width));
 			assert.ok(scroll <= 0, `no horizontal page scroll on Page ${name} at ${width} px, got ${scroll}`);
 			if (width === 390) {
 				const missed = await page.evaluate(() => [...document.querySelectorAll('nav a, button, main a, header a')].filter((el) => {
@@ -754,7 +760,7 @@ try {
 		// A long side id in swap layout wraps and leaves no sideways scroll.
 		await page.goto(`${url}live/#live/home/${sides[2].name}/local/desktop?layout=swap`);
 		await page.waitForSelector('[data-live-showing]');
-		const wide = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+		const wide = await page.evaluate(() => document.documentElement.scrollWidth - Math.min(document.documentElement.clientWidth, screen.width));
 		assert.ok(wide <= 0, `a 150-character side id gives no horizontal page scroll on Live at ${width} px, got ${wide}`);
 		// Side by side at fit, a long side id wraps in its caption: both panes fit, the stage does not scroll (R10.17 item 3).
 		await page.goto(`${url}live/#live/home/${sides[2].name}/local/desktop?layout=side-by-side`);
@@ -769,7 +775,7 @@ try {
 		for (const layout of ['swap', 'side-by-side']) {
 			await page.goto(`${url}live/#live/home/local/production/desktop?layout=${layout}&zoom=100`);
 			await page.waitForSelector('[data-live-scale]');
-			const over = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+			const over = await page.evaluate(() => document.documentElement.scrollWidth - Math.min(document.documentElement.clientWidth, screen.width));
 			assert.ok(over <= 0, `zoom 100 % ${layout} gives no horizontal page scroll on Live at ${width} px, got ${over}`);
 			// Side by side, no point of box A lies under pane B (both scroll in the stage).
 			const covered = await page.evaluate(() => {
@@ -823,7 +829,7 @@ try {
 		});
 		await page.waitForTimeout(200);
 		assert.deepEqual(await page.locator('.tk-live-box').first().evaluate((box) => [box.scrollLeft, box.scrollTop]), [0, 0], `the frame stays in its box at ${width} px`);
-		const scroll = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+		const scroll = await page.evaluate(() => document.documentElement.scrollWidth - Math.min(document.documentElement.clientWidth, screen.width));
 		assert.ok(scroll <= 0, `no horizontal page scroll on Live at ${width} px, got ${scroll}`);
 		if (width === 390) {
 			// A control of a hidden panel has no box and is not a target.
@@ -876,7 +882,7 @@ try {
 			document.addEventListener('securitypolicyviolation', (e) => window.__violations.push(`${e.violatedDirective} ${e.blockedURI}`));
 		});
 		const checkLayer = async (name) => {
-			const scroll = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+			const scroll = await page.evaluate(() => document.documentElement.scrollWidth - Math.min(document.documentElement.clientWidth, screen.width));
 			assert.ok(scroll <= 0, `no horizontal page scroll on ${name} at ${width} px, got ${scroll}`);
 			if (width !== 390) return;
 			const missed = await page.evaluate(() => [...document.querySelectorAll('nav a, button, main a, header a')].filter((el) => {
