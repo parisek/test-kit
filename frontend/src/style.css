@@ -46,7 +46,7 @@
 .tk-main p.tk-muted, .tk-main p.tk-trend { max-width: 75ch; }
 /* DESIGN.md "Link": the text color with an underline on hover. */
 .tk-path a:hover, .tk-atlas tbody th a:hover, .tk-target-line > a:hover, .tk-plain-list a:hover, .tk-check-rows a:hover, .tk-measures a:hover { text-decoration: underline; }
-[data-report-wait] a, [data-state=no-progress] a { text-decoration: underline; }
+[data-report-wait] a, [data-earlier-decisions] a, [data-state=no-progress] a { text-decoration: underline; }
 .tk-main:focus { outline: none; }
 .tk-footer { padding: 0 16px 24px; font-size: 0.8125rem; color: var(--ui-muted); }
 /* Finished run (R10.43) and the decision card (DESIGN.md, Decisions): flat, a 1px border, no shadow. */
@@ -175,10 +175,10 @@ a.tk-row:hover { background: var(--ui-toolbar); }
 
 /* R10.28, PRODUCT.md: every control has a 2.75rem touch area on a coarse pointer. */
 /* As in 1.x: the visible size stays, a transparent ::after gives the hit area. */
-.tk-nav a, .tk-icon-button, .tk-filter, .tk-chip, .tk-tab, .tk-toggle, .tk-list a, [data-report-wait] a, [data-state=no-progress] a { position: relative; }
+.tk-nav a, .tk-icon-button, .tk-filter, .tk-chip, .tk-tab, .tk-toggle, .tk-list a, [data-report-wait] a, [data-earlier-decisions] a, [data-state=no-progress] a { position: relative; }
 @media (pointer: coarse) {
 	.tk-slider input[type=range] { height: 2.75rem; }
-	.tk-nav a::after, .tk-icon-button::after, .tk-filter::after, .tk-chip::after, .tk-path a::after, .tk-tab::after, .tk-toggle::after, .tk-list a::after, [data-report-wait] a::after, [data-state=no-progress] a::after, [data-folded] a::after, [data-folded-other] a::after { content: ""; position: absolute; left: 50%; top: 50%; width: max(100%, 2.75rem); height: max(100%, 2.75rem); transform: translate(-50%, -50%); }
+	.tk-nav a::after, .tk-icon-button::after, .tk-filter::after, .tk-chip::after, .tk-path a::after, .tk-tab::after, .tk-toggle::after, .tk-list a::after, [data-report-wait] a::after, [data-earlier-decisions] a::after, [data-state=no-progress] a::after, [data-folded] a::after, [data-folded-other] a::after { content: ""; position: absolute; left: 50%; top: 50%; width: max(100%, 2.75rem); height: max(100%, 2.75rem); transform: translate(-50%, -50%); }
 	/* The bottom border of a tab sits outside its padding box: the hit area moves down by half of it to stay centered. */
 	.tk-tab::after { top: calc(50% + 1.5px); }
 }
