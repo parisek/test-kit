@@ -2,7 +2,7 @@
 // Where a check of the shown result fails and what is different there (R10.33; DESIGN.md "Where it happens grid", "What
 // is different table"). The parent keys it by result. Report and sidecar data is untrusted: only text nodes, and links
 // built by buildRoute.
-import { computed, nextTick, ref } from 'vue';
+import { computed, nextTick, ref, watch } from 'vue';
 import CountParts from './CountParts.vue';
 import DifferentFacts from './DifferentFacts.vue';
 import PartList from './layers/PartList.vue';
@@ -11,14 +11,17 @@ import { countParts } from '../state/exceptions-model.js';
 import { useSteps } from './use-steps.js';
 
 const PART = 50;
-const props = defineProps({ report: { type: Object, required: true }, item: { type: Object, required: true }, toDecide: { type: Array, required: true }, source: { type: String, default: null }, reportId: { type: String, default: null }, adjacent: { type: Boolean, default: false } });
+const props = defineProps({ report: { type: Object, required: true }, item: { type: Object, required: true }, toDecide: { type: Array, required: true }, source: { type: String, default: null }, reportId: { type: String, default: null }, adjacent: { type: Boolean, default: false },
+	// The check of the open change: the section starts with it.
+	check: { type: String, default: null } });
 // A click on a cell: the Evidence screen then puts its result in focus, also when the link cannot name it.
 defineEmits(['follow']);
 const checks = computed(() => openChecks(props.report, props.item));
-const picked = ref(null);
+const picked = ref(props.check);
 const current = computed(() => checks.value.find((row) => row.check === picked.value) ?? checks.value[0]);
 const limit = ref(PART);
 const pick = (check) => { picked.value = check; limit.value = PART; };
+watch(() => props.check, pick);
 const box = ref(null);
 // The last part takes the button away: the focus then moves to the table, not to the page.
 async function more(event) {

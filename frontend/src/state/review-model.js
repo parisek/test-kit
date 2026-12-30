@@ -1,9 +1,10 @@
 // Pure model of the review screen (R10.90 to R10.94, R4.4): the changes with the parts that a person split off, their words,
 // and the place that a link opens. The changes come from src/report/changes.js, as in `query --changes` (R11.6). Report data
 // is untrusted: the view shows every value as text, and links come from buildRoute.
-import { findingIsExplained } from '../../../src/report/classify.js';
+import { artifactIndex, findingIsExplained } from '../../../src/report/classify.js';
 import { buildRoute, ARTIFACTS } from './route.js';
-import { linkedFinding, resolveItem, targetOf } from './evidence-model.js';
+import { evidenceTabs, linkedFinding, reportSizes, resolveItem, targetOf, viewportRow } from './evidence-model.js';
+import { cropOf, regionsOf } from './compare-model.js';
 import { checkName, itemKey } from './exceptions-model.js';
 import { typeLabel } from './decide-model.js';
 import { titleOf } from './title.js';
@@ -114,6 +115,32 @@ export function changeText(report, change) {
 /** The cells of a change by part, in report order: one place for each evidence type of each target and viewport. */
 export const placesOf = (change) => change.parts.flatMap((part) => part.cells.map((cell) => ({ ...cell, artifact: part.artifact, finding: part.findings.find((finding) => holds(finding, cell)) })));
 export const placeKey = (place) => itemKey(place);
+
+/** Whether a place has a changed area that the page can cut out of the images (R10.32). */
+export function hasArea(report, place) {
+	if (place.artifact !== 'screenshot') return false;
+	const diff = artifactIndex(targetOf(report, place.targetId), place.viewportId, 'screenshot')?.diff;
+	const sizes = reportSizes(diff?.size);
+	return regionsOf(diff).some((region) => cropOf(sizes, region));
+}
+/** The place that a change opens with (R10.90 item 2): the first one with a changed area, else a screenshot, else the first. */
+export const firstPlace = (report, places) => places.find((place) => hasArea(report, place)) ?? places.find((place) => place.artifact === 'screenshot') ?? places[0];
+
+/**
+ * The viewport row of the item of a place (R10.30): each viewport of the report with its class, and the link of its evidence.
+ * A viewport where the same change has a finding opens that change.
+ */
+export function placeViewports(report, items, change, place, { reportId = null, adjacent = false } = {}) {
+	const target = targetOf(report, place.targetId);
+	const own = placesOf(change).filter((each) => each.targetId === place.targetId);
+	return viewportRow(report, target).map((row) => {
+		if (!row.present) return { ...row, href: null };
+		const at = own.filter((each) => each.viewportId === row.id);
+		const same = at.find((each) => each.artifact === place.artifact) ?? at[0];
+		const artifact = evidenceTabs(report, target, row.id).some((tab) => tab.id === place.artifact) ? place.artifact : null;
+		return { ...row, href: (same && placeHref(report, items, same, { reportId, adjacent })) ?? buildRoute({ screen: 'evidence', reportId, targetId: target.id, viewportId: row.id, artifact }, { adjacent }) };
+	});
+}
 
 // The scopes of the report in the order of the report (`toDecide` of runItems) that hold a finding to decide.
 const open = (report, item) => item.findings.find((finding) => !findingIsExplained(report, finding)) ?? null;

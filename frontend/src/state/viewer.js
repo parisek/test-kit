@@ -95,7 +95,7 @@ export function createViewer({ storage, hash = '', result = null, adjacent = fal
 		} else if (action === 'live-usable') {
 			state.liveUsable = state.route.screen === 'live';
 		} else if (action === 'review') {
-			const { report, act, change, decision, split, keep = [] } = value;
+			const { report, act, change, decision, split, keep = [], of } = value;
 			// `ids`: the report ids that hold this content. `runs`: the runs whose Run review showed it.
 			const now = state.reviews.get(report) ?? { decisions: {}, splits: [], copied: false, ids: [shownId()].filter((id) => id !== null), runs: state.route.screen === 'run' ? [state.route.runId] : [] };
 			delete state.reviewsLost[shownId()];
@@ -106,7 +106,7 @@ export function createViewer({ storage, hash = '', result = null, adjacent = fal
 			else if (act === 'split') state.reviews.set(report, { ...now, splits: [...now.splits, split], decisions: without([split.key]), copied: false });
 			else if (act === 'join') {
 				state.reviews.set(report, { ...now, splits: withoutSplit(now.splits, split), decisions: Object.fromEntries(Object.entries(now.decisions).filter(([key]) => keep.includes(key))), copied: false });
-			} else if (act === 'copied') state.reviews.set(report, { ...now, copied: true });
+			} else if (act === 'copied' && now.decisions === of.decisions && now.splits === of.splits) state.reviews.set(report, { ...now, copied: true });
 		} else if (action === 'hash') {
 			// The address and the result of its history entry change together, so no screen sees the one without the other.
 			const { hash: to, result: key = null } = typeof value === 'string' ? { hash: value } : value;

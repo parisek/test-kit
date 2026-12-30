@@ -6,7 +6,7 @@ import { runStrip, stripSentence } from '../../../src/report/component.js';
 import { countCells, exceptionCells } from '../../../src/report/exceptions.js';
 import { STATE_WORDS, evidenceTabs, linkedFinding, targetOf } from './evidence-model.js';
 import { standingNotes } from './card-model.js';
-import { countFindings, evidenceHref, placeText, typeLabel } from './decide-model.js';
+import { checkHref, countFindings, evidenceHref, placeText, typeLabel } from './decide-model.js';
 import { changeText, checkName, checkOf, freshCells, itemKey, outsideOf, outsideRows, sentence } from './exceptions-model.js';
 import { titleOf } from './title.js';
 
@@ -146,12 +146,12 @@ export function whereView(report, check, { targetId, reportId, toDecide = [], ad
 		failing: [...own.values()].filter((cell) => cell.group === 'failing').length,
 		cells: columns.map((viewportId) => {
 			const cell = own.get(viewportId);
-			return cell ? { ...cellWord(report, cell), key: itemKey({ targetId: entry.id, viewportId, artifact: cell.artifact }), href: evidenceHref({ targetId: entry.id, viewportId, artifact: cell.artifact, findings: cell.own }, reportId, { report, adjacent }) } : null;
+			return cell ? { ...cellWord(report, cell), key: itemKey({ targetId: entry.id, viewportId, artifact: cell.artifact }), href: checkHref({ targetId: entry.id, viewportId, artifact: cell.artifact, findings: [...cell.open, ...cell.own] }, reportId, { report, adjacent }) } : null;
 		}),
 	}));
 	const first = (row) => Number(row.current && row.failing > 0);
 	rows.sort((x, y) => first(y) - first(x) || y.failing - x.failing || Number(y.current) - Number(x.current));
 	const loose = outsideRows(report, toDecide, check, cells).map(({ item, finding, state, message }) => ({ title: item.title, place: placeText(item), state, message,
-		href: evidenceHref({ ...item, findings: [finding] }, reportId, { report, adjacent }) }));
+		href: checkHref({ ...item, findings: [finding] }, reportId, { report, adjacent }) }));
 	return { check, cells, counts, loose, change: changeText(report.delta, { counts, ...freshCells(report.delta, cells) }), outside: outsideOf(report, toDecide, check, cells), columns, rows, comparable: counts.failing > 0 && counts.matching > 0, sentence: sentence({ counts }) };
 }

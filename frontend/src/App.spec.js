@@ -630,6 +630,76 @@ describe('Review screen (R10.90 to R10.95)', () => {
 		wrapper.unmount();
 		expect(leaves()).toBe(true);
 	});
+	it('does not count a decision made while the browser copies as copied (R10.93)', async () => {
+		let copied = null;
+		clipboard(() => new Promise((done) => { copied = done; }));
+		serve(files());
+		const wrapper = await open('#r-rep2');
+		await press('2', document.body);
+		await wrapper.find('[data-copy-agent]').trigger('click');
+		await press('3');
+		copied();
+		await flushPromises();
+		expect(badges(wrapper)).toEqual(['Fix', 'Not sure']);
+		expect(wrapper.find('[data-copy-status]').text()).toMatch(/^The decisions are only in this page/);
+		expect(window.dispatchEvent(new Event('beforeunload', { cancelable: true }))).toBe(false);
+		wrapper.unmount();
+	});
+	// The same report on three viewports: the change is on desktop and mobile, tablet matches, and the item has no wide cell.
+	const viewports = () => {
+		const report = structuredClone(V4);
+		const [entry] = report.entries;
+		const [desktop] = entry.viewports;
+		entry.viewports = [desktop, { ...structuredClone(desktop), id: 'tablet' }, { ...structuredClone(desktop), id: 'mobile' }];
+		for (const id of ['tablet', 'mobile']) entry.viewports.find((row) => row.id === id).artifacts = { screenshot: structuredClone(desktop.artifacts.screenshot) };
+		report.meta.viewports = ['desktop', 'tablet', 'mobile', 'wide'].map((id) => ({ id, width: 1000, height: 800 }));
+		report.findings.push({ ...report.findings[0], id: 'home-mobile', viewportId: 'mobile' });
+		return report;
+	};
+	it('shows each viewport of the item with its class and its evidence (R10.30, R10.90)', async () => {
+		serve(files(viewports()));
+		const wrapper = await open('#r-rep2');
+		const row = () => wrapper.findAll('[data-viewports] [data-viewport]').map((each) => [each.text(), each.attributes('href') ?? null, each.attributes('aria-current') ?? null]);
+		expect(row()).toEqual([
+			['desktop · unexplained', '#r-rep2/evidence/home/desktop/screenshot/home-desktop', 'true'],
+			['tablet · match', '#r-rep2/evidence/home/tablet/screenshot', null],
+			['mobile · unexplained', '#r-rep2/evidence/home/mobile/screenshot/home-mobile', null],
+			['wide · missing', null, null],
+		]);
+		wrapper.unmount();
+	});
+	it('opens a change at its first place with a changed area, and a link keeps its own place (R10.90)', async () => {
+		const report = viewports();
+		Object.assign(report.entries[0].viewports[2].artifacts.screenshot.diff, { size: { a: { width: 400, height: 400 }, b: { width: 400, height: 400 } }, regions: [{ x: 10, y: 10, width: 40, height: 40 }] });
+		serve(files(report));
+		const at = (page) => page.find('[data-viewports] [aria-current=true]').attributes('data-viewport');
+		const wrapper = await open('#r-rep2');
+		expect(at(wrapper)).toBe('mobile');
+		await rows(wrapper)[0].trigger('click');
+		await flushPromises();
+		expect(window.location.hash).toBe('#r-rep2/evidence/home/mobile/screenshot/home-mobile');
+		wrapper.unmount();
+		const linked = await open('#r-rep2/evidence/home/desktop/screenshot/home-desktop');
+		expect(at(linked)).toBe('desktop');
+		linked.unmount();
+	});
+	it('starts "Where it fails" with the check of the open change, also for two checks of one cell (R10.44, R10.94)', async () => {
+		const report = structuredClone(V4);
+		report.findings.push({ ...report.findings[0], artifact: 'content', id: 'text-1', checkId: 'text-difference', message: 'The text differs.' });
+		serve(files(report));
+		const wrapper = await open('#r-rep2');
+		const where = async (id) => {
+			window.location.hash = `#r-rep2/evidence/home/desktop/content/${id}`;
+			window.dispatchEvent(new HashChangeEvent('hashchange'));
+			await flushPromises();
+			if (!wrapper.find('[data-where]').exists()) await wrapper.findAll('button').find((button) => button.text().startsWith('The checks of this place')).trigger('click');
+			await flushPromises();
+			return [wrapper.find('[data-where-check][aria-pressed=true]').attributes('data-where-check'), wrapper.find('[data-where-cell=unexplained]').attributes('href')];
+		};
+		expect(await where('text-1')).toEqual(['text-difference', '#r-rep2/evidence/home/desktop/content/text-1']);
+		expect(await where('content-home-desktop-heading-outline-0')).toEqual(['heading-outline', '#r-rep2/evidence/home/desktop/content/content-home-desktop-heading-outline-0']);
+		wrapper.unmount();
+	});
 	it('shows the text when the browser refuses the copy, and says so', async () => {
 		clipboard(async () => { throw new Error('denied'); });
 		serve(files());
@@ -864,7 +934,7 @@ describe('Review screen (R10.90 to R10.95)', () => {
 		for (const hash of ['#r-rep2', '#r-rep2/exceptions', `#r-${id(30)}/exceptions`]) {
 			serve(served);
 			const wrapper = await open(hash);
-			await wrapper.find('[data-more] button').trigger('click');
+			await wrapper.findAll('button').find((button) => button.text().startsWith('The checks of this place')).trigger('click');
 			await vi.waitFor(() => expect(wrapper.find('[data-cell-history] [data-strip]').exists(), hash).toBe(true));
 			expect(wrapper.find('[data-history-loading]').exists(), hash).toBe(false);
 			wrapper.unmount();
@@ -1263,6 +1333,7 @@ describe('running run (R10.24, R10.27)', () => {
 		served['reports/rep9/report.json'] = JSON.parse(JSON.stringify(V4).replaceAll(`"${V4.pair.bRunId}"`, '"run9"'));
 		await timers.mock.calls.find(([, ms]) => ms === 30000)[0]();
 		await vi.waitFor(() => expect(wrapper.find('[data-screen=run] [data-change]').exists()).toBe(true));
+		expect(wrapper.find('[data-place-link]').attributes('href'), 'a place in Run review has its own link (R10.94)').toBe('#r-rep9/evidence/home/desktop/screenshot/home-desktop');
 		timers.mockRestore();
 		wrapper.unmount();
 	});
@@ -1855,7 +1926,7 @@ describe('Evidence (R10.30, R10.31, R10.94)', () => {
 	it('shows the last runs, the checks and where the check fails below the evidence of a change (R10.33, R10.66, R10.90)', async () => {
 		serve(store(2, () => {}, false));
 		const wrapper = await open(`#r-${RUN(1)}/evidence/home/desktop/screenshot`);
-		await wrapper.find('[data-more] button').trigger('click');
+		await wrapper.findAll('button').find((button) => button.text().startsWith('The checks of this place')).trigger('click');
 		await vi.waitFor(() => expect(wrapper.findAll('[data-cell-history] [data-mark]').map((mark) => mark.attributes('data-current'))).toEqual(['true', undefined]));
 		expect(wrapper.find('[data-strip-note]').text()).toBe('This report is mark 1 of 2.');
 		expect(wrapper.find('[data-where-row=home]').attributes('aria-current')).toBe('true');

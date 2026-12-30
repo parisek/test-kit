@@ -132,6 +132,15 @@ export function evidenceHref(item, reportId, { report = null, adjacent = false }
 }
 
 /**
+ * The Evidence link of a check in a cell. It names a finding of the check also when the type has a value in the hash: one
+ * cell can hold findings of more than one check, and each is another change (R10.44, R10.94).
+ */
+export function checkHref(item, reportId, { report, adjacent = false }) {
+	const finding = namedFinding(item, report);
+	return (finding && buildRoute({ ...evidenceRoute(item, reportId), findingId: finding.id }, { adjacent })) ?? evidenceHref(item, reportId, { report, adjacent });
+}
+
+/**
  * The link that keeps a result without a tab in focus on the shown viewport, with an image mode or without: it names a
  * finding of the result (R10.14, R10.26). Null when no link can name the result.
  */
