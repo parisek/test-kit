@@ -48,6 +48,7 @@ const count = (n) => `${n} ${n === 1 ? 'finding' : 'findings'}`;
 		</template>
 		<p data-where-sentence><strong>{{ current.name }}</strong><template v-if="current.name !== current.check">{{ ' ' }}<span class="tk-record tk-muted">{{ current.check }}</span></template>. {{ view.sentence }}.</p>
 		<p class="tk-muted" data-where-counts><CountParts :parts="countParts(view)" /></p>
+		<p v-if="view.change" class="tk-muted" data-where-change>Against the previous run: {{ view.change }}. New and changed describe the result of the cell. The report does not say which check did it.</p>
 		<template v-if="view.rows.length">
 			<div ref="box" class="tk-table-box" tabindex="0" role="region" aria-label="Cells of the check, by viewport">
 				<table class="tk-atlas" data-where-grid>
@@ -67,6 +68,17 @@ const count = (n) => `${n} ${n === 1 ? 'finding' : 'findings'}`;
 			<Button variant="outline" size="sm" v-if="view.rows.length > limit" type="button" data-where-more @click="more">Show {{ Math.min(PART, view.rows.length - limit) }} more</Button>
 		</template>
 		<p v-else class="tk-muted" data-where-none>The report has no measured cell of this check.</p>
+		<template v-if="view.loose.length">
+			<h3>Outside the measured cells</h3>
+			<PartList :key="view.check" :items="view.loose" data-where-outside>
+				<template #default="{ item: at }">
+					<span>{{ at.title }} · <span class="tk-record">{{ at.place }}</span></span>
+					<span class="tk-muted">{{ at.state }}</span>
+					<span v-if="at.message">{{ at.message }}</span>
+					<a v-if="at.href" :href="at.href" class="tk-text-link">Open evidence</a>
+				</template>
+			</PartList>
+		</template>
 		<h3>What is different where it fails</h3>
 		<DifferentFacts :facts="facts" :steps="steps"><p class="tk-muted" data-nothing-to-compare>Not in this report: the check needs a cell that fails and a cell that matches.</p></DifferentFacts>
 	</section>

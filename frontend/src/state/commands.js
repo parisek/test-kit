@@ -8,6 +8,8 @@ import { designSides } from './evidence-model.js';
 // R10.41: 1 to 160 ASCII characters, the first a letter, a digit, `_` or `@`, so a value never reads as a flag.
 const PLAIN_ID = /^[A-Za-z0-9_@][A-Za-z0-9._@-]{0,159}$/;
 export const plainId = (value) => (typeof value === 'string' && PLAIN_ID.test(value) ? value : null);
+// `bundle` names a folder after the finding, so its id has a narrower form: no `@`, and no `_` at the start (src/export/bundle.js).
+export const bundleId = (value) => (plainId(value) && /^[A-Za-z0-9][A-Za-z0-9_.-]*$/.test(value) ? value : null);
 // The artifacts that `record-known` accepts (R5.2, R7.3).
 export const RECORDABLE = ['screenshot', 'html', 'status', 'content'];
 // A part or property passes the rules of `record-decision` (R9.14) and is copied in single quotes: `[` is a shell

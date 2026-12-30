@@ -20,8 +20,8 @@ function page(id) {
 }
 const at = (id, targetId, viewportId, artifact, more = {}) => ({ id, targetId, ...(viewportId ? { viewportId } : {}), artifact, layer: 'package', message: `${artifact} differs.`, ...more });
 const outline = (id, targetId, viewportId) => at(id, targetId, viewportId, 'content', { checkId: 'heading-outline', message: 'No h1.', runId: V4.pair.bRunId, severity: 'warning' });
-function reportOf(findings) {
-	const value = { ...structuredClone(V4), entries: [page('home'), page('about')], findings };
+function reportOf(findings, more = {}) {
+	const value = { ...structuredClone(V4), entries: [page('home'), page('about')], findings, ...more };
 	delete value.delta;
 	value.meta.viewports.push({ id: 'mobile', width: 390, height: 800 });
 	return adaptReport(value);
@@ -79,9 +79,10 @@ describe('Links of the review screen (R10.94)', () => {
 	});
 	it('leaves a scope without a finding to decide, and an explained finding, to Evidence', () => {
 		expect(open('#r-rep1/evidence/home/mobile/html')).toBeNull();
-		const explained = reportOf([...FINDINGS, at('k1', 'about', 'desktop', 'screenshot', { status: 'explained', causeId: V4.causes[0]?.id })]);
-		const target = runItems(explained).explained.some((item) => item.targetId === 'about') ? open('#r-rep1/evidence/about/desktop/screenshot/k1', explained) : null;
-		expect(target).toBeNull();
+		const explained = reportOf([...FINDINGS, at('k1', 'about', 'desktop', 'screenshot', { causeId: 'known' })], { causes: [{ id: 'known', title: 'Known', known: true }] });
+		expect(runItems(explained).explained.map((item) => item.findings.map((finding) => finding.id)), 'the finding is explained').toEqual([['k1']]);
+		expect(open('#r-rep1/evidence/about/desktop/screenshot/k1', explained)).toBeNull();
+		expect(open('#r-rep1/evidence/about/desktop/screenshot/k1', reportOf([...FINDINGS, at('k1', 'about', 'desktop', 'screenshot')])), 'without the cause it opens').toEqual(['k1', 'desktop', 'screenshot']);
 	});
 	it('gives each place a link that opens the same place, or none', () => {
 		for (const place of changes.flatMap(placesOf)) expect(open(placeHref(report, items, place, { reportId: 'rep1' }))).toEqual([place.finding.id, place.viewportId, place.artifact]);

@@ -7,7 +7,7 @@ import { artifactState, findingIsExplained } from '../../../src/report/classify.
 import { findingBasis } from '../../../src/report/catalog.js';
 import { PART, PROPERTY } from '../../../src/layout/compare.js';
 import { isHash } from '../../../src/rules/model.js';
-import { captureSide, hasDecision, linkText, plainId, quoted, reportArgument, RECORDABLE } from './commands.js';
+import { bundleId, captureSide, hasDecision, linkText, plainId, quoted, reportArgument, RECORDABLE } from './commands.js';
 import { targetOf } from './evidence-model.js';
 import { placeHref } from './review-model.js';
 
@@ -87,7 +87,7 @@ function designCommand(finding, reportArg, decision) {
 const QUERY = ['html', 'status', 'content', 'behavior', 'layout', 'lighthouse', 'console', 'lint', 'a11y'];
 
 function bundleCommand(report, finding, reportArg) {
-	const id = plainId(finding.id);
+	const id = bundleId(finding.id);
 	return id && report.findings.filter((row) => row?.id === id).length === 1 ? `test-kit bundle ${reportArg} --finding ${id} --output DIR` : null;
 }
 
