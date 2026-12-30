@@ -1,6 +1,6 @@
 # Viewer workflow and navigation map
 
-Status: design authority for viewer 2.0 (milestone 2.0, roadmap #5, gate 5). The owner accepted variant M of the design canvas as the binding design on 2026-12-06 (#515). Since wave 2.0-R (R10.50) `frontend/` holds the 2.0 viewer (R10.20). The specification wins where it disagrees; R10.20 to R10.89 hold the 2.0 rules, R10.21 maps every requirement outside section 10 that names a 1.x view to its 2.0 place, and R9.14 holds the viewer part of Record decision. A change to a rule or a path in this file is Tier 3. A record of an approved decision is Tier 1 (`docs/vision.md`, Design authority, rule 6). It serves principles 1, 2 and 3 of `docs/vision.md` (V1 to V6 in `PRODUCT.md`). Sample data comes from `example-site`.
+Status: design authority for viewer 2.0 (milestone 2.0, roadmap #5, gate 5). The owner accepted variant M of the design canvas as the binding design on 2026-12-06 (#515). Since wave 2.0-R (R10.50) `frontend/` holds the 2.0 viewer (R10.20). The specification wins where it disagrees; R10.20 to R10.98 hold the viewer rules, R10.21 maps every requirement outside section 10 that names a 1.x view to its 2.0 place, and R9.14 holds the viewer part of Record decision. A change to a rule or a path in this file is Tier 3. A record of an approved decision is Tier 1 (`docs/vision.md`, Design authority, rule 6). It serves principles 1, 2 and 3 of `docs/vision.md` (V1 to V6 in `PRODUCT.md`). Sample data comes from `example-site`.
 
 A line marked **Open point** is not binding until the owner decides it (`docs/vision.md`, Design authority, rule 1).
 
@@ -21,11 +21,11 @@ The canvas screen names are in brackets. The data that each screen needs is in #
 | --- | --- | --- |
 | **Runs** (M0) | The running run with progress and the estimate (no results before the report, R10.24); finished runs, newest first, with result, delta against the previous run and time; unexplained over the last 8 runs; run time over the same runs. Filters: All, With differences, Incomplete, one for each pair kind (R10.25). | Navigation; directory root |
 | **Run review** (M3) | The run sentence and the progress while a run is running. Once the report exists, the review screen of that report. | Run chip; a row of Runs |
-| **Review screen** | The changes to decide, the evidence of the selected change, the three decisions, and "About this run" (section "Review screen"). | A finished row of Runs; a link to a finding to decide |
+| **Review screen** | The changes to decide, the evidence of the selected change, the three decisions, and "About this run" (section "Review screen"). | A finished row of Runs; any evidence link with a finding to decide in its scope (R10.94) |
 | **Tests** (M1, atlas) | Components and pages by test type, with the result of the last finished run and the time against the median. | Navigation |
 | **Component** (M2) | Tabs Overview, Tests, Where used. The tests of the component, the last 10 runs, time on the component, what is set up. | A row of Tests; a component on a Page |
 | **Page** (M-Page) | Tabs Structure, Tests, History. The page as a whole; the components found by the class prefix; for each component its styleguide result and its behavior contract on this page. | A row of Tests |
-| **Evidence** (M5, M7, M8, M10, M-Flow, M-Map, M-Contrast) | One item of one run: the viewport row, the evidence of the type (screenshot comparison, behavior steps, page evidence tabs, design overlay, flow paths, map checks, contrast texts), the run strip of the cell. It has no decision. | A cell of Tests, Component or Page, and a finding link, without a finding to decide |
+| **Evidence** (M5, M7, M8, M10, M-Flow, M-Map, M-Contrast) | One item of one run: the viewport row, the evidence of the type (screenshot comparison, behavior steps, page evidence tabs, design overlay, flow paths, map checks, contrast texts), the run strip of the cell. It has no decision. | "About this run"; a cell of Tests, Component, Page or a site layer, the last comparison of Live, and a finding link. Each opens the review screen when its scope holds a finding to decide (R10.94) |
 | **Site layers** (M-ContrastSite, M-Speed, M-Readability, M-Health) | One fact over all pages: contrast, speed, machine readability, site health. By page, worst first; by cause (color pair, column of a template); drill-down to one page. Exceptions only; the rest folds. | Tests (a layer column); navigation inside Tests |
 | **Live** (M4) | One page on two sides as live pages. No class, no verdict. | Navigation; "Open in Live" of Evidence and Page; a Live link |
 | **States** (M9) | No data ("Open a report", R10.10), empty store, run failed, side not reachable, loading, Live without the proxy, run seems stalled. | Any screen |
@@ -66,11 +66,13 @@ flowchart TD
   TESTS & COMP & PAGE & LAYER -->|any other cell| EV
 
   EV[Evidence of one item] -->|viewport, type, mode| EV
+  EV -->|viewport or type with a finding to decide| REVIEW
   EV -->|Open in Live| LIVE
   REVIEW -->|Open in Live| LIVE
   PAGE -->|Open in Live| LIVE
   LIVE[Live] -->|Measure this view| MEAS[Copy measurement command]
-  LIVE -->|Last comparison of this page| EV
+  LIVE -->|Last comparison: a finding to decide| REVIEW
+  LIVE -->|Last comparison: any other| EV
 ```
 
 ## Rules for every path
@@ -78,7 +80,7 @@ flowchart TD
 - One way up: the path in the header. Each part is a link to its level.
 - One way across: the navigation Tests, Runs, Live, always in the header (in the bottom bar at 390 px).
 - One way to the current run: the run chip, while a run is running.
-- j and k move to the next and previous change of the review screen. The page says "1 of 3 changes".
+- j and k move to the next and previous change of the review screen. The page says "1 of 3 to decide" (R10.29).
 - Browser Back steps through views. A view change adds a history entry. A swap on the Live page replaces the entry. So does a change of the filter, the viewport or the search of Tests (R10.63), and of the tab or the sort of Component and Page (R10.64, R10.65, owner decision of 2026-12-26).
 - The app never changes the active page or item without saying why. A run that ends does not move the person: the Run review shows "finished" and keeps the item in focus.
 - A finished result names its run: "results of the last finished run (09:12)". During a run, Tests, Component and Page show the last finished run and say so.
@@ -99,7 +101,7 @@ The viewer is a static application. It cannot run a command or write a file. The
 | Decision | What the text for the agent holds | When it applies |
 | --- | --- | --- |
 | This is OK (1) | The first command that applies to the finding: `record-known` with one line for each viewport (R7.3), `record-decision` with `report-only` for a layout difference (R9.14), `record-allowed` for an unexplained absolute finding with an `evidenceFingerprint` (R9.12). | When R7.3, R9.12 and R9.14 let at least one finding of the change be explained. Never for a speed budget (R9.12). Else the screen says why it is absent. |
-| Fix it (2) | The finding, its link, and that it gets a fix and a new run. For a layout difference also `record-decision` with `implement`: it labels the difference and never explains it (gate 8, 2026-12-15). | Every finding. |
+| Fix it (2) | The finding, its link, and that it gets a fix and a new run. For a layout difference also `record-decision` with `implement`, where R9.14 allows it (a design value, no decision yet, a complete artifact): it labels the difference and never explains it (gate 8, 2026-12-15). | Every finding. |
 | Not sure yet (3) | The finding and its link. For "Noise or unstable" also `test-kit run --config FILE --side ID --target ID --viewport ID` with the compared side of the report, or the other side when that one is a design. | Every finding. The capture command needs an item with a viewport and at least one side that is not a design (R10.40). |
 
 `--config`, `--cause`, `--reason` and `--owner` stay placeholders: these values come from the person. A value from the report reaches the text only when it passes the rules of R10.41, else the text counts it as left out.
@@ -139,7 +141,7 @@ The Live page shows no class and no verdict. It is a look, not evidence (V3). Th
 
 ## Decided points
 
-These decisions of 1.x stay valid in 2.0 unless this file says otherwise. Where a line names a 1.x view (the Overview matrix, the Evidence view, Run details), the same text shows in its place now: a cell of Tests, the Evidence screen, the review screen and its "About this run" (R10.21, R10.90). Where a line names a decision card, Finished run or a decision action of its own, the review screen has that place. A cell of Tests stays short: it shows its class and its state, and no warning line and no size line (owner decision of 2026-12-29, #673). The 1.x view set (Overview, Evidence, Findings, Run info) and the breadcrumb are replaced by the screens and paths above (gate 5).
+These decisions of 1.x stay valid in 2.0 unless this file says otherwise. Where a line names a 1.x view (the Overview matrix, the Evidence view, Run details), the same text shows in its place now: a cell of Tests, the Evidence screen, the review screen and its "About this run" (R10.21, R10.90). Finished run, Exceptions, the decision cards and Collected ended with 2.1. Where a line names one of them, read "the review screen". Where a line names a decision action, read the decision that covers it in the table of "Review screen". A cell of Tests stays short: it shows its class and its state, and no warning line and no size line (owner decision of 2026-12-29, #673). The 1.x view set (Overview, Evidence, Findings, Run info) and the breadcrumb are replaced by the screens and paths above (gate 5).
 
 The owner decided these on 2026-10-22:
 

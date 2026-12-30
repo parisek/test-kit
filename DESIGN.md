@@ -1,39 +1,23 @@
 ---
 name: test kit viewer
 description: A calm laboratory notebook that shows only the differences that need a person.
+# Neutral colors, radius and focus ring: frontend/ui-contract/shadcn.css (R10.97). Components: frontend/src/components/ui/ (R10.96).
 colors:
-  surface: "#ffffff"
-  toolbar: "#fafafa"
-  text: "#18181b"
-  muted: "#52525b"
-  border: "#e4e4e7"
-  control-border: "#d4d4d8"
-  active-surface: "#18181b"
-  active-text: "#ffffff"
-  focus: "#dc2626"
   verdict-match: "#15803d"
   verdict-unexplained: "#b91c1c"
   verdict-explained: "#1d4ed8"
   verdict-incomplete: "#b45309"
-  verdict-oracle: "#52525b"
-  dark-surface: "#18181b"
-  dark-active-surface: "#f4f4f5"
-  dark-active-text: "#18181b"
-  dark-text: "#f4f4f5"
-  dark-muted: "#d4d4d8"
-  dark-border: "#27272a"
-  dark-control-border: "#3f3f46"
   dark-verdict-match: "#4ade80"
   dark-verdict-unexplained: "#f87171"
   dark-verdict-explained: "#60a5fa"
   dark-verdict-incomplete: "#fbbf24"
-  dark-verdict-oracle: "#d4d4d8"
 typography:
   title:
     fontFamily: "ui-sans-serif, system-ui, sans-serif"
-    fontSize: "1.875rem"
+    fontSize: "1.5rem"
     fontWeight: 600
-    lineHeight: 1.2
+    lineHeight: 1.33
+    letterSpacing: "-0.025em"
   heading:
     fontFamily: "ui-sans-serif, system-ui, sans-serif"
     fontSize: "1.125rem"
@@ -41,69 +25,36 @@ typography:
     lineHeight: 1.3
   body:
     fontFamily: "ui-sans-serif, system-ui, sans-serif"
-    fontSize: "0.9375rem"
+    fontSize: "0.875rem"
     fontWeight: 400
-    lineHeight: 1.5
-  count:
-    fontFamily: "ui-sans-serif, system-ui, sans-serif"
-    fontSize: "1.875rem"
-    fontWeight: 600
-    lineHeight: 1.1
   label:
     fontFamily: "ui-sans-serif, system-ui, sans-serif"
-    fontSize: "0.8125rem"
+    fontSize: "0.875rem"
     fontWeight: 500
-    lineHeight: 1.4
   record:
     fontFamily: "ui-monospace, SFMono-Regular, Menlo, monospace"
     fontSize: "0.75rem"
     fontWeight: 400
     lineHeight: 1.4
     letterSpacing: "0.02em"
-rounded:
-  panel: "0.25rem"
-  pill: "9999px"
 spacing:
-  control: "2rem"
   control-touch: "2.75rem"
-  toolbar: "57px" # 1.x header height; 2.0 uses header
   header: "52px"
   context-column: "22rem"
   mobile: "390px"
-  sm: "8px"
-  md: "16px"
-  lg: "24px"
-components:
-  button-primary:
-    backgroundColor: "{colors.active-surface}"
-    textColor: "{colors.active-text}"
-    rounded: "{rounded.panel}"
-    height: "{spacing.control}"
-    padding: "0 16px"
-  button-secondary:
-    backgroundColor: "{colors.surface}"
-    textColor: "{colors.text}"
-    rounded: "{rounded.panel}"
-    height: "{spacing.control}"
-    padding: "0 16px"
-  panel:
-    backgroundColor: "{colors.surface}"
-    textColor: "{colors.text}"
-    rounded: "{rounded.panel}"
-    padding: "{spacing.lg}"
 ---
 
 # Design System: test kit viewer
 
 A change to a rule, a token set or a path in this file is Tier 3. A record of an approved decision is Tier 1 (`docs/vision.md`, Design authority, rule 6). The owner approves the Tier 3 changes (see #151).
 
-Status: design authority for viewer 2.0 (milestone 2.0, roadmap #5, gate 5). The owner accepted variant M of the design canvas "test kit – varianty UI" (test kit: UI variants) as the binding design on 2026-12-06 (#515). The canvas screens named "M" are the reference pictures. This file holds the rules. When a picture and a rule disagree, the rule wins. Since wave 2.0-R (R10.50) `frontend/` holds the 2.0 viewer (R10.20). The specification wins when this file and a requirement disagree (R10.20 to R10.89 hold the 2.0 rules, R10.21 maps every requirement outside section 10 that names a 1.x view to its 2.0 place, and R9.14 holds the viewer part of Record decision).
+Status: design authority for viewer 2.0 (milestone 2.0, roadmap #5, gate 5). The owner accepted variant M of the design canvas "test kit – varianty UI" (test kit: UI variants) as the binding design on 2026-12-06 (#515). The canvas screens named "M" are the reference pictures. This file holds the rules. When a picture and a rule disagree, the rule wins. Since wave 2.0-R (R10.50) `frontend/` holds the 2.0 viewer (R10.20). The specification wins when this file and a requirement disagree (R10.20 to R10.98 hold the viewer rules, R10.21 maps every requirement outside section 10 that names a 1.x view to its 2.0 place, and R9.14 holds the viewer part of Record decision).
 
-Kept from 1.x: the token contract, the verdict colors, the type scale, flat surfaces, the touch size (#194), the verdict wording (#186, #188), the scope line and the cell warning line (#287, #290, #329), the allowlist list and action (#331), the target list signals (#474 point 3), the comparison row thumbnail (#474 point 7) and the favicon. Their 1.x text at commit `dfcd55b` stays valid (for example the limit of 5 warning codes, the 19-character fingerprint, the thumbnail sizes, the touch-size details) and moves into the 2.0 components below without a change of meaning. Two changes to that text. First, the owner decided on 2026-12-29 (#673) that the scope line shows only with the result of a finished run (Finished run, and Run review when it shows that result), and that a cell of Tests shows no warning line: it shows on decision cards and on Evidence. Second, the owner decided on 2026-12-09, after the trial of 1.6.0-rc.1, that the thumbnail is no longer cropped from the top left. It is placed at the change of its image that `preview.focus` names (R10.13: the topmost region with at least 10 % of the pixels of the largest region, #563), and at the top left only when that point is unknown.
+Kept from 1.x: the token contract, the verdict colors, the touch size (#194), the verdict wording (#186, #188), the scope line and the cell warning line (#287, #290, #329), the allowlist list and action (#331), the target list signals (#474 point 3), the comparison row thumbnail (#474 point 7) and the favicon. Their 1.x text at commit `dfcd55b` stays valid (for example the limit of 5 warning codes, the 19-character fingerprint, the thumbnail sizes, the touch-size details) and moves into the 2.0 components below without a change of meaning. Two changes to that text. First, the owner decided on 2026-12-29 (#673) that the scope line shows only with the result of a finished run (now the review screen), and that a cell of Tests shows no warning line: it shows on the review screen and on Evidence. Second, the owner decided on 2026-12-09, after the trial of 1.6.0-rc.1, that the thumbnail is no longer cropped from the top left. It is placed at the change of its image that `preview.focus` names (R10.13: the topmost region with at least 10 % of the pixels of the largest region, #563), and at the top left only when that point is unknown.
 
 ## Stock look (2.1)
 
-Status: approved by the owner on 2026-12-29 (#698, option 1). The review screen, the header, the buttons, the notices and the key help use the stock components (#703, #705). The stock look decides size, type, radius, shadow and neutral colors on every screen. Where a rule below gives another value for one of these, this section wins. The rules on meaning always hold: verdicts, words, states, gaps and links.
+Status: approved by the owner on 2026-12-29 (#698, option 1). The review screen, the header, the buttons, the notices and the key help use the stock components (#703, #705). The stock look decides size, type, radius, shadow and neutral colors on every screen. The rules on meaning always hold: verdicts, words, states, gaps and links.
 
 **shadcn-vue decides the look.** The viewer uses the style `new-york-v4` with zinc colors. Size, spacing, type, radius and shadow are those of the stock component (R10.96).
 
@@ -117,7 +68,8 @@ What stays our own:
 | --- | --- |
 | The four verdict colors, each with a word and a dot | shadcn has no such meaning. Color never carries a verdict alone. |
 | A touch area of 44px at 390px | R10.28. The stock button is 36px high. |
-| The value of `--ring`, when the stock value has less than 3:1 on its surface | Keyboard focus must be visible. #700 measures it. |
+| The value of `--ring` (zinc 900 in light, zinc 300 in dark) | Keyboard focus must be visible. The stock value has 1.55:1 on white and 1.84:1 on zinc 950, and the limit is 3:1 (#700). |
+| The light value of `--muted-foreground` (lightness 0.54, not 0.552) | The stock value has 4.39:1 on `--muted`, and the limit for text is 4.5:1 (owner decision of 2026-12-30, #700). |
 | The system font | The viewer CSP loads no font. |
 | The native select element and native scrolling | The stock Select, Combobox, ScrollArea, Resizable and Chart break the viewer CSP (R10.98). |
 
@@ -129,19 +81,19 @@ What stays our own:
 
 The viewer is a careful record of measurements. Each entry has a time and a short identifier. The page states what was measured, what was not, and what the person may decide. It adds no decoration. It does not hide a gap behind a color. Of all results, it shows first the few that need a person, and folds the rest to one line with a count.
 
-The system keeps the shared UI token contract of the styleguide (`frontend/ui-contract`): zinc neutrals, the system font, a red focus ring and a `dark` class. The viewer adds verdict colors, a touch size of 2.75rem and a type scale.
+The system keeps the shared UI token contract of the styleguide (`frontend/ui-contract`): the shadcn theme with zinc neutrals and a `dark` class. The viewer adds the verdict colors and a touch size of 2.75rem.
 
 **Key characteristics:**
 - Exceptions first. A list shows what needs a decision. Matching results are a count with a link, never a long list.
 - Time is a first-class element: every record shows a local time. The ISO time stays in a `title`. A duration shows against the median of the earlier runs.
 - A verdict is always a word plus a dot. Color never carries the verdict alone.
-- Flat surfaces. Borders separate, shadows do not.
+- Borders separate. The viewer adds no shadow of its own.
 
 ## Colors
 
-Neutrals come from the contract. The four verdict colors are the only addition. Each pair passes WCAG AA on its surface (4.5:1 for text). Values are in the front matter.
+Neutrals come from the contract. The four verdict colors are the only addition. Each pair passes WCAG AA on its surface (4.5:1 for text). Their values are in the front matter. The neutral values are in `frontend/ui-contract/shadcn.css`.
 
-- **Focus red `#dc2626`:** the focus ring only. Never a verdict.
+- **Focus ring:** the neutral `--ring`. Never a verdict color.
 - **Match (green), unexplained (red), explained (blue):** the class colors. Unexplained red is the only red that signals a problem.
 - **Incomplete (amber):** a measurement state (R8.7), shown beside the class, never as a class. "Incomplete is not a verdict."
 - **Oracle, unclassified, not set up, cannot run, no instance:** the muted text color with the word. None of them gets a verdict color. "Not set up" and "not selected" (R10.61) also have a diagonal hatch in the border color, so an empty cell never looks like a pass.
@@ -153,18 +105,19 @@ Counts: a count above zero uses its verdict color. A count of zero uses the mute
 
 One system sans for text. One system mono for records: identifiers, times, paths, hashes and measured values.
 
-- **Title** 1.875rem, 600. One per page.
-- **Count** 1.875rem, 600, line height 1.1.
+The sizes are steps of the stock scale (R10.96). A stock component keeps its own size. Text outside a component uses these:
+
+- **Title** 1.5rem, 600. One per page.
 - **Heading** 1.125rem, 600.
-- **Body** 0.9375rem, 400. Line length stays under 75 characters.
-- **Label** 0.8125rem, 500. Table headers, small captions, the header path.
+- **Body** 0.875rem, 400. Line length stays under 75 characters.
+- **Label** 0.875rem, 500. Table headers, small captions, the header path.
 - **Record** 0.75rem mono. Text smaller than 0.75rem is not used.
 
 ## Layout
 
 **Header.** One row, 52px high, on every page: the `tk` mark, the project name when a loaded file holds it (R10.22), the main navigation **Tests · Runs · Live**, the path of the current item (`/ Run 09:40 / Hero · mobile · Visual`), and at the right the run chip and the theme toggle. The path is the way up: each part is a link. The run chip shows a running run as `Run 09:40 · 63 %` and opens the Run review. With no running run it is absent and leaves no space.
 
-**Content.** The page uses the window width. A content page has a main column and, where the page has context, a context column of 22rem at the right: facts of the item in focus. Below 1024px the context column moves under the main column. A list page (Tests, Runs) may have a filter row at the top of the main column.
+**Content.** The page uses the window width. A content page has a main column and, where the page has context, a context column of 22rem at the right. On Evidence it says why the item has nothing to decide, and it holds the key help. Below 1024px the context column moves under the main column. A list page (Tests, Runs) may have a filter row at the top of the main column.
 
 **Live** uses the full width. Its components panel at the left is collapsible (key `[`).
 
@@ -174,11 +127,11 @@ Items in a row wrap by the width of their content. Every flex or grid child that
 
 ## Elevation & Depth
 
-Flat. Depth comes from a 1px border and the toolbar tint. No shadows. A popover, a sheet or a dialog uses a border and the surface color.
+Depth comes from a 1px border. A stock component keeps the shadow that it has. The viewer adds none.
 
 ## Shapes
 
-Panels, cards and buttons use the contract radius 0.25rem. Pills (segmented control, chips, the run chip) use the full radius. A verdict dot is a circle. No side-stripe borders on cards or rows.
+The radius is `--radius` of the theme (0.625rem) and the stock steps of it. A verdict dot is a circle. No side-stripe borders on cards or rows.
 
 ## Components
 
@@ -227,7 +180,7 @@ Every component below is built from the tokens above. A new component that uses 
 
 **Kept from 1.x** (meaning unchanged): button primary and secondary, link, segmented control, verdict count, verdict wording, comparison row with thumbnail (placed at `preview.focus`, see "Kept from 1.x" above), scope line, cell warning line, allowlist list, target list signals, placeholder frame, favicon, disclosure, the "View" group for assistive technology (#474 point 2), the open order "worst class first" for a list of items (#218), the `[` key that hides a side list (#474 point 4, now the components panel of Live), the tabs component (now the tabs of Component and Page; the evidence types look the same, but each one is a link with its own address, R10.26), the small heading, the page background, the count order and the oracle count color, the footer text "Local evidence only", and the rule "Don't show the same filter twice or with two different words". The target list signals (#474 point 3) keep their words on the review screen and on Evidence. Runs rows have none, because `index.json` holds no such data (R10.13). The state "Explained (standing)" of R9.15 (#474 point 8, option A) keeps its 1.x form: the class word in the explained color, and one note line with the bound, the cause and "review due" when it applies, on the review screen and on Evidence.
 
-**Replaced in 2.0:** the report tabs (Overview, Evidence, Findings, Run info) by Tests, Runs and Evidence; the breadcrumb by the header path; the filter group (#203) by the filters of Tests and Runs; the one-line run summary with "Run details" (#204) by the run sentence and the context column; the evidence type segmented control (#474 point 1) by the evidence type tabs; the findings list by target and viewport (#474 point 6) by the changes of the review screen; the latest comparison card, the verdict history strip, the page counter and the settings hash line by the Runs page; the four separate command boxes by one text for the agent; the single 1040px content column with no breakpoint rule by the layout above (one breakpoint at 1024px and the mobile layout at 390px); the text theme toggle by an icon button with an `aria-label` (same states and storage).
+**Replaced in 2.0:** the report tabs (Overview, Evidence, Findings, Run info) by Tests, Runs and Evidence; the breadcrumb by the header path; the filter group (#203) by the filters of Tests and Runs; the one-line run summary with "Run details" (#204) by the run sentence and "About this run"; the evidence type segmented control (#474 point 1) by the evidence type tabs; the findings list by target and viewport (#474 point 6) by the changes of the review screen; the latest comparison card, the verdict history strip, the page counter and the settings hash line by the Runs page; the four separate command boxes by one text for the agent; the single 1040px content column with no breakpoint rule by the layout above (one breakpoint at 1024px and the mobile layout at 390px); the text theme toggle by an icon button with an `aria-label` (same states and storage).
 
 ## Implementation
 
@@ -249,9 +202,9 @@ Spike of 2026-12-06 (`main` dfcd55b, reka-ui 2.12.0, measured on one machine):
 - Mark an estimate as an estimate and name its basis.
 
 **Don't**
-- Don't use red for anything but "unexplained" and the focus ring.
+- Don't use red for anything but "unexplained".
 - Don't show a single health score or a sufficiency score.
 - Don't show raw JSON or the CLI command for a fact. Show a command only for an action the person takes (a decision, starting a run, starting Live).
-- Don't use a side-stripe border, a gradient or a shadow.
+- Don't use a side-stripe border, a gradient or a shadow of your own.
 - Don't change the active page or item without telling the person.
 - Don't show "Nothing changed" or a pass before the run ends.
