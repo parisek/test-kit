@@ -57,21 +57,22 @@ const missing = computed(() => (props.place.artifact === 'layout' ? omittedText(
 
 // The changed area shows first, the whole images one step away. A link with a mode opens them.
 const cropped = computed(() => hasArea(props.report, props.place));
-const whole = ref(false);
 const localMode = ref(null);
 const shownMode = computed(() => (props.hrefOf(null) ? props.mode : localMode.value));
-const full = computed(() => !cropped.value || whole.value || shownMode.value !== null);
-const modes = computed(() => MODE_LIST.map((mode) => ({ ...mode, href: props.hrefOf(mode.id === 'side-by-side' ? null : mode.id) ?? window.location.hash })));
-function follow(mode, event) {
-	if (event.button > 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
-	event.preventDefault();
-	whole.value = true;
-	const id = mode.id === 'side-by-side' ? null : mode.id;
+const full = computed(() => !cropped.value || shownMode.value !== null);
+// Without a mode a screenshot with a changed area shows only that area. So its link names each mode, also the default one.
+const modeOf = (id) => (id === 'side-by-side' && !cropped.value ? null : id);
+const modes = computed(() => MODE_LIST.map((mode) => ({ ...mode, href: props.hrefOf(modeOf(mode.id)) ?? window.location.hash })));
+function show(id) {
 	if (props.hrefOf(id)) emit('mode', id);
 	else localMode.value = id;
 }
+function follow(mode, event) {
+	if (event.button > 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+	event.preventDefault();
+	show(modeOf(mode.id));
+}
 function toArea() {
-	whole.value = false;
 	localMode.value = null;
 	if (props.mode !== null) emit('mode', null);
 }
@@ -110,7 +111,7 @@ const WHY = 'The checks of this place, its last runs and where the check fails';
 		<p v-if="explained" class="text-muted-foreground" data-explained-here>{{ explained }} more {{ explained === 1 ? 'finding is' : 'findings are' }} explained here and {{ explained === 1 ? 'needs' : 'need' }} no decision.</p>
 
 		<template v-if="place.artifact === 'screenshot' && hasTab">
-			<ChangedArea v-if="!full" :screenshot="artifact" :source="source" :item="title" :viewport-id="place.viewportId" :sides="sides" @whole="whole = true" />
+			<ChangedArea v-if="!full" :screenshot="artifact" :source="source" :item="title" :viewport-id="place.viewportId" :sides="sides" @whole="show('side-by-side')" />
 			<template v-else>
 				<Button v-if="cropped" variant="outline" size="sm" type="button" class="self-start" data-to-area @click="toArea">Show only the changed area</Button>
 				<ScreenshotComparison :screenshot="artifact" :source="source" :item="title" :viewport-id="place.viewportId" :sides="sides" :limit="report.meta?.matchBelow ?? null" :mode="shownMode" :modes="modes" @follow="follow" />
