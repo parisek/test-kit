@@ -84,6 +84,8 @@ describe('Links of the review screen (R10.94)', () => {
 		const bare = adaptReport(raw);
 		const place = reviewPlace(bare, runItems(bare), parseRoute('#r-rep1/evidence/home/desktop/content'));
 		expect([place.artifact, place.finding.checkId, place.notices]).toEqual(['content', 'heading-outline', []]);
+		const named = reviewPlace(bare, runItems(bare), parseRoute(`#r-rep1/evidence/home/desktop/content/${place.finding.id}`));
+		expect([named.finding.id, named.notices], 'a link that names the finding says nothing more').toEqual([place.finding.id, []]);
 		const shown = reviewPlace(bare, runItems(bare), parseRoute('#r-rep1/evidence/home/desktop/html'));
 		expect([shown.artifact, shown.notices], 'a type without a finding gives way to the tab, and the page says so').toEqual(['screenshot', ['artifact']]);
 	});
