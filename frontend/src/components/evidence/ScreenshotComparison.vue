@@ -11,6 +11,7 @@ import { BLINK_MS, ZOOMS, canvasOf, isSyncKey, regionBox, regionText, regionsLef
 import { heightChange, reportSizes, sizeText } from '../../state/evidence-model.js';
 import { formatRatio } from '../../state/runs-model.js';
 import { Button } from '../ui/button';
+import { Kbd } from '../ui/kbd';
 import { Alert, AlertDescription } from '../ui/alert';
 
 // The key help can turn the single-key shortcuts off (PRODUCT.md, WCAG 2.1.4). Without a provider they are on.
@@ -149,7 +150,7 @@ const scrolled = (id) => {
 				<Button :variant="zoomed === entry.id ? 'secondary' : 'ghost'" size="sm" v-for="entry in ZOOMS" :key="entry.id" type="button" :aria-pressed="zoomed === entry.id ? 'true' : 'false'" :disabled="!sizes && entry.id !== 'fit'" :data-zoom-level="entry.id" @click="zoom = entry.id">{{ entry.label }}</Button>
 			</div>
 			<label v-if="regions.length" class="tk-toggle" data-mark><input v-model="marking" type="checkbox"> Mark changed areas</label>
-			<label v-if="view === 'side-by-side'" class="tk-toggle" data-sync><input v-model="sync" type="checkbox" :aria-keyshortcuts="shortcuts ? 's' : undefined"> Sync scroll <kbd v-if="shortcuts" class="tk-record">s</kbd></label>
+			<label v-if="view === 'side-by-side'" class="tk-toggle" data-sync><input v-model="sync" type="checkbox" :aria-keyshortcuts="shortcuts ? 's' : undefined"> Sync scroll <Kbd v-if="shortcuts">s</Kbd></label>
 		</div>
 		<p v-if="!sizes" class="tk-muted" data-zoom-note>Zoom 100 % and 200 % need the image size, and this report does not record it. Fit shows the images.</p>
 		<Alert class="mb-4" v-if="fallback" role="status" data-mode-fallback><AlertDescription><p>{{ fallback }}</p></AlertDescription></Alert>

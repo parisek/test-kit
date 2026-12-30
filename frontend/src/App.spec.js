@@ -545,6 +545,9 @@ describe('Review screen (R10.90 to R10.95)', () => {
 		rows(wrapper)[1].element.focus();
 		await press('2');
 		expect(badges(wrapper), 'the focus is on the second change, the first one is open').toEqual([null, null]);
+		wrapper.find('[data-open-about]').element.focus();
+		await press('2');
+		expect(badges(wrapper), 'the focus is outside the changes').toEqual([null, null]);
 		rows(wrapper)[0].element.focus();
 		await press('2');
 		expect(badges(wrapper)).toEqual(['Fix', null]);
