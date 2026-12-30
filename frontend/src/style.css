@@ -371,7 +371,7 @@ button.tk-tab[aria-selected=true] { color: var(--foreground); border-bottom-colo
 @media (pointer: coarse) { .tk-detail-files a, .tk-steps [data-step-image] { min-width: 2.75rem; min-height: 2.75rem; } }
 /* R10.28: on a coarse pointer each stock button and each control of the review screen takes 2.75rem. The stock components have no size for it. */
 @media (pointer: coarse) {
-	[data-slot=button], [data-slot=dialog-trigger], [data-slot=dialog-close], [data-review] button { min-width: 2.75rem; min-height: 2.75rem; }
+	[data-slot=button], [data-slot=dialog-trigger], [data-slot=dialog-close], [data-review] button, [data-review] select { min-width: 2.75rem; min-height: 2.75rem; }
 	/* The icon stays at its place in the corner. */
 	[data-slot=dialog-close] { display: grid; place-items: center; margin: -0.875rem; }
 	[data-review] a:not(.tk-strip-mark, [data-folded] a, [data-folded-other] a), [data-review] summary { display: inline-flex; align-items: center; min-width: 2.75rem; min-height: 2.75rem; }
