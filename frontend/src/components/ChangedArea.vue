@@ -29,7 +29,7 @@ const ratio = computed(() => formatRatio(props.screenshot.diff?.ratio));
 				<figcaption class="font-medium">{{ side.word }} <span class="text-muted-foreground font-normal">{{ side.id.toUpperCase() }} · {{ sides[side.id] }}</span></figcaption>
 				<div v-if="urls[side.id] && !failed[side.id]" class="bg-muted relative overflow-hidden rounded-lg border" :style="crop.stage">
 					<img :src="urls[side.id]" class="absolute max-w-none" :style="crop.images[side.id]" :alt="`${side.word}, ${sides[side.id]}: ${item}, ${viewportId}, the changed area ${at + 1}`" decoding="async" @error="failed = { ...failed, [side.id]: true }">
-					<span class="absolute rounded-sm outline-2 outline-(--verdict-unexplained)" :style="crop.mark" aria-hidden="true" data-mark-box></span>
+					<span class="absolute rounded-sm shadow-[0_0_0_2px_var(--background)] outline-2 outline-dashed outline-primary" :style="crop.mark" aria-hidden="true" data-mark-box></span>
 				</div>
 				<p v-else class="text-muted-foreground rounded-lg border border-dashed p-6 text-center">{{ failed[side.id] ? 'The image is unavailable.' : 'No image in this report.' }}</p>
 			</figure>
@@ -42,7 +42,7 @@ const ratio = computed(() => formatRatio(props.screenshot.diff?.ratio));
 			</template>
 			<span class="text-muted-foreground" role="status" data-area-count>Area {{ at + 1 }} of {{ regions.length + leftOut }}</span>
 		</div>
-		<p class="text-muted-foreground" data-measured>{{ regionText(regions[at], at) }}. Pixel difference {{ ratio ?? 'not measured' }}, {{ heightChange(sizes) }}. A difference measures change. It does not decide acceptance.</p>
+		<p class="text-muted-foreground" data-measured><template v-if="SIDES.some(({ id }) => urls[id] && !failed[id])">The dashed outline marks the changed area. </template>{{ regionText(regions[at], at) }}. Pixel difference {{ ratio ?? 'not measured' }}, {{ heightChange(sizes) }}. A difference measures change. It does not decide acceptance.</p>
 		<p v-if="leftOut" class="text-muted-foreground" data-left-out>{{ leftOut }} {{ leftOut === 1 ? 'area is' : 'areas are' }} not shown: past the limit of 50, not readable, or outside the image.</p>
 	</section>
 </template>

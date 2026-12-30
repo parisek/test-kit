@@ -593,6 +593,33 @@ try {
 		if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/targets-${width}-${targets}-${long.length}.png`, fullPage: true });
 		await page.close();
 	}
+	// R10.91, R10.92, R10.95: what "This is OK" leaves open and the whole of a long list keep the page narrow and the bar low.
+	for (const width of [390, 1440]) {
+		const page = await browser.newPage({ viewport: { width, height: 800 }, hasTouch: width === 390, isMobile: width === 390 });
+		await page.route('**/rep12/report.json', async (route) => {
+			const report = await (await route.fetch()).json();
+			const finding = report.findings.find((each) => each.checkId === 'heading-outline');
+			const entry = report.entries.find((each) => each.id === finding.targetId);
+			const more = Array.from({ length: 60 }, (_, i) => `more${i}`);
+			report.entries.push(...more.map((id) => ({ ...entry, id, title: `${'x'.repeat(156)} ${id}` })));
+			finding.evidenceFingerprint = `sha256:${'a'.repeat(64)}`;
+			report.findings.push(...more.map((targetId) => ({ ...finding, id: `${finding.id}-${targetId}`, targetId, evidenceFingerprint: undefined })));
+			await route.fulfill({ json: report });
+		});
+		await page.goto(`${url}store/#r-rep12`);
+		await page.locator('[data-change]', { hasText: 'The page has no h1.' }).click();
+		assert.equal(await page.locator('[data-stays-open]').count(), 60, 'the bar names each finding that stays open (R10.92)');
+		const bar = await page.locator('[data-decision-bar]').boundingBox();
+		assert.ok(bar.height <= 260, `the decision bar stays low at ${width} px, got ${bar.height}`);
+		await page.locator('[data-split] button').first().click();
+		await page.locator('[data-all=options]').click();
+		assert.equal(await page.locator('[data-split-by=target]').count(), 61, 'each target can leave the change (R10.91)');
+		const over = await page.evaluate(() => document.documentElement.scrollWidth - Math.min(document.documentElement.clientWidth, screen.width));
+		assert.ok(over <= 0, `no horizontal page scroll with the whole lists at ${width} px, got ${over}`);
+		if (width === 390) assert.deepEqual(await missedIn(page, '[data-all=options], [data-decide]'), [], 'the button of a long list has a 44 px hit area (R10.28)');
+		if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/open-${width}.png` });
+		await page.close();
+	}
 	// R10.24, R10.90: Run review of an ended run holds the review screen of its report.
 	for (const width of [390, 1440]) {
 		const page = await browser.newPage({ viewport: { width, height: 800 }, hasTouch: width === 390, isMobile: width === 390 });
