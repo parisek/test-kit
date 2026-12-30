@@ -578,7 +578,7 @@ try {
 	}
 	// R10.24, R10.90: Run review of an ended run holds the review screen of its report.
 	for (const width of [390, 1440]) {
-		const page = await browser.newPage({ viewport: { width, height: 800 } });
+		const page = await browser.newPage({ viewport: { width, height: 800 }, hasTouch: width === 390, isMobile: width === 390 });
 		await page.addInitScript(() => { window.__violations = []; document.addEventListener('securitypolicyviolation', (event) => window.__violations.push(event.violatedDirective)); });
 		// The index read of every 30 seconds, called at once below.
 		await page.addInitScript(() => { const set = window.setInterval; window.setInterval = (fn, ms, ...rest) => { if (ms === 30000) window.__refresh = fn; return set(fn, ms, ...rest); }; });
@@ -587,6 +587,8 @@ try {
 		await page.locator('[data-change]').first().click();
 		assert.ok(await page.locator('[data-review-evidence] [data-cell-warnings]').first().isVisible(), 'the evidence shows the capture warnings');
 		assert.equal(await page.evaluate(() => window.location.hash), '#run/run14', 'the person stays on Run review');
+		await page.keyboard.press('2');
+		await page.waitForSelector('[data-decision-badge]', { state: 'attached' });
 		if (width === 390) await page.locator('[data-to-list]').click();
 		// "About this run": each folded list opens and wraps its long names.
 		await page.locator('[data-open-about]').click();
@@ -604,6 +606,11 @@ try {
 		await page.evaluate(() => window.__refresh());
 		await page.waitForSelector('[data-report-changed]', { timeout: 5000 });
 		assert.match(await page.locator('[data-none]').textContent(), /^No change to decide/);
+		// The link to the decisions on the earlier report has the look and the touch area of the other link of this page (R10.28).
+		const earlier = page.locator('[data-earlier-decisions] a');
+		assert.equal(await earlier.getAttribute('href'), '#r-rep14', 'the notice links the report with the decisions');
+		assert.match(await earlier.evaluate((link) => getComputedStyle(link).textDecorationLine), /underline/, 'the link is visible as a link');
+		if (width === 390) assert.deepEqual(await missedIn(page, '[data-earlier-decisions] a'), [], 'the link to the earlier report has a 44 px hit area on a coarse pointer (R10.28)');
 		assert.deepEqual(await page.evaluate(() => window.__violations), [], `no CSP violation on an ended Run review at ${width} px`);
 		await page.close();
 	}
