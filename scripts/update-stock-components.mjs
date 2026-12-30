@@ -1,6 +1,7 @@
 // Copies the stock components of shadcn-vue into `frontend/src/components/ui/` and records their source (R10.96).
 // Usage: node scripts/update-stock-components.mjs CLONE COMMIT [component...]
 // CLONE is a local clone of https://github.com/unovue/shadcn-vue. Without a component it copies the recorded ones again.
+// With components it copies only those, and it removes each recorded one that the command does not name.
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
