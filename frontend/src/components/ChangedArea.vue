@@ -29,7 +29,7 @@ const ratio = computed(() => formatRatio(props.screenshot.diff?.ratio));
 				<figcaption class="font-medium">{{ side.word }} <span class="text-muted-foreground font-normal">{{ side.id.toUpperCase() }} · {{ sides[side.id] }}</span></figcaption>
 				<div v-if="urls[side.id] && !failed[side.id]" class="bg-muted relative overflow-hidden rounded-lg border" :style="crop.stage">
 					<img :src="urls[side.id]" class="absolute max-w-none" :style="crop.images[side.id]" :alt="`${side.word}, ${sides[side.id]}: ${item}, ${viewportId}, the changed area ${at + 1}`" decoding="async" @error="failed = { ...failed, [side.id]: true }">
-					<span class="absolute rounded-sm border-2 border-dashed border-primary outline-1 outline-background" :style="crop.mark" aria-hidden="true" data-mark-box></span>
+					<span class="absolute rounded-sm border-2 border-background outline-2 -outline-offset-2 outline-dashed outline-primary" :style="crop.mark" aria-hidden="true" data-mark-box></span>
 				</div>
 				<p v-else class="text-muted-foreground rounded-lg border border-dashed p-6 text-center">{{ failed[side.id] ? 'The image is unavailable.' : 'No image in this report.' }}</p>
 			</figure>
