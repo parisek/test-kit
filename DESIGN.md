@@ -68,8 +68,8 @@ What stays our own:
 | --- | --- |
 | The four verdict colors, each with a word and a dot | shadcn has no such meaning. Color never carries a verdict alone. |
 | A touch area of 44px at 390px | R10.28. The stock button is 36px high. |
-| The value of `--ring` (zinc 900 in light, zinc 300 in dark) | Keyboard focus must be visible. The stock value has 1.55:1 on white and 1.84:1 on zinc 950, and the limit is 3:1 (#700). |
-| The light value of `--muted-foreground` (lightness 0.54, not 0.552) | The stock value has 4.39:1 on `--muted`, and the limit for text is 4.5:1 (owner decision of 2026-12-30, #700). |
+| The value of `--ring` (zinc 900 in light, zinc 300 in dark) | Keyboard focus must be visible. A stock control draws the ring at half opacity. The stock value then has 1.55:1 on white and 1.84:1 on zinc 950, and the limit is 3:1 (parisek/styleguide#361). |
+| The light value of `--muted-foreground` (lightness 0.54, not 0.552) | The stock value has 4.39:1 on `--muted`, and the limit for text is 4.5:1 (owner decision of 2026-12-30, parisek/styleguide#361). |
 | The system font | The viewer CSP loads no font. |
 | The native select element and native scrolling | The stock Select, Combobox, ScrollArea, Resizable and Chart break the viewer CSP (R10.98). |
 
@@ -87,7 +87,7 @@ The system keeps the shared UI token contract of the styleguide (`frontend/ui-co
 - Exceptions first. A list shows what needs a decision. Matching results are a count with a link, never a long list.
 - Time is a first-class element: every record shows a local time. The ISO time stays in a `title`. A duration shows against the median of the earlier runs.
 - A verdict is always a word plus a dot. Color never carries the verdict alone.
-- Borders separate. The viewer adds no shadow of its own.
+- Borders separate. Only a stock component, or a native control that copies its look, has a shadow.
 
 ## Colors
 
@@ -97,7 +97,7 @@ Neutrals come from the contract. The four verdict colors are the only addition. 
 - **Match (green), unexplained (red), explained (blue):** the class colors. Unexplained red is the only red that signals a problem.
 - **Incomplete (amber):** a measurement state (R8.7), shown beside the class, never as a class. "Incomplete is not a verdict."
 - **Oracle, unclassified, not set up, cannot run, no instance:** the muted text color with the word. None of them gets a verdict color. "Not set up" and "not selected" (R10.61) also have a diagonal hatch in the border color, so an empty cell never looks like a pass.
-- **Evidence marks** on an image (changed areas, the design file outline) use the border and active colors with a dashed or solid line. They carry a legend in words under the image.
+- **Evidence marks** on an image (changed areas, the design file outline) use the border and primary colors with a dashed or solid line. They carry a legend in words under the image.
 
 Counts: a count above zero uses its verdict color. A count of zero uses the muted text color. A verdict color appears on a dot, a count or a word. It never fills a row, a card or a selected state.
 
@@ -107,8 +107,8 @@ One system sans for text. One system mono for records: identifiers, times, paths
 
 The sizes are steps of the stock scale (R10.96). A stock component keeps its own size. Text outside a component uses these:
 
-- **Title** 1.5rem, 600. One per page.
-- **Heading** 1.125rem, 600.
+- **Title** 1.5rem, 600. One per page. On the review screen the number of changes left has this size, because it is what the person looks for first. The title of the report there is 1.125rem.
+- **Heading** 1.125rem, 600. On the review screen the title of the open change is 1.25rem, and a heading inside its evidence is 1rem.
 - **Body** 0.875rem, 400. Line length stays under 75 characters.
 - **Label** 0.875rem, 500. Table headers, small captions, the header path.
 - **Record** 0.75rem mono. Text smaller than 0.75rem is not used.
@@ -127,7 +127,7 @@ Items in a row wrap by the width of their content. Every flex or grid child that
 
 ## Elevation & Depth
 
-Depth comes from a 1px border. A stock component keeps the shadow that it has. The viewer adds none.
+Depth comes from a 1px border. A stock component keeps the shadow that it has, and a native control that copies its look has the same one. The viewer adds no other.
 
 ## Shapes
 
@@ -146,7 +146,7 @@ Every component below is built from the tokens above. A new component that uses 
 **Decisions**
 - **Change row:** what changed, on which targets and in which viewports, and its parts with their number of findings. A decided row shows its decision in words (R10.90).
 - **Decision bar:** "This is OK" (key 1), "Fix it" (key 2), "Not sure yet" (key 3), always in view at the bottom of the evidence. A decision that cannot apply is absent and the bar says why (R10.92). Keys j and k move between the changes.
-- **Copy for the agent:** one button and one text with all decisions (R10.93). The values the person must give (`--config`, `--cause`, `--reason`, `--owner`) stay placeholders in the copied text. The viewer never puts typed text into a command and stores nothing.
+- **Copy for the agent:** one button and one text with all decisions (R10.93). The values that the report does not hold stay placeholders in the copied text: `--cause`, `--reason` and `--owner` come from the person, and `--config` is the config file of the project. The viewer never puts typed text into a command and stores nothing.
 - **Command box:** the command text in the record style and a Copy button, for a command that starts something (a first run, Live, a trace).
 
 **Tests and history**
@@ -158,7 +158,7 @@ Every component below is built from the tokens above. A new component that uses 
 - **Slower than usual:** a list of steps and tests with the time and the change against the median of the last 8 runs.
 
 **Evidence**
-- **Viewport row:** the four viewports with the class of each (`mobile · unexplained`, `tablet · match`). The selected one uses the active surface.
+- **Viewport row:** the four viewports with the class of each (`mobile · unexplained`, `tablet · match`). The selected one is the secondary variant of the stock button.
 - **Screenshot comparison:** modes Side by side, Slider, Difference, Blink (mode values of R10.26; Overlay moves to the design overlay). Zoom Fit, 100 %, 200 %. "Mark changed areas" toggle. Sync scroll toggle (default on, key s). The caption names the sides and the size: "A = reference · B = styleguide · 390 × 1180 px". "What changed" lists the areas in words. "Measured" gives the ratio against its limit and the page height change.
 - **Step table (behavior, flow):** step, expected, seen, result, time. A step that did not finish says why in words ("A cookie bar covered the button on tablet, so the click hit the bar"). "Incomplete is not a verdict."
 - **Where it happens grid:** instances by viewport for one check, with the class of each cell. The failing cells come first.

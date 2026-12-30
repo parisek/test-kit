@@ -27,7 +27,7 @@ The canvas screen names are in brackets. The data that each screen needs is in #
 | **Page** (M-Page) | Tabs Structure, Tests, History. The page as a whole; the components found by the class prefix; for each component its styleguide result and its behavior contract on this page. | A row of Tests |
 | **Evidence** (M5, M7, M8, M10, M-Flow, M-Map, M-Contrast) | One item of one run: the viewport row, the evidence of the type (screenshot comparison, behavior steps, page evidence tabs, design overlay, flow paths, map checks, contrast texts), the run strip of the cell. It has no decision. | "About this run"; a cell of Tests, Component, Page or a site layer, the last comparison of Live, and a finding link. Each opens the review screen when its scope holds a finding to decide (R10.94) |
 | **Site layers** (M-ContrastSite, M-Speed, M-Readability, M-Health) | One fact over all pages: contrast, speed, machine readability, site health. By page, worst first; by cause (color pair, column of a template); drill-down to one page. Exceptions only; the rest folds. | Tests (a layer column); navigation inside Tests |
-| **Live** (M4) | One page on two sides as live pages. No class, no verdict. | Navigation; "Open in Live" of Evidence and Page; a Live link |
+| **Live** (M4) | One page on two sides as live pages. No class, no verdict. | Navigation; "Open in Live" of the review screen, Evidence and Page; a Live link |
 | **States** (M9) | No data ("Open a report", R10.10), empty store, run failed, side not reachable, loading, Live without the proxy, run seems stalled. | Any screen |
 
 The map of test layers (M-Layers) is a planning picture, not a screen.
@@ -104,7 +104,7 @@ The viewer is a static application. It cannot run a command or write a file. The
 | Fix it (2) | The finding, its link, and that it gets a fix and a new run. For a layout difference also `record-decision` with `implement`, where R9.14 allows it (a design value, no decision yet, a complete artifact): it labels the difference and never explains it (gate 8, 2026-12-15). | Every finding. |
 | Not sure yet (3) | The finding and its link. For "Noise or unstable" also `test-kit run --config FILE --side ID --target ID --viewport ID` with the compared side of the report, or the other side when that one is a design. | Every finding. The capture command needs an item with a viewport and at least one side that is not a design (R10.40). |
 
-`--config`, `--cause`, `--reason` and `--owner` stay placeholders: these values come from the person. A value from the report reaches the text only when it passes the rules of R10.41, else the text counts it as left out.
+`--config`, `--cause`, `--reason` and `--owner` stay placeholders. The cause, the reason and the owner come from the person (R10.93). The config is the config file of the project. A value from the report reaches the text only when it passes the rules of R10.41, else the text counts it as left out.
 
 ## Deep link
 
