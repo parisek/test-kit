@@ -371,6 +371,9 @@ for from in machine cloud; do
 	done
 	edit comments.json '.[-1].body = "<!-- agent:review -->\nThe Codex gate did not finish."'; no_carry "another run that failed during the review stops the proof ($from)" 'another run of the gate ended'
 	setup "$GOOD" "$OLD" "$M0"; [ "$from" = machine ] || cloud "$OLD" "$M0"
+	edit comments.json '. + [.[0] | .id = 9 | .created_at = "2025-12-31T23:55:00Z" | .updated_at = .created_at | .body = "<!-- agent:review -->\nA record of another reviewer with an error."]'
+	no_carry "a review comment from that time that does not parse is named as a possible cause ($from)" 'or a review comment from that time does not parse'
+	setup "$GOOD" "$OLD" "$M0"; [ "$from" = machine ] || cloud "$OLD" "$M0"
 	other_run "$OLD" 2025-12-31T23:49:59Z; carry
 	[ "$rc" -eq 0 ] && pass "carry: the result of a run before the review does not stop the proof ($from)" || bad "carry: earlier run, $from (exit $rc): $out"
 done
