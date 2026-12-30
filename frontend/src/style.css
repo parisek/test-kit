@@ -253,7 +253,6 @@ button.tk-tab[aria-selected=true] { color: var(--foreground); border-bottom-colo
 .tk-live-sentence { margin: 8px 0 0; }
 .tk-live-bar { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; margin: 16px 0 8px; font-size: 0.875rem; font-weight: 500; }
 .tk-live-bar p { margin: 0; min-width: 0; overflow-wrap: anywhere; }
-.tk-live-bar kbd { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.75rem; }
 .tk-note { margin: 8px 0; font-size: 0.875rem; font-weight: 500; color: var(--muted-foreground); max-width: 55ch; }
 /* The frames take their scale from the width, so a scroll bar that comes and goes must not change the width. */
 :root:has(.tk-live) { scrollbar-gutter: stable; }
@@ -285,7 +284,6 @@ button.tk-tab[aria-selected=true] { color: var(--foreground); border-bottom-colo
 .tk-live-panel h2 { font-size: 1.125rem; font-weight: 600; margin: 0; }
 .tk-live-panel h3, [data-run-details] :is(h3, h4) { font-size: 0.875rem; font-weight: 500; color: var(--muted-foreground); margin: 16px 0 4px; }
 .tk-live-panel ul { margin: 0; padding: 0; list-style: none; }
-.tk-live-panel-toggle kbd { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.75rem; }
 .tk-live-panel-toggle { margin-bottom: 8px; }
 @media (pointer: coarse) { .tk-live-comparison { min-height: 2.75rem; } .tk-live-panel li a, .tk-live-comparison a { display: inline-flex; align-items: center; min-height: 2.75rem; min-width: 2.75rem; } }
 @media (max-width: 47.99rem) {

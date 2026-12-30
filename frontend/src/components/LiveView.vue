@@ -12,6 +12,7 @@ import KeyHelp from './KeyHelp.vue';
 import { comparisonGaps, comparisonLine, comparisonOf, componentsPanel } from '../state/live-model.js';
 import { localTime } from '../state/time.js';
 import { Button } from './ui/button';
+import { Kbd } from './ui/kbd';
 import { Alert, AlertDescription } from './ui/alert';
 
 // R10.73: the history walk of R10.60 (`{ status, history }`) or the adjacent report.json (already adapted).
@@ -350,7 +351,7 @@ watch(stage, (element) => {
 			<div class="tk-live-bar">
 				<p v-if="viewport" data-live-scale>{{ viewport.id }} · {{ viewport.width }}<template v-if="choice.height === 'window'"> × {{ height }}</template> px at {{ percent }} %</p>
 				<p v-if="choice.layout === 'swap'" data-live-showing>Showing side {{ choice.show === 'a' ? 'A' : 'B' }}: {{ choice.show === 'a' ? choice.sideA : choice.sideB }}</p>
-				<Button variant="outline" size="sm" v-if="choice.layout === 'swap'" type="button" @click="swap">Swap sides <kbd v-if="shortcuts">Space</kbd></Button>
+				<Button variant="outline" size="sm" v-if="choice.layout === 'swap'" type="button" @click="swap">Swap sides <Kbd v-if="shortcuts">Space</Kbd></Button>
 				<KeyHelp />
 			</div>
 			<p v-if="choice.height === 'window' && viewport && height > viewport.height" class="tk-note">The frame is {{ height }} px tall, not {{ viewport.height }} px. Elements sized by the viewport height (<code>100vh</code>) grow with it.</p>
@@ -358,7 +359,7 @@ watch(stage, (element) => {
 			<!-- R10.74: with the swap layout the state of the other side is not on the page, so a line names it. -->
 			<p v-if="choice.layout === 'swap' && blocked[choice.show === 'a' ? 'b' : 'a']" class="tk-note" role="status" data-live-other-unreachable>Side {{ choice.show === 'a' ? 'B' : 'A' }} did not answer. Swap sides to see its state.</p>
 			<!-- One toggle that stays in place, as the 1.x side list toggle: the focus stays on it (DESIGN.md "Kept from 1.x"). -->
-			<Button variant="outline" size="sm" ref="panelToggle" type="button" class="tk-live-panel-toggle" aria-controls="live-panel" :aria-expanded="sidebar ? 'true' : 'false'" :aria-keyshortcuts="shortcuts ? '[' : undefined" data-live-panel-toggle @click="togglePanel">{{ sidebar ? 'Hide components' : 'Show components' }} <kbd v-if="shortcuts">[</kbd></Button>
+			<Button variant="outline" size="sm" ref="panelToggle" type="button" class="tk-live-panel-toggle" aria-controls="live-panel" :aria-expanded="sidebar ? 'true' : 'false'" :aria-keyshortcuts="shortcuts ? '[' : undefined" data-live-panel-toggle @click="togglePanel">{{ sidebar ? 'Hide components' : 'Show components' }} <Kbd v-if="shortcuts">[</Kbd></Button>
 			<div class="tk-live-body" :data-panel="sidebar ? 'shown' : 'hidden'">
 			<!-- The panel scrolls and can hold no link, so it takes the focus itself: the arrow keys scroll it (PRODUCT.md). -->
 			<aside v-show="sidebar" ref="panelBox" id="live-panel" class="tk-live-panel" tabindex="0" aria-labelledby="live-panel-title" data-live-panel>
