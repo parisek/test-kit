@@ -22,7 +22,8 @@ The cloud agent learns the verdict from the record comment on its watched pull r
 - Codex runs with `project_doc_max_bytes=0`, so it loads no `AGENTS.md` of the PR head by itself. The queue cleans the shared worktree before each pull request.
 - The specification, `.agent/project.conf`, the review instruction (`docs/skills/vision-check.md`, `docs/process.md`, `docs/vision.md`, `AGENTS.md`) and, for interface work, the design files (`design_files`, #596) come from the default branch, also for a layer of a stack. The gate reads all of them from one commit and names that commit in the status (`rules <SHA>`). A change cannot add its own R-number or rewrite its own review.
 - The queue runs `setup` in the PR worktree outside the Codex sandbox. Here it is `npm ci --ignore-scripts`, so no install script of the PR head runs. A head that changes a setup input (`setup_inputs`: the package files, a shrinkwrap and `.npmrc`) gets the trusted setup at the HEAD of the owner's checkout, then `setup_untrusted` (here: nothing). So no `.npmrc` of a PR head can send a token of the owner's shell to another registry. The queue reviews only heads in this repository, never a fork head.
-- The gate does not run when a file in `scripts/process/` differs from the default branch. So a change cannot bring the scripts of its own review. Run it from an up-to-date checkout of `main`.
+- The gate does not run when a file in `scripts/process/` differs from the default branch. So a change cannot bring the scripts of its own review. The queue does nothing when its checkout is not at the newest commit of `main`, because its trusted setup comes from there.
+- The gate does not start Codex when it cannot set its first status. A cloud session is the one exception ("Run it in a cloud session").
 - The gate reviews a PR against the default branch, or a layer of a stack that ends there ("Stacks" below). It reviews only a head in this repository. It refuses any other base.
 - Codex runs with a clean environment (`env -i`): `PATH`, the locale, `TMPDIR`, the proxy and certificate variables, `CODEX_HOME` (default `~/.codex`, the Codex sign-in) and an empty temporary `HOME`. No `GH_TOKEN` or `NPM_TOKEN` of the shell reaches a test of the PR head, and `~/.config/gh`, `~/.npmrc` and `~/.ssh` are not under its `HOME` (#424). `CODEX_GATE_KEEP_ENV` adds names; a test of the PR head can read each one, so it never names a token.
 - Known limit (#424): the sandbox still allows a read by an absolute path, also of `CODEX_HOME/auth.json`, which Codex needs to sign in. Only a separate OS user or a container for the queue closes that. The owner decides on it.
@@ -64,7 +65,7 @@ This also holds after a merge without a conflict: git can put an entry under a v
 The script also refuses to move a record when:
 
 - the newest Codex record is not valid, was edited, or says `conflicts`, or it says `fits` with a blocker. A newer review comment that does not parse also stops the script, because it can be a Codex record. An older record never takes the place of a newer one. A comment of a person who is not the owner or a collaborator is ignored.
-- the newest gate status of the reviewed commit does not belong to that record, or it does not name the start commit and the rules commit (a status from before this rule names neither). A record from a cloud session has no status and names both commits itself ("Run it in a cloud session"). Then a gate status that is not older than the record stops the script. A later gate run on the same commit, also one that failed or still runs, replaces the record,
+- the newest gate status of the reviewed commit does not belong to that record, or it does not name the start commit and the rules commit (a status from before this rule names neither). A record from a cloud session has no status. It names both commits and the start of the review itself ("Run it in a cloud session"). Then a gate status that is not older than that start stops the script. A later gate run on the same commit, also one that failed or still runs, replaces the record,
 - the gate ran on a commit between the reviewed one and the new head, with any result. This holds also for a record that the secret scan stopped, and for a result on the commits of another pull request that the branch merged. Three results do not count: one on a commit that `main` holds; for the record of a layer, one on a commit that does not hold the reviewed one, such as a commit of the layer below; and a status that this script set, as long as its carried comment stands above the newest record of the gate,
 - the branch was rewritten after the review started (force push). A later result of the gate can then be on a commit that the branch no longer holds. This holds also for a record with its status on the head,
 - the label `gate/codex-pending` is on the pull request: somebody asked for a review. This holds also for the proof without `--post`. Remove the label first when the carried record replaces that request,
@@ -108,7 +109,7 @@ One `gate/*` label is on a pull request. A person can set a second one to hold a
 
 ## Exit codes
 
-`codex-gate.sh`: 0 the record is an approval (it prints `layer approval` for a layer of a stack, which allows no merge), 1 the record is posted but is no approval, 2 the gate could not run (nothing posted). `codex-queue.sh`: 0 done or empty, 1 a gate could not run (its label stays for the next run), 64 usage.
+`codex-gate.sh`: 0 the record is an approval (it prints `layer approval` for a layer of a stack, which allows no merge), 1 the record is posted but is no approval, 2 the gate could not run (nothing posted). `codex-queue.sh`: 0 done or empty, 1 a gate could not run (its label stays for the next run) or the checkout is not at the newest commit of `main`, 64 usage.
 
 ## Run it on the owner's machine
 
@@ -161,12 +162,19 @@ The sign-in lives in `~/.codex` of that container and ends with it. Never copy `
 
 Differences from the owner's machine:
 
-- GitHub access of a cloud session refuses a commit status. The gate finds that out with its first status. Then it sets the label `gate/codex-pending`, and the last line of the record names the start commit and the rules commit: `run by scripts/process/codex-gate.sh in a cloud session (base <SHA>, rules <SHA>)`. A run that does not finish leaves that label, and `carry-record.mjs` stops for it.
+- GitHub access of a cloud session refuses a commit status. The gate finds that out with its first status. Then it sets the label `gate/codex-pending`, and `carry-record.mjs` stops for that label while the review runs.
+- The last line of the record names the start commit, the rules commit and the start time: `in a cloud session (base <SHA>, rules <SHA>, started <time>)`.
+- A run that fails, or that the secret scan stops, posts a comment that says so in place of the status `error`. It starts with the marker of a review record and holds no record. So `carry-record.mjs` stops there, and no earlier record counts until the next review.
 - The proof before the merge is `carry-record.mjs <PR>` without `--post`, also when Codex reviewed the head itself. It says "is on the head" and "from a cloud session, without a status".
+- A review in a cloud session never gets the status `review/codex`, also not after a carry on the owner's machine. So a green `review/codex` always comes from a review on the owner's machine.
+- A status that the owner's machine set earlier on the same commit stays there, because a cloud session cannot replace it. Read the newest record, not that status.
 - The queue does not review an approved layer again when its newest Codex record comes from a cloud session and names the head.
 - The lock of the queue works on one machine only. Run the queue in one place at a time.
 
-Known limit: a cloud session can write any comment, so nothing on GitHub proves that Codex wrote such a record. The status from the owner's machine is a stronger proof, because a cloud session cannot write one. So the rule counts: an agent never writes a record of the gate by hand. When this is not enough for a change, the owner asks for a run on the owner's machine.
+Known limits:
+
+- A cloud session can write any comment, so nothing on GitHub proves that Codex wrote such a record. This holds for each pull request, also for one that never had a review in the cloud. The rule takes the place of the proof: an agent never writes a record of the gate by hand. When this is not enough for a change, the owner asks for a run on the owner's machine.
+- When somebody deletes a record of a cloud session, nothing shows that it was there.
 
 ## Daily run
 

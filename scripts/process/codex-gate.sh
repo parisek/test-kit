@@ -3,7 +3,8 @@
 # This script checks the result with check-record.mjs, posts it as the review record and sets `review/codex` on the SHA.
 # A layer of a stack (a PR whose base is the head branch of another open PR) gets `review/codex-stack` instead.
 # It runs on the owner's machine or in a cloud session that is signed in to Codex. GitHub access of a cloud session
-# refuses a commit status. Then the last line of the record names the base and the rules, and no status is set.
+# refuses a commit status. Then the last line of the record names the base, the rules and the start time, and a run that
+# fails posts a comment that voids the earlier records.
 # Usage: scripts/process/codex-gate.sh <pr-number> [<worktree-dir>]
 # Env: GH, CODEX (binaries); CODEX_GATE_HEAD_TIMEOUT (default 60) and CODEX_GATE_HEAD_INTERVAL (default 5), in seconds;
 #   CODEX_HOME (default ~/.codex): the Codex sign-in, the one folder of the owner's home that Codex gets by name;
@@ -168,18 +169,20 @@ done
 	fi
 } > "$OUT/prompt.md"
 
-# The first call finds out whether this is a cloud session: its proxy refuses the write. Any other refusal is a failure.
-CLOUD=0
+set_status() { # set_status <state> <description> [<gh options>]
+	local state=$1 description=$2; shift 2
+	"$GH" api "repos/{owner}/{repo}/statuses/$SHA" -f state="$state" -f context="$CONTEXT" -f description="$description" "$@"
+}
+post_comment() { jq -Rs '{body: .}' | "$GH" api "repos/{owner}/{repo}/issues/$PR/comments" --method POST --input - --jq .html_url; }
+# status <state> <description> [<gh options>]: after the pending status below, which finds out whether this is a cloud session.
 status() {
-	local state=$1 description=$2 error; shift 2
-	[ "$CLOUD" -eq 0 ] || return 0
-	error=$("$GH" api "repos/{owner}/{repo}/statuses/$SHA" -f state="$state" -f context="$CONTEXT" -f description="$description" "$@" 2>&1 >/dev/null) && return 0
-	case "$error" in
-		*"not permitted through this proxy"*"HTTP 403"*)
-			CLOUD=1
-			echo "codex-gate: this session cannot set $CONTEXT; the record names the base and the rules instead" >&2 ;;
-		*) echo "codex-gate: could not set $CONTEXT to $state: $error" >&2 ;;
-	esac
+	if [ "$CLOUD" -eq 0 ]; then
+		set_status "$@" >/dev/null || echo "codex-gate: could not set $CONTEXT to $1" >&2
+	elif [ "$1" = error ]; then
+		# This comment is no valid record, so carry-record.mjs stops at it and takes no older record.
+		printf '%s\nThe Codex gate did not finish on `%s` in a cloud session: %s. No earlier Codex record counts now. A new run of the gate replaces this comment.' \
+			"$MARKER" "${SHA:0:7}" "$2" | post_comment >/dev/null || echo "codex-gate: could not post the failure on #$PR" >&2
+	fi
 }
 
 # Issue #424: tests of the PR head run inside the Codex sandbox, which limits writes and network but not reads.
@@ -197,9 +200,16 @@ for name in "${KEEP[@]}"; do
 	[ -n "${!name+x}" ] && CODEX_ENV+=("$name=${!name}")
 done
 
-status pending "Codex review running"
-# Without a status, the label shows that a review runs or did not finish. carry-record.mjs stops for it.
-[ "$CLOUD" -eq 0 ] || "$HERE/gate-label.sh" "$PR" codex-pending >/dev/null || fail "could not set gate/codex-pending on #$PR"
+# The proxy of a cloud session refuses a status. Any other refusal stops the gate: without a status and without the two
+# commits in its record, nobody could prove the review.
+CLOUD=0
+STARTED=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+if ! ERROR=$(set_status pending "Codex review running" 2>&1 >/dev/null); then
+	case "$ERROR" in *"not permitted through this proxy"*"HTTP 403"*) CLOUD=1 ;; *) fail "could not set $CONTEXT to pending: $ERROR" ;; esac
+	echo "codex-gate: this cloud session cannot set $CONTEXT; the record names the base and the rules instead"
+	# The label shows that a review runs. carry-record.mjs stops for it.
+	"$HERE/gate-label.sh" "$PR" codex-pending >/dev/null || fail "could not set gate/codex-pending on #$PR"
+fi
 
 # The network stays off: the flag pins it, so no user or project Codex configuration turns it on.
 # project_doc_max_bytes=0: Codex loads no AGENTS.md of the PR head by itself; the prompt names the base copies.
@@ -233,7 +243,7 @@ jq --arg out "$OUT" --arg spec "$ONE_SPEC" '
 # mode, reviewer, sha and layer come from this script, never from the model. A record with a layer is no approval for a merge.
 # carry-record.mjs reads the last line of a record from a cloud session.
 PLACE="on the owner's machine"
-[ "$CLOUD" -eq 0 ] || PLACE="in a cloud session $REVIEWED"
+[ "$CLOUD" -eq 0 ] || PLACE="in a cloud session (base $MERGE_BASE, rules $RULES, started $STARTED)"
 jq -r --arg marker "$MARKER" --arg sha "$SHA" --arg base "$MERGE_BASE" --arg parent "$PARENT" --arg place "$PLACE" '
 	(del(.findings, .mode, .reviewer, .sha, .layer) + {mode: "pr", reviewer: "codex", sha: $sha}
 		+ (if $parent == "" then {} else {layer: "#\($parent) \($base)"} end)) as $record
@@ -340,7 +350,7 @@ if [ -n "$held" ]; then
 	fail "the Codex record of #$PR holds $held; nothing posted, gate/owner set. Read the PR head before any rerun."
 fi
 
-URL=$(printf '%s' "$COMMENT" | jq -Rs '{body: .}' | "$GH" api "repos/{owner}/{repo}/issues/$PR/comments" --method POST --input - --jq .html_url) || { status error "Could not post the Codex record"; fail "could not post the record on #$PR"; }
+URL=$(printf '%s' "$COMMENT" | post_comment) || { status error "Could not post the Codex record"; fail "could not post the record on #$PR"; }
 # Line 3 of the posted copy is the JSON record (marker, fence, record).
 VERDICT=$(printf '%s\n' "$COMMENT" | sed -n 3p | jq -r .verdict 2>/dev/null) || VERDICT="unknown"
 

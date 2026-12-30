@@ -7,7 +7,7 @@
 # Usage: scripts/process/codex-queue.sh [--dry-run]
 # Env: GH, CODEX_GATE, CODEX_CARRY, GATE_LABEL (binaries and scripts); CODEX_QUEUE_SETUP, CODEX_QUEUE_SETUP_UNTRUSTED
 #      (else `setup`, `setup_untrusted` of .agent/project.conf).
-# Exit: 0 queue processed (or empty), 1 a gate could not run, 64 usage.
+# Exit: 0 queue processed (or empty), 1 a gate could not run or the checkout is not at the default branch, 64 usage.
 set -euo pipefail
 
 GH=${GH:-gh}
@@ -27,6 +27,15 @@ done
 
 MAIN=$(git worktree list --porcelain | awk '/^worktree /{ if (!m) m = substr($0, 10) } END { print m }')
 cd "$MAIN"
+
+# The setup that this script trusts comes from this checkout, and the gate runs only the scripts of the default branch.
+# A cloud session often works on the branch of a pull request, so it could bring the setup and the scripts of that branch.
+DEFAULT=$("$GH" api "repos/{owner}/{repo}" --jq .default_branch) || { echo "codex-queue: cannot read the default branch" >&2; exit 1; }
+git fetch -q origin "+refs/heads/$DEFAULT:refs/remotes/origin/$DEFAULT" || { echo "codex-queue: cannot fetch origin/$DEFAULT" >&2; exit 1; }
+if [ "$(git rev-parse HEAD)" != "$(git rev-parse "refs/remotes/origin/$DEFAULT")" ]; then
+	echo "codex-queue: $MAIN is not at the newest commit of $DEFAULT; nothing reviewed. Run: git checkout --detach refs/remotes/origin/$DEFAULT" >&2
+	exit 1
+fi
 
 LOCK="$(git rev-parse --git-common-dir)/codex-queue.lock"
 if ! mkdir "$LOCK" 2>/dev/null; then
@@ -117,7 +126,8 @@ for pr in $APPROVED; do
 			0) echo "codex-queue: #$pr at ${sha:0:7}: the Codex record still counts, no new review"; continue ;;
 			3) echo "codex-queue: #$pr at ${sha:0:7}: the Codex record needs the owner, no new review"; continue ;;
 		esac
-	elif [ -z "$state" ]; then
+	else
+		# An older status of the owner's machine can still stand there: a cloud session cannot replace it.
 		rc=0; reviewed_in_cloud "$pr" "$sha" || rc=$?
 		case "$rc" in
 			0) echo "codex-queue: #$pr at ${sha:0:7}: a cloud session approved this layer, no new review"; continue ;;

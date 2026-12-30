@@ -59,9 +59,9 @@ case "$1 $2" in
 				while [ $# -gt 0 ]; do [ "$1" = --jq ] && filter=$2; shift; done
 				jq -r "$filter" "$GH_T/comments.json" ;;
 			*"/statuses/"*" -f state="*)
-				# GH_CLOUD=1 acts as the proxy of a cloud session. GH_FORBIDDEN=1 is a refusal for another reason.
+				# GH_CLOUD=1 acts as the proxy of a cloud session. GH_STATUS_FAIL is the message of another failure.
 				[ "${GH_CLOUD:-0}" = 0 ] || { echo "$*" >> "$GH_T/refused"; echo 'gh: Write access to this GitHub API path is not permitted through this proxy. (HTTP 403)' >&2; exit 1; }
-				[ "${GH_FORBIDDEN:-0}" = 0 ] || { echo 'gh: Resource not accessible by personal access token (HTTP 403)' >&2; exit 1; }
+				[ -z "${GH_STATUS_FAIL:-}" ] || { echo "gh: $GH_STATUS_FAIL" >&2; exit 1; }
 				for a in "$@"; do case "$a" in
 					state=*) echo "${a#state=}" >> "$GH_T/statuses" ;;
 					context=* | description=*) echo "$a" >> "$GH_T/status-fields" ;;
@@ -79,7 +79,7 @@ case "$1 $2" in
 				[ "${GH_BREAK:-}" != delete ] || { echo 'gh: Server Error (HTTP 502)' >&2; exit 1; }
 				name=$(printf '%s' "$4" | sed 's|.*/labels/||; s|%2F|/|')
 				{ grep -vx "$name" "$GH_T/labels" || true; } > "$GH_T/labels.tmp"; mv "$GH_T/labels.tmp" "$GH_T/labels" ;;
-			*"/labels -f "*) echo "${4#labels[]=}" >> "$GH_T/labels" ;;
+			*"/labels -f "*) [ "${GH_BREAK:-}" != label ] || { echo 'gh: Server Error (HTTP 502)' >&2; exit 1; }; echo "${4#labels[]=}" >> "$GH_T/labels" ;;
 			*"/labels?"*) [ -z "${GH_NO_LABELS:-}" ] || exit 1; cat "$GH_T/labels" 2>/dev/null || true ;;
 			*"issues?labels=gate/codex-pending"*) cat "$GH_T/pending" 2>/dev/null || true ;;
 			*"issues?labels=gate/codex-approved"*) cat "$GH_T/approved" 2>/dev/null || true ;;
@@ -128,7 +128,7 @@ result() { # result <verdict> <tier> <requirement>
 		evidence: ["git diff"], unverified: ["none"], security: "none", unexpected_files: "none", tests: "present", risk: "none",
 		citations: ["src/a.js:1"], findings: []}'
 }
-reset() { rm -f "$T/comment.md" "$T/refused" "$T/statuses" "$T/status-fields" "$T/labels" "$T/seen-design.md"; g checkout -q -- . ; }
+reset() { rm -f "$T/comment.md" "$T/refused" "$T/statuses" "$T/status-fields" "$T/labels" "$T/seen-design.md" "$T/codex-args"; g checkout -q -- . ; }
 run_gate() { rc=0; out=$(cd "$T/wt" && "$GATE" 7 "$T/wt" 2>&1) || rc=$?; }
 
 reset; CODEX_RESULT=$(result fits 1 R1.1) run_gate
@@ -332,14 +332,33 @@ if [ "$rc" -eq 0 ] && [ ! -f "$T/statuses" ] && [ "$(wc -l < "$T/refused")" -eq 
 	&& cloud_record "$(g rev-parse main)" "$(g rev-parse main)" && ! grep -q "owner's machine" "$T/comment.md"; then
 	pass "gate: in a cloud session the record names the base and the rules, and the gate asks for a status once"
 else bad "gate: cloud session (exit $rc): $out"; fi
+# voided: the posted comment stops carry-record.mjs at this run, so no older record counts.
+voided() {
+	node --input-type=module -e '
+		const { codexRecords, unusable } = await import(process.argv[2]);
+		const comment = (id, body) => ({ id, html_url: "u", author_association: "OWNER", created_at: `${id}`, updated_at: `${id}`, body });
+		const [first] = codexRecords([comment(1, "older"), comment(2, (await import("node:fs")).readFileSync(process.argv[1], "utf8"))]);
+		process.exit(/does not parse/.test(unusable(first)) ? 0 : 1);
+	' "$T/comment.md" "$HERE/carry-record.mjs"
+}
 reset; echo gate/codex-approved > "$T/labels"; GH_CLOUD=1 CODEX_RESULT='not json' run_gate
-if [ "$rc" -eq 2 ] && [ ! -f "$T/comment.md" ] && [ "$(cat "$T/labels")" = gate/codex-pending ]; then
-	pass "gate: a run in a cloud session that does not finish leaves gate/codex-pending"
+if [ "$rc" -eq 2 ] && voided && grep -q "did not finish on .${HEAD_SHA:0:7}. in a cloud session: No structured result" "$T/comment.md" && [ "$(cat "$T/labels")" = gate/codex-pending ]; then
+	pass "gate: a run in a cloud session that fails voids the earlier records and leaves gate/codex-pending"
 else bad "gate: failed run in a cloud session (exit $rc, $(cat "$T/labels")): $out"; fi
-reset; GH_FORBIDDEN=1 CODEX_RESULT=$(result fits 1 R1.1) run_gate
-if [ "$rc" -eq 0 ] && grep -q "on the owner's machine\._$" "$T/comment.md" && grep -q 'could not set review/codex to success' <<<"$out"; then
-	pass "gate: a status that GitHub refuses for another reason does not make a cloud session"
-else bad "gate: forbidden status (exit $rc): $out"; fi
+reset; GH_CLOUD=1 CODEX_RESULT=$(result fits 1 R1.1 | jq -c '.evidence = ["ghp_abcdefghijklmnopqrstuvwxyz0123"]') run_gate
+if [ "$rc" -eq 2 ] && voided && ! grep -q 'ghp_\|```json' "$T/comment.md" && [ "$(cat "$T/labels")" = gate/owner ]; then
+	pass "gate: a held record in a cloud session voids the earlier records and does not show the secret"
+else bad "gate: held record in a cloud session (exit $rc): $out"; fi
+reset; GH_CLOUD=1 GH_BREAK=label CODEX_RESULT=$(result fits 1 R1.1) run_gate
+if [ "$rc" -eq 2 ] && [ ! -f "$T/comment.md" ] && [ ! -f "$T/codex-args" ] && grep -q 'could not set gate/codex-pending' <<<"$out"; then
+	pass "gate: a cloud session that cannot set gate/codex-pending starts no review"
+else bad "gate: label in a cloud session (exit $rc): $out"; fi
+for message in 'Resource not accessible by personal access token (HTTP 403)' 'Server Error (HTTP 502)'; do
+	reset; GH_STATUS_FAIL=$message CODEX_RESULT=$(result fits 1 R1.1) run_gate
+	if [ "$rc" -eq 2 ] && [ ! -f "$T/comment.md" ] && [ ! -f "$T/codex-args" ] && [ ! -f "$T/labels" ] && grep -qF "to pending: gh: $message" <<<"$out"; then
+		pass "gate: a first status that fails with '$message' is no cloud session and starts no review"
+	else bad "gate: first status, $message (exit $rc): $out"; fi
+done
 # The scripts of a change do not judge it.
 echo '# a change of the pull request' >> "$T/tool/scripts/process/codex-review-prompt.md"
 reset; CODEX_RESULT=$(result fits 1 R1.1) run_gate
@@ -421,6 +440,7 @@ if [ "$rc" -eq 0 ] && grep -q "rules $(rules main))" "$T/status-fields" && grep 
 	pass "gate: a tag named origin/main or main does not bring other rules"
 else bad "gate: tag (exit $rc): $out"; fi
 g tag -d origin/main >/dev/null; g -c push.negotiate=false push -q origin :refs/tags/main 2>/dev/null
+g tag -d main >/dev/null 2>&1 || true
 refused() { # refused <name>: the gate of layer-two posts nothing and sets no status
 	reset; HEAD_SHA=$TWO_SHA GH_BASE=layer-one CODEX_RESULT=$(result fits 1 R1.1) run_gate
 	if [ "$rc" -eq 2 ] && [ ! -f "$T/comment.md" ] && [ ! -f "$T/statuses" ] && grep -q 'not reviewed' <<<"$out"; then pass "gate: $1 is not reviewed"
@@ -455,8 +475,16 @@ GH_BREAK=delete from gate/codex-approved owner --from codex-approved
 from gate/codex-pending owner codex-pending
 [ "$rc $got" = "64 gate/codex-pending" ] && pass "label: an unknown option is a usage error" || bad "label: option (exit $rc, $got)"
 
-echo 7 > "$T/pending"
+# The queue runs only from the newest commit of main, before any setup, label or review.
+echo 7 > "$T/pending"; echo gate/codex-pending > "$T/labels"
 printf '1\tNode 22\t1\tsuccess\n2\tlint\t1\tskipped\n' > "$T/checks"
+for from in feature main~1; do
+	g checkout -q --detach "$from"; rm -f "$T/setup"; rc=0
+	out=$(cd "$T/wt" && CODEX_QUEUE_SETUP='echo setup >> "$GH_T/setup"' CODEX_GATE=false "$HERE/codex-queue.sh" 2>&1) || rc=$?
+	[ "$rc" -eq 1 ] && [ ! -f "$T/setup" ] && [ "$(cat "$T/labels")" = gate/codex-pending ] && grep -q 'is not at the newest commit of main' <<<"$out" \
+		&& pass "queue: a checkout at $from reviews nothing" || bad "queue: checkout at $from (exit $rc): $out"
+done
+g checkout -q main
 out=$(cd "$T/wt" && "$HERE/codex-queue.sh" --dry-run 2>&1) || true
 grep -q "would review #7 at ${HEAD_SHA:0:7}" <<<"$out" && pass "queue: a pending PR with green CI is reviewed" || bad "queue: green ($out)"
 printf '1\tNode 22\t1\tsuccess\n2\tlint\t1\tpending\n' > "$T/checks"
@@ -540,7 +568,9 @@ echo '[]' > "$T/commit-statuses.json"; GH_BASE=layer-one approved 0 --dry-run
 layer() { HEAD_SHA=${1:-$TWO_SHA} GH_BASE=layer-one approved 0 --dry-run; }
 cp "$T/cloud-comments.json" "$T/comments.json"; layer
 [ ! -f "$T/carry-args" ] && grep -q 'approved this layer, no new review' <<<"$out" && ! grep -q 'would review' <<<"$out" && pass "queue: a layer that a cloud session approved is not reviewed again" || bad "queue: cloud layer ($out)"
-layer "$ONE_SHA"
+echo '[{"context":"review/codex-stack","state":"error"}]' > "$T/commit-statuses.json"; layer
+grep -q 'approved this layer, no new review' <<<"$out" && pass "queue: an older status of the owner's machine does not hide the approval of a cloud session" || bad "queue: cloud layer, older status ($out)"
+echo '[]' > "$T/commit-statuses.json"; layer "$ONE_SHA"
 grep -q 'would review #7' <<<"$out" && pass "queue: a cloud record of another commit does not count" || bad "queue: cloud layer, other head ($out)"
 jq '.[0].author_association = "NONE"' "$T/cloud-comments.json" > "$T/comments.json"; layer
 grep -q 'would review #7' <<<"$out" && pass "queue: a cloud record of a stranger does not count" || bad "queue: cloud layer, stranger ($out)"
@@ -554,12 +584,13 @@ rc=0; (cd "$T/wt" && "$HERE/codex-queue.sh" --now >/dev/null 2>&1) || rc=$?
 [ "$rc" -eq 64 ] && pass "queue: unknown option is a usage error" || bad "queue: usage (exit $rc)"
 
 # Setup split: a head that changes a setup input gets the trusted setup at the owner's HEAD first, then the untrusted setup.
-g checkout -q -b pr-npmrc
+g checkout -q -b pr-npmrc feature
 echo 'registry=https://example.invalid/' > "$T/wt/.npmrc"
 g add -A && g commit -q -m npmrc
 PR_SHA=$(g rev-parse HEAD)
-g checkout -q feature
+g checkout -q main
 echo 'setup_inputs = package.json .npmrc' >> "$T/wt/.agent/project.conf"
+g add -A && g commit -q -m inputs && g -c push.negotiate=false push -q origin main 2>/dev/null
 cat > "$T/bin/fake-gate" <<'FAKE'
 #!/usr/bin/env bash
 echo "gate $(git -C "$2" rev-parse HEAD)" >> "$GH_T/setup"
@@ -570,7 +601,7 @@ queue() { (cd "$T/wt" && CODEX_GATE="$T/bin/fake-gate" GATE_LABEL=true \
 	CODEX_QUEUE_SETUP_UNTRUSTED='echo "untrusted $(git rev-parse HEAD)" >> "$GH_T/setup"' \
 	"$HERE/codex-queue.sh" 2>&1) || true; }
 rm -f "$T/setup"; out=$(HEAD_SHA=$PR_SHA queue)
-if [ "$(cat "$T/setup" 2>/dev/null)" = "$(printf 'trusted %s\nuntrusted %s\ngate %s' "$HEAD_SHA" "$PR_SHA" "$PR_SHA")" ]; then
+if [ "$(cat "$T/setup" 2>/dev/null)" = "$(printf 'trusted %s\nuntrusted %s\ngate %s' "$(g rev-parse main)" "$PR_SHA" "$PR_SHA")" ]; then
 	pass "queue: a head that changes .npmrc gets the trusted setup first, then the untrusted setup"
 else bad "queue: setup split ($(cat "$T/setup" 2>/dev/null); $out)"; fi
 rm -f "$T/setup"; out=$(queue)
