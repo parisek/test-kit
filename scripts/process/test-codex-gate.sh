@@ -102,6 +102,7 @@ dirname "$out" > "$GH_T/outdir"
 cat > "$GH_T/prompt.md"
 for f in $(grep -o '[^`]*/base/docs/skills/vision-check.md' "$GH_T/prompt.md"); do cp "$f" "$GH_T/seen-skill.md"; done
 for f in $(grep -o '[^`]*/base/DESIGN.md' "$GH_T/prompt.md"); do cp "$f" "$GH_T/seen-design.md"; done
+[ "${CODEX_EDITS:-0}" = 1 ] && echo '// weaker' >> "$GH_T/tool/scripts/process/records.mjs"
 [ "${CODEX_TOUCH:-0}" = 1 ] && echo changed >> "$dir/src/a.js"
 spec=$(grep -o '[^`]*/base-spec.md' "$GH_T/prompt.md" | head -1)
 cp "$spec" "$GH_T/seen-spec.md"
@@ -115,7 +116,7 @@ FAKE
 chmod +x "$T/bin/gh" "$T/bin/codex"
 export PATH="$T/bin:$PATH" GH_T="$T" CODEX_GATE_HEAD_TIMEOUT=0 CODEX_GATE_HEAD_INTERVAL=0
 # The fake codex reads these; the gate gives Codex no other variable of this shell.
-export CODEX_GATE_KEEP_ENV="GH_T CODEX_RESULT CODEX_TOUCH CODEX_CITE_COPY"
+export CODEX_GATE_KEEP_ENV="GH_T CODEX_RESULT CODEX_TOUCH CODEX_CITE_COPY CODEX_EDITS"
 
 result() { # result <verdict> <tier> <requirement>
 	jq -n --arg v "$1" --argjson t "$2" --arg r "$3" '{verdict: $v, principle: 2, tier: $t, requirements: [$r], default_behavior: "none",
@@ -378,6 +379,11 @@ if [ "$rc" -eq 2 ] && [ ! -f "$T/comment.md" ] && [ ! -f "$T/statuses" ] && grep
 	pass "gate: scripts that differ from main do not run"
 else bad "gate: other scripts (exit $rc): $out"; fi
 git -C "$T/tool" checkout -q -- .
+reset; CODEX_EDITS=1 CODEX_RESULT=$(result fits 1 R1.1) run_gate
+if [ "$rc" -eq 2 ] && [ ! -f "$T/comment.md" ] && [ "$(tail -1 "$T/statuses")" = error ] && grep -q 'changed during the review' <<<"$out"; then
+	pass "gate: scripts that change during the review check no record"
+else bad "gate: scripts changed during the review (exit $rc): $out"; fi
+git -C "$T/tool" checkout -q -- .
 # rules <commit>: the rules commit as the status names it.
 rules() { g rev-parse "refs/heads/$1"; }
 # A stack: main <- layer-one (#5) <- layer-two (#7). The lower layer rewrites the review and the design file.
@@ -596,6 +602,7 @@ g add -A && g commit -q -m inputs && g -c push.negotiate=false push -q origin ma
 cat > "$T/bin/fake-gate" <<'FAKE'
 #!/usr/bin/env bash
 echo "gate $(git -C "$2" rev-parse HEAD)" >> "$GH_T/setup"
+[ -z "${GATE_MOVES:-}" ] || git -C "$GH_T/wt" checkout -q --detach "$GATE_MOVES"
 FAKE
 chmod +x "$T/bin/fake-gate"
 queue() { (cd "$T/wt" && CODEX_GATE="$T/bin/fake-gate" GATE_LABEL=true \
@@ -606,6 +613,10 @@ rm -f "$T/setup"; out=$(HEAD_SHA=$PR_SHA queue)
 if [ "$(cat "$T/setup" 2>/dev/null)" = "$(printf 'trusted %s\nuntrusted %s\ngate %s' "$(g rev-parse main)" "$PR_SHA" "$PR_SHA")" ]; then
 	pass "queue: a head that changes .npmrc gets the trusted setup first, then the untrusted setup"
 else bad "queue: setup split ($(cat "$T/setup" 2>/dev/null); $out)"; fi
+printf '7\n8\n' > "$T/pending"; rm -f "$T/setup"; out=$(HEAD_SHA=$PR_SHA GATE_MOVES=$PR_SHA queue); g checkout -q main; echo 7 > "$T/pending"
+if [ "$(tail -3 "$T/setup" 2>/dev/null)" = "$(printf 'trusted %s\nuntrusted %s\ngate %s' "$(g rev-parse main)" "$PR_SHA" "$PR_SHA")" ] && [ "$(grep -c . "$T/setup")" -eq 6 ]; then
+	pass "queue: a checkout that moves during the run changes neither the trusted commit nor the configuration"
+else bad "queue: moved checkout ($(cat "$T/setup" 2>/dev/null); $out)"; fi
 rm -f "$T/setup"; out=$(queue)
 if [ "$(cat "$T/setup" 2>/dev/null)" = "$(printf 'trusted %s\ngate %s' "$HEAD_SHA" "$HEAD_SHA")" ]; then
 	pass "queue: a head without a setup input change gets only the setup"

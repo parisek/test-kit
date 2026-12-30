@@ -32,8 +32,9 @@ cd "$MAIN"
 # A cloud session often works on the branch of a pull request, so it could bring the setup and the scripts of that branch.
 DEFAULT=$("$GH" api "repos/{owner}/{repo}" --jq .default_branch) || { echo "codex-queue: cannot read the default branch" >&2; exit 1; }
 git fetch -q origin "+refs/heads/$DEFAULT:refs/remotes/origin/$DEFAULT" || { echo "codex-queue: cannot fetch origin/$DEFAULT" >&2; exit 1; }
-if [ "$(git rev-parse HEAD)" != "$(git rev-parse "refs/remotes/origin/$DEFAULT")" ]; then
-	echo "codex-queue: $MAIN is not at the newest commit of $DEFAULT; nothing reviewed. Run: git checkout --detach refs/remotes/origin/$DEFAULT" >&2
+TRUSTED=$(git rev-parse "refs/remotes/origin/$DEFAULT")
+if [ "$(git rev-parse HEAD)" != "$TRUSTED" ]; then
+	echo "codex-queue: $MAIN is not at the newest commit of $DEFAULT; nothing reviewed. Run git pull --ff-only on $DEFAULT, or in a cloud session git checkout --detach origin/$DEFAULT" >&2
 	exit 1
 fi
 
@@ -42,7 +43,13 @@ if ! mkdir "$LOCK" 2>/dev/null; then
 	echo "codex-queue: another run is active ($LOCK)"
 	exit 0
 fi
-trap 'rmdir "$LOCK"' EXIT
+CONF=""
+trap 'rmdir "$LOCK"; rm -f "$CONF"' EXIT
+# The run takes minutes for each PR, and somebody can move or edit this checkout meanwhile. So the commit above and its
+# configuration hold for the whole run.
+CONF=$(mktemp)
+git show "$TRUSTED:.agent/project.conf" > "$CONF" || { echo "codex-queue: cannot read .agent/project.conf of $DEFAULT" >&2; exit 1; }
+config() { PROJECT_CONF="$CONF" "$HERE/project-config.sh" "$@"; }
 
 labelled() {
 	"$GH" api "repos/{owner}/{repo}/issues?labels=gate/$1&state=open&per_page=100" --paginate \
@@ -156,17 +163,16 @@ for pr in $PENDING; do
 		mkdir -p "$(dirname "$WT")"
 		git worktree add -q --detach "$WT" "$sha"
 	fi
-	[ -n "$SETUP" ] || SETUP=$("$HERE/project-config.sh" setup --default true)
+	[ -n "$SETUP" ] || SETUP=$(config setup --default true)
 	# A head that changes a setup input (package files, .npmrc) is not trusted: its .npmrc could send a token
-	# of the owner's shell to another registry. The trusted setup runs at this checkout's HEAD first; then
+	# of the owner's shell to another registry. The trusted setup runs at the default branch first; then
 	# setup_untrusted runs at the PR head (default: nothing). Same split as portadesign-mcp (#943).
 	run_setup=$SETUP
-	trusted=$(git rev-parse HEAD)
-	inputs=$("$HERE/project-config.sh" setup_inputs --default "")
-	if [ -n "$inputs" ] && ! git -C "$WT" diff --quiet "$trusted" "$sha" -- $inputs; then
-		untrusted=${CODEX_QUEUE_SETUP_UNTRUSTED:-$("$HERE/project-config.sh" setup_untrusted --default true)}
-		echo "codex-queue: #$pr changes a setup input; trusted setup at ${trusted:0:7}, then untrusted setup"
-		run_setup="git checkout -q --detach $trusted && { $SETUP; } && git checkout -q --detach $sha && { $untrusted; }"
+	inputs=$(config setup_inputs --default "")
+	if [ -n "$inputs" ] && ! git -C "$WT" diff --quiet "$TRUSTED" "$sha" -- $inputs; then
+		untrusted=${CODEX_QUEUE_SETUP_UNTRUSTED:-$(config setup_untrusted --default true)}
+		echo "codex-queue: #$pr changes a setup input; trusted setup at ${TRUSTED:0:7}, then untrusted setup"
+		run_setup="git checkout -q --detach $TRUSTED && { $SETUP; } && git checkout -q --detach $sha && { $untrusted; }"
 	fi
 	if ! (cd "$WT" && eval "$run_setup"); then
 		echo "codex-queue: setup failed for #$pr; label kept" >&2; failed=1; continue

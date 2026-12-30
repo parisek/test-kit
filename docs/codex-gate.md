@@ -45,7 +45,7 @@ A stack is a chain of pull requests. The lowest one targets the default branch. 
 - The record of a layer holds the field `layer`: the number of the pull request below and the start commit of the reviewed diff. `check-record.mjs` then says "Not an approval", because the diff against the default branch still holds the layers below. The flag `--layer` checks the record as the review of a layer.
 - The status of a layer has the context `review/codex-stack`, not `review/codex`. Neither the record nor the status allows a merge into the default branch. They count after a carry.
 - The queue does not review a layer again when the layer below it changes. The label `gate/codex-approved` stays. The carry compares the content after the merge of the layer below, and it refuses when the change of the layer is not the same.
-- When the base of a layer moves to another pull request, set `gate/codex-pending` again. The queue does not see that its diff is now another one.
+- When the base of a layer moves to another pull request, set `gate/codex-pending` again. The queue skips a layer with a green `review/codex-stack`, so it does not see that the diff is now another one. It sees it for a layer that has no such status, such as one that a cloud session reviewed.
 - A layer that cites an R-number which only a lower layer adds gets no record: the specification comes from the default branch. Do not set `gate/codex-pending` on it before the specification is merged. The label stays after the failed check, so each queue run would review the layer again.
 - After the merge of the layer below: set the base to the default branch, merge the default branch into the layer, and carry the record. Do this before the next queue run: the queue reviews the old head of a layer again when its base is already the default branch. Do not rebase the layer (`gh stack rebase`, `gh stack sync`): a rebase rewrites the reviewed commit, and the carry refuses.
 
@@ -74,7 +74,7 @@ The script also refuses to move a record when:
 - the specification of a requirement that the record cites changed on `main` since the review: a list item or a section that names its R-number. The section "Verification status" does not count, because it only reports. Other changes of the specification do not count, because the new Claude review reads the whole specification,
 - the record reviews a layer, and the new head does not hold the merge of the layer below into `main`. The reviewed commit itself is never enough: merge `main` into the branch first,
 - the new head does not hold the reviewed commit, or it has more than one merge base with `main`,
-- the pull request is closed, has a fork head, or does not target the default branch. For a layer whose head Codex reviewed itself, the script tells so with exit 4 and moves nothing.
+- the pull request is closed, has a fork head, or does not target the default branch. For a layer whose head Codex reviewed itself, the script tells so with exit 4 and moves nothing. It first checks that the same pull request is still below the layer, and that the diff still starts at the reviewed commit.
 
 When the layer below reached `main` with another content than Codex read, the new record names these files in `unverified`. The Claude reviewer of the new head reads them. In a stack of three or more layers, the record does not name a file that only a layer further down touched after the review.
 
@@ -82,7 +82,7 @@ The script does not run (exit 2) when its own files differ from the files of `ma
 
 A carried `needs-owner` record stays `needs-owner`. The merge rule does not change: the new head needs green CI and a new Claude record, so one reviewer reads the merged state. The rest of `main` can change under a reviewed pull request, as it can when GitHub merges a branch without an update (`docs/process/ruleset-main.json`, `strict_required_status_checks_policy` is `false`). CI on the new head covers that.
 
-A cloud agent cannot write a commit status: the GitHub proxy of the session refuses it ("not permitted through this proxy", HTTP 403). The script then posts the comment, sets the label and says that the status is missing. That is no failure. Any other refusal, such as a token without the permission, is one (exit 2). For an approval, the next queue run on the owner's machine adds the status. A `needs-owner` record stays without one, because the queue does not list a pull request that has only `gate/owner`.
+A cloud agent cannot write a commit status: the GitHub proxy of the session refuses it ("not permitted through this proxy", HTTP 403). The script then posts the comment, sets the label and says that the status is missing. That is no failure. Any other refusal, such as a token without the permission, is one (exit 2). For an approval that Codex gave on the owner's machine, the next queue run there adds the status. A `needs-owner` record stays without one, because the queue does not list a pull request that has only `gate/owner`.
 
 A carried record counts when the script proves it again, with or without its status: before the merge, run `carry-record.mjs <PR>` without `--post`. The proof is exit 0 and the words "is on the head" in the output, with the SHA that you merge. Right after a push GitHub can still report the earlier head. The script then stops with exit 2, because the branch is at another commit. The answer holds for `main` as it is now, so a rule or a cited requirement that changed after the carry needs Codex again. This is different for a record that the gate wrote for the head itself: there the script checks the record, its status, the force pushes and the labels, and a later change of a rule does not void it. With `--post` it then changes a label in one case: a `needs-owner` record whose only gate label is `gate/codex-approved` gets `gate/owner`.
 
@@ -113,9 +113,10 @@ One `gate/*` label is on a pull request. A person can set a second one to hold a
 
 ## Run it on the owner's machine
 
-By hand, from the main checkout:
+By hand, from the main checkout on `main`:
 
 ```bash
+git pull --ff-only                         # the queue runs only from the newest commit of main
 scripts/process/codex-queue.sh --dry-run   # list what it would review
 scripts/process/codex-queue.sh
 ```
@@ -136,7 +137,7 @@ Optional, for a machine that allows it: every 15 minutes with launchd (macOS). T
 <dict>
   <key>Label</key><string>test-kit.codex-queue</string>
   <key>WorkingDirectory</key><string>/path/to/test-kit</string>
-  <key>ProgramArguments</key><array><string>scripts/process/codex-queue.sh</string></array>
+  <key>ProgramArguments</key><array><string>/bin/sh</string><string>-c</string><string>git pull -q --ff-only &amp;&amp; exec scripts/process/codex-queue.sh</string></array>
   <key>EnvironmentVariables</key><dict><key>PATH</key><string>/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin</string></dict>
   <key>StartInterval</key><integer>900</integer>
   <key>StandardOutPath</key><string>/tmp/test-kit-codex-queue.log</string>
@@ -154,7 +155,7 @@ The owner allows Codex in a cloud session (owner decision, 2026-12-30). The sess
 1. Install Codex: `npm install -g --ignore-scripts @openai/codex`.
 2. Run `codex login --device-auth` in the background and send the owner the link and the code. The code is valid for 15 minutes, so ask first if the owner can enter it now. The owner enters it. An agent never enters it and never uses an API key.
 3. Go to an up-to-date `main`, because the gate refuses other scripts: `git fetch origin main && git checkout --detach origin/main`.
-4. Run `scripts/process/codex-queue.sh --dry-run`, then `scripts/process/codex-queue.sh` in the background. One review can take longer than the time limit of a command in the foreground.
+4. Run `scripts/process/codex-queue.sh --dry-run`, then `scripts/process/codex-queue.sh` in the background. One review can take longer than the time limit of a command in the foreground. Leave this checkout alone until the queue ends: the gate stops when its scripts change during a review.
 
 The sign-in of the owner approves the queue runs of that session. It approves no merge.
 
@@ -163,11 +164,13 @@ The sign-in lives in `~/.codex` of that container and ends with it. Never copy `
 Differences from the owner's machine:
 
 - GitHub access of a cloud session refuses a commit status. The gate finds that out with its first status. Then it sets the label `gate/codex-pending`, and `carry-record.mjs` stops for that label while the review runs.
+- Such a record counts only when the account of the owner posted it. A record with a status can also come from a collaborator.
 - The last line of the record names the start commit, the rules commit and the start time: `in a cloud session (base <SHA>, rules <SHA>, started <time>)`.
 - A run that fails, or that the secret scan stops, posts a comment that says so in place of the status `error`. It starts with the marker of a review record and holds no record. So `carry-record.mjs` stops there, and no earlier record counts until the next review. Each failed run posts one such comment. When this comment cannot be posted, the label `gate/codex-pending` stays.
 - The proof before the merge is `carry-record.mjs <PR>` without `--post`, also when Codex reviewed the head itself. It says "is on the head" and "from a cloud session, without a status".
 - A review in a cloud session never gets the status `review/codex`, also not after a carry on the owner's machine. So a green `review/codex` always comes from a review on the owner's machine.
 - A status that the owner's machine set earlier on the same commit stays there, because a cloud session cannot replace it. Read the newest record, not that status.
+- `carry-record.mjs` cannot see from the statuses that a cloud session started a review while it writes. The label and the new record show it, so the next proof refuses.
 - The lock of the queue works on one machine only. Run the queue in one place at a time.
 
 Known limits:
@@ -184,7 +187,7 @@ The owner does not use launchd (owner decision, 2026-11-17). One fixed run each 
 1. At 08:30 Europe/Prague, a scheduled cloud reminder wakes the project thread of the factory milestone.
 2. The thread lists the work of the queue: the open pull requests with `gate/codex-pending`, and the open pull requests with `gate/codex-approved` whose head has no `review/codex` status `success` or `pending` (`review/codex-stack` for a layer of a stack).
    - The thread leaves out a pull request whose head is in a fork, whose base is neither the default branch nor a layer of a stack, whose newest check runs are not all green (a pending status `owner-paths` or `tier-3-gate` does not count), or that has `gate/codex-changes` or `gate/owner` without `gate/codex-pending`. The queue does not review these.
-   - An approved pull request can have a `pending` status from an earlier day. That run did not finish. The thread sets `gate/codex-pending`, so the pull request is on the list.
+   - An approved pull request can have a `pending` status from an earlier day. That run did not finish. A cloud session can have reviewed the head since then, and it cannot replace the status. So the thread runs `carry-record.mjs` without `--post`. With exit 1 or 2 it sets `gate/codex-pending`, so the pull request is on the list.
    - A push after an approval voids it. So the thread first tries `carry-record.mjs --post` on each approved pull request that does not also have `gate/codex-pending`. With exit 0, 3 or 4 it needs no review and leaves the list.
    - With exit 3 the label is `gate/owner` from then on. The thread reports once that the pull request waits for the owner.
    - With exit 0 the output can say "no status review/codex". Then the thread names the pull request in a second list, "carried, without a status", in each daily run until it has the status or is merged. A record from a cloud session never gets the status, so its pull request does not go on this list.

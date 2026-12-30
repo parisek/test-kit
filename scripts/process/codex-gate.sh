@@ -86,7 +86,8 @@ git -C "$WT" fetch -q $DEEPEN origin "+refs/heads/$DEFAULT:refs/remotes/origin/$
 # One commit for the whole run, by its full ref name: a tag `main` or `origin/main` cannot take its place.
 RULES=$(git -C "$WT" rev-parse --verify -q "refs/remotes/origin/$DEFAULT^{commit}") || fail "cannot read origin/$DEFAULT"
 # A change must not bring the scripts of its own review. A cloud session often works on the branch of a pull request.
-git -C "$HERE" diff --quiet "$RULES" -- . || fail "the scripts in $HERE differ from origin/$DEFAULT; run the gate from an up-to-date checkout of $DEFAULT"
+own_scripts() { git -C "$HERE" diff --quiet "$RULES" -- .; }
+own_scripts || fail "the scripts in $HERE differ from origin/$DEFAULT; run the gate from an up-to-date checkout of $DEFAULT"
 TIP=$RULES
 if [ -n "$PARENT" ]; then
 	git -C "$WT" fetch -q origin "$PARENT_SHA" || fail "cannot fetch the head $PARENT_SHA of #$PARENT"
@@ -264,6 +265,12 @@ jq -r --arg marker "$MARKER" --arg sha "$SHA" --arg base "$MERGE_BASE" --arg par
 		"_Codex review of `\($sha[0:7])` against `\($base[0:7])`\(if $parent == "" then "" else " (stacked on #\($parent))" end), run by `scripts/process/codex-gate.sh` \($place)._"
 	] | join("\n")
 ' "$OUT/result.json" > "$OUT/comment.md"
+
+# A review takes minutes, and somebody can move this checkout meanwhile. The scripts below check the record and move the label.
+if ! own_scripts; then
+	status error "The scripts of the gate changed during the review"
+	fail "the scripts in $HERE changed during the review; no record posted"
+fi
 
 # Read the base specification again: the copy Codex saw is not used for the check.
 : > "$OUT/check-spec.md"

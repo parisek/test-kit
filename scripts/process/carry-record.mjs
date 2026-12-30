@@ -105,7 +105,7 @@ export function codexRecords(comments) {
 	return comments
 		.filter((comment) => ['OWNER', 'COLLABORATOR'].includes(comment.author_association))
 		.filter((comment) => [MARKER, ...LEGACY_MARKERS].includes(String(comment.body).split(/\r?\n/)[0].trim()))
-		.map((comment) => ({ id: comment.id, url: comment.html_url, body: comment.body, at: comment.created_at, edited: comment.created_at !== comment.updated_at, ...parseRecord(comment.body) }))
+		.map((comment) => ({ id: comment.id, url: comment.html_url, body: comment.body, at: comment.created_at, byOwner: comment.author_association === 'OWNER', edited: comment.created_at !== comment.updated_at, ...parseRecord(comment.body) }))
 		.filter((entry) => !entry.ok || (entry.record.mode === 'pr' && entry.record.reviewer === 'codex'))
 		.sort((a, b) => (a.at === b.at ? b.id - a.id : a.at < b.at ? 1 : -1));
 }
@@ -138,10 +138,11 @@ export function reviewedAgainst(statuses, { url, record, approved }) {
 }
 
 // The same two commits and the start of the review, from the record itself, when the gate ran in a cloud session.
+// The session posts with the account of the owner, so the comment of a collaborator is none.
 // statuses: the statuses of the gate on the reviewed SHA. One that is not older than that start can be a later run, so it counts more.
-export function reviewedInCloud(statuses, { body, at, record }) {
+export function reviewedInCloud(statuses, { body, at, byOwner, record }) {
 	const [, sha, base, rules, started] = FROM_CLOUD.exec(withoutFooter(body)) ?? [];
-	if (!base || !record.sha.startsWith(sha) || started > at || !statuses.every((status) => status.created_at < started)) return undefined;
+	if (!base || !byOwner || !record.sha.startsWith(sha) || started > at || !statuses.every((status) => status.created_at < started)) return undefined;
 	return { base, rules, started };
 }
 
@@ -319,16 +320,24 @@ function main(argv) {
 	// tells nothing about a run of the gate at the same time.
 	if (record.sha === sha) {
 		if (Object.hasOwn(record, 'layer') !== stacked) return no(stacked ? 'the record reviews no layer, but the pull request builds on another one now.' : `the record reviews a layer, and the head is still the reviewed commit. Merge ${target} into the branch first.`);
+		if (stacked) {
+			// The same head on top of another pull request, or on another start commit, is another change.
+			const number = record.layer.slice(1).split(' ')[0];
+			const below = api(`repos/{owner}/{repo}/pulls/${number}`);
+			if (below.state !== 'open' || below.head.ref !== pull.base.ref || below.head.repo?.full_name !== pull.base.repo.full_name || !SHA.test(below.head.sha)) return no(`Codex reviewed the head on top of #${number}, and that is not the open pull request below it now.`);
+			fetch(target, sha, below.head.sha);
+			if (git('merge-base', '--all', below.head.sha, sha) !== reviewed.base) return no(`the change on top of #${number} does not start at the reviewed commit ${reviewed.base.slice(0, 7)} now.`);
+		}
 		const { change } = readAgain(gated);
 		if (change) return no(change);
+		// The label of an approval is wrong here. Beside another gate label it stays: that one can be a decision of a person.
+		if (post && !approved && gates.join() === 'gate/codex-approved') setLabel();
 		const origin = withStatus ? 'with its status' : 'from a cloud session, without a status';
 		if (stacked) {
 			console.log(`#${pr}: the Codex record (${record.verdict}) of this layer is on its head ${sha.slice(0, 7)}, ${origin}. It allows no merge.`);
 			return approved ? 4 : done;
 		}
 		console.log(`#${pr}: the Codex record (${record.verdict}) is on the head ${sha.slice(0, 7)}, ${origin}.`);
-		// The label of an approval is wrong here. Beside another gate label it stays: that one can be a decision of a person.
-		if (post && !approved && gates.join() === 'gate/codex-approved') setLabel();
 		return done;
 	}
 

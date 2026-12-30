@@ -110,6 +110,8 @@ g checkout -q -B layer-two-new "$TWO"
 g merge -q --no-commit main >/dev/null 2>&1 || true
 g checkout -q "$TWO" -- src/one.js
 TWO_NEW=$(commit merge)
+# Layer one gets one more commit after the review of layer two.
+g checkout -q -b layer-one-next "$ONE"; echo next > "$T/wt/src/next.js"; ONE_NEXT=$(commit next)
 push --all
 # A clone with a cut history. The script must complete it.
 git clone -q --depth 1 "file://$T/origin.git" "$T/shallow" 2>/dev/null
@@ -314,6 +316,7 @@ setup "$EVIL" "$OLD" "$M0"; cloud "$OLD" "$M0"; no_carry "a record from a cloud 
 # A layer whose head Codex reviewed, while the layer below is open. on_layer [cloud]: with a status, or from a cloud session.
 on_layer() {
 	setup "$TWO" "$TWO" "$ONE" "${2:-fits}" "${3:-2}" "#5 $ONE"; edit pull.json '.base.ref = "layer-one"'
+	edit lower.json ".state = \"open\" | .merged = false | .head = {ref: \"layer-one\", sha: \"$ONE\", repo: {full_name: \"o/r\"}}"
 	[ "$1" != cloud ] || cloud "$TWO" "$ONE" " (stacked on #5)"
 }
 for from in machine cloud; do
@@ -323,9 +326,19 @@ for from in machine cloud; do
 	no_carry "a later run that failed voids the record of an open layer ($from)" 'does not parse'
 	on_layer "$from"; edit pull.json ".head.sha = \"$MORE\""; no_carry "an open layer with a new commit has no record on its head ($from)" 'the base is not main'
 	on_layer "$from" needs-owner 3; carry
-	[ "$rc" -eq 3 ] && pass "carry: a needs-owner record of an open layer stays with the owner ($from)" || bad "carry: open layer, needs-owner, $from (exit $rc): $out"
+	[ "$rc" -eq 3 ] && [ ! -f "$T/posted" ] && pass "carry: a needs-owner record of an open layer stays with the owner ($from)" || bad "carry: open layer, needs-owner, $from (exit $rc): $out"
+	on_layer "$from" needs-owner 3; edit pull.json '.labels += [{name: "gate/codex-approved"}]'; carry --post
+	[ "$rc" -eq 3 ] && [ "$(cat "$T/label")" = gate/owner ] && [ "$(cat "$T/posted")" = label ] && pass "carry: a needs-owner record of an open layer corrects its label ($from)" || bad "carry: open layer, label, $from (exit $rc): $out"
 done
 on_layer cloud; edit comments.json '.[0].author_association = "NONE"'; no_carry "a record of a stranger proves no open layer" 'no Codex record'
+on_layer cloud; edit comments.json '.[0].author_association = "COLLABORATOR"'; no_carry "a record from a cloud session counts only with the account of the owner" 'no gate status'
+# The same head on top of another pull request, or on another start commit, is another change.
+on_layer cloud; edit pull.json '.base.ref = "layer-other"'; no_carry "an open layer that moved to another pull request needs a new review" 'not the open pull request below it now'
+on_layer cloud; edit lower.json '.state = "closed"'; no_carry "an open layer whose lower pull request is closed needs a new review" 'not the open pull request below it now'
+on_layer cloud; edit lower.json '.head.repo.full_name = "x/r"'; no_carry "an open layer on a branch of a fork needs a new review" 'not the open pull request below it now'
+on_layer cloud; edit lower.json ".head.sha = \"$M0\""; no_carry "an open layer whose diff starts at another commit needs a new review" 'does not start at the reviewed commit'
+on_layer cloud; edit lower.json ".head.sha = \"$ONE_NEXT\""; carry
+[ "$rc" -eq 4 ] && pass "carry: a new commit on the layer below keeps the record of an open layer" || bad "carry: new commit below (exit $rc): $out"
 setup "$OLD" "$OLD" "$M0"; edit pull.json '.base.ref = "layer-one"'; no_carry "a review against main does not count for a layer" 'builds on another one now'
 setup "$TWO_NEW" "$TWO" "$ONE" fits 2 "#5 $ONE"; cloud "$TWO" "$ONE" " (stacked on #5)"; carry --post
 [ "$rc" -eq 0 ] && [ "$(paste -sd, "$T/posted")" = comment,label ] && grep -q 'no status review/codex: Codex ran in a cloud session' <<<"$out" \

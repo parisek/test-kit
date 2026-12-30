@@ -126,6 +126,8 @@ test('reviewedInCloud reads the base, the rules and the start only from the last
 	for (const end of [last(), last() + footer, last({ stacked: ' (stacked on #5)' })]) assert.deepEqual(read(end), found);
 	for (const end of ['', footer, `${last()}\nMore.`, last() + footer + footer, last({ sha: 'ccccccc' }), last({ place: "on the owner's machine" }), last({ rules: 'main' }), last({ started: '2026-01-03T00:00:00Z' }), last({ started: 'now' })]) assert.equal(read(end), undefined, end.slice(-60));
 	assert.deepEqual(read(last(), [{ created_at: '2025-12-31T23:59:59Z' }]), found);
+	const [ofCollaborator] = codexRecords([comment(2, {}, { body: comment(2).body + last(), author_association: 'COLLABORATOR' })]);
+	assert.equal(reviewedInCloud([], ofCollaborator), undefined);
 	for (const at of [start, '2026-01-01T12:00:00Z', '2026-01-04T00:00:00Z', undefined]) assert.equal(read(last(), [{ created_at: '2025-12-31T00:00:00Z' }, { created_at: at }]), undefined);
 });
 
