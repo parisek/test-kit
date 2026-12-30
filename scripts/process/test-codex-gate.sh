@@ -602,6 +602,7 @@ g add -A && g commit -q -m inputs && g -c push.negotiate=false push -q origin ma
 cat > "$T/bin/fake-gate" <<'FAKE'
 #!/usr/bin/env bash
 echo "gate $(git -C "$2" rev-parse HEAD)" >> "$GH_T/setup"
+ls -A "$GH_T/wt/.git/codex-queue.lock" >> "$GH_T/lock-files"
 [ -z "${GATE_MOVES:-}" ] || git -C "$GH_T/wt" checkout -q --detach "$GATE_MOVES"
 FAKE
 chmod +x "$T/bin/fake-gate"
@@ -617,6 +618,7 @@ printf '7\n8\n' > "$T/pending"; rm -f "$T/setup"; out=$(HEAD_SHA=$PR_SHA GATE_MO
 if [ "$(tail -3 "$T/setup" 2>/dev/null)" = "$(printf 'trusted %s\nuntrusted %s\ngate %s' "$(g rev-parse main)" "$PR_SHA" "$PR_SHA")" ] && [ "$(grep -c . "$T/setup")" -eq 6 ]; then
 	pass "queue: a checkout that moves during the run changes neither the trusted commit nor the configuration"
 else bad "queue: moved checkout ($(cat "$T/setup" 2>/dev/null); $out)"; fi
+[ -f "$T/lock-files" ] && [ ! -s "$T/lock-files" ] && [ ! -d "$T/wt/.git/codex-queue.lock" ] && pass "queue: no file with the trusted configuration stays during a review" || bad "queue: files during a review ($(cat "$T/lock-files"))"
 rm -f "$T/setup"; out=$(queue)
 if [ "$(cat "$T/setup" 2>/dev/null)" = "$(printf 'trusted %s\ngate %s' "$HEAD_SHA" "$HEAD_SHA")" ]; then
 	pass "queue: a head without a setup input change gets only the setup"

@@ -43,13 +43,17 @@ if ! mkdir "$LOCK" 2>/dev/null; then
 	echo "codex-queue: another run is active ($LOCK)"
 	exit 0
 fi
-CONF=""
-trap 'rmdir "$LOCK"; rm -f "$CONF"' EXIT
+CONF="$LOCK/project.conf"
+trap 'rm -f "$CONF"; rmdir "$LOCK"' EXIT
 # The run takes minutes for each PR, and somebody can move or edit this checkout meanwhile. So the commit above and its
-# configuration hold for the whole run.
-CONF=$(mktemp)
+# configuration hold for the whole run. The values are read here, before the first review. No file stays that a test of a
+# PR head could change: the Codex sandbox can write TMPDIR.
 git show "$TRUSTED:.agent/project.conf" > "$CONF" || { echo "codex-queue: cannot read .agent/project.conf of $DEFAULT" >&2; exit 1; }
 config() { PROJECT_CONF="$CONF" "$HERE/project-config.sh" "$@"; }
+[ -n "$SETUP" ] || SETUP=$(config setup --default true)
+INPUTS=$(config setup_inputs --default "")
+UNTRUSTED=${CODEX_QUEUE_SETUP_UNTRUSTED:-$(config setup_untrusted --default true)}
+rm -f "$CONF"
 
 labelled() {
 	"$GH" api "repos/{owner}/{repo}/issues?labels=gate/$1&state=open&per_page=100" --paginate \
@@ -163,16 +167,13 @@ for pr in $PENDING; do
 		mkdir -p "$(dirname "$WT")"
 		git worktree add -q --detach "$WT" "$sha"
 	fi
-	[ -n "$SETUP" ] || SETUP=$(config setup --default true)
 	# A head that changes a setup input (package files, .npmrc) is not trusted: its .npmrc could send a token
 	# of the owner's shell to another registry. The trusted setup runs at the default branch first; then
 	# setup_untrusted runs at the PR head (default: nothing). Same split as portadesign-mcp (#943).
 	run_setup=$SETUP
-	inputs=$(config setup_inputs --default "")
-	if [ -n "$inputs" ] && ! git -C "$WT" diff --quiet "$TRUSTED" "$sha" -- $inputs; then
-		untrusted=${CODEX_QUEUE_SETUP_UNTRUSTED:-$(config setup_untrusted --default true)}
+	if [ -n "$INPUTS" ] && ! git -C "$WT" diff --quiet "$TRUSTED" "$sha" -- $INPUTS; then
 		echo "codex-queue: #$pr changes a setup input; trusted setup at ${TRUSTED:0:7}, then untrusted setup"
-		run_setup="git checkout -q --detach $TRUSTED && { $SETUP; } && git checkout -q --detach $sha && { $untrusted; }"
+		run_setup="git checkout -q --detach $TRUSTED && { $SETUP; } && git checkout -q --detach $sha && { $UNTRUSTED; }"
 	fi
 	if ! (cd "$WT" && eval "$run_setup"); then
 		echo "codex-queue: setup failed for #$pr; label kept" >&2; failed=1; continue
