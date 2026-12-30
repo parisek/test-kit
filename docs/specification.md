@@ -638,7 +638,7 @@ R10.20 to R10.59 describe the 2.0 viewer (#581; design: `PRODUCT.md`, `DESIGN.md
 
 ### Review screen and stock components (milestone 2.1, #706)
 
-The owner approved this part on 2026-12-29 (#698, option 1). It is specified and not built. Each rule starts with the merge of its step:
+The owner approved this part on 2026-12-29 (#698, option 1). The status table (section 16) says what is built. Each rule starts with the merge of its step:
 
 - R10.97 from step 2 (#700). R10.96 and R10.98 from step 3 (#701) for `frontend/src/components/ui/`, and for each screen from the pull request that moves it (#703, #705). R10.91 and R11.34 from step 4 (#702). R10.90 and R10.92 to R10.95 from step 5 (#703).
 - With step 5 these texts end: R10.42, R10.45, the page layouts of R10.43 and R10.44, rules 1 to 4 and 9 of R10.44, and for the review screen the three groups, the keys and the separate copies of R10.40. Step 6 (#704) removes them.
@@ -881,7 +881,8 @@ The v0.1 milestone delivers local screenshot capture, comparison, viewer, bounde
 | Consent artifact (R6.60 to R6.64) | built (#531): capture, `cookieBar`, `consent-requests`, the list of new origins, `query --artifact consent`, `summary`; unit tests (`tests/unit/consent.test.js`) and the browser check `layers/consent.mjs` on a synthetic page (third-party script, cookie, click with a fetch, a write, a popup, a navigation, no bar) |
 | Interaction artifact (R6.74 to R6.77) | built (#535): capture, `interaction`, `query --artifact interaction`; unit tests (`tests/unit/interaction.test.js`) and the browser check `layers/interaction.mjs` on synthetic pages (focus without style, unreachable control, reflow overflow, clipped text, infinite animation, trap, skip after a consent navigation) |
 | Other new layers of 1.9 (R6.78, R6.79, R11.50 to R11.52) | specified 2026-12-15; not built (milestone 1.9, #507) |
-| Review screen, changes, stock components (R10.90 to R10.98, R11.34) | specified 2026-12-29; not built (milestone 2.1, #706) |
+| Changes (R10.91, R11.34) | grouping and `query --changes` built (#702); unit tests (`tests/unit/changes.test.js`). The split and the count above the list come with the screen (#703) |
+| Review screen, stock components (R10.90, R10.92 to R10.98) | specified 2026-12-29; not built (milestone 2.1, #706) |
 | Agent `summary` size | measured 1310 bytes for the six-target synthetic browser report, 2026-10-09 |
 
 ## 17. Open questions

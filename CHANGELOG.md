@@ -4,9 +4,13 @@ Versions follow semver. Each release uses an immutable git tag.
 
 ## [Unreleased]
 
+### Added
+
+- `query REPORT --changes [--max-targets N]` returns the findings to decide, grouped into changes: the appearance of a target, a layout part of a target, or the same check with the same message (R10.91, R11.34, #702). It is additive. `summary` and the other queries do not change.
+
 ### Documentation
 
-- The specification and the design files describe milestone 2.1: one review screen, findings grouped into changes, one text for the agent, and the stock shadcn-vue look (R10.90 to R10.98, R11.34, #698). Nothing is built yet.
+- The specification and the design files describe milestone 2.1: one review screen, findings grouped into changes, one text for the agent, and the stock shadcn-vue look (R10.90 to R10.98, R11.34, #698). Only the grouping and its query are built (#702).
 
 ### Fixed
 
