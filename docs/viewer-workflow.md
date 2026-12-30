@@ -94,7 +94,7 @@ Approved by the owner on 2026-12-29 (#698, option 1). The rules are R10.90 to R1
 | List (left) | The run sentence and the scope line. How many changes are left. One row for each change: what changed, where, its parts, its decision. A part, a target or a viewport can be split off and decided alone. |
 | Evidence (right) | The changed area before and after, the viewports, the other parts, the measured values, where it fails and what is different there. |
 | Decisions (bottom) | This is OK (1), Fix it (2), Not sure yet (3). Always in view. |
-| About this run (closed) | Fixed since, slower than usual, explained, not measured, near misses, run details. |
+| About this run (closed) | The delta line, fixed since, slower than usual, the lists of the explained, the oracle, the unclassified and the not measured results, near misses, run details. Matching results are one line with their count. |
 
 The viewer is a static application. It cannot run a command or write a file. The person decides, "Copy for the agent" gives one text with all decisions, and the agent runs the commands. Recording stays a command (R5.3, R11.5). A decision covers the findings that its row names and no other (R10.92). When "This is OK" cannot explain each of them, the screen names the others before the decision, and the text lists them as still open. A decision marks the row and opens the next open change. The same decision a second time takes the mark away. A key decides nothing while the focus is on another row (R10.29).
 
@@ -106,7 +106,9 @@ A decision belongs to one content of one report. When a run gets a newer report,
 | Fix it (2) | The finding, its link, and that it gets a fix and a new run. For a layout difference also `record-decision` with `implement`, where R9.14 allows it (a design value, no decision yet, a complete artifact): it labels the difference and never explains it (gate 8, 2026-12-15). | Every finding. |
 | Not sure yet (3) | The finding and its link. For "Noise or unstable" also `test-kit run --config FILE --side ID --target ID --viewport ID` with the compared side of the report, or the other side when that one is a design. | Every finding. The capture command needs an item with a viewport and at least one side that is not a design (R10.40). |
 
-`--config`, `--cause`, `--reason` and `--owner` stay placeholders. The cause, the reason and the owner come from the person (R10.93). The config is the config file of the project. A value from the report reaches the text only when it passes the rules of R10.41, else the text counts it as left out.
+Each decision also names the command that returns the evidence: `query` for a type that it answers, else `bundle` for the finding, such as a screenshot (R10.93).
+
+`--config`, `--cause`, `--reason`, `--owner` and `--output` stay placeholders. The cause, the reason and the owner come from the person (R10.93). The config is the config file of the project. The output is a folder for the evidence files. A value from the report reaches the text only when it passes the rules of R10.41, else the text counts it as left out.
 
 ## Deep link
 

@@ -146,7 +146,7 @@ Every component below is built from the tokens above. A new component that uses 
 **Decisions**
 - **Change row:** what changed, on which targets and in which viewports, and its parts with their number of findings. A decided row shows its decision in words (R10.90).
 - **Decision bar:** "This is OK" (key 1), "Fix it" (key 2), "Not sure yet" (key 3), always in view at the bottom of the evidence. A decision that cannot apply is absent and the bar says why (R10.92). Keys j and k move between the changes.
-- **Copy for the agent:** one button and one text with all decisions (R10.93). The values that the report does not hold stay placeholders in the copied text: `--cause`, `--reason` and `--owner` come from the person, and `--config` is the config file of the project. The viewer never puts typed text into a command and stores nothing.
+- **Copy for the agent:** one button and one text with all decisions (R10.93). The values that the report does not hold stay placeholders in the copied text: `--cause`, `--reason` and `--owner` come from the person, `--config` is the config file of the project, and `--output` is a folder for the evidence files. The viewer never puts typed text into a command and stores nothing.
 - **Command box:** the command text in the record style and a Copy button, for a command that starts something (a first run, Live, a trace).
 
 **Tests and history**
