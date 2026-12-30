@@ -545,6 +545,7 @@ try {
 		await page.goto(`${url}store/#r-rep12`);
 		await page.waitForSelector('[data-run-sentence]');
 		assert.equal(await page.locator('[data-change]').count(), 2, 'the v4 fixture has two changes to decide');
+		assert.match(await page.locator('[data-change][aria-current=true]').evaluate((row) => getComputedStyle(row).backgroundImage), /^linear-gradient/, 'the open change has a line beside its fill, which alone has no contrast (PRODUCT.md)');
 		const columns = () => page.evaluate(() => ['[data-list-step]', '[data-evidence-step]'].map((sel) => { const r = document.querySelector(sel)?.getBoundingClientRect(); return r && r.width ? [r.left, r.right] : null; }));
 		if (width === 390) {
 			assert.equal((await columns())[1], null, 'the list is the first step at 390 px (R10.95)');
