@@ -691,12 +691,15 @@ describe('Review screen (R10.90 to R10.95)', () => {
 		await wrapper.find('[data-whole]').trigger('click');
 		await flushPromises();
 		const hash = '#r-rep2/evidence/home/desktop/screenshot/home-desktop?mode=side-by-side';
+		expect(document.activeElement.hasAttribute('data-to-area'), 'the pressed button left the page').toBe(true);
 		expect([window.location.hash, wrapper.find('[data-mode-link=side-by-side]').attributes('href'), wrapper.find('[data-place-link]').attributes('href')]).toEqual([hash, hash, hash]);
 		wrapper.unmount();
 		const again = await open(hash);
 		expect([again.find('[data-evidence=screenshot]').attributes('data-view'), again.find('[data-changed-area]').exists()]).toEqual(['side-by-side', false]);
+		expect(document.activeElement.closest('[data-review-evidence]'), 'a link moves no focus').toBeNull();
 		await again.find('[data-to-area]').trigger('click');
 		await flushPromises();
+		expect(document.activeElement.hasAttribute('data-whole')).toBe(true);
 		expect([window.location.hash, again.find('[data-changed-area]').exists()]).toEqual(['#r-rep2/evidence/home/desktop/screenshot/home-desktop', true]);
 		again.unmount();
 	});

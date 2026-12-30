@@ -154,7 +154,9 @@ export function reviewPlace(report, items, route) {
 	const named = linkedFinding(report, route);
 	const resolved = resolveItem(report, route);
 	if (resolved.missing) return null;
-	const place = (item, finding) => ({ targetId: item.targetId, viewportId: item.viewportId, artifact: item.artifact, finding, notices: resolved.notices });
+	// The type of the link opens, also when the cell does not index it: then no other type took its place.
+	const place = (item, finding) => ({ targetId: item.targetId, viewportId: item.viewportId, artifact: item.artifact, finding,
+		notices: item.artifact === route.artifact ? resolved.notices.filter((notice) => notice !== 'artifact') : resolved.notices });
 	if (named) {
 		if (findingIsExplained(report, named)) return null;
 		const at = items.toDecide.filter((item) => item.findings.includes(named));
@@ -168,7 +170,7 @@ export function reviewPlace(report, items, route) {
 	// The type of the link is the scope, also when the cell does not index it: its findings still count (R8.12). Only a type
 	// without a finding to decide gives way to the tab that the page would show, and then the page says so.
 	const own = first(route.artifact);
-	if (own) return { ...place(own, open(report, own)), notices: resolved.notices.filter((notice) => notice !== 'artifact') };
+	if (own) return place(own, open(report, own));
 	const shown = first(resolved.artifact);
 	return shown ? place(shown, open(report, shown)) : null;
 }

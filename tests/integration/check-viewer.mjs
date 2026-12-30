@@ -313,6 +313,23 @@ try {
 	}
 		await touch.close();
 	}
+	// R10.94, R10.28: a link names an explained finding, and the same result has another one to decide. Evidence links to it.
+	{
+		const touch = await browser.newContext({ viewport: { width: 390, height: 800 }, hasTouch: true, isMobile: true });
+		const page = await touch.newPage();
+		await page.route('**/rep12/report.json', async (route) => {
+			const report = await (await route.fetch()).json();
+			report.causes = [{ id: 'known', title: 'Known', known: true }];
+			report.findings.push({ ...report.findings[0], id: 'known-1', message: 'Known.', causeId: 'known' });
+			await route.fulfill({ json: report });
+		});
+		await page.goto(`${url}store/#r-rep12/evidence/home/desktop/screenshot/known-1`);
+		const area = await page.locator('[data-to-decide]').boundingBox();
+		assert.ok(area.width >= 44 && area.height >= 44, `the link to the finding to decide has a 44 px touch area, got ${JSON.stringify(area)}`);
+		await page.locator('[data-to-decide]').tap();
+		await page.waitForSelector('[data-evidence-step]');
+		await touch.close();
+	}
 	// R10.25: Runs reads index.json as text, wraps long titles and never scrolls sideways.
 	for (const width of [390, 1440]) {
 		const page = await browser.newPage({ viewport: { width, height: 800 } });
