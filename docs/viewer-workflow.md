@@ -25,7 +25,7 @@ The canvas screen names are in brackets. The data that each screen needs is in #
 | **Tests** (M1, atlas) | Components and pages by test type, with the result of the last finished run and the time against the median. | Navigation |
 | **Component** (M2) | Tabs Overview, Tests, Where used. The tests of the component, the last 10 runs, time on the component, what is set up. | A row of Tests; a component on a Page or in the components panel of Live; the review screen; Evidence next to an adjacent `report.json` |
 | **Page** (M-Page) | Tabs Structure, Tests, History. The page as a whole; the components found by the class prefix; for each component its styleguide result and its behavior contract on this page. | A row of Tests; the review screen; Evidence next to an adjacent `report.json` |
-| **Evidence** (M5, M7, M8, M10, M-Flow, M-Map, M-Contrast) | One item of one run: the viewport row, the evidence of the type (screenshot comparison, behavior steps, page evidence tabs, design overlay, flow paths, map checks, contrast texts), the run strip of the cell. It has no decision. | "About this run"; the other results of the cell, the "where it fails" grid and the run strip of the review screen; an evidence cell of Tests, Component, Page or a site layer, the last comparison of Live, and a finding link. Each opens the review screen when its scope holds a finding to decide. A link that names an explained finding always opens Evidence (R10.94) |
+| **Evidence** (M5, M7, M8, M10, M-Flow, M-Map, M-Contrast) | One item of one run: the viewport row, the evidence of the type (screenshot comparison, behavior steps, page evidence tabs, design overlay, flow paths, map checks, contrast texts), the run strip of the cell. It has no decision. | "About this run"; the viewport row, the other results of the cell, the "where it fails" grid and the run strip of the review screen; an evidence cell of Tests, Component, Page or a site layer, the last comparison of Live, and a finding link. Each opens the review screen when its scope holds a finding to decide. A link that names an explained finding always opens Evidence (R10.94) |
 | **Site layers** (M-ContrastSite, M-Speed, M-Readability, M-Health) | One fact over all pages: contrast, speed, machine readability, site health. By page, worst first; by cause (color pair, column of a template); drill-down to one page. Exceptions only; the rest folds. | Tests (a layer column; a cell of it opens the layer of that page, R10.85); navigation inside Tests; "About this run" next to an adjacent `report.json` (R10.60) |
 | **Live** (M4) | One page on two sides as live pages. No class, no verdict. | Navigation; "Open in Live" of the review screen, Evidence and Page; a Live link |
 | **States** (M9) | No data ("Open a report", R10.10), empty store, run failed, side not reachable, loading, Live without the proxy, run seems stalled. | Any screen |
@@ -55,7 +55,8 @@ flowchart TD
   PROG -->|the report exists| REVIEW
   REVIEW -->|1, 2, 3 and j, k| REVIEW
   REVIEW -->|Copy for the agent| TEXT[One text with all decisions]
-  REVIEW -->|About this run, another result, where it fails, a run of the strip| EV
+  REVIEW -->|About this run, a viewport, another result, where it fails, a run of the strip: a finding to decide| REVIEW
+  REVIEW -->|the same links: any other| EV
   REVIEW -->|Open the component| COMP
   REVIEW -->|Open the page| PAGE
   EV -->|Open the component, adjacent report| COMP
@@ -99,7 +100,7 @@ Approved by the owner on 2026-12-29 (#698, option 1). The rules are R10.90 to R1
 | Part | Holds |
 | --- | --- |
 | List (left) | The run sentence and the scope line. How many changes are left. One row for each change: what changed, where, its parts, its decision. A part, a target or a viewport can be split off and decided alone. |
-| Evidence (right) | The changed area before and after, the viewports, the other parts, the measured values, where it fails and what is different there. |
+| Evidence (right) | The changed area before and after, the viewport row of the item with the class of each viewport, the other parts, the measured values, where it fails and what is different there. |
 | Decisions (bottom) | This is OK (1), Fix it (2), Not sure yet (3). Always in view. |
 | About this run (closed) | The delta line, fixed since, slower than usual, the lists of the explained, the oracle, the unclassified and the not measured results, near misses, run details. Matching results are one line with their count. |
 
