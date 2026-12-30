@@ -40,6 +40,17 @@ const shortcuts = inject('shortcuts', ref(true));
 const opened = inject('opened', ref(false));
 
 const report = computed(() => (props.entry?.status === 'ready' ? props.entry.report : null));
+// Another content of the report builds the evidence and "About this run" again: an area number, a failed image or the near
+// misses of the earlier content never stay on the page.
+const contentNo = ref(0);
+watch(report, async () => {
+	const focus = document.activeElement;
+	const inside = Boolean(root.value?.contains(focus));
+	contentNo.value += 1;
+	await nextTick();
+	// The focus goes to the open change, not to the page, when its element went with the earlier content.
+	if (inside && !focus.isConnected) focusOpen();
+}, { flush: 'sync' });
 const items = computed(() => (report.value ? runItems(report.value) : null));
 const decisions = computed(() => props.review?.decisions ?? {});
 const changes = computed(() => (report.value ? splitChanges(reportChanges(report.value, items.value), props.review?.splits ?? []) : []));
@@ -289,7 +300,7 @@ const COLORS = { unexplained: 'text-(--verdict-unexplained)', explained: 'text-(
 						<p v-if="places.length > 1" class="text-muted-foreground text-xs" data-places>Place {{ placeAt + 1 }} of {{ places.length }} in this change.</p>
 					</header>
 					<div class="p-4 lg:p-6">
-						<ReviewEvidence :key="placeKey(place)" :report="report" :items="items" :place="place" :source="source" :report-id="route.reportId" :adjacent="adjacent" :history="cellHistory" :index="index" :mode="route.screen === 'evidence' && !embedded ? route.mode : null" :href-of="(mode) => hrefOf(place, mode)" :link="link" @mode="(mode) => open(place, { mode })" />
+						<ReviewEvidence :key="`${contentNo} ${placeKey(place)}`" :report="report" :items="items" :place="place" :source="source" :report-id="route.reportId" :adjacent="adjacent" :history="cellHistory" :index="index" :mode="route.screen === 'evidence' && !embedded ? route.mode : null" :href-of="(mode) => hrefOf(place, mode)" :link="link" @mode="(mode) => open(place, { mode })" />
 						<Collapsible v-if="options.length || change.split" class="mt-6" data-split>
 							<CollapsibleTrigger as-child><Button variant="ghost" size="sm" type="button" class="-ml-3">Decide a part of it alone<ChevronDown aria-hidden="true" /></Button></CollapsibleTrigger>
 							<CollapsibleContent class="flex flex-col items-start gap-2 pt-2">
@@ -327,7 +338,7 @@ const COLORS = { unexplained: 'text-(--verdict-unexplained)', explained: 'text-(
 			<div ref="aboutBox" class="mt-6" data-about>
 				<Collapsible v-model:open="about">
 					<CollapsibleTrigger as-child><Button variant="outline" type="button" class="w-full justify-between">About this run<ChevronDown aria-hidden="true" /></Button></CollapsibleTrigger>
-					<CollapsibleContent class="pt-4"><AboutRun :report="report" :items="items" :source="source" :report-id="route.reportId" :adjacent="adjacent" :index="index" :history="history" :newest="newest" :tests-known="testsKnown" /></CollapsibleContent>
+					<CollapsibleContent class="pt-4"><AboutRun :key="contentNo" :report="report" :items="items" :source="source" :report-id="route.reportId" :adjacent="adjacent" :index="index" :history="history" :newest="newest" :tests-known="testsKnown" /></CollapsibleContent>
 				</Collapsible>
 			</div>
 		</template>

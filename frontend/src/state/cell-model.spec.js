@@ -209,6 +209,23 @@ describe('Where a check fails (R10.33)', () => {
 		expect(whereView(failed, 'heading', { targetId: 'home', reportId: 'r1', toDecide: runItems(failed).toDecide }).outside).toBe(1);
 		expect(whereView(report, 'heading', { targetId: 'home', reportId: 'r1', toDecide: runItems(report).toDecide }).outside).toBe(0);
 	});
+	it('lists each finding outside the measured cells with its place, state and link (R10.44 rule 6)', () => {
+		const failed = reportOf([page('home', [cell('desktop', { console: a11y('failed') }), cell('mobile', { console: a11y() })])], [finding('a1', 'home', 'desktop', 'console', 'heading'), finding('a2', 'home', 'desktop', 'console', 'heading'), finding('a3', 'home', 'mobile', 'console', 'heading')]);
+		failed.findings[0].message = 'No h1.';
+		const view = whereView(failed, 'heading', { targetId: 'home', reportId: 'r1', toDecide: runItems(failed).toDecide });
+		expect(view.counts).toMatchObject({ failing: 1, unmeasured: 1 });
+		expect(view.loose.map((row) => [row.place, row.state, row.href])).toEqual([['desktop · Console', 'capture failed', '#r-r1/evidence/home/desktop//a1'], ['desktop · Console', 'capture failed', '#r-r1/evidence/home/desktop//a2']]);
+		expect(view.loose.map((row) => row.message)).toEqual(['No h1.', null]);
+	});
+	it('counts the failing cells that are new, changed, or without a known change (R10.44 rule 5)', () => {
+		const item = (status, targetId, viewportId) => ({ status, targetId, viewportId, artifact: 'console' });
+		const change = (delta) => whereView({ ...report, delta }, 'heading', { targetId: 'home', reportId: 'r1' }).change;
+		expect(change(undefined)).toBeNull();
+		expect(change({ state: 'incompatible' })).toBeNull();
+		expect(change({ state: 'complete', items: [item('new', 'home', 'desktop'), item('changed', 'blog', 'desktop')] })).toBe('1 new · 1 changed · 1 with no known change');
+		expect(change({ state: 'complete', items: [item('open', 'home', 'desktop'), item('open', 'blog', 'desktop'), item('unmeasured', 'blog', 'mobile')] })).toBe('1 with no known change');
+		expect(change({ state: 'complete', items: [item('open', 'home', 'desktop'), item('open', 'blog', 'desktop'), item('open', 'blog', 'mobile')] })).toBe('still open: no cell is new or changed');
+	});
 	it('calls an oracle cell that ran no check "unclassified" (R11.6)', () => {
 		const none = reportOf([page('home', [cell('desktop', { console: { ...a11y(), result: { checks: 0 } } })], { judge: 'oracle' })], []);
 		expect(whereView(none, 'heading', { targetId: 'home', reportId: 'r1' }).rows[0].cells[0].word).toBe('unclassified');
