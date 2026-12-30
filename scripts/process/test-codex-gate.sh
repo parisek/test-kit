@@ -51,7 +51,12 @@ case "$1 $2" in
 		echo "${GH_FAKE_TOKEN:-fakeDefaultTokenWithoutPrefix0000}" ;;
 	"api "*)
 		case "$*" in
-			*"/issues/7/comments --method POST --input -"*) [ "${GH_BREAK:-}" != comment ] || { echo 'gh: Server Error (HTTP 502)' >&2; exit 1; }; jq -j .body > "$GH_T/comment.md"; echo "https://example.invalid/comment" ;;
+			*"/issues/7/comments --method POST --input -"*)
+				# comment: GitHub refuses the comment. comment-labels: also each label after it.
+				case "${GH_BREAK:-}" in comment*) [ "$GH_BREAK" = comment ] || : > "$GH_T/no-labels"; echo 'gh: Server Error (HTTP 502)' >&2; exit 1 ;; esac
+				# after-record: GitHub takes the record, and then no comment and no question for the labels.
+				if [ "${GH_BREAK:-}" = after-record ]; then [ ! -f "$GH_T/posted-once" ] || { echo 'gh: Server Error (HTTP 502)' >&2; exit 1; }; : > "$GH_T/posted-once"; fi
+				jq -j .body > "$GH_T/comment.md"; echo "https://example.invalid/comment" ;;
 			*"/statuses/"*" -f state="*)
 				# GH_CLOUD=1 acts as the proxy of a cloud session. GH_STATUS_FAIL is the message of another failure.
 				[ "${GH_CLOUD:-0}" = 0 ] || { echo "$*" >> "$GH_T/refused"; echo 'gh: Write access to this GitHub API path is not permitted through this proxy. (HTTP 403)' >&2; exit 1; }
@@ -73,8 +78,8 @@ case "$1 $2" in
 				[ "${GH_BREAK:-}" != delete ] || { echo 'gh: Server Error (HTTP 502)' >&2; exit 1; }
 				name=$(printf '%s' "$4" | sed 's|.*/labels/||; s|%2F|/|')
 				{ grep -vx "$name" "$GH_T/labels" || true; } > "$GH_T/labels.tmp"; mv "$GH_T/labels.tmp" "$GH_T/labels" ;;
-			*"/labels -f "*) [ "${GH_BREAK:-}" != label ] || { echo 'gh: Server Error (HTTP 502)' >&2; exit 1; }; echo "${4#labels[]=}" >> "$GH_T/labels" ;;
-			*"/labels?"*) [ -z "${GH_NO_LABELS:-}" ] || exit 1; cat "$GH_T/labels" 2>/dev/null || true ;;
+			*"/labels -f "*) { [ "${GH_BREAK:-}" != label ] && [ ! -f "$GH_T/no-labels" ]; } || { echo 'gh: Server Error (HTTP 502)' >&2; exit 1; }; echo "${4#labels[]=}" >> "$GH_T/labels" ;;
+			*"/labels?"*) { [ -z "${GH_NO_LABELS:-}" ] && [ ! -f "$GH_T/posted-once" ]; } || exit 1; cat "$GH_T/labels" 2>/dev/null || true ;;
 			*"issues?labels=gate/codex-pending"*) cat "$GH_T/pending" 2>/dev/null || true ;;
 			*"issues?labels=gate/codex-approved"*) cat "$GH_T/approved" 2>/dev/null || true ;;
 			*"--jq .default_branch"*) echo "${GH_DEFAULT:-main}" ;;
@@ -364,6 +369,10 @@ reset; echo gate/codex-approved > "$T/labels"; GH_CLOUD=1 GH_BREAK=comment CODEX
 if [ "$rc" -eq 2 ] && [ ! -f "$T/comment.md" ] && [ "$(sort "$T/labels" | paste -sd, -)" = gate/codex-changes,gate/owner ] && grep -q 'gate/codex-changes and gate/owner set' <<<"$out"; then
 	pass "gate: a held record in a cloud session leaves the queue and stops older records when its comment cannot be posted"
 else bad "gate: held record without its comment (exit $rc, $(cat "$T/labels")): $out"; fi
+reset; GH_CLOUD=1 GH_BREAK=comment-labels CODEX_RESULT=$(result fits 1 R1.1 | jq -c '.evidence = ["ghp_abcdefghijklmnopqrstuvwxyz0123"]') run_gate; rm -f "$T/no-labels"
+if [ "$rc" -eq 2 ] && [ ! -f "$T/comment.md" ] && [ "$(cat "$T/labels")" = gate/codex-pending ] && grep -q 'set gate/codex-changes and gate/owner by hand and remove gate/codex-pending' <<<"$out"; then
+	pass "gate: a held record in a cloud session names the labels to set by hand when GitHub refuses them"
+else bad "gate: held record without its comment and labels (exit $rc, $(cat "$T/labels")): $out"; fi
 # The clone of a cloud session holds only the newest commits. Here main moved on, so the merge base is outside of it.
 cp -R "$T/origin.git" "$T/deep.git"
 git clone -q --branch main "$T/deep.git" "$T/deep"
@@ -378,6 +387,10 @@ reset; rc=0; out=$(cd "$T/shallow-head" && CODEX_RESULT=$(result fits 1 R1.1) "$
 if [ "$shallow" = true ] && [ "$rc" -eq 0 ] && [ "$(tail -1 "$T/statuses")" = success ]; then
 	pass "gate: a shallow clone gets the history that the merge base needs"
 else bad "gate: shallow clone (shallow $shallow, exit $rc): $out"; fi
+reset; GH_CLOUD=1 GH_BREAK=after-record CODEX_RESULT=$(result fits 1 R1.1) run_gate; rm -f "$T/posted-once"
+if [ "$rc" -eq 2 ] && grep -q '"verdict":"fits"' "$T/comment.md" && [ "$(cat "$T/labels")" = gate/codex-pending ] && grep -q 'approved, but could not move #7' <<<"$out"; then
+	pass "gate: an approval in a cloud session whose label and comment fail leaves gate/codex-pending"
+else bad "gate: approval without its label and comment (exit $rc, $(cat "$T/labels")): $out"; fi
 reset; GH_CLOUD=1 GH_BREAK=label CODEX_RESULT=$(result fits 1 R1.1) run_gate
 if [ "$rc" -eq 2 ] && [ ! -f "$T/comment.md" ] && [ ! -f "$T/codex-args" ] && grep -q 'could not set gate/codex-pending' <<<"$out"; then
 	pass "gate: a cloud session that cannot set gate/codex-pending starts no review"
