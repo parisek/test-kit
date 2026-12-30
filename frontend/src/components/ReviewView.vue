@@ -182,9 +182,10 @@ const onKey = (event) => {
 	const decision = DECISIONS.find((each) => each.key === key);
 	// Below 1024px the list hides the evidence: a key then decides nothing that the person does not see.
 	if (!decision || !change.value || (!linked.value && !wide())) return;
-	// R10.29: a key never acts on an item that is not in focus. So the focus is on nothing, in the open change, or on its row.
-	const on = event.target;
-	if (on?.closest && on !== document.body && !on.closest('[data-evidence-step]') && on.closest('[data-change]')?.dataset.change !== change.value.key) return;
+	// R10.29: a digit stays a shortcut on a button, but a key never acts on an item that is not in focus. The rows of the
+	// lists and the results of "About this run" are such items.
+	const on = event.target?.closest?.('[data-change], [data-loose], [data-about]');
+	if (on && on.dataset.change !== change.value.key) return;
 	event.preventDefault();
 	decide(decision.id);
 };
