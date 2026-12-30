@@ -1,6 +1,6 @@
 // The exception model of one check (R9.23, R9.24, #526, #576): the cells of the check by group, and the facts of the report
 // that differ between the failing and the matching cells. Pure: no DOM, no file system (R4.4). `query --exceptions` and
-// the Exceptions screen of the 2.0 viewer use these functions, so both give the same cells and counts (R10.44, R11.6).
+// the evidence of the viewer use these functions, so both give the same cells and counts (R10.44, R11.6).
 // The report is untrusted and adapted; the caller gives the reader of the sidecars.
 import { validateBehaviorComparison } from '../behavior/compare.js';
 import { artifactState, artifactIndex, findingIsExplained, findingsFor } from './classify.js';

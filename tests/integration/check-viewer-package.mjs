@@ -71,7 +71,7 @@ try {
 	const errors = [];
 	page.on('pageerror', (error) => errors.push(error.message));
 	await page.goto(viewer.origin);
-	await page.locator('[data-screen=report]').waitFor();
+	await page.locator('[data-screen=review]').waitFor();
 	await page.goto(`${viewer.origin}/#evidence/home/phone/screenshot`);
 	await page.locator('[data-screen=evidence]').waitFor();
 	assert.match(await page.locator('[data-screen=evidence]').textContent(), /Capture failed/);

@@ -1,5 +1,5 @@
 // The near misses of a report (R9.26, R9.27, #527, #576): results that pass, with the margin to their limit. Pure: no DOM, no
-// file system (R4.4). `query --near` and the Exceptions screen of the 2.0 viewer use it (R10.44, R11.6). The report is
+// file system (R4.4). `query --near` and "About this run" of the viewer use it (R10.44, R11.6). The report is
 // adapted and untrusted, and so is each sidecar. A near miss is never a finding: it changes no class and no state.
 import { validatePerformanceComparison } from '../perf/schema.js';
 import { validateLayoutSnapshot, MAX_LAYOUT_BYTES } from '../layout/snapshot.js';

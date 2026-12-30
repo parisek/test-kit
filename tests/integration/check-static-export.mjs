@@ -69,7 +69,7 @@ try {
     const page = await browser.newPage();
     const errors = []; page.on('pageerror', error => errors.push(error.message));
     await page.goto(origin + prefix);
-    await page.locator('[data-screen=report] h1').filter({ hasText: 'Static export fixture' }).waitFor();
+    await page.locator('[data-screen=review] h1').filter({ hasText: 'Static export fixture' }).waitFor();
     const cell = JSON.parse(await readFile(join(outputDir, 'report.json'), 'utf8')).entries[0];
     const place = `#evidence/${cell.id}/${cell.viewports[0].id}`;
     await page.goto(`${origin}${prefix}${place}/screenshot`);
@@ -93,7 +93,7 @@ try {
     // The 1.x links of a published report still open (R10.14).
     for (const view of ['overview', 'findings', 'info']) {
       await page.goto(`${origin}${prefix}#${view}`);
-      await page.locator('[data-screen=report]').waitFor();
+      await page.locator('[data-screen=review]').waitFor();
     }
     assert.equal(await page.evaluate(() => window.injected), undefined);
     assert.deepEqual(errors, []);
