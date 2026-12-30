@@ -107,13 +107,8 @@ const WHY = 'The checks of this place, its last runs and where the check fails';
 </script>
 
 <template>
-<<<<<<< HEAD
-	<div class="flex min-w-0 flex-col gap-4 wrap-anywhere" data-review-evidence :data-artifact="place.artifact">
-		<Alert class="mb-4" v-if="facts.error" role="status" data-cell-error><AlertDescription><p>{{ facts.error }}</p></AlertDescription></Alert>
-=======
 	<div ref="root" class="flex min-w-0 flex-col gap-4 wrap-anywhere" data-review-evidence :data-artifact="place.artifact">
-		<p v-if="facts.error" class="tk-notice" role="status" data-cell-error>{{ facts.error }}</p>
->>>>>>> p2
+		<Alert class="mb-4" v-if="facts.error" role="status" data-cell-error><AlertDescription><p>{{ facts.error }}</p></AlertDescription></Alert>
 		<p v-if="availability" class="text-muted-foreground" data-availability>{{ availability }}</p>
 		<ItemNotes v-if="item" :report="report" :item="item" />
 

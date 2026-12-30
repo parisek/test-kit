@@ -292,15 +292,10 @@ button.tk-tab[aria-selected=true] { color: var(--foreground); border-bottom-colo
 	.tk-live-panel { max-height: 40vh; }
 }
 /* R10.75: "Open in Live" of Evidence and Page, with the underline of the 1.x link. */
-<<<<<<< HEAD
 .tk-open-live a { color: var(--foreground); text-decoration: underline; }
-.tk-open-live { margin: 8px 0; font-size: 0.875rem; font-weight: 500; }
-=======
-.tk-open-live a { color: var(--ui-text); text-decoration: underline; }
 /* R10.28: the link to the finding that needs a decision. */
 @media (pointer: coarse) { [data-no-decision] a { display: inline-flex; align-items: center; min-height: 2.75rem; min-width: 2.75rem; } }
-.tk-open-live { margin: 8px 0; font-size: 0.8125rem; font-weight: 500; }
->>>>>>> p2
+.tk-open-live { margin: 8px 0; font-size: 0.875rem; font-weight: 500; }
 @media (pointer: coarse) { .tk-open-live a { display: inline-flex; align-items: center; min-height: 2.75rem; min-width: 2.75rem; } }
 /* R10.74, R10.27 "side not reachable": beside the frame, which stays visible. */
 .tk-live-state { box-sizing: border-box; width: 0; min-width: min(100%, 55ch, calc(100vw - 4rem)); margin: 0 0 8px; padding: 8px 16px; border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--card); overflow-wrap: anywhere; }
