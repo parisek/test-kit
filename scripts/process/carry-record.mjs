@@ -8,7 +8,7 @@
 // The exported functions are pure. Only main() and its helpers call git and gh, with argument lists, never through a shell.
 // A cloud agent cannot write a commit status. Then the comment stands without one, and a call without --post proves it again.
 // Exit: 0 the approval can move or is on the head, 3 the same for a record that is no approval (needs-owner), 1 it cannot,
-// 2 the script could not run.
+// 2 the script could not run, 4 the approval of a layer is on the head of a pull request that still builds on another one: no merge.
 import { execFileSync, spawnSync } from 'node:child_process';
 import { realpathSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -260,7 +260,7 @@ function main(argv) {
 	if (!SHA.test(sha)) throw new Error('The head SHA is not 40 hex characters.');
 	if (pull.state !== 'open') return no('the pull request is not open.');
 	if (pull.head.repo?.full_name !== pull.base.repo.full_name) return no('the head is outside this repository.');
-	if (pull.base.ref !== target) return no(`the base is not ${target}. Merge the lower pull request first, then set the base to ${target}.`);
+	const stacked = pull.base.ref !== target;
 
 	fetch(target);
 	const tip = git('rev-parse', '--verify', `refs/remotes/origin/${target}^{commit}`);
@@ -311,22 +311,28 @@ function main(argv) {
 	const readAgain = (seen) => {
 		const now = api(`repos/{owner}/{repo}/pulls/${pr}`);
 		const statuses = statusesOf(sha);
-		if (now.state !== 'open' || now.head.sha !== sha || now.base.ref !== target) return { statuses, change: 'the pull request changed meanwhile.' };
+		if (now.state !== 'open' || now.head.sha !== sha || now.base.ref !== pull.base.ref) return { statuses, change: 'the pull request changed meanwhile.' };
 		if (gateLabels(now).join() !== gates.join()) return { statuses, change: 'a gate label changed meanwhile.' };
 		return { statuses, change: statuses.find(ofGate)?.id === seen.find(ofGate)?.id ? undefined : 'the gate ran on the head meanwhile.' };
 	};
 	// The gate itself reviewed the head. A carried record gets the full proof each time, also with its status: that status
 	// tells nothing about a run of the gate at the same time.
 	if (record.sha === sha) {
-		if (Object.hasOwn(record, 'layer')) return no(`the record reviews a layer, and the head is still the reviewed commit. Merge ${target} into the branch first.`);
+		if (Object.hasOwn(record, 'layer') !== stacked) return no(stacked ? 'the record reviews no layer, but the pull request builds on another one now.' : `the record reviews a layer, and the head is still the reviewed commit. Merge ${target} into the branch first.`);
 		const { change } = readAgain(gated);
 		if (change) return no(change);
-		console.log(`#${pr}: the Codex record (${record.verdict}) is on the head ${sha.slice(0, 7)}, ${withStatus ? 'with its status' : 'from a cloud session, without a status'}.`);
+		const origin = withStatus ? 'with its status' : 'from a cloud session, without a status';
+		if (stacked) {
+			console.log(`#${pr}: the Codex record (${record.verdict}) of this layer is on its head ${sha.slice(0, 7)}, ${origin}. It allows no merge.`);
+			return approved ? 4 : done;
+		}
+		console.log(`#${pr}: the Codex record (${record.verdict}) is on the head ${sha.slice(0, 7)}, ${origin}.`);
 		// The label of an approval is wrong here. Beside another gate label it stays: that one can be a decision of a person.
 		if (post && !approved && gates.join() === 'gate/codex-approved') setLabel();
 		return done;
 	}
 
+	if (stacked) return no(`the base is not ${target}. Merge the lower pull request first, then set the base to ${target}.`);
 	fetch(target, sha, record.sha);
 	if (!isAncestor(record.sha, sha)) return no(`the head does not hold the reviewed commit ${record.sha.slice(0, 7)}.`);
 	// A later result of the gate counts more than this record, also a held or a failed run. For a layer only commits on top of

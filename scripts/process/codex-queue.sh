@@ -61,15 +61,6 @@ codex_state() {
 	"$GH" api "repos/{owner}/{repo}/commits/$1/statuses?per_page=100" --paginate \
 		--jq ".[] | select(.context == \"$2\") | .state" | sed -n 1p
 }
-# reviewed_in_cloud <pr> <sha>: 0 when the newest Codex record is for this SHA and comes from a cloud session, which sets
-# no status. 1 when not, 2 on an API error. The caller knows the verdict from the label of the gate.
-reviewed_in_cloud() {
-	local newest
-	newest=$("$GH" api "repos/{owner}/{repo}/issues/$1/comments?per_page=100" --paginate \
-		--jq '.[] | select((.author_association == "OWNER" or .author_association == "COLLABORATOR") and (.body | startswith("<!-- agent:review -->") and contains("\"reviewer\":\"codex\"")))
-			| (.body | contains("\"sha\":\"'"$2"'\"") and contains("run by `scripts/process/codex-gate.sh` in a cloud session (base "))') || return 2
-	[ "$(printf '%s\n' "$newest" | tail -1)" = true ]
-}
 # 0 when the SHA has at least one check run and the newest run of each check name in each workflow is green, 1 when
 # not, 2 on an API error.
 ci_green() {
@@ -120,20 +111,12 @@ for pr in $APPROVED; do
 	state=$(codex_state "$sha" "$context") || { echo "codex-queue: cannot read $context of #$pr" >&2; failed=1; continue; }
 	case "$state" in success|pending) continue ;; esac
 	post=--post; [ "$DRY" -eq 0 ] || post=
-	if [ "$context" = review/codex ]; then
-		rc=0; GH="$GH" "$CARRY" "$pr" $post || rc=$?
-		case "$rc" in
-			0) echo "codex-queue: #$pr at ${sha:0:7}: the Codex record still counts, no new review"; continue ;;
-			3) echo "codex-queue: #$pr at ${sha:0:7}: the Codex record needs the owner, no new review"; continue ;;
-		esac
-	else
-		# An older status of the owner's machine can still stand there: a cloud session cannot replace it.
-		rc=0; reviewed_in_cloud "$pr" "$sha" || rc=$?
-		case "$rc" in
-			0) echo "codex-queue: #$pr at ${sha:0:7}: a cloud session approved this layer, no new review"; continue ;;
-			2) echo "codex-queue: cannot read the comments of #$pr" >&2; failed=1; continue ;;
-		esac
-	fi
+	rc=0; GH="$GH" "$CARRY" "$pr" $post || rc=$?
+	case "$rc" in
+		0) echo "codex-queue: #$pr at ${sha:0:7}: the Codex record still counts, no new review"; continue ;;
+		3) echo "codex-queue: #$pr at ${sha:0:7}: the Codex record needs the owner, no new review"; continue ;;
+		4) echo "codex-queue: #$pr at ${sha:0:7}: the Codex record of this layer still counts, no new review"; continue ;;
+	esac
 	PENDING=$(printf '%s\n%s\n' "$PENDING" "$pr")
 done
 PENDING=$(printf '%s\n' "$PENDING" | grep . | sort -n -u || true)

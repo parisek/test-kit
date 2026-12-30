@@ -39,7 +39,6 @@ g add -A && g commit -q -m change
 HEAD_SHA=$(g rev-parse HEAD)
 export HEAD_SHA
 
-echo '[]' > "$T/comments.json"
 mkdir -p "$T/bin"
 cat > "$T/bin/gh" <<'FAKE'
 #!/usr/bin/env bash
@@ -52,12 +51,7 @@ case "$1 $2" in
 		echo "${GH_FAKE_TOKEN:-fakeDefaultTokenWithoutPrefix0000}" ;;
 	"api "*)
 		case "$*" in
-			*"/issues/7/comments --method POST --input -"*) jq -j .body > "$GH_T/comment.md"; echo "https://example.invalid/comment" ;;
-			# The comments of the PR: $GH_T/comments.json, read with the jq filter of the caller.
-			*"/issues/7/comments?"*)
-				[ -z "${GH_NO_COMMENTS:-}" ] || exit 1
-				while [ $# -gt 0 ]; do [ "$1" = --jq ] && filter=$2; shift; done
-				jq -r "$filter" "$GH_T/comments.json" ;;
+			*"/issues/7/comments --method POST --input -"*) [ "${GH_BREAK:-}" != comment ] || { echo 'gh: Server Error (HTTP 502)' >&2; exit 1; }; jq -j .body > "$GH_T/comment.md"; echo "https://example.invalid/comment" ;;
 			*"/statuses/"*" -f state="*)
 				# GH_CLOUD=1 acts as the proxy of a cloud session. GH_STATUS_FAIL is the message of another failure.
 				[ "${GH_CLOUD:-0}" = 0 ] || { echo "$*" >> "$GH_T/refused"; echo 'gh: Write access to this GitHub API path is not permitted through this proxy. (HTTP 403)' >&2; exit 1; }
@@ -161,7 +155,7 @@ for secret in ghp_abcdefghijklmnopqrstuvwxyz0123 github_pat_11ABCDEFG0123456789_
 	'-----BEGIN OPENSSH PRIVATE KEY-----' sk-proj-abcdefghijklmnopqrstuvwx AKIAABCDEFGHIJKLMNOP; do
 	reset; CODEX_RESULT=$(result fits 1 R1.1 | jq -c --arg s "$secret" '.evidence = ["test output: " + $s]') run_gate
 	if [ "$rc" -eq 2 ] && [ ! -f "$T/comment.md" ] && [ "$(tail -1 "$T/statuses")" = error ] && [ "$(cat "$T/labels")" = gate/owner ] \
-		&& grep -q 'nothing posted' <<<"$out" && ! grep -qF -- "${secret:4}" <<<"$out"; then
+		&& grep -q 'no record posted' <<<"$out" && ! grep -qF -- "${secret:4}" <<<"$out"; then
 		pass "gate: a record with a ${secret:0:6}... secret is held, not posted, and not printed"
 	else bad "gate: secret ${secret:0:6} (exit $rc): $out"; fi
 done
@@ -349,6 +343,24 @@ reset; GH_CLOUD=1 CODEX_RESULT=$(result fits 1 R1.1 | jq -c '.evidence = ["ghp_a
 if [ "$rc" -eq 2 ] && voided && ! grep -q 'ghp_\|```json' "$T/comment.md" && [ "$(cat "$T/labels")" = gate/owner ]; then
 	pass "gate: a held record in a cloud session voids the earlier records and does not show the secret"
 else bad "gate: held record in a cloud session (exit $rc): $out"; fi
+reset; echo gate/codex-approved > "$T/labels"; GH_CLOUD=1 GH_BREAK=comment CODEX_RESULT=$(result fits 1 R1.1 | jq -c '.evidence = ["ghp_abcdefghijklmnopqrstuvwxyz0123"]') run_gate
+if [ "$rc" -eq 2 ] && [ ! -f "$T/comment.md" ] && [ "$(cat "$T/labels")" = gate/codex-pending ] && grep -q 'gate/codex-pending stays' <<<"$out"; then
+	pass "gate: a held record in a cloud session keeps gate/codex-pending when its comment cannot be posted"
+else bad "gate: held record without its comment (exit $rc, $(cat "$T/labels")): $out"; fi
+# The clone of a cloud session holds only the newest commits. Here main moved on, so the merge base is outside of it.
+cp -R "$T/origin.git" "$T/deep.git"
+git clone -q --branch main "$T/deep.git" "$T/deep"
+for n in 1 2; do git -C "$T/deep" -c user.name=t -c user.email=t@example.com commit -q --allow-empty -m "main $n"; done
+git -C "$T/deep" -c push.negotiate=false push -q origin main 2>/dev/null
+g -c push.negotiate=false push -q "$T/deep.git" "$HEAD_SHA:refs/heads/feature" 2>/dev/null
+git clone -q --depth 1 --branch main "file://$T/deep.git" "$T/shallow"
+git -C "$T/shallow" fetch -q --depth 1 origin "$HEAD_SHA"
+git -C "$T/shallow" worktree add -q --detach "$T/shallow-head" "$HEAD_SHA"
+shallow=$(git -C "$T/shallow" rev-parse --is-shallow-repository)
+reset; rc=0; out=$(cd "$T/shallow-head" && CODEX_RESULT=$(result fits 1 R1.1) "$T/shallow/scripts/process/codex-gate.sh" 7 "$T/shallow-head" 2>&1) || rc=$?
+if [ "$shallow" = true ] && [ "$rc" -eq 0 ] && [ "$(tail -1 "$T/statuses")" = success ]; then
+	pass "gate: a shallow clone gets the history that the merge base needs"
+else bad "gate: shallow clone (shallow $shallow, exit $rc): $out"; fi
 reset; GH_CLOUD=1 GH_BREAK=label CODEX_RESULT=$(result fits 1 R1.1) run_gate
 if [ "$rc" -eq 2 ] && [ ! -f "$T/comment.md" ] && [ ! -f "$T/codex-args" ] && grep -q 'could not set gate/codex-pending' <<<"$out"; then
 	pass "gate: a cloud session that cannot set gate/codex-pending starts no review"
@@ -418,7 +430,6 @@ reset; HEAD_SHA=$TWO_SHA GH_BASE=layer-one GH_CLOUD=1 CODEX_RESULT=$(result fits
 if [ "$rc" -eq 0 ] && cloud_record "$ONE_SHA" "$(rules main)"; then
 	pass "gate: the record of a layer from a cloud session names the base and the rules"
 else bad "gate: layer in a cloud session (exit $rc): $out"; fi
-jq -n --rawfile b "$T/comment.md" '[{author_association: "OWNER", body: $b}]' > "$T/cloud-comments.json"
 reset; HEAD_SHA=$TWO_SHA GH_BASE=layer-one CODEX_RESULT=$(result fits 1 R9.9) run_gate
 if [ "$rc" -eq 2 ] && [ ! -f "$T/comment.md" ] && grep -q 'not in the specification: R9.9' <<<"$out" && ! grep -q R9.9 "$T/seen-spec.md"; then
 	pass "gate: an R-number that only the lower layer adds gives no record"
@@ -522,7 +533,7 @@ out=$(cd "$T/wt" && "$HERE/codex-queue.sh" --dry-run 2>&1) || true
 grep -q "would review #7" <<<"$out" && pass "queue: a layer approval does not count once the base is the default branch" || bad "queue: retargeted layer ($out)"
 # The script stops here: main of this repository does not hold it.
 grep -q '^carry-record: ' <<<"$out" && pass "queue: it runs carry-record.mjs when nothing else is set" || bad "queue: default carry ($out)"
-# The carry decides about an approved head without a status. It is not asked about a layer.
+# The carry decides about an approved head without a status, also about the head of a layer.
 cat > "$T/bin/fake-carry" <<'FAKE'
 #!/usr/bin/env bash
 echo "$*" >> "$GH_T/carry-args"; exit "$CARRY_RC"
@@ -562,22 +573,13 @@ echo gate/codex-approved > "$T/labels"
 echo 7 > "$T/pending"; approved 0
 [ ! -f "$T/carry-args" ] && [ "$(cat "$T/gated" 2>/dev/null)" = 'gate 7' ] && pass "queue: gate/codex-pending beside gate/codex-approved gets its review" || bad "queue: both labels ($out)"
 : > "$T/pending"
-echo '[]' > "$T/commit-statuses.json"; GH_BASE=layer-one approved 0 --dry-run
-[ ! -f "$T/carry-args" ] && grep -q 'would review #7' <<<"$out" && pass "queue: a layer without a status is reviewed again" || bad "queue: layer without a status ($out)"
-# The same layer with the record of a cloud session, which sets no status.
-layer() { HEAD_SHA=${1:-$TWO_SHA} GH_BASE=layer-one approved 0 --dry-run; }
-cp "$T/cloud-comments.json" "$T/comments.json"; layer
-[ ! -f "$T/carry-args" ] && grep -q 'approved this layer, no new review' <<<"$out" && ! grep -q 'would review' <<<"$out" && pass "queue: a layer that a cloud session approved is not reviewed again" || bad "queue: cloud layer ($out)"
-echo '[{"context":"review/codex-stack","state":"error"}]' > "$T/commit-statuses.json"; layer
-grep -q 'approved this layer, no new review' <<<"$out" && pass "queue: an older status of the owner's machine does not hide the approval of a cloud session" || bad "queue: cloud layer, older status ($out)"
-echo '[]' > "$T/commit-statuses.json"; layer "$ONE_SHA"
-grep -q 'would review #7' <<<"$out" && pass "queue: a cloud record of another commit does not count" || bad "queue: cloud layer, other head ($out)"
-jq '.[0].author_association = "NONE"' "$T/cloud-comments.json" > "$T/comments.json"; layer
-grep -q 'would review #7' <<<"$out" && pass "queue: a cloud record of a stranger does not count" || bad "queue: cloud layer, stranger ($out)"
-jq '. + [.[0] | .body |= sub("in a cloud session .*"; "on the owner'"'"'s machine._")]' "$T/cloud-comments.json" > "$T/comments.json"; layer
-grep -q 'would review #7' <<<"$out" && pass "queue: a newer record without its status replaces the cloud record" || bad "queue: cloud layer, newer record ($out)"
-GH_NO_COMMENTS=1 layer
-[ "$rc_queue" -eq 1 ] && ! grep -q 'would review' <<<"$out" && grep -q 'cannot read the comments of #7' <<<"$out" && pass "queue: no review and exit 1 when the comments cannot be read" || bad "queue: comments ($out)"
+for state in '[]' '[{"context":"review/codex-stack","state":"error"}]'; do
+	echo "$state" > "$T/commit-statuses.json"; GH_BASE=layer-one approved 4
+	[ "$(cat "$T/carry-args")" = '7 --post' ] && [ ! -f "$T/gated" ] && grep -q '#7 .* the Codex record of this layer still counts' <<<"$out" \
+		&& pass "queue: a layer that the carry proves gets no new review (statuses $state)" || bad "queue: proved layer ($out)"
+	GH_BASE=layer-one approved 1
+	[ "$(cat "$T/gated" 2>/dev/null)" = 'gate 7' ] && pass "queue: a layer that the carry does not prove is reviewed again (statuses $state)" || bad "queue: layer without a proof ($out)"
+done
 g worktree remove --force .claude/worktrees/codex-queue
 echo 7 > "$T/pending"; rm "$T/approved"
 rc=0; (cd "$T/wt" && "$HERE/codex-queue.sh" --now >/dev/null 2>&1) || rc=$?

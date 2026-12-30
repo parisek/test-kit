@@ -311,6 +311,22 @@ if [ "$rc" -eq 0 ] && [ "$(paste -sd, "$T/posted")" = comment,label ] && GH_CLOU
 	pass "carry: a record from a cloud session moves, and the proof finds it again"
 else bad "carry: cloud record (exit $rc): $out"; fi
 setup "$EVIL" "$OLD" "$M0"; cloud "$OLD" "$M0"; no_carry "a record from a cloud session needs the same change" 'src/new.js: it differs'
+# A layer whose head Codex reviewed, while the layer below is open. on_layer [cloud]: with a status, or from a cloud session.
+on_layer() {
+	setup "$TWO" "$TWO" "$ONE" "${2:-fits}" "${3:-2}" "#5 $ONE"; edit pull.json '.base.ref = "layer-one"'
+	[ "$1" != cloud ] || cloud "$TWO" "$ONE" " (stacked on #5)"
+}
+for from in machine cloud; do
+	on_layer "$from"; carry --post
+	[ "$rc" -eq 4 ] && [ ! -f "$T/posted" ] && grep -q 'of this layer is on its head .* It allows no merge' <<<"$out" && pass "carry: the record of an open layer is on its head and allows no merge ($from)" || bad "carry: open layer, $from (exit $rc): $out"
+	on_layer "$from"; edit comments.json '. + [.[0] | .id = 2 | .created_at = "2026-01-03T00:00:00Z" | .updated_at = .created_at | .body = "<!-- agent:review -->\nThe Codex gate did not finish."]'
+	no_carry "a later run that failed voids the record of an open layer ($from)" 'does not parse'
+	on_layer "$from"; edit pull.json ".head.sha = \"$MORE\""; no_carry "an open layer with a new commit has no record on its head ($from)" 'the base is not main'
+	on_layer "$from" needs-owner 3; carry
+	[ "$rc" -eq 3 ] && pass "carry: a needs-owner record of an open layer stays with the owner ($from)" || bad "carry: open layer, needs-owner, $from (exit $rc): $out"
+done
+on_layer cloud; edit comments.json '.[0].author_association = "NONE"'; no_carry "a record of a stranger proves no open layer" 'no Codex record'
+setup "$OLD" "$OLD" "$M0"; edit pull.json '.base.ref = "layer-one"'; no_carry "a review against main does not count for a layer" 'builds on another one now'
 setup "$TWO_NEW" "$TWO" "$ONE" fits 2 "#5 $ONE"; cloud "$TWO" "$ONE" " (stacked on #5)"; carry --post
 [ "$rc" -eq 0 ] && [ "$(paste -sd, "$T/posted")" = comment,label ] && grep -q 'no status review/codex: Codex ran in a cloud session' <<<"$out" \
 	&& pass "carry: a layer that a cloud session reviewed becomes an approval, and the owner's machine sets no status for it" || bad "carry: cloud layer (exit $rc): $out"

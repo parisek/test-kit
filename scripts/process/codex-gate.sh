@@ -79,7 +79,10 @@ done
 # A fork head is never reviewed, also when a person runs the gate by hand.
 SAME=$("$GH" api "repos/{owner}/{repo}/pulls/$PR" --jq '.head.repo.full_name == .base.repo.full_name') || fail "cannot read the head repository of #$PR"
 [ "$SAME" = true ] || fail "#$PR has a head outside this repository; not reviewed"
-git -C "$WT" fetch -q origin "+refs/heads/$DEFAULT:refs/remotes/origin/$DEFAULT" || fail "cannot fetch origin/$DEFAULT"
+# A shallow clone (a cloud session can have one) gets the whole history of both sides: with a cut history git finds no merge base.
+DEEPEN=""
+[ "$(git -C "$WT" rev-parse --is-shallow-repository)" != true ] || DEEPEN=--unshallow
+git -C "$WT" fetch -q $DEEPEN origin "+refs/heads/$DEFAULT:refs/remotes/origin/$DEFAULT" ${DEEPEN:+"$SHA"} || fail "cannot fetch origin/$DEFAULT"
 # One commit for the whole run, by its full ref name: a tag `main` or `origin/main` cannot take its place.
 RULES=$(git -C "$WT" rev-parse --verify -q "refs/remotes/origin/$DEFAULT^{commit}") || fail "cannot read origin/$DEFAULT"
 # A change must not bring the scripts of its own review. A cloud session often works on the branch of a pull request.
@@ -174,6 +177,7 @@ set_status() { # set_status <state> <description> [<gh options>]
 	"$GH" api "repos/{owner}/{repo}/statuses/$SHA" -f state="$state" -f context="$CONTEXT" -f description="$description" "$@"
 }
 post_comment() { jq -Rs '{body: .}' | "$GH" api "repos/{owner}/{repo}/issues/$PR/comments" --method POST --input - --jq .html_url; }
+VOID_FAILED=0
 # status <state> <description> [<gh options>]: after the pending status below, which finds out whether this is a cloud session.
 status() {
 	if [ "$CLOUD" -eq 0 ]; then
@@ -181,7 +185,7 @@ status() {
 	elif [ "$1" = error ]; then
 		# This comment is no valid record, so carry-record.mjs stops at it and takes no older record.
 		printf '%s\nThe Codex gate did not finish on `%s` in a cloud session: %s. No earlier Codex record counts now. A new run of the gate replaces this comment.' \
-			"$MARKER" "${SHA:0:7}" "$2" | post_comment >/dev/null || echo "codex-gate: could not post the failure on #$PR" >&2
+			"$MARKER" "${SHA:0:7}" "$2" | post_comment >/dev/null || { VOID_FAILED=1; echo "codex-gate: could not post the failure on #$PR" >&2; }
 	fi
 }
 
@@ -280,20 +284,20 @@ CHECK=(--sha "$SHA")
 if ! RESULT=$(node "$HERE/check-record.mjs" <(printf '%s' "$COMMENT") "${CHECK[@]}" --spec <(printf '%s' "$CHECK_SPEC") 2>&1); then
 	status error "Codex record is invalid"
 	printf '%s\n' "$RESULT" >&2
-	fail "the Codex result is no valid record; nothing posted"
+	fail "the Codex result is no valid record; no record posted"
 fi
 
 AFTER=$(cat "$OUT/comment.md" && printf x) || AFTER=""
 if [ "$AFTER" != "${COMMENT}x" ]; then
 	status error "Codex record changed after the check"
-	fail "the record file of #$PR changed after it was built; nothing posted. Read the PR head before any rerun."
+	fail "the record file of #$PR changed after it was built; no record posted. Read the PR head before any rerun."
 fi
 
 # Issue #424: the record is public. Hold it when it looks like a secret: a token pattern, or a literal secret of
 # this machine (the gh token that posts it, every long string of the Codex sign-in file, the user part of a proxy URL).
 # The scan runs on the record and on a flat copy (below), so a split token is found too. No match is printed.
 # Issue #546: the scan fails closed. An error of a step sets `review/codex` to `error` and posts nothing.
-scan_fail() { status error "Codex secret scan failed"; fail "the secret scan of #$PR failed: $*; nothing posted"; }
+scan_fail() { status error "Codex secret scan failed"; fail "the secret scan of #$PR failed: $*; no record posted"; }
 # found <text> <grep options...>: 0 a match, 1 none, any other exit of grep stops the gate.
 # The text reaches grep through a pipe, not a here-string: bash 3.2 writes a here-string to a file in TMPDIR.
 found() {
@@ -346,8 +350,10 @@ else
 fi
 if [ -n "$held" ]; then
 	status error "Codex record held: it looks like a secret"
+	# Nothing else would show this run, so the label that stops carry-record.mjs stays.
+	[ "$VOID_FAILED" -eq 0 ] || fail "the Codex record of #$PR holds $held; no record posted, gate/codex-pending stays. Read the PR head before any rerun."
 	"$HERE/gate-label.sh" "$PR" owner >/dev/null || echo "codex-gate: could not set gate/owner on #$PR" >&2
-	fail "the Codex record of #$PR holds $held; nothing posted, gate/owner set. Read the PR head before any rerun."
+	fail "the Codex record of #$PR holds $held; no record posted, gate/owner set. Read the PR head before any rerun."
 fi
 
 URL=$(printf '%s' "$COMMENT" | post_comment) || { status error "Could not post the Codex record"; fail "could not post the record on #$PR"; }
