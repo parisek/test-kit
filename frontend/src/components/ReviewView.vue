@@ -243,7 +243,7 @@ const COLORS = { unexplained: 'text-(--verdict-unexplained)', explained: 'text-(
 							</Button>
 						</li>
 					</ol>
-					<ul v-if="loose.length" class="flex flex-col gap-1" data-loose>
+					<ul v-if="loose.length" class="flex flex-col gap-1 wrap-anywhere" data-loose>
 						<li v-for="item in loose.slice(0, 20)" :key="placeKey(item)">{{ item.title }} · {{ placeText(item) }}: unexplained, and the report names no finding. <a v-if="evidenceHref(item, route.reportId, { report, adjacent })" class="underline underline-offset-4" :href="evidenceHref(item, route.reportId, { report, adjacent })">Open evidence</a></li>
 						<li v-if="loose.length > 20">and {{ loose.length - 20 }} more</li>
 					</ul>
@@ -269,11 +269,11 @@ const COLORS = { unexplained: 'text-(--verdict-unexplained)', explained: 'text-(
 						<p v-if="against" class="text-muted-foreground" data-against>Against the previous run: {{ against }}</p>
 						<p v-for="word in linked?.notices ?? []" :key="word" class="text-muted-foreground" role="status" data-notice>{{ EVIDENCE_NOTICES[word] }}</p>
 						<div v-if="parts.length > 1" class="flex flex-wrap gap-1" role="group" aria-label="Parts of this change" data-parts>
-							<Button v-for="part in parts" :key="part.artifact" size="sm" type="button" :variant="part.artifact === place.artifact ? 'secondary' : 'ghost'" :aria-pressed="part.artifact === place.artifact ? 'true' : 'false'" :data-part="part.artifact" @click="open(part.first)">{{ part.label }} <span class="text-muted-foreground font-normal">{{ part.count }}</span></Button>
+							<Button v-for="part in parts" :key="part.artifact" size="sm" type="button" class="h-auto min-h-8 max-w-full shrink py-1 text-left whitespace-normal wrap-anywhere" :variant="part.artifact === place.artifact ? 'secondary' : 'ghost'" :aria-pressed="part.artifact === place.artifact ? 'true' : 'false'" :data-part="part.artifact" @click="open(part.first)">{{ part.label }} <span class="text-muted-foreground font-normal">{{ part.count }}</span></Button>
 						</div>
 						<div v-if="cells.length > 1" class="flex flex-wrap items-center gap-1" role="group" aria-label="Places of this part" data-cells>
 							<template v-if="cells.length <= 6">
-								<Button v-for="each in cells" :key="placeKey(each)" size="sm" type="button" :variant="placeKey(each) === placeKey(place) ? 'secondary' : 'ghost'" :aria-pressed="placeKey(each) === placeKey(place) ? 'true' : 'false'" :data-cell="each.viewportId ?? ''" @click="open(each)">{{ cellLabel(each) }}</Button>
+								<Button v-for="each in cells" :key="placeKey(each)" size="sm" type="button" class="h-auto min-h-8 max-w-full shrink py-1 text-left whitespace-normal wrap-anywhere" :variant="placeKey(each) === placeKey(place) ? 'secondary' : 'ghost'" :aria-pressed="placeKey(each) === placeKey(place) ? 'true' : 'false'" :data-cell="each.viewportId ?? ''" @click="open(each)">{{ cellLabel(each) }}</Button>
 							</template>
 							<select v-else class="border-input bg-background h-8 max-w-full rounded-md border px-2 shadow-xs" aria-label="Place" data-cell-select @change="open(cells[Number($event.target.value)])">
 								<option v-for="(each, i) in cells" :key="placeKey(each)" :value="i" :selected="i === cellAt">{{ cellLabel(each) }}</option>
@@ -287,12 +287,12 @@ const COLORS = { unexplained: 'text-(--verdict-unexplained)', explained: 'text-(
 							<CollapsibleTrigger as-child><Button variant="ghost" size="sm" type="button" class="-ml-3">Decide a part of it alone<ChevronDown aria-hidden="true" /></Button></CollapsibleTrigger>
 							<CollapsibleContent class="flex flex-col items-start gap-2 pt-2">
 								<p class="text-muted-foreground">The part gets a row of its own in the list.</p>
-								<div class="flex flex-wrap gap-2"><Button v-for="(option, i) in options.slice(0, 50)" :key="i" size="sm" variant="outline" type="button" :data-split-by="option.by" @click="split(option)">{{ option.label }} <span class="text-muted-foreground font-normal">{{ option.count }}</span></Button></div>
+								<div class="flex flex-wrap gap-2"><Button v-for="(option, i) in options.slice(0, 50)" :key="i" size="sm" variant="outline" type="button" class="h-auto min-h-8 max-w-full shrink py-1 text-left whitespace-normal wrap-anywhere" :data-split-by="option.by" @click="split(option)">{{ option.label }} <span class="text-muted-foreground font-normal">{{ option.count }}</span></Button></div>
 								<Button v-if="change.split" size="sm" variant="outline" type="button" data-join @click="join">Put it back into its change</Button>
 							</CollapsibleContent>
 						</Collapsible>
 					</div>
-					<footer class="bg-card sticky bottom-0 z-[5] max-[390.02px]:bottom-[calc(2.75rem+env(safe-area-inset-bottom))] flex flex-col gap-2 rounded-b-xl border-t p-4 lg:px-6" data-decision-bar>
+					<footer class="bg-card sticky bottom-0 z-[5] max-[390.02px]:bottom-[calc(2.75rem+env(safe-area-inset-bottom))] flex flex-col gap-2 rounded-b-xl border-t p-4 wrap-anywhere lg:px-6" data-decision-bar>
 						<div class="grid grid-cols-3 gap-2 sm:flex" role="group" :aria-label="`Decision on ${row.title}`">
 							<template v-for="each in DECISIONS" :key="each.id">
 								<Button v-if="each.id !== 'ok' || cover.covered" type="button" :variant="row.decision === each.id ? 'default' : 'outline'" class="h-11 whitespace-normal max-sm:px-2 sm:h-9" :aria-pressed="row.decision === each.id ? 'true' : 'false'" :aria-keyshortcuts="shortcuts ? each.key : undefined" :data-decide="each.id" @click="decide(each.id)">{{ each.label }}<Kbd v-if="shortcuts" class="max-sm:hidden" aria-hidden="true">{{ each.key }}</Kbd></Button>

@@ -101,12 +101,12 @@ watch(() => [props.reportId, props.reportInvalid], async () => {
 				<p v-else-if="reportId" data-report-wait="found">{{ reportInvalid ? 'The report of this run is listed, but it cannot be read:' : 'The report of this run is ready:' }} <a :href="`#r-${reportId}`" class="tk-record">{{ reportId }}</a></p>
 				<p v-else-if="ended" class="tk-muted" data-report-wait="waiting"><template v-if="gone">The report shown before is no longer available for this run. </template>Waiting for the report of this run. It shows here when the comparison ends. <a href="#runs">Runs</a></p>
 				<p v-else class="tk-muted" data-report-wait="running">Results arrive when the comparison ends.</p>
-				<Alert class="mb-4" role="note" v-if="reportId && unread" data-report-unread><AlertDescription><p>A newer report is listed, but it cannot be read: <span class="tk-record">{{ unread }}</span>. It can be a report of this run. The viewer tries again.</p></AlertDescription></Alert>
+				<Alert class="my-4" role="note" v-if="reportId && unread" data-report-unread><AlertDescription><p>A newer report is listed, but it cannot be read: <span class="tk-record">{{ unread }}</span>. It can be a report of this run. The viewer tries again.</p></AlertDescription></Alert>
 			</div>
 			<div role="status">
-				<Alert class="mb-4" role="presentation" v-if="notice" data-report-changed><AlertDescription><p>{{ notice }}</p></AlertDescription></Alert>
+				<Alert class="my-4" role="presentation" v-if="notice" data-report-changed><AlertDescription><p>{{ notice }}</p></AlertDescription></Alert>
 				<!-- A decision belongs to the content it was made on (R10.92), so it stays with the earlier report. -->
-				<Alert v-for="each in earlier" :key="each.id" class="mb-4" role="presentation" data-earlier-decisions><AlertDescription><p><template v-if="each.listed">You decided on an earlier report of this run, and the decisions are not copied: <a :href="`#r-${each.listed}`" class="tk-record">{{ each.listed }}</a></template><template v-else>The decisions on the earlier report <span class="tk-record">{{ each.id }}</span> are gone: the store no longer lists it.</template></p></AlertDescription></Alert>
+				<Alert v-for="each in earlier" :key="each.id" class="my-4" role="presentation" data-earlier-decisions><AlertDescription><p><template v-if="each.listed">You decided on an earlier report of this run, and the decisions are not copied: <a :href="`#r-${each.listed}`" class="tk-record">{{ each.listed }}</a></template><template v-else>The decisions on the earlier report <span class="tk-record">{{ each.id }}</span> are gone: the store no longer lists it.</template></p></AlertDescription></Alert>
 			</div>
 			<slot v-if="reportId && view !== 'failed'"></slot>
 		</template>
