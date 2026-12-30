@@ -11,6 +11,7 @@ Versions follow semver. Each release uses an immutable git tag.
 ### Documentation
 
 - The specification and the design files describe milestone 2.1: one review screen, findings grouped into changes, one text for the agent, and the stock shadcn-vue look (R10.90 to R10.98, R11.34, #698). Only the grouping and its query are built (#702).
+- `scripts/update-stock-components.mjs` copies stock components of shadcn-vue and records their source. The viewer holds the first ones and their theme. No screen uses them yet (R10.96 to R10.98, #700, #701).
 
 ### Fixed
 
