@@ -661,7 +661,7 @@ describe('Review screen (R10.90 to R10.95)', () => {
 		const wrapper = await open('#r-rep2');
 		const row = () => wrapper.findAll('[data-viewports] [data-viewport]').map((each) => [each.text(), each.attributes('href') ?? null, each.attributes('aria-current') ?? null]);
 		expect(row()).toEqual([
-			['desktop · unexplained', '#r-rep2/evidence/home/desktop/screenshot/home-desktop', 'true'],
+			['desktop · unexplained', null, 'true'],
 			['tablet · match', '#r-rep2/evidence/home/tablet/screenshot', null],
 			['mobile · unexplained', '#r-rep2/evidence/home/mobile/screenshot/home-mobile', null],
 			['wide · missing', null, null],
