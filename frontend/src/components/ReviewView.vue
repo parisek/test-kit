@@ -12,7 +12,7 @@ import { copyText } from '../state/copy.js';
 import { changeWord, comparesRuns, evidenceHref, placeText, runItems, runSentenceParts, typeLabel } from '../state/decide-model.js';
 import { EVIDENCE_NOTICES } from '../state/evidence-model.js';
 import { singleKey } from '../state/keys.js';
-import { DECISIONS, changeOfFinding, changeText, decisionLabel, findingName, nextOpen, placeHref, placeKey, placeResult, placesOf, resultName, resultPlace, reviewPlace, sameRows, splitChanges, splitOptions, targetTitle, withoutSplit } from '../state/review-model.js';
+import { DECISIONS, changeOfFinding, changeText, decisionLabel, findingName, firstPlace, nextOpen, placeHref, placeKey, placeResult, placesOf, resultName, resultPlace, reviewPlace, sameRows, splitChanges, splitOptions, targetTitle, withoutSplit } from '../state/review-model.js';
 import { buildRoute } from '../state/route.js';
 import AboutRun from './AboutRun.vue';
 import KeyHelp from './KeyHelp.vue';
@@ -74,7 +74,7 @@ const linked = computed(() => {
 const place = computed(() => {
 	if (linked.value) return linked.value;
 	const change = left.value ? nextOpen(changes.value, decisions.value, -1) : null;
-	return change ? placesOf(change)[0] : null;
+	return change ? firstPlace(report.value, placesOf(change)) : null;
 });
 const change = computed(() => (place.value ? changeOfFinding(changes.value, place.value.finding) : null));
 const at = computed(() => rows.value.findIndex((row) => row.change === change.value));
@@ -82,7 +82,7 @@ const row = computed(() => rows.value[at.value] ?? null);
 const places = computed(() => (change.value ? placesOf(change.value) : []));
 const placeAt = computed(() => places.value.findIndex((each) => placeKey(each) === placeKey(place.value)));
 const cover = computed(() => (change.value ? okCover(report.value, change.value) : null));
-const parts = computed(() => (row.value ? row.value.parts.map((part) => ({ ...part, first: places.value.find((each) => each.artifact === part.artifact) })) : []));
+const parts = computed(() => (row.value ? row.value.parts.map((part) => ({ ...part, first: firstPlace(report.value, places.value.filter((each) => each.artifact === part.artifact)) })) : []));
 // The places of the part in view. A long list uses the native select element (R10.98).
 const cells = computed(() => places.value.filter((each) => each.artifact === place.value.artifact));
 const manyTargets = computed(() => new Set(cells.value.map((each) => each.targetId)).size > 1);
@@ -92,8 +92,10 @@ const against = computed(() => (place.value ? changeWord(report.value.delta, pla
 
 // The base of the page: the list without an open place.
 const base = computed(() => (props.embedded ? window.location.hash : buildRoute({ screen: 'report', reportId: props.route.reportId, view: 'overview' }, { adjacent: props.adjacent }) || '#'));
-const hrefOf = (each, mode = null) => (props.embedded ? null : placeHref(report.value, items.value, each, { reportId: props.route.reportId, adjacent: props.adjacent, mode }));
-const link = computed(() => (place.value ? hrefOf(place.value) : null));
+const linkOf = (each, mode = null) => placeHref(report.value, items.value, each, { reportId: props.route.reportId, adjacent: props.adjacent, mode });
+// Inside Run review a step keeps the hash of the run, but the place still has its own link (R10.94).
+const hrefOf = (each, mode = null) => (props.embedded ? null : linkOf(each, mode));
+const link = computed(() => (place.value ? linkOf(place.value) : null));
 
 const root = ref(null);
 const title2 = ref(null);
@@ -108,7 +110,7 @@ function open(each, { focus = false, mode = null } = {}) {
 	emit('open', { hash: hrefOf(each, mode) ?? window.location.hash, key: placeResult(report.value, each), shown: null });
 	if (focus) focusOpen();
 }
-const openChange = (each, options) => open(placesOf(each)[0], options);
+const openChange = (each, options) => open(firstPlace(report.value, placesOf(each)), options);
 const toList = async () => {
 	const key = change.value?.key;
 	emit('open', { hash: base.value, key: null, shown: null });
@@ -166,9 +168,12 @@ const showText = ref(false);
 async function copy() {
 	copyState.value = null;
 	const value = text.value;
+	const [own, of] = [report.value, props.review];
 	const done = await copyText(value);
-	if (done) act({ act: 'copied' });
+	// The person can decide while the browser copies: only the decisions of the copied text count as copied.
+	if (done) act({ act: 'copied', report: own, of });
 	else showText.value = true;
+	if (text.value !== value) return;
 	copyState.value = done ? 'Copied. Paste it to your agent.' : 'The browser refused the copy. Select the text and copy it.';
 }
 watch(text, () => { copyState.value = null; });
@@ -300,7 +305,7 @@ const COLORS = { unexplained: 'text-(--verdict-unexplained)', explained: 'text-(
 						<p v-if="places.length > 1" class="text-muted-foreground text-xs" data-places>Place {{ placeAt + 1 }} of {{ places.length }} in this change.</p>
 					</header>
 					<div class="p-4 lg:p-6">
-						<ReviewEvidence :key="`${contentNo} ${placeKey(place)}`" :report="report" :items="items" :place="place" :source="source" :report-id="route.reportId" :adjacent="adjacent" :history="cellHistory" :index="index" :mode="route.screen === 'evidence' && !embedded ? route.mode : null" :href-of="(mode) => hrefOf(place, mode)" :link="link" @mode="(mode) => open(place, { mode })" />
+						<ReviewEvidence :key="`${contentNo} ${placeKey(place)}`" :report="report" :items="items" :change="change" :place="place" :source="source" :report-id="route.reportId" :adjacent="adjacent" :history="cellHistory" :index="index" :mode="route.screen === 'evidence' && !embedded ? route.mode : null" :href-of="(mode) => hrefOf(place, mode)" :link="link" @mode="(mode) => open(place, { mode })" />
 						<Collapsible v-if="options.length || change.split" class="mt-6" data-split>
 							<CollapsibleTrigger as-child><Button variant="ghost" size="sm" type="button" class="-ml-3">Decide a part of it alone<ChevronDown aria-hidden="true" /></Button></CollapsibleTrigger>
 							<CollapsibleContent class="flex flex-col items-start gap-2 pt-2">
