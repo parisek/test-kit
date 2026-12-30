@@ -159,6 +159,17 @@ export function resultPlace(report, items, result) {
 	}
 }
 
+// The names of the place of a history entry, for a place that the report does not hold (any more).
+export function resultName(report, result) {
+	if (typeof result !== 'string' || !result.startsWith(PREFIX)) return null;
+	try {
+		const [, viewportId, artifact, targetId] = JSON.parse(result.slice(PREFIX.length));
+		return [targetTitle(report, targetId), viewportId, typeLabel(artifact)].filter(Boolean).join(' · ');
+	} catch {
+		return null;
+	}
+}
+
 /**
  * The link of a place, or null. It names the finding of the place, and it counts only when the same page would open this
  * place from it: an ID can repeat, or hold a character that no link can carry (R10.14).
