@@ -531,7 +531,11 @@ from gate/codex-pending owner --from
 GH_BREAK=delete from gate/codex-approved owner --from codex-approved
 [ "$rc $got" = "1 gate/codex-approved gate/owner" ] && pass "label: --from reports a label of the list that GitHub did not remove" || bad "label: failed delete (exit $rc, $got)"
 GH_NO_LABELS=1 from "gate/codex-changes gate/codex-pending" codex-approved
-[ "$rc $got" = "1 gate/codex-approved gate/codex-pending" ] && pass "label: gate/codex-pending stays when GitHub refuses the read of the labels" || bad "label: refused read (exit $rc, $got)"
+[ "$rc $got" = "1 gate/codex-approved gate/codex-pending" ] && pass "label: gate/codex-pending stays beside an approval when GitHub refuses the read of the labels" || bad "label: refused read (exit $rc, $got)"
+for state in codex-changes owner; do
+	GH_NO_LABELS=1 from gate/codex-pending "$state"
+	[ "$rc $got" = "1 gate/$state" ] && pass "label: gate/$state takes gate/codex-pending away before the read, so no new review starts" || bad "label: refused read of $state (exit $rc, $got)"
+done
 from "gate/codex-pending gate/other" codex-approved
 [ "$rc $got" = "1 gate/codex-approved gate/codex-pending gate/other" ] && pass "label: gate/codex-pending stays when another gate label stays" || bad "label: another label (exit $rc, $got)"
 GH_BREAK=lost-answer from gate/codex-pending codex-approved

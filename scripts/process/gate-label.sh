@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Set the hand-over state of a PR: exactly one `gate/*` label. The label is never the proof:
 # see docs/codex-gate.md, section "Labels". In a cloud session `gate/codex-pending` can be the only sign of a review that
-# runs or did not finish. Do not remove it then. For the same reason this script removes it last.
+# runs or did not finish. Do not remove it then. For the same reason codex-approved removes it last.
 # States: codex-pending, codex-changes, codex-approved, owner, none (remove every gate/* label).
 # Usage: scripts/process/gate-label.sh <pr-number> <state> [--from [<state> ...]]
 # With --from it removes only the labels of these states: the ones that the caller read before its work. A label that
@@ -32,8 +32,9 @@ fi
 goes() { [ "$1" != "$STATE" ] && [[ "$FROM" == *" $1 "* ]]; }
 remove() { "$GH" api -X DELETE "repos/{owner}/{repo}/issues/$PR/labels/gate%2F$1" >/dev/null 2>&1; }
 for s in $STATES; do
+	[ "$STATE $s" != "codex-approved codex-pending" ] || continue
 	# 404 when the label is not on the PR. That is the normal case.
-	if [ "$s" != codex-pending ] && goes "$s"; then remove "$s" || true; fi
+	if goes "$s"; then remove "$s" || true; fi
 done
 # left: the gate labels on the PR, sorted, on one line. With --from it leaves out what somebody else set.
 left() {
@@ -48,9 +49,10 @@ left() {
 want=""
 [ "$STATE" = none ] || want="gate/$STATE"
 got=$(left) || exit 1
-# gate/codex-pending goes last, after the read shows the rest in place. So when GitHub refuses a call before that, the label
-# stays, and carry-record.mjs stops at it. After the removal nothing is left that can fail.
-if goes codex-pending && [ "$got" = "$(printf '%s\n' $want gate/codex-pending | sort | paste -sd ' ' -)" ]; then
+# For an approval gate/codex-pending goes last, after the read shows the rest in place. So when GitHub refuses a call before
+# that, the label stays, and carry-record.mjs stops at it. After the removal nothing is left that can fail. The other states
+# stop an approval themselves. There a label that stays would only start a new review.
+if [ "$STATE" = codex-approved ] && goes codex-pending && [ "$got" = "gate/codex-approved gate/codex-pending" ]; then
 	if remove codex-pending; then got=$want; else got=$(left) || exit 1; fi
 fi
 if [ "$got" != "$want" ]; then
