@@ -13,8 +13,11 @@ const record = join(target, 'provenance.json');
 const [clone, commit, ...named] = process.argv.slice(2);
 if (!clone || !/^[0-9a-f]{40}$/.test(commit ?? '')) throw new Error('Name a clone and a full commit.');
 const last = existsSync(record) ? JSON.parse(readFileSync(record, 'utf8')) : { components: [] };
+const isName = (name) => typeof name === 'string' && /^[a-z]+(-[a-z]+)*$/.test(name);
+// The recorded names are folders to remove below, so a name that is a path stops here.
+if (!Array.isArray(last.components) || !last.components.every(isName)) throw new Error('provenance.json names a component that is not a plain name.');
 const components = [...new Set(named.length ? named : last.components)].sort();
-if (!components.length || components.some((name) => !/^[a-z-]+$/.test(name))) throw new Error('Name at least one component, such as "button".');
+if (!components.length || !components.every(isName)) throw new Error('Name at least one component, such as "button".');
 const path = 'apps/v4/registry/new-york-v4/ui';
 const git = (...args) => execFileSync('git', ['-C', clone, ...args]);
 // Every file is read before the first one is written, so a wrong name changes nothing.
