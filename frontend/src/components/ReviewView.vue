@@ -215,7 +215,7 @@ const COLORS = { unexplained: 'text-(--verdict-unexplained)', explained: 'text-(
 			<p>{{ entry.error }}</p>
 		</div>
 		<template v-else>
-			<Alert v-if="notice" class="mb-4" role="status" data-review-notice><AlertDescription>{{ notice }}</AlertDescription></Alert>
+			<Alert v-if="notice" class="mb-4" role="status" data-review-notice><AlertDescription><p>{{ notice }}</p></AlertDescription></Alert>
 			<div class="grid gap-6 lg:grid-cols-[20rem_minmax(0,1fr)] lg:items-start">
 				<div :class="['flex min-w-0 flex-col gap-4 lg:sticky lg:top-4 lg:max-h-[calc(100dvh-2rem)]', linked ? 'max-lg:hidden' : '']" data-list-step>
 					<div class="flex flex-col gap-2 wrap-anywhere">
