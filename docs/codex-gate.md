@@ -1,6 +1,6 @@
 # Codex gate
 
-The Codex review of a pull request runs on the owner's machine (`docs/process.md`, section 5) or in a cloud session that the owner signed in to Codex (section 13). The scripts in `scripts/process/` run the review itself without a person in the loop. The owner approves the runs: on the owner's machine each run ("Daily run"), in a cloud session all queue runs of that session with the sign-in ("Run it in a cloud session"). The design comes from `portadesign/portadesign-mcp` (`scripts/agent/codex-gate.sh`, `codex-queue.sh`, `gate-label.sh`).
+The Codex review of a pull request runs on the owner's machine or in a cloud session that the owner signed in to Codex (`docs/process.md`, section 5). The scripts in `scripts/process/` run the review itself without a person in the loop. The owner approves the runs: on the owner's machine each run ("Daily run"), in a cloud session all queue runs of that session with the sign-in ("Run it in a cloud session"). The design comes from `portadesign/portadesign-mcp` (`scripts/agent/codex-gate.sh`, `codex-queue.sh`, `gate-label.sh`).
 
 ## What runs where
 
