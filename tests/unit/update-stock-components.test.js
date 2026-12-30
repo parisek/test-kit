@@ -1,6 +1,7 @@
 // scripts/update-stock-components.mjs (R10.96): a copy of the script in a temporary folder, with a small repository as its source.
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -33,6 +34,8 @@ test('it copies the named component, records it and removes the one it does not 
 	assert.equal(readFileSync(join(ui, 'button/index.ts'), 'utf8'), "import '@/components/ui/kbd';\n");
 	assert.equal(existsSync(join(ui, 'badge')), false);
 	assert.deepEqual(JSON.parse(readFileSync(join(ui, 'provenance.json'), 'utf8')).components, ['button']);
+	const source = createHash('sha256').update("import '@/registry/new-york-v4/ui/kbd';\n").digest('hex');
+	assert.deepEqual(JSON.parse(readFileSync(join(ui, 'provenance.json'), 'utf8')).sha256, { 'button/index.ts': source }, 'the hash is that of the source file');
 });
 
 for (const name of ['../own', '.', '', '..', '/tmp', null]) {
