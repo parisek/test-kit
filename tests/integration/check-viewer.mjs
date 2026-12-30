@@ -564,7 +564,7 @@ try {
 		await page.waitForSelector('[data-key-help]');
 		assert.ok(await page.locator('[data-key-help] [data-shortcuts] input').isChecked(), 'the shortcuts are on by default');
 		await page.locator('[data-key-help] [data-shortcuts]').click();
-		await page.locator('[data-key-help-close]').click();
+		await page.locator('[data-key-help] [data-slot=dialog-close]').click();
 		assert.equal(await page.evaluate(() => window.localStorage.getItem('test-kit-shortcuts')), 'off', 'the key help turns the shortcuts off (WCAG 2.1.4)');
 		assert.deepEqual(await page.evaluate(() => window.__violations), [], `no CSP violation on Review and the key help at ${width} px`);
 		await page.close();

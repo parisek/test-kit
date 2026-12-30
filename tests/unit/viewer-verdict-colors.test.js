@@ -20,6 +20,6 @@ test('the verdict variables are the DESIGN.md verdict colors, in light and dark'
 
 test('a count takes the color of its verdict; a zero, an oracle and an unclassified count are muted', () => {
   for (const verdict of ['match', 'explained', 'unexplained', 'incomplete']) assert.ok(css.includes(`.tk-count[data-status=${verdict}] { color: var(--verdict-${verdict}); }`), verdict);
-  const muted = '.tk-count[data-status=oracle], .tk-count[data-status=unclassified], .tk-count[data-zero] { color: var(--ui-muted); }';
+  const muted = '.tk-count[data-status=oracle], .tk-count[data-status=unclassified], .tk-count[data-zero] { color: var(--muted-foreground); }';
   assert.ok(css.indexOf(muted) > css.indexOf('.tk-count[data-status=incomplete]'), 'the zero rule comes after the verdict rules');
 });

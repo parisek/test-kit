@@ -6,6 +6,7 @@ import { computed, nextTick, ref, watch } from 'vue';
 import { basisText, cellText, cellsText, estimateText, runStateWord, sinceUpdate, usualCellMs, writesReport } from '../state/progress.js';
 import { formatDuration } from '../state/runs-model.js';
 import { clockTime, localTime } from '../state/time.js';
+import { Alert, AlertDescription } from './ui/alert';
 
 // `entry` is the progress entry of the run (state.progress), `reportId` the report found for it, `now` the clock.
 const props = defineProps({
@@ -61,7 +62,7 @@ watch(() => [props.reportId, props.reportInvalid], async () => {
 	<section ref="root" class="tk-review" data-screen="run" :data-run-state="view ?? entry?.status ?? 'loading'">
 		<h1 ref="heading" tabindex="-1">Run <span v-if="progress" :title="progress.startedAt">{{ localTime(progress.startedAt) }}</span></h1>
 		<p class="tk-record tk-muted">{{ runId }}</p>
-		<p v-if="entry?.status === 'loading' && entry.readError" class="tk-notice" role="status" data-read-error>The progress of this run cannot be read yet. The viewer tries again.</p>
+		<Alert class="mb-4" v-if="entry?.status === 'loading' && entry.readError" role="status" data-read-error><AlertDescription><p>The progress of this run cannot be read yet. The viewer tries again.</p></AlertDescription></Alert>
 		<div v-if="!entry || entry.status === 'loading'" class="tk-state" aria-busy="true" data-state="loading">
 			<span class="sr-only">Loading</span>
 			<div v-for="n in 2" :key="n" class="tk-skeleton" aria-hidden="true"></div>
@@ -71,7 +72,7 @@ watch(() => [props.reportId, props.reportInvalid], async () => {
 			<p><a href="#runs">Runs</a></p>
 		</div>
 		<template v-else>
-			<p v-if="entry.readError" class="tk-notice" role="status" data-read-error>The progress could not be read again. It shows the last progress read.</p>
+			<Alert class="mb-4" v-if="entry.readError" role="status" data-read-error><AlertDescription><p>The progress could not be read again. It shows the last progress read.</p></AlertDescription></Alert>
 			<div v-if="view === 'failed'" class="tk-state" role="status" data-state="run-failed">
 				<h2>Run failed</h2>
 				<p v-if="progress.cells.total > 0 && progress.cells.done === progress.cells.total">Every cell ended. The command stopped after the last cell.</p>
@@ -105,9 +106,9 @@ watch(() => [props.reportId, props.reportInvalid], async () => {
 				<p v-else-if="reportId" data-report-wait="found">{{ reportInvalid ? 'The report of this run is listed, but it cannot be read:' : 'The report of this run is ready:' }} <a :href="`#r-${reportId}`" class="tk-record">{{ reportId }}</a></p>
 				<p v-else-if="ended" class="tk-muted" data-report-wait="waiting"><template v-if="gone">The report shown before is no longer available for this run. </template>Waiting for the report of this run. It shows here when the comparison ends. <a href="#runs">Runs</a></p>
 				<p v-else class="tk-muted" data-report-wait="running">Results arrive when the comparison ends.</p>
-				<p v-if="reportId && unread" class="tk-notice" data-report-unread>A newer report is listed, but it cannot be read: <span class="tk-record">{{ unread }}</span>. It can be a report of this run. The viewer tries again.</p>
+				<Alert class="mb-4" role="note" v-if="reportId && unread" data-report-unread><AlertDescription><p>A newer report is listed, but it cannot be read: <span class="tk-record">{{ unread }}</span>. It can be a report of this run. The viewer tries again.</p></AlertDescription></Alert>
 			</div>
-			<div role="status"><p v-if="notice" class="tk-notice" data-report-changed>{{ notice }}</p></div>
+			<div role="status"><Alert class="mb-4" role="presentation" v-if="notice" data-report-changed><AlertDescription><p>{{ notice }}</p></AlertDescription></Alert></div>
 			<slot v-if="reportId && view !== 'failed'"></slot>
 		</template>
 	</section>

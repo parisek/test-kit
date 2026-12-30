@@ -12,7 +12,7 @@ Versions follow semver. Each release uses an immutable git tag.
 
 ### Changed
 
-- The review screen uses the stock components and colors of shadcn-vue (R10.96 to R10.98, #700, #701).
+- The viewer uses the stock components and colors of shadcn-vue (R10.96 to R10.98, #700, #701, #705).
 - The review screen replaces the screens Finished run and Exceptions, the decision cards and the Collected tray (#704). Migration: none. A link to a report, to `#r-<report id>/exceptions` or to a finding still opens it.
 - The key `4` has no action. "Noise or unstable" is part of "Not sure yet".
 

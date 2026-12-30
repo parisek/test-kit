@@ -8,6 +8,8 @@ import LayerCell from './layers/LayerCell.vue';
 import { clockTime } from '../state/time.js';
 import { NOTICES, buildRoute } from '../state/route.js';
 import { FILTER_LABELS, testsView, unreadNewer } from '../state/tests-model.js';
+import { Button } from './ui/button';
+import { Alert, AlertDescription } from './ui/alert';
 
 // `history` is the state of the walk (state/viewer.js). `running` says that a run is running now (R10.24).
 const props = defineProps({
@@ -87,10 +89,10 @@ const shownCount = computed(() => (view.value ? view.value.rows.length + view.va
 		<EmptyStore v-else-if="!view" level="h2" :index="index" />
 		<template v-else>
 			<p class="tk-muted tk-lead" data-last-finished>Results of the last finished run (<span class="tk-record" :title="view.generated">{{ clockTime(view.generated) }}</span>).<template v-if="running"> A run is running now: this shows the last finished run.</template></p>
-			<p v-for="item in unread" :key="item.id" class="tk-notice" role="status" data-unread>The report of <span v-if="item.createdAt" class="tk-record" :title="item.createdAt">{{ clockTime(item.createdAt) }}</span><span v-else class="tk-record">{{ item.id }}</span> could not be read. This shows an older run.</p>
-			<p v-if="history.reportsOmitted" class="tk-notice" role="status" data-omitted>{{ history.reportsOmitted }} older {{ history.reportsOmitted === 1 ? 'report was' : 'reports were' }} not read: the history reads at most 64 MiB of reports.</p>
+			<Alert class="mb-4" v-for="item in unread" :key="item.id" role="status" data-unread><AlertDescription><p>The report of <span v-if="item.createdAt" class="tk-record" :title="item.createdAt">{{ clockTime(item.createdAt) }}</span><span v-else class="tk-record">{{ item.id }}</span> could not be read. This shows an older run.</p></AlertDescription></Alert>
+			<Alert class="mb-4" v-if="history.reportsOmitted" role="status" data-omitted><AlertDescription><p>{{ history.reportsOmitted }} older {{ history.reportsOmitted === 1 ? 'report was' : 'reports were' }} not read: the history reads at most 64 MiB of reports.</p></AlertDescription></Alert>
 			<p v-if="view.olderGaps" class="tk-muted" data-older-gaps>{{ view.olderGaps }} older {{ view.olderGaps === 1 ? 'report' : 'reports' }} of the history could not be read. {{ view.olderGaps === 1 ? 'It counts' : 'They count' }} in no median and in no filter.</p>
-			<p v-if="view.viewportUnknown" class="tk-notice" role="status" data-viewport-unknown>The last finished run has no viewport <span class="tk-record">{{ route.viewport }}</span>. All viewports show instead.</p>
+			<Alert class="mb-4" v-if="view.viewportUnknown" role="status" data-viewport-unknown><AlertDescription><p>The last finished run has no viewport <span class="tk-record">{{ route.viewport }}</span>. All viewports show instead.</p></AlertDescription></Alert>
 
 			<div v-if="view.project.length" class="tk-project" data-project>
 				<span class="tk-muted">Project</span>
@@ -105,19 +107,19 @@ const shownCount = computed(() => (view.value ? view.value.rows.length + view.va
 			</div>
 
 			<div class="tk-filters" role="group" aria-label="Filter">
-				<a v-for="[id, label] in FILTER_LABELS" :key="id" class="tk-filter" :href="hrefOf({ filter: id === 'all' ? null : id })" :aria-current="filterOf === id ? 'true' : undefined" :data-filter="id" @click="go($event, { filter: id === 'all' ? null : id })">{{ label }}</a>
+				<Button as="a" :variant="filterOf === id ? 'secondary' : 'ghost'" size="sm" v-for="[id, label] in FILTER_LABELS" :key="id" :href="hrefOf({ filter: id === 'all' ? null : id })" :aria-current="filterOf === id ? 'true' : undefined" :data-filter="id" @click="go($event, { filter: id === 'all' ? null : id })">{{ label }}</Button>
 			</div>
 			<div class="tk-compare-bar">
 				<div v-if="view.viewports.length > 1" class="tk-segments" role="group" aria-label="Viewport">
-					<a class="tk-filter" :href="hrefOf({ viewport: null })" :aria-current="view.viewportId === null ? 'true' : undefined" data-viewport="" @click="go($event, { viewport: null })">All viewports</a>
-					<a v-for="id in view.viewports" :key="id" class="tk-filter" :href="hrefOf({ viewport: id })" :aria-current="view.viewportId === id ? 'true' : undefined" :data-viewport="id" @click="go($event, { viewport: id })">{{ id }}</a>
+					<Button as="a" :variant="view.viewportId === null ? 'secondary' : 'ghost'" size="sm" class="h-auto min-h-8 max-w-full py-1 whitespace-normal wrap-anywhere" :href="hrefOf({ viewport: null })" :aria-current="view.viewportId === null ? 'true' : undefined" data-viewport="" @click="go($event, { viewport: null })">All viewports</Button>
+					<Button as="a" :variant="view.viewportId === id ? 'secondary' : 'ghost'" size="sm" v-for="id in view.viewports" :key="id" class="h-auto min-h-8 max-w-full py-1 whitespace-normal wrap-anywhere" :href="hrefOf({ viewport: id })" :aria-current="view.viewportId === id ? 'true' : undefined" :data-viewport="id" @click="go($event, { viewport: id })">{{ id }}</Button>
 				</div>
 				<form class="tk-search" role="search" @submit.prevent="onSearch">
 					<label for="tk-tests-search" class="tk-muted">Search</label>
 					<input id="tk-tests-search" v-model="search" type="search" maxlength="100" autocomplete="off" data-search @change="onSearch">
 				</form>
 			</div>
-			<p v-if="searchDropped" class="tk-notice" role="status" data-search-dropped>{{ NOTICES.searchTyped }}</p>
+			<Alert class="mb-4" v-if="searchDropped" role="status" data-search-dropped><AlertDescription><p>{{ NOTICES.searchTyped }}</p></AlertDescription></Alert>
 			<p v-if="filterOf === 'no-design'" class="tk-muted" data-no-design-note>By layout records only: a design pair of files or Figma writes screenshots only.</p>
 
 			<p class="sr-only" role="status" data-read-status>{{ readStatus }}</p>
@@ -129,7 +131,7 @@ const shownCount = computed(() => (view.value ? view.value.rows.length + view.va
 							<th v-for="column in view.columns" :key="column.kind" scope="col">{{ column.label }}</th>
 							<th v-for="layer in view.layers" :key="layer.id" scope="col" :data-layer-column="layer.id">
 								<a :href="layer.href" class="tk-layer-link">{{ layer.label }}</a>
-								<button v-if="layer.reading !== 'ready'" type="button" class="tk-filter" :aria-disabled="layer.reading === 'loading' ? 'true' : undefined" :data-read-layer="layer.id" @click="layer.reading === 'loading' || readLayer(layer)">{{ layer.reading === 'loading' ? 'Reading' : 'Read' }}<span class="sr-only"> the {{ layer.label }}</span></button>
+								<Button variant="outline" size="sm" class="relative ml-2" v-if="layer.reading !== 'ready'" type="button" :aria-disabled="layer.reading === 'loading' ? 'true' : undefined" :data-read-layer="layer.id" @click="layer.reading === 'loading' || readLayer(layer)">{{ layer.reading === 'loading' ? 'Reading' : 'Read' }}<span class="sr-only"> the {{ layer.label }}</span></Button>
 							</th>
 							<th scope="col">Time</th>
 						</tr>

@@ -877,7 +877,7 @@ The v0.1 milestone delivers local screenshot capture, comparison, viewer, bounde
 | Interaction artifact (R6.74 to R6.77) | built (#535): capture, `interaction`, `query --artifact interaction`; unit tests (`tests/unit/interaction.test.js`) and the browser check `layers/interaction.mjs` on synthetic pages (focus without style, unreachable control, reflow overflow, clipped text, infinite animation, trap, skip after a consent navigation) |
 | Other new layers of 1.9 (R6.78, R6.79, R11.50 to R11.52) | specified 2026-12-15; not built (milestone 1.9, #507) |
 | Changes (R10.91, R11.34) | grouping and `query --changes` built (#702); unit tests (`tests/unit/changes.test.js`). The split and the count above the list are in the review screen (#703) |
-| Stock components and theme (R10.96 to R10.98) | the theme names (#700), nine components and the five packages built (#701); hash test (`tests/unit/stock-components.test.js`). The review screen uses them (#703). The other screens follow (#705) |
+| Stock components and theme (R10.96 to R10.98) | the theme names (#700), nine components and the five packages built (#701); hash test (`tests/unit/stock-components.test.js`). The review screen uses them (#703), and each other screen for its buttons, its notices and the key help (#705) |
 | Review screen (R10.90, R10.92 to R10.95) | built (#703); unit tests (`review-model.spec.js`, `agent-text.spec.js`, `App.spec.js`) and the browser check `tests/integration/check-viewer.mjs`. The screens Finished run and Exceptions, the decision group and Collected are removed (#704) |
 | Agent `summary` size | measured 1310 bytes for the six-target synthetic browser report, 2026-10-09 |
 

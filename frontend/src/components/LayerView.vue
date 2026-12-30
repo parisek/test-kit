@@ -13,6 +13,7 @@ import { LAYER_LABEL, SIDECAR_LAYERS, layerView } from '../state/layer-model.js'
 import { buildRoute } from '../state/route.js';
 import { clockTime } from '../state/time.js';
 import { TYPE_LABEL, unreadNewer } from '../state/tests-model.js';
+import { Alert, AlertDescription } from './ui/alert';
 
 // `source` is { reportId, report } of the last finished run, or of the adjacent report.json ('' as its id). `layers` holds
 // the sidecars that the page read (state/viewer.js). `running` says that a run is running now (R10.24).
@@ -59,15 +60,15 @@ const notSelectedText = computed(() => view.value.notSelected.map((name) => TYPE
 		</section>
 		<template v-else>
 			<p class="tk-muted tk-lead" data-last-finished>One fact over all pages of {{ adjacent ? 'this report' : 'the last finished run' }} (<span class="tk-record" :title="view.generated">{{ clockTime(view.generated) }}</span>). Exceptions only.<template v-if="running"> A run is running now: this shows the last finished run.</template></p>
-			<p v-for="item in unread" :key="item.id" class="tk-notice" role="status" data-unread>The report of <span v-if="item.createdAt" class="tk-record" :title="item.createdAt">{{ clockTime(item.createdAt) }}</span><span v-else class="tk-record">{{ item.id }}</span> could not be read. This shows an older run.</p>
-			<p v-if="view.pageUnknown" class="tk-notice" role="status" data-page-unknown>The report has no page of that name. The whole layer shows instead.</p>
-			<p v-if="view.pageId" class="tk-notice" data-page-filter>Only the page <span class="tk-record">{{ view.pageId }}</span>. <a :href="wholeHref" class="tk-text-link">Show all pages</a></p>
-			<p v-if="view.message" class="tk-notice" role="status" :data-message="view.state">{{ view.message }}</p>
-			<p v-if="view.noPage" class="tk-notice" role="status" data-no-page>{{ view.pageId ? 'This page has no data of this layer.' : 'No page of this run has data of this layer, so it says nothing about the pages.' }}</p>
-			<p v-if="view.notServed" class="tk-notice" role="status" data-not-served>The contrast data is not served in this view. Open the store viewer.</p>
-			<p v-if="view.notRead" class="tk-notice" role="status" data-not-read>{{ view.notRead }}</p>
-			<p v-if="view.omitted" class="tk-notice" role="status" data-nodes-omitted>{{ view.omitted }}</p>
-			<p v-if="view.notRecorded" class="tk-notice" role="status" data-not-recorded>{{ view.notRecorded }}</p>
+			<Alert class="mb-4" v-for="item in unread" :key="item.id" role="status" data-unread><AlertDescription><p>The report of <span v-if="item.createdAt" class="tk-record" :title="item.createdAt">{{ clockTime(item.createdAt) }}</span><span v-else class="tk-record">{{ item.id }}</span> could not be read. This shows an older run.</p></AlertDescription></Alert>
+			<Alert class="mb-4" v-if="view.pageUnknown" role="status" data-page-unknown><AlertDescription><p>The report has no page of that name. The whole layer shows instead.</p></AlertDescription></Alert>
+			<Alert class="mb-4" role="note" v-if="view.pageId" data-page-filter><AlertDescription><p>Only the page <span class="tk-record">{{ view.pageId }}</span>. <a :href="wholeHref" class="tk-text-link">Show all pages</a></p></AlertDescription></Alert>
+			<Alert class="mb-4" v-if="view.message" role="status" :data-message="view.state"><AlertDescription><p>{{ view.message }}</p></AlertDescription></Alert>
+			<Alert class="mb-4" v-if="view.noPage" role="status" data-no-page><AlertDescription><p>{{ view.pageId ? 'This page has no data of this layer.' : 'No page of this run has data of this layer, so it says nothing about the pages.' }}</p></AlertDescription></Alert>
+			<Alert class="mb-4" v-if="view.notServed" role="status" data-not-served><AlertDescription><p>The contrast data is not served in this view. Open the store viewer.</p></AlertDescription></Alert>
+			<Alert class="mb-4" v-if="view.notRead" role="status" data-not-read><AlertDescription><p>{{ view.notRead }}</p></AlertDescription></Alert>
+			<Alert class="mb-4" v-if="view.omitted" role="status" data-nodes-omitted><AlertDescription><p>{{ view.omitted }}</p></AlertDescription></Alert>
+			<Alert class="mb-4" v-if="view.notRecorded" role="status" data-not-recorded><AlertDescription><p>{{ view.notRecorded }}</p></AlertDescription></Alert>
 			<p v-if="view.siteFiles" data-site-files><span class="tk-muted">Site files:</span> {{ view.siteFiles.changed }}, {{ view.siteFiles.absent }}. This line is for the whole run.</p>
 			<p v-for="line in view.counts" :key="line.id" :data-count="line.id"><span class="tk-muted">{{ line.label }}:</span> {{ line.text }}. {{ view.pageId ? 'This line is for this page.' : 'This line is for the whole run.' }}</p>
 

@@ -11,6 +11,8 @@ import { singleKey } from '../state/keys.js';
 import KeyHelp from './KeyHelp.vue';
 import { comparisonGaps, comparisonLine, comparisonOf, componentsPanel } from '../state/live-model.js';
 import { localTime } from '../state/time.js';
+import { Button } from './ui/button';
+import { Alert, AlertDescription } from './ui/alert';
 
 // R10.73: the history walk of R10.60 (`{ status, history }`) or the adjacent report.json (already adapted).
 // `loading` is true while the data source or the history walk is still read: the page then states nothing about a
@@ -50,7 +52,7 @@ const panelToggle = ref(null);
 const panelBox = ref(null);
 function togglePanel() {
 	// A panel that hides with the focus inside it gives the focus to its toggle.
-	if (props.sidebar && panelBox.value?.contains(document.activeElement)) panelToggle.value?.focus();
+	if (props.sidebar && panelBox.value?.contains(document.activeElement)) panelToggle.value?.$el.focus();
 	emit('sidebar');
 }
 const comparison = computed(() => comparisonOf({ adjacentReport: props.adjacent ? props.adjacentReport : null, history: props.history?.status === 'ready' ? props.history.history : [] }, choice.targetId, choice.viewportId));
@@ -325,9 +327,9 @@ watch(stage, (element) => {
 			<p>The live proxy does not run for this viewer. Start the report server with the live proxy:</p>
 			<p><code>test-kit serve REPORT --live</code></p>
 		</div>
-		<p v-else-if="unusable" class="tk-notice" role="status" data-live-unusable>The live proxy runs, but it lists fewer than two usable sides, or no target or viewport. The Live page needs two sides. A side with <code>remote: true</code> gets a proxy only with <code>--live-remote</code>.</p>
+		<Alert class="mb-4" v-else-if="unusable" role="status" data-live-unusable><AlertDescription><p>The live proxy runs, but it lists fewer than two usable sides, or no target or viewport. The Live page needs two sides. A side with <code>remote: true</code> gets a proxy only with <code>--live-remote</code>.</p></AlertDescription></Alert>
 		<template v-else-if="index?.usable">
-			<p v-if="notice" class="tk-notice" role="status" data-live-notice>{{ notice }}</p>
+			<Alert class="mb-4" v-if="notice" role="status" data-live-notice><AlertDescription><p>{{ notice }}</p></AlertDescription></Alert>
 			<form class="tk-live-pickers" @submit.prevent>
 				<label>Target <select :value="choice.targetId" @change="change('targetId', $event.target.value)"><option v-for="target in targets" :key="target.id" :value="target.id">{{ target.id }}</option></select></label>
 				<label>Side A <select :value="choice.sideA" @change="change('sideA', $event.target.value)"><option v-for="side in index.sides" :key="side.id" :value="side.id">{{ side.id }}</option></select></label>
@@ -348,7 +350,7 @@ watch(stage, (element) => {
 			<div class="tk-live-bar">
 				<p v-if="viewport" data-live-scale>{{ viewport.id }} · {{ viewport.width }}<template v-if="choice.height === 'window'"> × {{ height }}</template> px at {{ percent }} %</p>
 				<p v-if="choice.layout === 'swap'" data-live-showing>Showing side {{ choice.show === 'a' ? 'A' : 'B' }}: {{ choice.show === 'a' ? choice.sideA : choice.sideB }}</p>
-				<button v-if="choice.layout === 'swap'" type="button" class="tk-filter tk-button" @click="swap">Swap sides <kbd v-if="shortcuts">Space</kbd></button>
+				<Button variant="outline" size="sm" v-if="choice.layout === 'swap'" type="button" @click="swap">Swap sides <kbd v-if="shortcuts">Space</kbd></Button>
 				<KeyHelp />
 			</div>
 			<p v-if="choice.height === 'window' && viewport && height > viewport.height" class="tk-note">The frame is {{ height }} px tall, not {{ viewport.height }} px. Elements sized by the viewport height (<code>100vh</code>) grow with it.</p>
@@ -356,7 +358,7 @@ watch(stage, (element) => {
 			<!-- R10.74: with the swap layout the state of the other side is not on the page, so a line names it. -->
 			<p v-if="choice.layout === 'swap' && blocked[choice.show === 'a' ? 'b' : 'a']" class="tk-note" role="status" data-live-other-unreachable>Side {{ choice.show === 'a' ? 'B' : 'A' }} did not answer. Swap sides to see its state.</p>
 			<!-- One toggle that stays in place, as the 1.x side list toggle: the focus stays on it (DESIGN.md "Kept from 1.x"). -->
-			<button ref="panelToggle" type="button" class="tk-filter tk-button tk-live-panel-toggle" aria-controls="live-panel" :aria-expanded="sidebar ? 'true' : 'false'" :aria-keyshortcuts="shortcuts ? '[' : undefined" data-live-panel-toggle @click="togglePanel">{{ sidebar ? 'Hide components' : 'Show components' }} <kbd v-if="shortcuts">[</kbd></button>
+			<Button variant="outline" size="sm" ref="panelToggle" type="button" class="tk-live-panel-toggle" aria-controls="live-panel" :aria-expanded="sidebar ? 'true' : 'false'" :aria-keyshortcuts="shortcuts ? '[' : undefined" data-live-panel-toggle @click="togglePanel">{{ sidebar ? 'Hide components' : 'Show components' }} <kbd v-if="shortcuts">[</kbd></Button>
 			<div class="tk-live-body" :data-panel="sidebar ? 'shown' : 'hidden'">
 			<!-- The panel scrolls and can hold no link, so it takes the focus itself: the arrow keys scroll it (PRODUCT.md). -->
 			<aside v-show="sidebar" ref="panelBox" id="live-panel" class="tk-live-panel" tabindex="0" aria-labelledby="live-panel-title" data-live-panel>
@@ -390,7 +392,7 @@ watch(stage, (element) => {
 						<p>The side did not answer, or its page blocks the scroll script (a policy, a compressed body or a page that is not HTML).</p>
 						<!-- R10.18 item 6: the page says that the scroll position does not carry over. -->
 						<p v-if="choice.layout === 'swap' || syncing" data-live-scroll-lost>{{ choice.layout === 'swap' ? 'A swap does not carry the scroll position.' : 'The scroll does not sync.' }}</p>
-						<button type="button" class="tk-filter tk-button" @click="retry(side, $event)">Retry</button>
+						<Button variant="outline" size="sm" type="button" @click="retry(side, $event)">Retry</Button>
 					</div>
 					<div class="tk-live-box" :style="boxStyle">
 						<iframe v-if="sources[side]" :ref="setFrame(side)" :key="`${sources[side]} ${choice.viewportId} ${retries[side]}`" class="tk-live-frame" :style="frameStyle" :src="sources[side]" :title="`Side ${side === 'a' ? 'A' : 'B'}: ${side === 'a' ? choice.sideA : choice.sideB}`" sandbox="allow-scripts allow-same-origin allow-popups" referrerpolicy="no-referrer" @load="loaded(side)"></iframe>
@@ -402,7 +404,7 @@ watch(stage, (element) => {
 				<h2 id="measure-title">Measure this view</h2>
 				<p>Copy the command and run it in the project. <code>before</code> replaces the stored baseline of this selection. Copying runs nothing and stores nothing.<template v-if="choice.height === 'window'"> A measurement uses the viewport height of the config, not the frame height.</template></p>
 				<pre><code>{{ command }}</code></pre>
-				<button type="button" class="tk-filter tk-button" @click="copy">Copy command</button>
+				<Button variant="outline" size="sm" type="button" @click="copy">Copy command</Button>
 				<span role="status" class="tk-muted">{{ copied }}</span>
 			</section>
 		</template>

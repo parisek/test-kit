@@ -12,6 +12,7 @@ import CheckCatalog from './CheckCatalog.vue';
 import EmptyStore from './EmptyStore.vue';
 import RunStrip from './RunStrip.vue';
 import TimeChart from './TimeChart.vue';
+import { Alert, AlertDescription } from './ui/alert';
 
 // `history` is the state of the walk (state/viewer.js). Next to an adjacent report.json it holds that report only, and a
 // part that needs history says so (R10.60). `error` says why that report cannot be read. `running` says that a run is running now (R10.24).
@@ -74,9 +75,9 @@ const STATE_WORD = { 'not-recorded': 'not recorded' };
 			<p v-if="view.title" class="tk-muted" data-title>{{ view.title }}</p>
 			<p v-if="view.liveHref" class="tk-open-live"><a :href="view.liveHref" data-open-live>Open in Live</a></p>
 			<!-- Above the result (R10.60): a reader meets the unread newer report before the class of the older one. -->
-			<p v-for="item in unread" :key="item.id" class="tk-notice" role="status" data-unread>The report of <span v-if="item.createdAt" class="tk-record" :title="item.createdAt">{{ clockTime(item.createdAt) }}</span><span v-else class="tk-record">{{ item.id }}</span> could not be read. This shows an older run.</p>
+			<Alert class="mb-4" v-for="item in unread" :key="item.id" role="status" data-unread><AlertDescription><p>The report of <span v-if="item.createdAt" class="tk-record" :title="item.createdAt">{{ clockTime(item.createdAt) }}</span><span v-else class="tk-record">{{ item.id }}</span> could not be read. This shows an older run.</p></AlertDescription></Alert>
 			<p class="tk-muted tk-lead" data-last-finished>Results of {{ adjacent ? 'this report' : 'the last finished run' }} (<span class="tk-record" :title="view.generated">{{ clockTime(view.generated) }}</span>): <span class="tk-verdict" :data-status="view.view.status"><span class="tk-dot" aria-hidden="true"></span>{{ view.view.word }}</span><span v-if="view.view.incomplete" class="tk-incomplete" :title="view.view.incomplete"> incomplete</span>.<template v-if="running"> A run is running now: this shows the last finished run.</template></p>
-			<p v-if="history.reportsOmitted" class="tk-notice" role="status" data-omitted>{{ history.reportsOmitted }} older {{ history.reportsOmitted === 1 ? 'report was' : 'reports were' }} not read: the history reads at most 64 MiB of reports.</p>
+			<Alert class="mb-4" v-if="history.reportsOmitted" role="status" data-omitted><AlertDescription><p>{{ history.reportsOmitted }} older {{ history.reportsOmitted === 1 ? 'report was' : 'reports were' }} not read: the history reads at most 64 MiB of reports.</p></AlertDescription></Alert>
 			<div class="tk-tabs" role="tablist" aria-label="Page view" data-tabs @keydown="tabKey">
 				<button v-for="[key, label] in TABS" :id="`page-tab-${key}`" :key="key" type="button" role="tab" class="tk-tab" :aria-selected="tab === key ? 'true' : 'false'" aria-controls="page-panel" :tabindex="tab === key ? 0 : -1" :data-tab="key" @click="open({ tab: key })">{{ label }}</button>
 			</div>

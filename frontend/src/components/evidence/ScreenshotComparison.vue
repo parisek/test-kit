@@ -10,6 +10,8 @@ import { sizeMismatchText } from '../../../../src/report/size.js';
 import { BLINK_MS, ZOOMS, canvasOf, isSyncKey, regionBox, regionText, regionsLeftOut, regionsOf, sameSize, syncedScroll, zoomWidth } from '../../state/compare-model.js';
 import { heightChange, reportSizes, sizeText } from '../../state/evidence-model.js';
 import { formatRatio } from '../../state/runs-model.js';
+import { Button } from '../ui/button';
+import { Alert, AlertDescription } from '../ui/alert';
 
 // The key help can turn the single-key shortcuts off (PRODUCT.md, WCAG 2.1.4). Without a provider they are on.
 const shortcuts = inject('shortcuts', ref(true));
@@ -141,16 +143,16 @@ const scrolled = (id) => {
 		<div class="tk-compare-bar" data-controls>
 			<slot name="modes" :view="view" />
 			<nav v-if="modes.length" class="tk-segments" aria-label="Comparison mode" id="tk-view-modes" data-modes>
-				<a v-for="entry in modes" :key="entry.id" :href="entry.href" class="tk-filter" :aria-current="entry.id === view ? 'true' : undefined" :data-mode-link="entry.id" @click="$emit('follow', entry, $event)">{{ entry.label }}</a>
+				<Button as="a" :variant="entry.id === view ? 'secondary' : 'ghost'" size="sm" v-for="entry in modes" :key="entry.id" :href="entry.href" :aria-current="entry.id === view ? 'true' : undefined" :data-mode-link="entry.id" @click="$emit('follow', entry, $event)">{{ entry.label }}</Button>
 			</nav>
 			<div class="tk-segments" role="group" aria-label="Zoom" data-zoom>
-				<button v-for="entry in ZOOMS" :key="entry.id" type="button" class="tk-filter" :aria-pressed="zoomed === entry.id ? 'true' : 'false'" :disabled="!sizes && entry.id !== 'fit'" :data-zoom-level="entry.id" @click="zoom = entry.id">{{ entry.label }}</button>
+				<Button :variant="zoomed === entry.id ? 'secondary' : 'ghost'" size="sm" v-for="entry in ZOOMS" :key="entry.id" type="button" :aria-pressed="zoomed === entry.id ? 'true' : 'false'" :disabled="!sizes && entry.id !== 'fit'" :data-zoom-level="entry.id" @click="zoom = entry.id">{{ entry.label }}</Button>
 			</div>
 			<label v-if="regions.length" class="tk-toggle" data-mark><input v-model="marking" type="checkbox"> Mark changed areas</label>
 			<label v-if="view === 'side-by-side'" class="tk-toggle" data-sync><input v-model="sync" type="checkbox" :aria-keyshortcuts="shortcuts ? 's' : undefined"> Sync scroll <kbd v-if="shortcuts" class="tk-record">s</kbd></label>
 		</div>
 		<p v-if="!sizes" class="tk-muted" data-zoom-note>Zoom 100 % and 200 % need the image size, and this report does not record it. Fit shows the images.</p>
-		<p v-if="fallback" class="tk-notice" role="status" data-mode-fallback>{{ fallback }}</p>
+		<Alert class="mb-4" v-if="fallback" role="status" data-mode-fallback><AlertDescription><p>{{ fallback }}</p></AlertDescription></Alert>
 		<p v-if="marking && sizes && !['difference', 'overlay'].includes(view) && !sameSize(sizes)" class="tk-muted" data-marks-diff-only>A and B differ in size, so the marks show on the {{ modes.length ? 'Difference image' : 'Overlay' }} only.</p>
 		<p v-if="marking && unmarked.length" class="tk-muted" data-unmarked>No mark for area {{ unmarked.join(', ') }}: its unit is not px, it leaves the image, or the size is not recorded.</p>
 
@@ -206,8 +208,8 @@ const scrolled = (id) => {
 		<figure v-else class="tk-shot" data-side="blink">
 			<figcaption data-blink-side>Showing {{ label(blinkSide) }}</figcaption>
 			<div class="tk-blink-bar">
-				<button v-if="!reduced" type="button" class="tk-filter" data-blink-run @click="blinking = !blinking">{{ blinking ? 'Stop blinking' : 'Start blinking' }}</button>
-				<button type="button" class="tk-filter" data-blink-switch @click="switchOnce">Show {{ blinkSide === 'a' ? 'B' : 'A' }}</button>
+				<Button variant="outline" size="sm" v-if="!reduced" type="button" data-blink-run @click="blinking = !blinking">{{ blinking ? 'Stop blinking' : 'Start blinking' }}</Button>
+				<Button variant="outline" size="sm" type="button" data-blink-switch @click="switchOnce">Show {{ blinkSide === 'a' ? 'B' : 'A' }}</Button>
 				<span v-if="reduced" class="tk-muted" data-reduced>The browser asks for reduced motion, so the images do not blink. The button switches them once.</span>
 			</div>
 			<div class="tk-frame" role="region" tabindex="0" aria-label="Blink, scrollable">

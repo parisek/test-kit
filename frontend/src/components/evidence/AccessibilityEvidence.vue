@@ -7,6 +7,8 @@ import { a11yRules, contrastText, contrastView } from '../../state/a11y-model.js
 import { MAX_DETAIL_BYTES, stateNote } from '../../state/detail-model.js';
 import { sidecarReader } from '../../state/sidecar.js';
 import RatioScale from '../layers/RatioScale.vue';
+import { Button } from '../ui/button';
+import { Alert, AlertDescription } from '../ui/alert';
 
 const props = defineProps({ report: { type: Object, required: true }, targetId: { type: String, required: true }, viewportId: { type: String, required: true }, artifact: { type: Object, default: null }, source: { type: String, required: true }, adjacent: { type: Boolean, default: false } });
 const PART = 20;
@@ -57,7 +59,7 @@ onBeforeUnmount(() => { request += 1; });
 
 <template>
 	<section class="tk-detail" aria-label="Accessibility evidence" data-detail="a11y">
-		<p v-if="note" class="tk-notice" role="status" data-detail-state>{{ note }}</p>
+		<Alert class="mb-4" v-if="note" role="status" data-detail-state><AlertDescription><p>{{ note }}</p></AlertDescription></Alert>
 		<p v-else-if="!sections.length" data-a11y-none>{{ elsewhere ? 'The findings of these checks name no viewport. They are under Checks.' : artifact.result?.violations === false ? 'The checks that ran found no violation. Automatic checks find only a part of the problems of a page.' : 'The report lists no finding of these checks. It does not say that the page has no violation.' }}</p>
 		<section v-for="section in sections" :key="section.id" class="tk-detail-part" :data-a11y="section.id">
 			<h2>{{ section.title }}</h2>
@@ -84,10 +86,10 @@ onBeforeUnmount(() => { request += 1; });
 			<h2>Contrast</h2>
 			<p v-if="state.status === 'not-served'" class="tk-muted" data-contrast-not-served>The contrast data is not served in this view. Open the store viewer.</p>
 			<p v-else-if="state.status === 'loading'" class="tk-muted" role="status" data-detail-loading>Reading the contrast data.</p>
-			<div v-else-if="state.status === 'error'" class="tk-notice" role="status" data-detail-error>
-				<p>The stored result cannot be read: it is missing, too large or not valid. A published history does not serve it, the store viewer does. This is not a verdict.</p>
-				<button type="button" class="tk-filter tk-button" data-detail-retry @click="keepFocus($event, load)">Read it again</button>
-			</div>
+			<Alert class="mb-4" v-else-if="state.status === 'error'" role="status" data-detail-error>
+				<AlertDescription><p>The stored result cannot be read: it is missing, too large or not valid. A published history does not serve it, the store viewer does. This is not a verdict.</p></AlertDescription>
+				<Button variant="outline" size="sm" type="button" data-detail-retry @click="keepFocus($event, load)">Read it again</Button>
+			</Alert>
 			<p v-else-if="!state.view" class="tk-muted" data-contrast-none>The stored result records no contrast data. This is not a pass.</p>
 			<template v-else>
 				<p data-contrast-sentence>{{ state.view.sentence }}</p>
@@ -98,7 +100,7 @@ onBeforeUnmount(() => { request += 1; });
 					<ul class="tk-check-rows" :data-contrast-list="list.id">
 						<li v-for="(node, i) in list.rows.slice(0, limits[list.id])" :key="i"><RatioScale v-if="node.ratio !== null" :ratio="node.ratio" :limit="node.expected" /><span class="tk-record">{{ contrastText(node) }}</span><span class="tk-record tk-muted">{{ node.selector }}</span></li>
 					</ul>
-					<button v-if="list.rows.length > limits[list.id]" type="button" class="tk-filter tk-button" :data-contrast-more="list.id" @click="keepFocus($event, () => { limits[list.id] += PART; })">Show {{ Math.min(PART, list.rows.length - limits[list.id]) }} more</button>
+					<Button variant="outline" size="sm" v-if="list.rows.length > limits[list.id]" type="button" :data-contrast-more="list.id" @click="keepFocus($event, () => { limits[list.id] += PART; })">Show {{ Math.min(PART, list.rows.length - limits[list.id]) }} more</Button>
 				</template>
 			</template>
 		</section>
