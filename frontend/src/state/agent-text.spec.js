@@ -51,7 +51,7 @@ describe('This is OK (R10.92)', () => {
 		const second = { ...shot, id: 's2', evidenceFingerprint: OTHER };
 		const report = reportOf([shot, second, { ...shot, id: 's3' }]);
 		const [change] = reportChanges(report);
-		expect(okCover(report, change)).toEqual({ total: 3, covered: 2, others: [{ count: 1, text: WHY.other }] });
+		expect(okCover(report, change)).toEqual({ total: 3, covered: 2, others: [{ count: 1, text: WHY.other, findings: [report.findings[1]] }] });
 	});
 });
 
@@ -85,6 +85,12 @@ describe('Text for the agent (R10.93)', () => {
 		expect(text).toContain('Fix the site, then make a new run');
 		expect(commands(text).filter((line) => line.includes('record-'))).toEqual([expect.stringContaining('--decision implement')]);
 	});
+	it('names `bundle` for a type without a query, and only for an id that names one finding', () => {
+		const evidence = (findings) => commands(textOf(reportOf(findings), 'fix')).filter((line) => !line.includes('record-'));
+		expect(evidence([shot])).toEqual(['test-kit bundle reports/rep2/report.json --finding s1 --output DIR']);
+		expect(evidence([shot, { ...shot, viewportId: 'mobile' }])).toEqual([]);
+		expect(evidence([{ ...shot, id: 'a b; rm' }])).toEqual([]);
+	});
 	it('says what REPORT is, and why a finding without a viewport gets no capture', () => {
 		const whole = reportOf([{ ...outline, artifact: 'lint', viewportId: undefined }]);
 		expect(textOf(whole, 'unsure')).not.toContain('REPORT is');
@@ -94,15 +100,15 @@ describe('Text for the agent (R10.93)', () => {
 	it('captures the compared side again for "Not sure yet", never a design (R10.40)', () => {
 		const [a, b] = base.runs, design = { ...b, side: 'mock', settings: { sides: { mock: { kind: 'design' } } } };
 		const text = (runs) => textOf(reportOf([shot], { runs }), 'unsure');
-		expect(commands(text([a, { ...b, side: 'stage' }]))).toEqual(['test-kit run --config FILE --side stage --target home --viewport desktop']);
+		expect(commands(text([a, { ...b, side: 'stage' }])).filter((line) => !line.includes('bundle'))).toEqual(['test-kit run --config FILE --side stage --target home --viewport desktop']);
 		expect(text([{ ...design, id: a.id }, design])).toContain('No new capture: the report compares designs only.');
 		expect(text([a, { ...b, side: 'x; rm' }])).toContain('No new capture command');
-		expect(commands(text([a, { ...b, side: 'x; rm' }]))).toEqual([]);
+		expect(commands(text([a, { ...b, side: 'x; rm' }])).filter((line) => !line.includes('bundle'))).toEqual([]);
 	});
 	it('holds only commands that the command line of test-kit accepts', () => {
 		const lines = ['ok', 'fix', 'unsure'].flatMap((decision) => commands(textOf(reportOf([shot, outline, layout]), decision)));
 		const parsed = lines.map((line) => parseCommand(line.split(' ').slice(1).map((word) => word.replace(/^'(.*)'$/, '$1'))));
-		expect([...new Set(parsed.map((entry) => entry.command))].sort()).toEqual(['query', 'record-allowed', 'record-decision', 'record-known', 'run']);
+		expect([...new Set(parsed.map((entry) => entry.command))].sort()).toEqual(['bundle', 'query', 'record-allowed', 'record-decision', 'record-known', 'run']);
 		expect(parsed.find((entry) => entry.command === 'record-decision').options).toMatchObject({ target: 'home', part: 'nav[2]', property: 'layout.padding[1]' });
 	});
 	it('gives no link for a report that a person opened by its path (R10.10)', () => {

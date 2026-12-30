@@ -539,6 +539,49 @@ describe('Review screen (R10.90 to R10.95)', () => {
 		expect(wrapper.find('[data-copy-status]').text()).toBe('Copied. Paste it to your agent.');
 		wrapper.unmount();
 	});
+	it('takes no decision from a key while the focus is on another row (R10.29, R10.92)', async () => {
+		serve(files(fingerprinted()));
+		const wrapper = await open('#r-rep2');
+		rows(wrapper)[1].element.focus();
+		await press('2');
+		expect(badges(wrapper), 'the focus is on the second change, the first one is open').toEqual([null, null]);
+		rows(wrapper)[0].element.focus();
+		await press('2');
+		expect(badges(wrapper)).toEqual(['Fix', null]);
+		wrapper.unmount();
+	});
+	it('names each finding that "This is OK" leaves open, before the decision (R10.92)', async () => {
+		const report = fingerprinted();
+		report.findings.push({ ...report.findings[0], id: 'shot-2', evidenceFingerprint: `sha256:${'b'.repeat(64)}`, message: 'Another area.' });
+		serve(files(report));
+		const wrapper = await open('#r-rep2');
+		expect(wrapper.find('[data-some-ok]').text()).toContain('covers 1 of 2 findings.');
+		expect(wrapper.findAll('[data-stays-open]').map((row) => row.text())).toEqual([expect.stringMatching(/^Home · desktop · Visual · .*Another area\.$/)]);
+		wrapper.unmount();
+	});
+	it('reaches each split and each count of a long list (R10.91)', async () => {
+		const report = structuredClone(V4), [entry] = report.entries, [desktop] = entry.viewports;
+		entry.viewports = [desktop, { ...structuredClone(desktop), id: 'mobile' }];
+		report.meta.viewports = [{ id: 'desktop', width: 1280, height: 900 }, { id: 'mobile', width: 390, height: 800 }];
+		report.entries = Array.from({ length: 51 }, (_, i) => ({ ...structuredClone(entry), id: `page${i}`, title: `Page ${i}` }));
+		for (const each of report.entries.slice(0, 7)) each.viewports[0].artifacts.layout = { ...structuredClone(each.viewports[0].artifacts.content), diff: { ...each.viewports[0].artifacts.content.diff, findingsOmitted: 3 }, scope: undefined };
+		report.findings = report.entries.flatMap((each) => ['desktop', 'mobile'].map((viewportId) => ({ id: `${each.id}-${viewportId}`, targetId: each.id, viewportId, artifact: 'content', checkId: 'heading-outline', message: 'No h1.', runId: V4.pair.bRunId, severity: 'warning', layer: 'package' })));
+		delete report.delta;
+		serve(files(report));
+		const wrapper = await open('#r-rep2');
+		expect(wrapper.findAll('[data-omitted] li')).toHaveLength(5);
+		await wrapper.find('[data-all=omitted]').trigger('click');
+		expect(wrapper.findAll('[data-omitted] li').map((row) => row.text()).at(-1)).toBe('3 more design differences have no finding: Page 6 · desktop');
+		await wrapper.findAll('button').find((button) => button.text() === 'Decide a part of it alone').trigger('click');
+		await flushPromises();
+		expect(wrapper.find('[data-split-by=viewport]').exists()).toBe(false);
+		await wrapper.find('[data-all=options]').trigger('click');
+		expect([wrapper.findAll('[data-split-by=target]').length, wrapper.findAll('[data-split-by=viewport]').length]).toEqual([51, 2]);
+		await wrapper.findAll('[data-split-by=viewport]')[1].trigger('click');
+		await flushPromises();
+		expect(rows(wrapper)).toHaveLength(2);
+		wrapper.unmount();
+	});
 	it('takes a mark away with the same decision, and stays on the change', async () => {
 		serve(files(fingerprinted()));
 		const wrapper = await open('#r-rep2');

@@ -12,7 +12,7 @@ import { copyText } from '../state/copy.js';
 import { changeWord, comparesRuns, evidenceHref, placeText, runItems, runSentenceParts, typeLabel } from '../state/decide-model.js';
 import { EVIDENCE_NOTICES } from '../state/evidence-model.js';
 import { singleKey } from '../state/keys.js';
-import { DECISIONS, changeOfFinding, changeText, decisionLabel, nextOpen, placeHref, placeKey, placeResult, placesOf, resultName, resultPlace, reviewPlace, sameRows, splitChanges, splitOptions, targetTitle, withoutSplit } from '../state/review-model.js';
+import { DECISIONS, changeOfFinding, changeText, decisionLabel, findingName, nextOpen, placeHref, placeKey, placeResult, placesOf, resultName, resultPlace, reviewPlace, sameRows, splitChanges, splitOptions, targetTitle, withoutSplit } from '../state/review-model.js';
 import { buildRoute } from '../state/route.js';
 import AboutRun from './AboutRun.vue';
 import KeyHelp from './KeyHelp.vue';
@@ -127,6 +127,9 @@ async function decide(id) {
 		focusOpen();
 	}
 }
+// A long list shows its first items and a button for all of them, so no item is out of reach.
+const all = ref({ omitted: false, loose: false, options: null });
+const optionsAll = computed(() => all.value.options === change.value?.key);
 const options = computed(() => (change.value ? splitOptions(report.value, change.value) : []));
 async function split({ by, value }) {
 	const own = { key: change.value.key, by, value };
@@ -179,6 +182,9 @@ const onKey = (event) => {
 	const decision = DECISIONS.find((each) => each.key === key);
 	// Below 1024px the list hides the evidence: a key then decides nothing that the person does not see.
 	if (!decision || !change.value || (!linked.value && !wide())) return;
+	// R10.29: a key never acts on an item that is not in focus. The focus on another row of a list is on another item.
+	const on = event.target?.closest?.('[data-change], [data-loose]');
+	if (on && on.dataset.change !== change.value.key) return;
 	event.preventDefault();
 	decide(decision.id);
 };
@@ -225,10 +231,10 @@ const COLORS = { unexplained: 'text-(--verdict-unexplained)', explained: 'text-(
 						<p v-else-if="!ended" class="text-muted-foreground" data-not-ended>The run has not ended, so this list is not complete.</p>
 						<p class="text-muted-foreground" data-run-sentence><template v-for="(part, i) in sentence" :key="i">{{ i ? ' · ' : '' }}<span :class="COLORS[part.status]">{{ part.text }}</span></template></p>
 						<p v-if="scopeText" class="text-muted-foreground text-xs" data-scope-line>{{ scopeText }}</p>
-						<ul v-if="omitted.length" class="text-muted-foreground text-xs" data-omitted>
-							<li v-for="cell in omitted.slice(0, 5)" :key="`${cell.targetId} ${cell.viewportId}`">{{ plural(cell.count, 'more design difference has', 'more design differences have') }} no finding: {{ targetTitle(report, cell.targetId) }} · {{ cell.viewportId }}</li>
-							<li v-if="omitted.length > 5">and in {{ plural(omitted.length - 5, 'more cell') }}</li>
+						<ul v-if="omitted.length" :class="['text-muted-foreground text-xs', all.omitted ? 'max-h-40 overflow-y-auto' : '']" :tabindex="all.omitted ? 0 : undefined" aria-label="Design differences without a finding" data-omitted>
+							<li v-for="cell in all.omitted ? omitted : omitted.slice(0, 5)" :key="`${cell.targetId} ${cell.viewportId}`">{{ plural(cell.count, 'more design difference has', 'more design differences have') }} no finding: {{ targetTitle(report, cell.targetId) }} · {{ cell.viewportId }}</li>
 						</ul>
+						<Button v-if="omitted.length > 5" variant="ghost" size="sm" type="button" class="-ml-3 self-start" :aria-expanded="all.omitted ? 'true' : 'false'" data-all="omitted" @click="all = { ...all, omitted: !all.omitted }">{{ all.omitted ? 'Show the first 5' : `Show all ${omitted.length} places` }}</Button>
 						<div class="flex flex-wrap items-center gap-2">
 							<Button variant="outline" size="sm" type="button" data-open-about @click="openAbout">About this run</Button>
 							<KeyHelp />
@@ -243,10 +249,10 @@ const COLORS = { unexplained: 'text-(--verdict-unexplained)', explained: 'text-(
 							</Button>
 						</li>
 					</ol>
-					<ul v-if="loose.length" class="flex flex-col gap-1 wrap-anywhere" data-loose>
-						<li v-for="item in loose.slice(0, 20)" :key="placeKey(item)">{{ item.title }} · {{ placeText(item) }}: unexplained, and the report names no finding. <a v-if="evidenceHref(item, route.reportId, { report, adjacent })" class="underline underline-offset-4" :href="evidenceHref(item, route.reportId, { report, adjacent })">Open evidence</a></li>
-						<li v-if="loose.length > 20">and {{ loose.length - 20 }} more</li>
+					<ul v-if="loose.length" :class="['flex flex-col gap-1 wrap-anywhere', all.loose ? 'max-h-60 shrink-0 overflow-y-auto' : '']" data-loose>
+						<li v-for="item in all.loose ? loose : loose.slice(0, 20)" :key="placeKey(item)">{{ item.title }} · {{ placeText(item) }}: unexplained, and the report names no finding. <a v-if="evidenceHref(item, route.reportId, { report, adjacent })" class="underline underline-offset-4" :href="evidenceHref(item, route.reportId, { report, adjacent })">Open evidence</a></li>
 					</ul>
+					<Button v-if="loose.length > 20" variant="ghost" size="sm" type="button" class="-ml-3 self-start" :aria-expanded="all.loose ? 'true' : 'false'" data-all="loose" @click="all = { ...all, loose: !all.loose }">{{ all.loose ? 'Show the first 20' : `Show all ${loose.length} results` }}</Button>
 					<div v-if="text" class="flex flex-col gap-2 border-t pt-4" data-agent-bar>
 						<Button :variant="left ? 'outline' : 'default'" type="button" data-copy-agent @click="copy"><Copy aria-hidden="true" />Copy for the agent</Button>
 						<p class="text-muted-foreground text-xs" role="status" data-copy-status>{{ copyState ?? (uncopied ? 'The decisions are only in this page. Copy them before you close it.' : 'Copied.') }}</p>
@@ -287,7 +293,8 @@ const COLORS = { unexplained: 'text-(--verdict-unexplained)', explained: 'text-(
 							<CollapsibleTrigger as-child><Button variant="ghost" size="sm" type="button" class="-ml-3">Decide a part of it alone<ChevronDown aria-hidden="true" /></Button></CollapsibleTrigger>
 							<CollapsibleContent class="flex flex-col items-start gap-2 pt-2">
 								<p class="text-muted-foreground">The part gets a row of its own in the list.</p>
-								<div class="flex flex-wrap gap-2"><Button v-for="(option, i) in options.slice(0, 50)" :key="i" size="sm" variant="outline" type="button" class="h-auto min-h-8 max-w-full shrink py-1 text-left whitespace-normal wrap-anywhere" :data-split-by="option.by" @click="split(option)">{{ option.label }} <span class="text-muted-foreground font-normal">{{ option.count }}</span></Button></div>
+								<div class="flex flex-wrap gap-2"><Button v-for="(option, i) in optionsAll ? options : options.slice(0, 50)" :key="i" size="sm" variant="outline" type="button" class="h-auto min-h-8 max-w-full shrink py-1 text-left whitespace-normal wrap-anywhere" :data-split-by="option.by" @click="split(option)">{{ option.label }} <span class="text-muted-foreground font-normal">{{ option.count }}</span></Button></div>
+								<Button v-if="options.length > 50" variant="ghost" size="sm" type="button" class="-ml-3 self-start" :aria-expanded="optionsAll ? 'true' : 'false'" data-all="options" @click="all = { ...all, options: optionsAll ? null : change.key }">{{ optionsAll ? 'Show the first 50' : `Show all ${options.length} parts` }}</Button>
 								<Button v-if="change.split" size="sm" variant="outline" type="button" data-join @click="join">Put it back into its change</Button>
 							</CollapsibleContent>
 						</Collapsible>
@@ -299,7 +306,13 @@ const COLORS = { unexplained: 'text-(--verdict-unexplained)', explained: 'text-(
 							</template>
 						</div>
 						<p v-if="!cover.covered" class="text-muted-foreground text-xs" data-no-ok>“{{ decisionLabel('ok') }}” is not possible here: {{ cover.others.map((other) => other.text).join('; ') }}.</p>
-						<p v-else-if="cover.others.length" class="text-muted-foreground text-xs" data-some-ok>“{{ decisionLabel('ok') }}” covers {{ cover.covered }} of {{ cover.total }} findings. {{ cover.others.map((other) => `${plural(other.count, 'stays', 'stay')} open: ${other.text}`).join('; ') }}.</p>
+						<div v-else-if="cover.others.length" class="text-muted-foreground max-h-24 overflow-y-auto text-xs" tabindex="0" role="region" :aria-label="`What “${decisionLabel('ok')}” covers`" data-some-ok>
+							<p>“{{ decisionLabel('ok') }}” covers {{ cover.covered }} of {{ cover.total }} findings.</p>
+							<template v-for="other in cover.others" :key="other.text">
+								<p>{{ plural(other.count, 'stays', 'stay') }} open: {{ other.text }}.</p>
+								<ul class="list-disc pl-4"><li v-for="(finding, i) in other.findings" :key="i" data-stays-open>{{ findingName(report, finding, change) }}</li></ul>
+							</template>
+						</div>
 						<p v-else class="text-muted-foreground text-xs" data-covers>The decision covers {{ plural(cover.total, 'finding') }}.</p>
 					</footer>
 				</article>

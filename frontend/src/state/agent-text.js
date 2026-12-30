@@ -60,9 +60,9 @@ export function okCover(report, change) {
 	for (const finding of findings) {
 		const { by, why } = okWay(report, finding);
 		if (by) covered += 1;
-		else others.set(why, (others.get(why) ?? 0) + 1);
+		else others.set(why, [...(others.get(why) ?? []), finding]);
 	}
-	return { total: findings.length, covered, others: [...others].map(([why, count]) => ({ count, text: WHY[why] })) };
+	return { total: findings.length, covered, others: [...others].map(([why, findings]) => ({ count: findings.length, text: WHY[why], findings })) };
 }
 
 const count = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
@@ -83,8 +83,13 @@ function designCommand(finding, reportArg, decision) {
 	const target = plainId(finding.targetId), viewport = plainId(finding.viewportId), part = quoted(finding.part, PART), property = quoted(finding.property, PROPERTY);
 	return target && viewport && part && property ? `test-kit record-decision ${reportArg} --config FILE --target ${target} --viewport ${viewport} --part ${part} --property ${property} --decision ${decision} --reason TEXT --owner TEXT` : null;
 }
-// The types that `query --artifact` answers for a target. A screenshot has no query.
+// The types that `query --artifact` answers for a target. `bundle` writes the evidence of a finding of another type, such as a screenshot.
 const QUERY = ['html', 'status', 'content', 'behavior', 'layout', 'lighthouse', 'console', 'lint', 'a11y'];
+
+function bundleCommand(report, finding, reportArg) {
+	const id = plainId(finding.id);
+	return id && report.findings.filter((row) => row?.id === id).length === 1 ? `test-kit bundle ${reportArg} --finding ${id} --output DIR` : null;
+}
 
 const HEAD = {
 	ok: 'OK: the person accepts these differences. Record each one with its command. The reason, the cause and the owner come from the person: ask for them, never invent them.',
@@ -104,7 +109,7 @@ export function agentText(report, items, changes, decisions, { source = null, pa
 	const cut = { values: 0, links: 0, commands: 0 };
 	const lines = ['Decisions of a person on a test-kit report.', `Report: ${reportArg}`,
 		`Changes: ${changes.length}. Decided: ${decided.length}. Open: ${changes.length - decided.length}.`,
-		`FILE is the config file of the project.${reportArg === 'REPORT' ? ' REPORT is the path of the report.json: ask the person for it.' : ''} The words of the pages are not in this text. The queries return the evidence.`];
+		`FILE is the config file of the project.${reportArg === 'REPORT' ? ' REPORT is the path of the report.json: ask the person for it.' : ''} The words of the pages are not in this text. The commands below "Evidence" return it. DIR is a folder for the evidence files.`];
 	let number = 0;
 	const plain = (value) => { const id = plainId(value); if (!id) cut.values += 1; return id ?? '(id left out)'; };
 	const describe = (finding, change) => {
@@ -140,10 +145,10 @@ export function agentText(report, items, changes, decisions, { source = null, pa
 				if (again.side && cells.some((cell) => cell.viewportId === null)) lines.push('No capture command for the whole item: the finding names no viewport.');
 				if (!again.side) lines.push(again.absent ? 'No new capture: the report compares designs only.' : 'No new capture command: the report names no side that a command can carry.');
 			}
-			commandsOf('Evidence', change.parts.filter((part) => QUERY.includes(part.artifact)).flatMap((part) => part.cells.map((cell) => {
+			commandsOf('Evidence', change.parts.flatMap((part) => (!QUERY.includes(part.artifact) ? part.findings.map((finding) => bundleCommand(report, finding, reportArg)) : part.cells.map((cell) => {
 				const target = plainId(cell.targetId), viewport = cell.viewportId === null ? '' : plainId(cell.viewportId);
 				return target && viewport !== null ? `test-kit query ${reportArg} --target ${target}${viewport ? ` --viewport ${viewport}` : ''} --artifact ${part.artifact}` : null;
-			})));
+			}))));
 		}
 	}
 	const left = [cut.values ? `${count(cut.values, 'id')} left out: not a plain id` : null, cut.commands ? `${count(cut.commands, 'command')} left out: a value is not plain` : null,
