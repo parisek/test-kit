@@ -599,6 +599,13 @@ try {
 		await page.addInitScript(() => { window.__violations = []; document.addEventListener('securitypolicyviolation', (event) => window.__violations.push(event.violatedDirective)); });
 		// The index read of every 30 seconds, called at once below.
 		await page.addInitScript(() => { const set = window.setInterval; window.setInterval = (fn, ms, ...rest) => { if (ms === 30000) window.__refresh = fn; return set(fn, ms, ...rest); }; });
+		// Report ids of the usual length, so their links take two lines on a phone.
+		const [first, second] = ['2026-12-19T10-05-00-000Z-1-abcdef0', '2026-12-19T10-06-00-000Z-1-abcdef0'];
+		const before = JSON.parse(ENDED['index.json']);
+		Object.assign(before.reports[0], { id: first, path: `reports/${first}/report.json` });
+		let reports = before.reports;
+		await page.route('**/ended/index.json', (route) => route.fulfill({ json: { ...before, reports } }));
+		await page.route(`**/ended/reports/${first}/report.json`, (route) => route.fulfill({ json: JSON.parse(ENDED['reports/rep14/report.json']) }));
 		await page.goto(`${url}ended/#run/run14`);
 		await page.waitForSelector('[data-screen=run] [data-change]');
 		await page.locator('[data-change]').first().click();
@@ -616,11 +623,10 @@ try {
 		const scroll = await page.evaluate(() => document.documentElement.scrollWidth - Math.min(document.documentElement.clientWidth, screen.width));
 		assert.ok(scroll <= 0, `no horizontal page scroll on an ended Run review at ${width} px, got ${scroll}`);
 		// Another report of the run, with nothing to decide: the page says so.
-		const before = JSON.parse(ENDED['index.json']);
 		const empty = { ...JSON.parse(ENDED['reports/rep14/report.json']), findings: [] };
 		await page.locator('[data-change]').first().click();
-		await page.route('**/ended/index.json', (route) => route.fulfill({ json: { ...before, reports: [{ ...before.reports[0], id: 'rep15', path: 'reports/rep15/report.json', createdAt: '2026-12-19T10:06:00.000Z' }, ...before.reports] } }));
-		await page.route('**/ended/reports/rep15/report.json', (route) => route.fulfill({ json: empty }));
+		reports = [{ ...before.reports[0], id: second, path: `reports/${second}/report.json`, createdAt: '2026-12-19T10:06:00.000Z' }, ...before.reports];
+		await page.route(`**/ended/reports/${second}/report.json`, (route) => route.fulfill({ json: empty }));
 		await page.evaluate(() => window.__refresh());
 		await page.waitForSelector('[data-report-changed]', { timeout: 5000 });
 		assert.match(await page.locator('[data-none]').textContent(), /^No change to decide/);
@@ -630,9 +636,9 @@ try {
 		assert.ok(wide <= 0, `no horizontal page scroll with the notice of a lost place at ${width} px, got ${wide}`);
 		// The link to the decisions on the earlier report has the look and the touch area of the other link of this page (R10.28).
 		const earlier = page.locator('[data-earlier-decisions] a');
-		assert.equal(await earlier.getAttribute('href'), '#r-rep14', 'the notice links the report with the decisions');
+		assert.equal(await earlier.getAttribute('href'), `#r-${first}`, 'the notice links the report with the decisions');
 		assert.match(await earlier.evaluate((link) => getComputedStyle(link).textDecorationLine), /underline/, 'the link is visible as a link');
-		if (width === 390) assert.deepEqual(await missedIn(page, '[data-earlier-decisions] a'), [], 'the link to the earlier report has a 44 px hit area on a coarse pointer (R10.28)');
+		if (width === 390) assert.deepEqual(await missedIn(page, '[data-report-wait] a, [data-earlier-decisions] a'), [], 'the links to both reports have a 44 px hit area on a coarse pointer (R10.28)');
 		assert.deepEqual(await page.evaluate(() => window.__violations), [], `no CSP violation on an ended Run review at ${width} px`);
 		await page.close();
 	}
