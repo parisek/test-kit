@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Run the Codex gate on each open PR labelled `gate/codex-pending`, and on each `gate/codex-approved` PR whose head
-# lost its approval. It runs on the owner's machine (by hand, cron, launchd or a Remote Control session).
+# lost its approval. It runs on the owner's machine (by hand, cron, launchd or a Remote Control session) or in a cloud
+# session that is signed in to Codex (docs/codex-gate.md, "Run it in a cloud session").
 # One run reviews every layer of a stack: a PR whose base is the head branch of another open PR counts too.
 # A PR is reviewed only when the newest run of each check on its head is green. A gate that cannot run keeps the label for the next run.
 # Usage: scripts/process/codex-queue.sh [--dry-run]
@@ -50,6 +51,15 @@ codex_context() {
 codex_state() {
 	"$GH" api "repos/{owner}/{repo}/commits/$1/statuses?per_page=100" --paginate \
 		--jq ".[] | select(.context == \"$2\") | .state" | sed -n 1p
+}
+# reviewed_in_cloud <pr> <sha>: 0 when the newest Codex record is for this SHA and comes from a cloud session, which sets
+# no status. 1 when not, 2 on an API error. The caller knows the verdict from the label of the gate.
+reviewed_in_cloud() {
+	local newest
+	newest=$("$GH" api "repos/{owner}/{repo}/issues/$1/comments?per_page=100" --paginate \
+		--jq '.[] | select((.author_association == "OWNER" or .author_association == "COLLABORATOR") and (.body | startswith("<!-- agent:review -->") and contains("\"reviewer\":\"codex\"")))
+			| (.body | contains("\"sha\":\"'"$2"'\"") and contains("run by `scripts/process/codex-gate.sh` in a cloud session (base "))') || return 2
+	[ "$(printf '%s\n' "$newest" | tail -1)" = true ]
 }
 # 0 when the SHA has at least one check run and the newest run of each check name in each workflow is green, 1 when
 # not, 2 on an API error.
@@ -106,6 +116,12 @@ for pr in $APPROVED; do
 		case "$rc" in
 			0) echo "codex-queue: #$pr at ${sha:0:7}: the Codex record still counts, no new review"; continue ;;
 			3) echo "codex-queue: #$pr at ${sha:0:7}: the Codex record needs the owner, no new review"; continue ;;
+		esac
+	elif [ -z "$state" ]; then
+		rc=0; reviewed_in_cloud "$pr" "$sha" || rc=$?
+		case "$rc" in
+			0) echo "codex-queue: #$pr at ${sha:0:7}: a cloud session approved this layer, no new review"; continue ;;
+			2) echo "codex-queue: cannot read the comments of #$pr" >&2; failed=1; continue ;;
 		esac
 	fi
 	PENDING=$(printf '%s\n%s\n' "$PENDING" "$pr")

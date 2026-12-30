@@ -25,7 +25,11 @@ printf 'spec = docs/specification.md\nsetup = true\n' > "$T/wt/.agent/project.co
 printf '# Spec\n\n- R1.1 A rule.\n' > "$T/wt/docs/specification.md"
 mkdir -p "$T/wt/docs/skills"
 for f in docs/skills/vision-check.md docs/process.md docs/vision.md AGENTS.md; do echo "base $f" > "$T/wt/$f"; done
+mkdir "$T/wt/scripts" && cp -R "$HERE" "$T/wt/scripts/process"
 g add -A && g commit -q -m base
+# The gate runs from a checkout of main, because it refuses other scripts than those of main.
+g worktree add -q --detach "$T/tool" main
+GATE="$T/tool/scripts/process/codex-gate.sh"
 g remote add origin "$T/origin.git"
 g -c push.negotiate=false push -q origin main 2>/dev/null
 g checkout -q -b feature
@@ -35,6 +39,7 @@ g add -A && g commit -q -m change
 HEAD_SHA=$(g rev-parse HEAD)
 export HEAD_SHA
 
+echo '[]' > "$T/comments.json"
 mkdir -p "$T/bin"
 cat > "$T/bin/gh" <<'FAKE'
 #!/usr/bin/env bash
@@ -45,21 +50,18 @@ case "$1 $2" in
 		# GH_TAMPER=1: changes the record file after the check, before the post.
 		[ "${GH_TAMPER:-0}" = 1 ] && echo 'tampered after the check' >> "$(cat "$GH_T/outdir")/comment.md"
 		echo "${GH_FAKE_TOKEN:-fakeDefaultTokenWithoutPrefix0000}" ;;
-	"pr view")
-		case "$*" in
-			*headRefOid*) [ "${GH_STALE:-0}" = 1 ] && echo 0000000000000000000000000000000000000000 || echo "$HEAD_SHA" ;;
-			*baseRefName*) echo "${GH_BASE:-main}" ;;
-			*) exit 1 ;;
-		esac ;;
-	"pr comment")
-		while [ $# -gt 0 ]; do
-			if [ "$1" = --body-file ]; then if [ "$2" = - ]; then cat > "$GH_T/comment.md"; else cp "$2" "$GH_T/comment.md"; fi; fi
-			shift
-		done
-		echo "https://example.invalid/comment" ;;
 	"api "*)
 		case "$*" in
+			*"/issues/7/comments --method POST --input -"*) jq -j .body > "$GH_T/comment.md"; echo "https://example.invalid/comment" ;;
+			# The comments of the PR: $GH_T/comments.json, read with the jq filter of the caller.
+			*"/issues/7/comments?"*)
+				[ -z "${GH_NO_COMMENTS:-}" ] || exit 1
+				while [ $# -gt 0 ]; do [ "$1" = --jq ] && filter=$2; shift; done
+				jq -r "$filter" "$GH_T/comments.json" ;;
 			*"/statuses/"*" -f state="*)
+				# GH_CLOUD=1 acts as the proxy of a cloud session. GH_FORBIDDEN=1 is a refusal for another reason.
+				[ "${GH_CLOUD:-0}" = 0 ] || { echo "$*" >> "$GH_T/refused"; echo 'gh: Write access to this GitHub API path is not permitted through this proxy. (HTTP 403)' >&2; exit 1; }
+				[ "${GH_FORBIDDEN:-0}" = 0 ] || { echo 'gh: Resource not accessible by personal access token (HTTP 403)' >&2; exit 1; }
 				for a in "$@"; do case "$a" in
 					state=*) echo "${a#state=}" >> "$GH_T/statuses" ;;
 					context=* | description=*) echo "$a" >> "$GH_T/status-fields" ;;
@@ -83,7 +85,8 @@ case "$1 $2" in
 			*"issues?labels=gate/codex-approved"*) cat "$GH_T/approved" 2>/dev/null || true ;;
 			*"--jq .default_branch"*) echo "${GH_DEFAULT:-main}" ;;
 			*"/pulls/"*"head.repo"*) echo "${GH_SAME_REPO:-true}" ;;
-			*"/pulls/"*) echo "$HEAD_SHA" ;;
+			*"/pulls/"*"--jq .base.ref"*) echo "${GH_BASE:-main}" ;;
+			*"/pulls/"*) [ "${GH_STALE:-0}" = 1 ] && echo 0000000000000000000000000000000000000000 || echo "$HEAD_SHA" ;;
 			*"/actions/runs"*) cat "$GH_T/wfruns" 2>/dev/null || true ;;
 			*"/check-runs"*) cat "$GH_T/checks" ;;
 			*) exit 1 ;;
@@ -125,8 +128,8 @@ result() { # result <verdict> <tier> <requirement>
 		evidence: ["git diff"], unverified: ["none"], security: "none", unexpected_files: "none", tests: "present", risk: "none",
 		citations: ["src/a.js:1"], findings: []}'
 }
-reset() { rm -f "$T/comment.md" "$T/statuses" "$T/status-fields" "$T/labels" "$T/seen-design.md"; g checkout -q -- . ; }
-run_gate() { rc=0; out=$(cd "$T/wt" && "$HERE/codex-gate.sh" 7 "$T/wt" 2>&1) || rc=$?; }
+reset() { rm -f "$T/comment.md" "$T/refused" "$T/statuses" "$T/status-fields" "$T/labels" "$T/seen-design.md"; g checkout -q -- . ; }
+run_gate() { rc=0; out=$(cd "$T/wt" && "$GATE" 7 "$T/wt" 2>&1) || rc=$?; }
 
 reset; CODEX_RESULT=$(result fits 1 R1.1) run_gate
 if [ "$rc" -eq 0 ] && grep -q '^<!-- agent:review -->' "$T/comment.md" && grep -q "\"sha\":\"$HEAD_SHA\"" "$T/comment.md" \
@@ -258,9 +261,9 @@ else bad "gate: gate folder in a named sandbox folder (exit $rc): $out"; fi
 for roots in unset empty; do
 	reset; rc=0
 	if [ "$roots" = unset ]; then
-		out=$(cd "$T/wt" && env -u CODEX_GATE_SANDBOX_ROOTS TMPDIR="$TMPGATE" CODEX_GATE_DIR="$TMPGATE/gate" CODEX_RESULT="$(result fits 1 R1.1)" "$HERE/codex-gate.sh" 7 "$T/wt" 2>&1) || rc=$?
+		out=$(cd "$T/wt" && env -u CODEX_GATE_SANDBOX_ROOTS TMPDIR="$TMPGATE" CODEX_GATE_DIR="$TMPGATE/gate" CODEX_RESULT="$(result fits 1 R1.1)" "$GATE" 7 "$T/wt" 2>&1) || rc=$?
 	else
-		out=$(cd "$T/wt" && CODEX_GATE_SANDBOX_ROOTS="" TMPDIR="$TMPGATE" CODEX_GATE_DIR="$TMPGATE/gate" CODEX_RESULT="$(result fits 1 R1.1)" "$HERE/codex-gate.sh" 7 "$T/wt" 2>&1) || rc=$?
+		out=$(cd "$T/wt" && CODEX_GATE_SANDBOX_ROOTS="" TMPDIR="$TMPGATE" CODEX_GATE_DIR="$TMPGATE/gate" CODEX_RESULT="$(result fits 1 R1.1)" "$GATE" 7 "$T/wt" 2>&1) || rc=$?
 	fi
 	if [ "$rc" -eq 2 ] && [ ! -f "$T/statuses" ] && grep -q 'Codex sandbox can write' <<<"$out"; then
 		pass "gate: with the sandbox list $roots, a gate folder in TMPDIR is refused"
@@ -314,6 +317,36 @@ if [ "$rc" -eq 0 ] && grep -qx -- '- Not verified or left out: R1.1: the second 
 	&& ! grep -q '"layer"' "$T/comment.md" && grep -q '^approval ' <<<"$out"; then
 	pass "gate: the comment shows what the reviewer left open, and the model cannot make a layer record"
 else bad "gate: unverified (exit $rc): $out"; fi
+# A cloud session cannot write a status. cloud_record <base> <rules>: carry-record.mjs reads both from the posted record.
+cloud_record() {
+	node --input-type=module -e '
+		const { codexRecords, reviewedInCloud } = await import(process.argv[2]);
+		const body = (await import("node:fs")).readFileSync(process.argv[1], "utf8") + "\n\n---\n_Generated by [Claude Code](https://claude.ai/code)_";
+		const [entry] = codexRecords([{ id: 1, html_url: "u", author_association: "OWNER", created_at: "t", updated_at: "t", body }]);
+		const read = reviewedInCloud([], entry);
+		process.exit(read?.base === process.argv[3] && read.rules === process.argv[4] ? 0 : 1);
+	' "$T/comment.md" "$HERE/carry-record.mjs" "$1" "$2"
+}
+reset; echo gate/codex-changes > "$T/labels"; GH_CLOUD=1 CODEX_RESULT=$(result fits 1 R1.1) run_gate
+if [ "$rc" -eq 0 ] && [ ! -f "$T/statuses" ] && [ "$(wc -l < "$T/refused")" -eq 1 ] && [ "$(cat "$T/labels")" = gate/codex-approved ] && grep -q 'cannot set review/codex' <<<"$out" \
+	&& cloud_record "$(g rev-parse main)" "$(g rev-parse main)" && ! grep -q "owner's machine" "$T/comment.md"; then
+	pass "gate: in a cloud session the record names the base and the rules, and the gate asks for a status once"
+else bad "gate: cloud session (exit $rc): $out"; fi
+reset; echo gate/codex-approved > "$T/labels"; GH_CLOUD=1 CODEX_RESULT='not json' run_gate
+if [ "$rc" -eq 2 ] && [ ! -f "$T/comment.md" ] && [ "$(cat "$T/labels")" = gate/codex-pending ]; then
+	pass "gate: a run in a cloud session that does not finish leaves gate/codex-pending"
+else bad "gate: failed run in a cloud session (exit $rc, $(cat "$T/labels")): $out"; fi
+reset; GH_FORBIDDEN=1 CODEX_RESULT=$(result fits 1 R1.1) run_gate
+if [ "$rc" -eq 0 ] && grep -q "on the owner's machine\._$" "$T/comment.md" && grep -q 'could not set review/codex to success' <<<"$out"; then
+	pass "gate: a status that GitHub refuses for another reason does not make a cloud session"
+else bad "gate: forbidden status (exit $rc): $out"; fi
+# The scripts of a change do not judge it.
+echo '# a change of the pull request' >> "$T/tool/scripts/process/codex-review-prompt.md"
+reset; CODEX_RESULT=$(result fits 1 R1.1) run_gate
+if [ "$rc" -eq 2 ] && [ ! -f "$T/comment.md" ] && [ ! -f "$T/statuses" ] && grep -q 'differ from origin/main' <<<"$out"; then
+	pass "gate: scripts that differ from main do not run"
+else bad "gate: other scripts (exit $rc): $out"; fi
+git -C "$T/tool" checkout -q -- .
 # rules <commit>: the rules commit as the status names it.
 rules() { g rev-parse "refs/heads/$1"; }
 # A stack: main <- layer-one (#5) <- layer-two (#7). The lower layer rewrites the review and the design file.
@@ -362,6 +395,11 @@ reset; HEAD_SHA=$TWO_SHA GH_BASE=layer-one CODEX_RESULT=$(result needs-owner 3 R
 if [ "$rc" -eq 1 ] && grep -qx "description=Codex: needs-owner, no approval (base $ONE_SHA, rules $(rules main))" "$T/status-fields" && grep -q "\"layer\":\"#5 $ONE_SHA\"" "$T/comment.md"; then
 	pass "gate: the status without an approval names the base and the rules, and the model cannot set the layer"
 else bad "gate: layer needs-owner (exit $rc): $(cat "$T/status-fields")"; fi
+reset; HEAD_SHA=$TWO_SHA GH_BASE=layer-one GH_CLOUD=1 CODEX_RESULT=$(result fits 1 R1.1) run_gate
+if [ "$rc" -eq 0 ] && cloud_record "$ONE_SHA" "$(rules main)"; then
+	pass "gate: the record of a layer from a cloud session names the base and the rules"
+else bad "gate: layer in a cloud session (exit $rc): $out"; fi
+jq -n --rawfile b "$T/comment.md" '[{author_association: "OWNER", body: $b}]' > "$T/cloud-comments.json"
 reset; HEAD_SHA=$TWO_SHA GH_BASE=layer-one CODEX_RESULT=$(result fits 1 R9.9) run_gate
 if [ "$rc" -eq 2 ] && [ ! -f "$T/comment.md" ] && grep -q 'not in the specification: R9.9' <<<"$out" && ! grep -q R9.9 "$T/seen-spec.md"; then
 	pass "gate: an R-number that only the lower layer adds gives no record"
@@ -498,6 +536,18 @@ echo 7 > "$T/pending"; approved 0
 : > "$T/pending"
 echo '[]' > "$T/commit-statuses.json"; GH_BASE=layer-one approved 0 --dry-run
 [ ! -f "$T/carry-args" ] && grep -q 'would review #7' <<<"$out" && pass "queue: a layer without a status is reviewed again" || bad "queue: layer without a status ($out)"
+# The same layer with the record of a cloud session, which sets no status.
+layer() { HEAD_SHA=${1:-$TWO_SHA} GH_BASE=layer-one approved 0 --dry-run; }
+cp "$T/cloud-comments.json" "$T/comments.json"; layer
+[ ! -f "$T/carry-args" ] && grep -q 'approved this layer, no new review' <<<"$out" && ! grep -q 'would review' <<<"$out" && pass "queue: a layer that a cloud session approved is not reviewed again" || bad "queue: cloud layer ($out)"
+layer "$ONE_SHA"
+grep -q 'would review #7' <<<"$out" && pass "queue: a cloud record of another commit does not count" || bad "queue: cloud layer, other head ($out)"
+jq '.[0].author_association = "NONE"' "$T/cloud-comments.json" > "$T/comments.json"; layer
+grep -q 'would review #7' <<<"$out" && pass "queue: a cloud record of a stranger does not count" || bad "queue: cloud layer, stranger ($out)"
+jq '. + [.[0] | .body |= sub("in a cloud session .*"; "on the owner'"'"'s machine._")]' "$T/cloud-comments.json" > "$T/comments.json"; layer
+grep -q 'would review #7' <<<"$out" && pass "queue: a newer record without its status replaces the cloud record" || bad "queue: cloud layer, newer record ($out)"
+GH_NO_COMMENTS=1 layer
+[ "$rc_queue" -eq 1 ] && ! grep -q 'would review' <<<"$out" && grep -q 'cannot read the comments of #7' <<<"$out" && pass "queue: no review and exit 1 when the comments cannot be read" || bad "queue: comments ($out)"
 g worktree remove --force .claude/worktrees/codex-queue
 echo 7 > "$T/pending"; rm "$T/approved"
 rc=0; (cd "$T/wt" && "$HERE/codex-queue.sh" --now >/dev/null 2>&1) || rc=$?

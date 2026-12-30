@@ -2,6 +2,8 @@
 # Codex review gate (docs/process.md, section 5). Codex reviews the PR head in its sandbox without network.
 # This script checks the result with check-record.mjs, posts it as the review record and sets `review/codex` on the SHA.
 # A layer of a stack (a PR whose base is the head branch of another open PR) gets `review/codex-stack` instead.
+# It runs on the owner's machine or in a cloud session that is signed in to Codex. GitHub access of a cloud session
+# refuses a commit status. Then the last line of the record names the base and the rules, and no status is set.
 # Usage: scripts/process/codex-gate.sh <pr-number> [<worktree-dir>]
 # Env: GH, CODEX (binaries); CODEX_GATE_HEAD_TIMEOUT (default 60) and CODEX_GATE_HEAD_INTERVAL (default 5), in seconds;
 #   CODEX_HOME (default ~/.codex): the Codex sign-in, the one folder of the owner's home that Codex gets by name;
@@ -37,7 +39,7 @@ STEP=${CODEX_GATE_HEAD_INTERVAL:-5}
 case "$WAIT$STEP" in *[!0-9]*) fail "CODEX_GATE_HEAD_TIMEOUT and CODEX_GATE_HEAD_INTERVAL must be whole seconds" ;; esac
 START=$SECONDS
 while :; do
-	SHA=$("$GH" pr view "$PR" --json headRefOid --jq .headRefOid) || SHA=""
+	SHA=$("$GH" api "repos/{owner}/{repo}/pulls/$PR" --jq .head.sha) || SHA=""
 	[ "$SHA" = "$LOCAL" ] && break
 	[ $((SECONDS - START)) -ge "$WAIT" ] && fail "worktree HEAD $LOCAL is not the head '$SHA' of #$PR after ${WAIT}s"
 	echo "codex-gate: head of #$PR is '$SHA', waiting for $LOCAL" >&2
@@ -45,7 +47,7 @@ while :; do
 done
 [ -z "$(git -C "$WT" status --porcelain --untracked-files=no)" ] || fail "the worktree has uncommitted changes to tracked files"
 
-BASE=$("$GH" pr view "$PR" --json baseRefName --jq .baseRefName) || fail "cannot read the base branch of #$PR"
+BASE=$("$GH" api "repos/{owner}/{repo}/pulls/$PR" --jq .base.ref) || fail "cannot read the base branch of #$PR"
 DEFAULT=$("$GH" api "repos/{owner}/{repo}" --jq .default_branch) || fail "cannot read the default branch"
 # Every rule (configuration, specification, review instruction, design files) comes from the default branch, never from
 # the base branch of a stacked PR: an agent could push a branch and pick its own rules.
@@ -79,12 +81,14 @@ SAME=$("$GH" api "repos/{owner}/{repo}/pulls/$PR" --jq '.head.repo.full_name == 
 git -C "$WT" fetch -q origin "+refs/heads/$DEFAULT:refs/remotes/origin/$DEFAULT" || fail "cannot fetch origin/$DEFAULT"
 # One commit for the whole run, by its full ref name: a tag `main` or `origin/main` cannot take its place.
 RULES=$(git -C "$WT" rev-parse --verify -q "refs/remotes/origin/$DEFAULT^{commit}") || fail "cannot read origin/$DEFAULT"
+# A change must not bring the scripts of its own review. A cloud session often works on the branch of a pull request.
+git -C "$HERE" diff --quiet "$RULES" -- . || fail "the scripts in $HERE differ from origin/$DEFAULT; run the gate from an up-to-date checkout of $DEFAULT"
 TIP=$RULES
 if [ -n "$PARENT" ]; then
 	git -C "$WT" fetch -q origin "$PARENT_SHA" || fail "cannot fetch the head $PARENT_SHA of #$PARENT"
 	TIP=$PARENT_SHA
 fi
-# The left side of the reviewed diff. The status names it and the rules, so carry-record.mjs can compare them later.
+# The left side of the reviewed diff. The status (in a cloud session the record) names it and the rules, so carry-record.mjs can compare them later.
 # Two merge bases (main merged into two layers one by one) could hide a part of the change from the diff.
 MERGE_BASE=$(git -C "$WT" merge-base --all "$TIP" "$SHA") || fail "#$PR shares no commit with ${PARENT:+#$PARENT, }$TIP"
 [ "$(printf '%s\n' "$MERGE_BASE" | grep -c .)" -eq 1 ] || fail "#$PR has more than one merge base with ${PARENT:+#$PARENT, }$TIP; merge that commit into it first; not reviewed"
@@ -164,10 +168,18 @@ done
 	fi
 } > "$OUT/prompt.md"
 
+# The first call finds out whether this is a cloud session: its proxy refuses the write. Any other refusal is a failure.
+CLOUD=0
 status() {
-	local state=$1 description=$2; shift 2
-	"$GH" api "repos/{owner}/{repo}/statuses/$SHA" -f state="$state" -f context="$CONTEXT" -f description="$description" "$@" >/dev/null \
-		|| echo "codex-gate: could not set $CONTEXT to $state" >&2
+	local state=$1 description=$2 error; shift 2
+	[ "$CLOUD" -eq 0 ] || return 0
+	error=$("$GH" api "repos/{owner}/{repo}/statuses/$SHA" -f state="$state" -f context="$CONTEXT" -f description="$description" "$@" 2>&1 >/dev/null) && return 0
+	case "$error" in
+		*"not permitted through this proxy"*"HTTP 403"*)
+			CLOUD=1
+			echo "codex-gate: this session cannot set $CONTEXT; the record names the base and the rules instead" >&2 ;;
+		*) echo "codex-gate: could not set $CONTEXT to $state: $error" >&2 ;;
+	esac
 }
 
 # Issue #424: tests of the PR head run inside the Codex sandbox, which limits writes and network but not reads.
@@ -186,6 +198,8 @@ for name in "${KEEP[@]}"; do
 done
 
 status pending "Codex review running"
+# Without a status, the label shows that a review runs or did not finish. carry-record.mjs stops for it.
+[ "$CLOUD" -eq 0 ] || "$HERE/gate-label.sh" "$PR" codex-pending >/dev/null || fail "could not set gate/codex-pending on #$PR"
 
 # The network stays off: the flag pins it, so no user or project Codex configuration turns it on.
 # project_doc_max_bytes=0: Codex loads no AGENTS.md of the PR head by itself; the prompt names the base copies.
@@ -217,7 +231,10 @@ jq --arg out "$OUT" --arg spec "$ONE_SPEC" '
 ' "$OUT/result.json" > "$OUT/result.mapped.json" && mv "$OUT/result.mapped.json" "$OUT/result.json"
 
 # mode, reviewer, sha and layer come from this script, never from the model. A record with a layer is no approval for a merge.
-jq -r --arg marker "$MARKER" --arg sha "$SHA" --arg base "$MERGE_BASE" --arg parent "$PARENT" '
+# carry-record.mjs reads the last line of a record from a cloud session.
+PLACE="on the owner's machine"
+[ "$CLOUD" -eq 0 ] || PLACE="in a cloud session $REVIEWED"
+jq -r --arg marker "$MARKER" --arg sha "$SHA" --arg base "$MERGE_BASE" --arg parent "$PARENT" --arg place "$PLACE" '
 	(del(.findings, .mode, .reviewer, .sha, .layer) + {mode: "pr", reviewer: "codex", sha: $sha}
 		+ (if $parent == "" then {} else {layer: "#\($parent) \($base)"} end)) as $record
 	| [
@@ -230,7 +247,7 @@ jq -r --arg marker "$MARKER" --arg sha "$SHA" --arg base "$MERGE_BASE" --arg par
 		((.unverified | if type == "array" then map(select(type == "string" and . != "none")) else [] end)[:20][] | "- Not verified or left out: " + (gsub("\n"; " ") | .[0:500])),
 		"",
 		"---",
-		"_Codex review of `\($sha[0:7])` against `\($base[0:7])`\(if $parent == "" then "" else " (stacked on #\($parent))" end), run by `scripts/process/codex-gate.sh` on the owner'"'"'s machine._"
+		"_Codex review of `\($sha[0:7])` against `\($base[0:7])`\(if $parent == "" then "" else " (stacked on #\($parent))" end), run by `scripts/process/codex-gate.sh` \($place)._"
 	] | join("\n")
 ' "$OUT/result.json" > "$OUT/comment.md"
 
@@ -323,7 +340,7 @@ if [ -n "$held" ]; then
 	fail "the Codex record of #$PR holds $held; nothing posted, gate/owner set. Read the PR head before any rerun."
 fi
 
-URL=$(printf '%s' "$COMMENT" | "$GH" pr comment "$PR" --body-file -) || { status error "Could not post the Codex record"; fail "could not post the record on #$PR"; }
+URL=$(printf '%s' "$COMMENT" | jq -Rs '{body: .}' | "$GH" api "repos/{owner}/{repo}/issues/$PR/comments" --method POST --input - --jq .html_url) || { status error "Could not post the Codex record"; fail "could not post the record on #$PR"; }
 # Line 3 of the posted copy is the JSON record (marker, fence, record).
 VERDICT=$(printf '%s\n' "$COMMENT" | sed -n 3p | jq -r .verdict 2>/dev/null) || VERDICT="unknown"
 
