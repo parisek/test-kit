@@ -96,7 +96,7 @@ Approved by the owner on 2026-12-29 (#698, option 1). The rules are R10.90 to R1
 | Decisions (bottom) | This is OK (1), Fix it (2), Not sure yet (3). Always in view. |
 | About this run (closed) | Fixed since, slower than usual, explained, not measured, near misses, run details. |
 
-The viewer is a static application. It cannot run a command or write a file. The person decides, "Copy for the agent" gives one text with all decisions, and the agent runs the commands. Recording stays a command (R5.3, R11.5). A decision stays with the content it was made on (R10.92). When a run gets a newer report, Run review links to the earlier one while its decisions are not copied.
+The viewer is a static application. It cannot run a command or write a file. The person decides, "Copy for the agent" gives one text with all decisions, and the agent runs the commands. Recording stays a command (R5.3, R11.5). A decision covers the findings of its report (R10.92), so it stays with that report. When a run gets a newer report, Run review links to the earlier one while its decisions are not copied. When the store no longer lists the earlier report, Run review says that its decisions are gone.
 
 | Decision | What the text for the agent holds | When it applies |
 | --- | --- | --- |
