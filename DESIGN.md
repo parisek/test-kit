@@ -103,7 +103,7 @@ Kept from 1.x: the token contract, the verdict colors, the type scale, flat surf
 
 ## Stock look (2.1)
 
-Status: approved by the owner on 2026-12-29 (#698, option 1). The code follows in milestone 2.1 (#706). A screen follows this section from the pull request that moves it to the stock components (#703, #705). Until then the sections below hold for that screen. After that pull request, the rules below on size, type, radius, shadow and neutral colors no longer hold for it. The rules on meaning always hold: verdicts, words, states, gaps and links. The last pull request of 2.1 removes the replaced rules.
+Status: approved by the owner on 2026-12-29 (#698, option 1). The review screen, the header, the buttons, the notices and the key help use the stock components (#703, #705). The stock look decides size, type, radius, shadow and neutral colors on every screen. Where a rule below gives another value for one of these, this section wins. The rules on meaning always hold: verdicts, words, states, gaps and links.
 
 **shadcn-vue decides the look.** The viewer uses the style `new-york-v4` with zinc colors. Size, spacing, type, radius and shadow are those of the stock component (R10.96).
 
@@ -121,7 +121,7 @@ What stays our own:
 | The system font | The viewer CSP loads no font. |
 | The native select element and native scrolling | The stock Select, Combobox, ScrollArea, Resizable and Chart break the viewer CSP (R10.98). |
 
-**Review screen.** The list is at the left, 20rem wide. The evidence takes the rest. The decisions are a bar at the bottom of the evidence. Below 1024px the list and the evidence are two steps. The content is in `docs/viewer-workflow.md`, "Review screen (2.1)". With it, a second page beside Live has a left panel.
+**Review screen.** The list is at the left, 20rem wide. The evidence takes the rest. The decisions are a bar at the bottom of the evidence. Below 1024px the list and the evidence are two steps. The content is in `docs/viewer-workflow.md`, "Review screen". Beside Live it is the only page with a left panel.
 
 ## Overview
 
@@ -164,11 +164,11 @@ One system sans for text. One system mono for records: identifiers, times, paths
 
 **Header.** One row, 52px high, on every page: the `tk` mark, the project name when a loaded file holds it (R10.22), the main navigation **Tests · Runs · Live**, the path of the current item (`/ Run 09:40 / Hero · mobile · Visual`), and at the right the run chip and the theme toggle. The path is the way up: each part is a link. The run chip shows a running run as `Run 09:40 · 63 %` and opens the Run review. With no running run it is absent and leaves no space.
 
-**Content.** The page uses the window width. A content page has a main column and, where the page has context, a context column of 22rem at the right: decisions of the item in focus, Collected, still running, fixed since the previous run, slower than usual, run details. Below 1024px the context column moves under the main column. A list page (Tests, Runs) may have a filter row at the top of the main column.
+**Content.** The page uses the window width. A content page has a main column and, where the page has context, a context column of 22rem at the right: facts of the item in focus. Below 1024px the context column moves under the main column. A list page (Tests, Runs) may have a filter row at the top of the main column.
 
-**Live** uses the full width. Its components panel at the left is collapsible (key `[`). It is the only page with a left panel.
+**Live** uses the full width. Its components panel at the left is collapsible (key `[`).
 
-**Mobile, 390px.** The navigation moves to a bottom bar (Tests, Runs, Live). The Run review becomes one column of cards. A card shows the thumbnail, the item, the change against the previous run, the class and three buttons: "OK…", "Not OK…" and "Evidence". "OK…" and "Not OK…" open a sheet with the decision group of the card, "Not sure yet" included. Every control keeps its 44px touch area.
+**Mobile, 390px.** The navigation moves to a bottom bar (Tests, Runs, Live). The list and the evidence of the review screen are two steps, with the three decisions at the bottom (R10.95). Every control keeps its 44px touch area.
 
 Items in a row wrap by the width of their content. Every flex or grid child that holds text has `min-width: 0`. The page never scrolls sideways. Wide tables scroll inside their own box.
 
@@ -191,14 +191,10 @@ Every component below is built from the tokens above. A new component that uses 
 - **Folded line:** "238 match cells are not listed. Open Tests to see them by component." Every list that hides results says how many and where they are.
 
 **Decisions**
-- **Decision card:** one item to decide: a thumbnail, the component or page, the viewport, the class and evidence type, what changed in one sentence, why (the cause when known), and the change against the previous run (new, still open). Keys j and k move between cards. Decisions work only on the card in focus.
-- **Decision group:** three labelled groups, each with its actions and keys:
-  - **This is OK:** "Known difference…" (key 1). For a layout difference "Record decision… report-only" takes its place (R9.14, gate 8, 2026-12-15). For an unexplained absolute finding "Allowlist entry…" is added (#331); it takes key 1 when Known difference is absent.
-  - **This is not OK:** "Fix" (key 2). For a layout difference also "Record decision… implement", because `implement` never explains a difference (R9.14).
-  - **Not sure yet:** "Pass on" (key 3) and "Noise or unstable" (key 4).
-  An action with "…" opens the command box. The values the person must give (`--config`, `--cause`, `--reason`, `--owner`, `--output`) stay placeholders in the copied text (`--config`, `--cause` and `--reason`: owner decision of 2026-10-22; `--owner`: #331, 2026-11-06; `--output`: new in 2.0, gate 8, 2026-12-15). The viewer never puts typed text into a command. Under the group: "Each copies a link or a command and adds it to Collected. The viewer stores nothing." An action that cannot apply is absent and its group says why. Which actions apply follows 1.x (R7.3 with R9.12).
-- **Command box:** the command text in the record style and a Copy button. One command per viewport: the box says how many lines it copies.
-- **Collected tray:** in the context column. It lists what the person copied in this page view, by kind ("1 record-known · 1 link"), with "Copy all". It lives in the memory of the page only. A reload empties it.
+- **Change row:** what changed, on which targets and in which viewports, and its parts with their number of findings. A decided row shows its decision in words (R10.90).
+- **Decision bar:** "This is OK" (key 1), "Fix it" (key 2), "Not sure yet" (key 3), always in view at the bottom of the evidence. A decision that cannot apply is absent and the bar says why (R10.92). Keys j and k move between the changes.
+- **Copy for the agent:** one button and one text with all decisions (R10.93). The values the person must give (`--config`, `--cause`, `--reason`, `--owner`) stay placeholders in the copied text. The viewer never puts typed text into a command and stores nothing.
+- **Command box:** the command text in the record style and a Copy button, for a command that starts something (a first run, Live, a trace).
 
 **Tests and history**
 - **Atlas table:** rows are components (tested in the styleguide) and pages (tested as a whole). Columns are test types. A cell shows the result of the last finished run and the coverage of viewports ("explained 1/4"). Cell states: a class word with its dot, "not selected" (hatch: the run did not select the test; the viewer reads no configuration, so "not set up" stays with the CLI, R10.61), "cannot run" (with the reason in a `title`), and "—" for no instance. A time column shows the time against the median. Filters: Everything, Nothing selected, No design check, With differences, Slower than usual; a viewport segmented control; a search field. Under the table: "Showing 8 of 63".
@@ -229,9 +225,9 @@ Every component below is built from the tokens above. A new component that uses 
 - **Live without the proxy:** no frame, and the command that starts it.
 - **Run seems stalled:** the time without progress, the last step and its usual time, and that the run may still continue. Stop it in the terminal.
 
-**Kept from 1.x** (meaning unchanged): button primary and secondary, link, segmented control, verdict count, verdict wording, comparison row with thumbnail (placed at `preview.focus`, see "Kept from 1.x" above), scope line, cell warning line, allowlist list, target list signals, placeholder frame, favicon, disclosure, the "View" group for assistive technology (#474 point 2), the open order "worst class first" for a list of items (#218), the `[` key that hides a side list (#474 point 4, now the components panel of Live), the tabs component (now the tabs of Component and Page; the evidence types look the same, but each one is a link with its own address, R10.26), the small heading, the page background, the count order and the oracle count color, the footer text "Local evidence only", and the rule "Don't show the same filter twice or with two different words". The target list signals (#474 point 3) keep their words on decision cards. Runs rows have none, because `index.json` holds no such data (R10.13). The state "Explained (standing)" of R9.15 (#474 point 8, option A) keeps its 1.x form: the class word in the explained color, and one note line with the bound, the cause and "review due" when it applies, on a decision card and on Evidence.
+**Kept from 1.x** (meaning unchanged): button primary and secondary, link, segmented control, verdict count, verdict wording, comparison row with thumbnail (placed at `preview.focus`, see "Kept from 1.x" above), scope line, cell warning line, allowlist list, target list signals, placeholder frame, favicon, disclosure, the "View" group for assistive technology (#474 point 2), the open order "worst class first" for a list of items (#218), the `[` key that hides a side list (#474 point 4, now the components panel of Live), the tabs component (now the tabs of Component and Page; the evidence types look the same, but each one is a link with its own address, R10.26), the small heading, the page background, the count order and the oracle count color, the footer text "Local evidence only", and the rule "Don't show the same filter twice or with two different words". The target list signals (#474 point 3) keep their words on the review screen and on Evidence. Runs rows have none, because `index.json` holds no such data (R10.13). The state "Explained (standing)" of R9.15 (#474 point 8, option A) keeps its 1.x form: the class word in the explained color, and one note line with the bound, the cause and "review due" when it applies, on the review screen and on Evidence.
 
-**Replaced in 2.0:** the report tabs (Overview, Evidence, Findings, Run info) by Tests, Runs and Evidence; the breadcrumb by the header path; the filter group (#203) by the filters of Tests and Runs; the one-line run summary with "Run details" (#204) by the run sentence and the context column; the evidence type segmented control (#474 point 1) by the evidence type tabs; the findings list by target and viewport (#474 point 6) by decision cards; the latest comparison card, the verdict history strip, the page counter and the settings hash line by the Runs page; the four separate command boxes by one command box; the single 1040px content column with no breakpoint rule by the layout above (one breakpoint at 1024px and the mobile layout at 390px); the text theme toggle by an icon button with an `aria-label` (same states and storage).
+**Replaced in 2.0:** the report tabs (Overview, Evidence, Findings, Run info) by Tests, Runs and Evidence; the breadcrumb by the header path; the filter group (#203) by the filters of Tests and Runs; the one-line run summary with "Run details" (#204) by the run sentence and the context column; the evidence type segmented control (#474 point 1) by the evidence type tabs; the findings list by target and viewport (#474 point 6) by the changes of the review screen; the latest comparison card, the verdict history strip, the page counter and the settings hash line by the Runs page; the four separate command boxes by one text for the agent; the single 1040px content column with no breakpoint rule by the layout above (one breakpoint at 1024px and the mobile layout at 390px); the text theme toggle by an icon button with an `aria-label` (same states and storage).
 
 ## Implementation
 
