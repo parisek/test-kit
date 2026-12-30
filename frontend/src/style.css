@@ -408,3 +408,6 @@ button.tk-tab[aria-selected=true] { color: var(--ui-text); border-bottom-color: 
 	[data-review] button, [data-review] select { min-width: 2.75rem; min-height: 2.75rem; }
 	[data-review] a:not(.tk-strip-mark), [data-review] summary { display: inline-flex; align-items: center; min-width: 2.75rem; min-height: 2.75rem; }
 }
+/* PRODUCT.md "Accessibility & Inclusion": the fill of the stock secondary button has a contrast of only 1.1:1 on the page. So the selected
+   one of a group also has a line in the text color, as the stock "line" tabs have. A background keeps the focus ring free. */
+[data-slot=button][data-variant=secondary]:is([aria-current=true], [aria-current=page], [aria-pressed=true]) { background-image: linear-gradient(currentColor, currentColor); background-position: bottom; background-repeat: no-repeat; background-size: 100% 2px; }
