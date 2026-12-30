@@ -36,12 +36,14 @@ const notice = ref(null);
 const gone = ref(false);
 let shown = props.reportId;
 let had = false;
-watch(() => [props.reportId, props.decided], ([id], [before, decided]) => {
+// What the review screen showed last. It stays here while the run has no report, so the next one can name the lost place.
+const memory = {};
+watch(() => [props.reportId, props.decided], ([id, kept], [before, decided]) => {
 	if (id === before) return;
 	if (before !== null) had = decided;
 	gone.value = id === null;
 	notice.value = id !== null && shown !== null && id !== shown
-		? `This run has another report now, and the page shows it.${had ? ' The decisions on the earlier report are gone.' : ''}` : null;
+		? `This run has another report now, and the page shows it.${had && !kept ? ' The decisions on the earlier report are gone.' : ''}` : null;
 	if (id !== null) { shown = id; had = false; }
 });
 // A change of the report can remove the part in focus (a link, the result, a dialog of the result). When nothing else
@@ -108,7 +110,7 @@ watch(() => [props.reportId, props.reportInvalid], async () => {
 				<p v-if="reportId && unread" class="tk-notice" data-report-unread>A newer report is listed, but it cannot be read: <span class="tk-record">{{ unread }}</span>. It can be a report of this run. The viewer tries again.</p>
 			</div>
 			<div role="status"><p v-if="notice" class="tk-notice" data-report-changed>{{ notice }}</p></div>
-			<slot v-if="reportId && view !== 'failed'"></slot>
+			<slot v-if="reportId && view !== 'failed'" :memory="memory"></slot>
 		</template>
 	</section>
 </template>
