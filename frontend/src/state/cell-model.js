@@ -6,8 +6,8 @@ import { runStrip, stripSentence } from '../../../src/report/component.js';
 import { countCells, exceptionCells } from '../../../src/report/exceptions.js';
 import { STATE_WORDS, evidenceTabs, linkedFinding, targetOf } from './evidence-model.js';
 import { standingNotes } from './card-model.js';
-import { countFindings, evidenceHref, typeLabel } from './decide-model.js';
-import { checkName, checkOf, itemKey, outsideOf, sentence } from './exceptions-model.js';
+import { countFindings, evidenceHref, placeText, typeLabel } from './decide-model.js';
+import { changeText, checkName, checkOf, freshCells, itemKey, outsideOf, outsideRows, sentence } from './exceptions-model.js';
 import { titleOf } from './title.js';
 
 const wordOf = (cls, state) => cls ?? STATE_WORDS[state] ?? state;
@@ -126,7 +126,8 @@ function cellWord(report, cell) {
  * Where one check fails (R10.33, DESIGN.md "Where it happens grid"): the cells of `exceptionCells` as items by viewport.
  * The items with the most failing cells come first, in report order for equal counts. The shown item is the first row while
  * one of its cells fails. A
- * `outside` counts the unexplained findings of `toDecide` in no measured cell, as Exceptions does (R10.44 rule 2). A
+ * `outside` counts the unexplained findings of `toDecide` in no measured cell, as Exceptions does (R10.44 rule 2), and
+ * `loose` lists them with their links (rule 6). `change` says what the delta knows of the failing cells (rule 5). A
  * viewport column is null for a result of the whole item; `cells` holds null where the report has no instance of the check.
  */
 export function whereView(report, check, { targetId, reportId, toDecide = [], adjacent = false }) {
@@ -150,5 +151,7 @@ export function whereView(report, check, { targetId, reportId, toDecide = [], ad
 	}));
 	const first = (row) => Number(row.current && row.failing > 0);
 	rows.sort((x, y) => first(y) - first(x) || y.failing - x.failing || Number(y.current) - Number(x.current));
-	return { check, cells, counts, outside: outsideOf(report, toDecide, check, cells), columns, rows, comparable: counts.failing > 0 && counts.matching > 0, sentence: sentence({ counts }) };
+	const loose = outsideRows(report, toDecide, check, cells).map(({ item, finding, state, message }) => ({ title: item.title, place: placeText(item), state, message,
+		href: evidenceHref({ ...item, findings: [finding] }, reportId, { report, adjacent }) }));
+	return { check, cells, counts, loose, change: changeText(report.delta, { counts, ...freshCells(report.delta, cells) }), outside: outsideOf(report, toDecide, check, cells), columns, rows, comparable: counts.failing > 0 && counts.matching > 0, sentence: sentence({ counts }) };
 }

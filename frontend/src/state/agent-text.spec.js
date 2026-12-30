@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { parseCommand } from '../../../src/cli/run.js';
+import { writeBundle } from '../../../src/export/bundle.js';
 import { reportChanges } from '../../../src/report/changes.js';
 import { adaptReport } from '../../../src/report/model.js';
 import { runItems } from '../../../src/report/run-items.js';
@@ -90,6 +91,15 @@ describe('Text for the agent (R10.93)', () => {
 		expect(evidence([shot])).toEqual(['test-kit bundle reports/rep2/report.json --finding s1 --output DIR']);
 		expect(evidence([shot, { ...shot, viewportId: 'mobile' }])).toEqual([]);
 		expect(evidence([{ ...shot, id: 'a b; rm' }])).toEqual([]);
+	});
+	it('names `bundle` only for an id that `bundle` takes, and counts the others', async () => {
+		for (const [id, taken] of [['shot-1.a_b', true], ['shot@1', false], ['_shot', false], ['@shot', false]]) {
+			const text = textOf(reportOf([{ ...shot, id }]), 'fix');
+			expect([id, text.includes('test-kit bundle'), text.includes('1 command left out')]).toEqual([id, taken, !taken]);
+			// The report does not exist, so an id that passes gives the error of the file and not of the id.
+			const error = await writeBundle({ reportPath: '/nowhere/report.json', findingId: id, output: '/nowhere' }).catch((problem) => problem.message);
+			expect([id, !/^--finding must be/.test(error)]).toEqual([id, taken]);
+		}
 	});
 	it('says what REPORT is, and why a finding without a viewport gets no capture', () => {
 		const whole = reportOf([{ ...outline, artifact: 'lint', viewportId: undefined }]);

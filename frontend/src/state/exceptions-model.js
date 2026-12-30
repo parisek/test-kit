@@ -42,10 +42,33 @@ function outsideCells(cells, open) {
 	}
 	return open.filter(({ item, finding }) => !covered.get(finding)?.has(itemKey(item)));
 }
+/** The same findings, each with its item: R10.44 rule 6 lists them. */
+const looseOf = (report, toDecide, check, cells) => outsideCells(cells, toDecide.flatMap((item) => item.findings
+	.filter((finding) => checkOf(finding) === check && !findingIsExplained(report, finding)).map((finding) => ({ item, finding }))));
 const countOutside = (loose) => new Set(loose.map(({ finding }) => finding)).size;
 /** The number of these findings for one check, as the row of Exceptions counts them. `toDecide` is a list of `runItems`. */
-export const outsideOf = (report, toDecide, check, cells) => countOutside(outsideCells(cells, toDecide.flatMap((item) => item.findings
-	.filter((finding) => checkOf(finding) === check && !findingIsExplained(report, finding)).map((finding) => ({ item, finding })))));
+export const outsideOf = (report, toDecide, check, cells) => countOutside(looseOf(report, toDecide, check, cells));
+
+const STATE_TEXT = { failed: 'capture failed', missing: 'missing', incompatible: 'not comparable', complete: 'not measured as a cell of this check' };
+/** One row for each unexplained finding outside the measured cells (R10.44 rule 6): its place, its words and the state of its artifact. */
+export const outsideRows = (report, toDecide, check, cells) => looseOf(report, toDecide, check, cells).map(({ item, finding }) => ({ item, finding, state: STATE_TEXT[item.state] ?? 'not measured',
+	message: [finding.message, finding.title].find((text) => typeof text === 'string' && text.trim() !== '')?.slice(0, 500) ?? null }));
+
+// R10.44 rule 5: what the delta says of the scope of a cell. A scope that is not in the map has no known change.
+const KNOWN = ['new', 'changed', 'open'];
+/** The failing cells that are new, changed, or without a known change. Zeros without a complete delta. */
+export function freshCells(delta, cells) {
+	const fresh = { new: 0, changed: 0, unknown: 0 };
+	if (delta?.state !== 'complete') return fresh;
+	const known = new Map((delta.items ?? []).filter((item) => KNOWN.includes(item?.status)).map((item) => [itemKey(item), item.status]));
+	for (const cell of cells) {
+		if (cell.group !== 'failing') continue;
+		const statuses = [...new Set(cell.open.map((finding) => finding.artifact))].map((artifact) => known.get(scopeKey(cell.entry.id, cell.viewportId, artifact)) ?? null);
+		const word = ['new', 'changed'].find((status) => statuses.includes(status)) ?? (statuses.includes(null) ? 'unknown' : null);
+		if (word) fresh[word] += 1;
+	}
+	return fresh;
+}
 
 // The counts of a row, each with the verdict of its color (DESIGN.md "Color"). `matching` and `unmeasured` are included, so
 // a small share never reads as "all measured".

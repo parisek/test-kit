@@ -1295,9 +1295,9 @@ describe('running run (R10.24, R10.27)', () => {
 		wrapper.unmount();
 	});
 	// docs/viewer-workflow.md, "Rules for every path": the page never changes the active item without saying why.
-	async function replaceReport(change, act) {
+	async function replaceReport(change, act, first = (report) => report) {
 		const row = (id, seconds) => ({ ...INDEX.reports[0], id, path: `reports/${id}/report.json`, createdAt: new Date(Date.now() + seconds * 1000).toISOString() });
-		const report = JSON.parse(JSON.stringify(V4).replaceAll(`"${V4.pair.bRunId}"`, '"run9"'));
+		const report = first(JSON.parse(JSON.stringify(V4).replaceAll(`"${V4.pair.bRunId}"`, '"run9"')));
 		const served = { 'index.json': { ...index, reports: [row('rep9', 1)] }, 'runs/run9/progress.json': progress({ state: 'complete', current: null }), 'reports/rep9/report.json': report };
 		serve(served);
 		const timers = vi.spyOn(window, 'setInterval');
@@ -1335,6 +1335,29 @@ describe('running run (R10.24, R10.27)', () => {
 		await refresh();
 		await vi.waitFor(() => expect(wrapper.find('[data-report-changed]').exists()).toBe(false));
 		expect(region.isConnected).toBe(true);
+		wrapper.unmount();
+	});
+	it('shows the first area and reads the near misses again when another report of the run replaces an open one', async () => {
+		const region = (x) => ({ x, y: 10, width: 40, height: 40 });
+		const areas = (report, regions) => { Object.assign(report.entries[0].viewports[0].artifacts.screenshot.diff, { size: { a: { width: 400, height: 400 }, b: { width: 400, height: 400 } }, regions }); return report; };
+		let near = null;
+		const { wrapper } = await replaceReport((report) => areas(report, [region(10)]), async (page) => {
+			await page.findAll('[data-change]')[0].trigger('click');
+			await flushPromises();
+			await page.find('[data-open-about]').trigger('click');
+			await flushPromises();
+			near = page.find('[data-near]');
+			near.element.open = true;
+			await near.trigger('toggle');
+			await flushPromises();
+			expect(page.find('[data-near-kinds]').exists()).toBe(true);
+			await page.find('[data-area=next]').trigger('click');
+			page.find('[data-area=previous]').element.focus();
+			expect(page.find('[data-area-count]').text()).toBe('Area 2 of 2');
+		}, (report) => areas(report, [region(10), region(200)]));
+		expect(wrapper.find('[data-area-count]').text()).toBe('Area 1 of 1');
+		expect(wrapper.find('[data-near-kinds]').exists(), 'the near misses of the earlier report are gone').toBe(false);
+		expect(document.activeElement, 'the focus goes to the open change').toBe(wrapper.find('[data-change-title]').element);
 		wrapper.unmount();
 	});
 	it('keeps the open change when another report of the run moves it', async () => {
