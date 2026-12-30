@@ -366,15 +366,16 @@ else
 fi
 if [ -n "$held" ]; then
 	status error "Codex record held: it looks like a secret"
+	held_labels=gate/owner
+	set_held_labels() { "$HERE/gate-label.sh" "$PR" owner; }
 	if [ "$VOID_FAILED" -eq 1 ]; then
 		# Nothing else shows this run, so the labels do. gate/codex-changes stops carry-record.mjs for each older record, and
 		# neither label puts the PR into the queue. The second call adds its label and removes none.
-		"$HERE/gate-label.sh" "$PR" codex-changes >/dev/null && "$HERE/gate-label.sh" "$PR" owner --from >/dev/null \
-			|| fail "the Codex record of #$PR holds $held; no record posted, and the labels gate/codex-changes and gate/owner could not be set. Read the PR head before any rerun."
-		fail "the Codex record of #$PR holds $held; no record posted, gate/codex-changes and gate/owner set. Read the PR head before any rerun."
+		held_labels="gate/codex-changes and gate/owner"
+		set_held_labels() { "$HERE/gate-label.sh" "$PR" codex-changes && "$HERE/gate-label.sh" "$PR" owner --from; }
 	fi
-	"$HERE/gate-label.sh" "$PR" owner >/dev/null || echo "codex-gate: could not set gate/owner on #$PR" >&2
-	fail "the Codex record of #$PR holds $held; no record posted, gate/owner set. Read the PR head before any rerun."
+	set_held_labels >/dev/null || fail "the Codex record of #$PR holds $held; no record posted. Not all labels could be set. Before the next queue run, set $held_labels by hand and remove gate/codex-pending: it can start a new review. Read the PR head before any rerun."
+	fail "the Codex record of #$PR holds $held; no record posted, $held_labels set. Read the PR head before any rerun."
 fi
 
 URL=$(printf '%s' "$COMMENT" | post_comment) || { status error "Could not post the Codex record"; fail "could not post the record on #$PR"; }
@@ -383,7 +384,8 @@ OPEN=0
 VERDICT=$(printf '%s\n' "$COMMENT" | sed -n 3p | jq -r .verdict 2>/dev/null) || VERDICT="unknown"
 
 if printf '%s\n' "$RESULT" | grep -q 'Counts as an approval'; then
-	# The label moves first: a failed move never leaves a success status behind.
+	# The label moves first: a failed move never leaves a success status behind. It also leaves gate/codex-pending on the PR
+	# (gate-label.sh), so the record of a cloud session does not count when GitHub refuses the comment below too.
 	if ! "$HERE/gate-label.sh" "$PR" codex-approved >/dev/null; then
 		status error "Codex approved, but the hand-over label failed" -f target_url="$URL"
 		fail "approved, but could not move #$PR to gate/codex-approved"
