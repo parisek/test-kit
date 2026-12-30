@@ -111,7 +111,8 @@ PENDING=$(labelled codex-pending) || { echo "codex-queue: cannot list gate/codex
 APPROVED=$(labelled codex-approved) || { echo "codex-queue: cannot list gate/codex-approved" >&2; exit 1; }
 
 # A push after an approval voids it (docs/process.md, section 4). Such a PR is gated again, unless carry-record.mjs proves
-# that the record still counts. It also adds the status that a cloud agent could not write. A dry run writes nothing to GitHub.
+# that the record still counts. On the owner's machine it also adds the status that a cloud agent could not write, but never
+# for a review that ran in a cloud session. A dry run writes nothing to GitHub.
 # A PR with both labels stays in the list: somebody asked for a review. The carry stops for that label too, so Codex also
 # reviews a PR that got it after this list.
 ASKED=" $(printf '%s' "$PENDING" | tr '\n' ' ') "

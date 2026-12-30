@@ -307,7 +307,7 @@ function main(argv) {
 	const gates = gateLabels(pull);
 	// Only the labels that this run read go away. A label that somebody sets meanwhile stays, such as a request for a review.
 	const setLabel = () => run(fileURLToPath(new URL('gate-label.sh', import.meta.url)), [pr, approved ? 'codex-approved' : 'owner', '--from', ...gates.map((name) => name.slice('gate/'.length))]);
-	if (gates.includes('gate/codex-pending')) return no('the label gate/codex-pending asks for a review. Remove it first when the carried record replaces that request.');
+	if (gates.includes('gate/codex-pending')) return no('the label gate/codex-pending asks for a review, or a review in a cloud session runs or did not finish. Remove it only when the carried record replaces a request and no review started after that request.');
 	const blocking = gates.find((name) => name === 'gate/codex-changes' || (approved && name === 'gate/owner'));
 	if (blocking) return no(`the label ${blocking} waits for a person or a fix.`);
 	// What a person or the gate can change during the run is read again as the last step before an answer, and before the first

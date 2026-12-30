@@ -312,6 +312,9 @@ cloud() {
 }
 setup "$OLD" "$OLD" "$M0"; cloud "$OLD" "$M0"; carry
 [ "$rc" -eq 0 ] && grep -q 'is on the head .*, from a cloud session, without a status' <<<"$out" && pass "carry: a record from a cloud session counts on the head without a status" || bad "carry: cloud record on the head (exit $rc): $out"
+jq -r '.[0].body' "$T/api/comments.json" > "$T/comment.md"
+[ "$(node "$HERE/check-record.mjs" "$T/comment.md" --sha "$OLD" | paste -sd ' ' -)" = 'Valid record. Counts as an approval. This record comes from a cloud session, so it has no status. Run carry-record.mjs <PR> on the head before the merge: it checks the record against the pull request.' ] \
+	&& pass "record: check-record.mjs asks for the proof of a record from a cloud session" || bad "record: cloud"
 setup "$GOOD" "$OLD" "$M0"; cloud "$OLD" "$M0"; GH_CLOUD=1 carry --post
 if [ "$rc" -eq 0 ] && [ "$(paste -sd, "$T/posted")" = comment,label ] && GH_CLOUD=1 carry && [ "$rc" -eq 0 ] && grep -q 'The carried record is on the head' <<<"$out"; then
 	pass "carry: a record from a cloud session moves, and the proof finds it again"

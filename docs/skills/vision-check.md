@@ -63,7 +63,7 @@ Write one review record: the line `<!-- agent:review -->` and one JSON block. Th
 
 In the mode `issue` use `"mode": "issue"`. Leave out `sha`, `evidence`, `unverified`, `unexpected_files` and `tests`.
 
-Post the record as a pull request comment, unless the caller says the run is read-only. Then print it. Do not edit a posted record. Post a new comment for a new head SHA.
+Post the record as a pull request comment, unless the caller says the run is read-only. Where `scripts/process/codex-gate.sh` exists, only that gate posts a record of the reviewer `codex` for a pull request. Then print it. Do not edit a posted record. Post a new comment for a new head SHA.
 
 Field formats. `security`: `none`, or the path and the reason. `unexpected_files`: `none`, or the file paths. `tests`: `present`, `docs-only` or `none: <reason>`. `risk`: `none`, or one sentence.
 

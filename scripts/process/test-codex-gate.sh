@@ -607,7 +607,7 @@ echo 7 > "$T/pending"; rm "$T/approved"
 rc=0; (cd "$T/wt" && "$HERE/codex-queue.sh" --now >/dev/null 2>&1) || rc=$?
 [ "$rc" -eq 64 ] && pass "queue: unknown option is a usage error" || bad "queue: usage (exit $rc)"
 
-# Setup split: a head that changes a setup input gets the trusted setup at the owner's HEAD first, then the untrusted setup.
+# Setup split: a head that changes a setup input gets the trusted setup at the fetched commit of main first, then the untrusted setup.
 g checkout -q -b pr-npmrc feature
 echo 'registry=https://example.invalid/' > "$T/wt/.npmrc"
 g add -A && g commit -q -m npmrc

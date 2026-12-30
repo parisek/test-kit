@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# Set the hand-over state of a PR: exactly one `gate/*` label. The label is only the queue.
-# The proof is never the label: see docs/codex-gate.md, section "Labels".
+# Set the hand-over state of a PR: exactly one `gate/*` label. The label is never the proof:
+# see docs/codex-gate.md, section "Labels". In a cloud session `gate/codex-pending` can be the only sign of a review that
+# runs or did not finish. Do not remove it then.
 # States: codex-pending, codex-changes, codex-approved, owner, none (remove every gate/* label).
 # Usage: scripts/process/gate-label.sh <pr-number> <state> [--from [<state> ...]]
 # With --from it removes only the labels of these states: the ones that the caller read before its work. A label that
