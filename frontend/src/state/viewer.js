@@ -51,6 +51,22 @@ export function createViewer({ storage, hash = '', result = null, adjacent = fal
 		// R10.81, R10.82: the sidecars read for the site layers of one report: { reportId, <layer id>: { status, values } }.
 		layers: null,
 	});
+	// R10.92: a decision belongs to the content it was made on. `lastContent` names the content that each key of
+	// `state.reports` showed last, also after the page forgot it. Another content there ends the decisions on the earlier one.
+	const lastContent = byId();
+	const showContent = (key, entry) => {
+		const before = lastContent[key];
+		state.reports[key] = entry;
+		if (!entry.report) return;
+		lastContent[key] = entry.report;
+		if (before && before !== entry.report && !Object.values(state.reports).some((each) => each?.report === before)) state.reviews.delete(before);
+	};
+	// A second read of the same content is the content that the person decided on, so the page keeps that object.
+	const decidedContent = (report) => {
+		if (!state.reviews.size) return report;
+		const text = JSON.stringify(report);
+		return [...state.reviews.keys()].find((each) => JSON.stringify(each) === text) ?? report;
+	};
 	const setRoute = (value) => {
 		const from = state.route;
 		state.hash = value;
@@ -58,7 +74,7 @@ export function createViewer({ storage, hash = '', result = null, adjacent = fal
 		// R10.24, principle 1: a link of Run review opens the content that Run review showed. The file can have changed, and an
 		// earlier read under the report id can hold another run, so the checked content replaces it, an unreadable one too.
 		const checked = from.screen === 'run' ? state.reports[runReportKey(from.runId)] : null;
-		if (checked && ['report', 'evidence', 'exceptions'].includes(state.route.screen) && state.route.reportId === state.runReport[from.runId]) state.reports[state.route.reportId] = checked;
+		if (checked && ['report', 'evidence', 'exceptions'].includes(state.route.screen) && state.route.reportId === state.runReport[from.runId]) showContent(state.route.reportId, checked);
 		state.screen = NAV_OF[state.route.screen] ?? null;
 		if (state.route.screen !== 'live') state.liveUsable = false;
 	};
@@ -160,7 +176,7 @@ export function createViewer({ storage, hash = '', result = null, adjacent = fal
 			if (error) state.reports[key] = { status: 'error', report: null, error };
 			else {
 				try {
-					state.reports[key] = { status: 'ready', report: markRaw(adaptReport(data)), error: null };
+					showContent(key, { status: 'ready', report: decidedContent(markRaw(adaptReport(data))), error: null });
 				} catch (problem) {
 					state.reports[key] = { status: 'error', report: null, error: problem.message };
 				}
