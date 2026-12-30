@@ -12,7 +12,7 @@ import { copyText } from '../state/copy.js';
 import { changeWord, comparesRuns, evidenceHref, placeText, runItems, runSentenceParts, typeLabel } from '../state/decide-model.js';
 import { EVIDENCE_NOTICES } from '../state/evidence-model.js';
 import { singleKey } from '../state/keys.js';
-import { DECISIONS, changeOfFinding, changeText, decisionLabel, nextOpen, placeHref, placeKey, placeResult, placesOf, resultPlace, reviewPlace, sameRows, splitChanges, splitOptions, targetTitle, withoutSplit } from '../state/review-model.js';
+import { DECISIONS, changeOfFinding, changeText, decisionLabel, nextOpen, placeHref, placeKey, placeResult, placesOf, resultName, resultPlace, reviewPlace, sameRows, splitChanges, splitOptions, targetTitle, withoutSplit } from '../state/review-model.js';
 import { buildRoute } from '../state/route.js';
 import AboutRun from './AboutRun.vue';
 import KeyHelp from './KeyHelp.vue';
@@ -29,8 +29,8 @@ const props = defineProps({
 	route: { type: Object, required: true }, entry: { type: Object, default: null }, source: { type: String, default: null },
 	adjacent: { type: Boolean, default: false }, review: { type: Object, default: null }, picked: { type: String, default: null },
 	embedded: { type: Boolean, default: false }, ended: { type: Boolean, default: true },
-	// Run review keeps what this screen showed last, also while its run has no report.
-	memory: { type: Object, default: () => ({}) },
+	// The person decided on another content of this report, which is gone (R10.92).
+	lost: { type: Boolean, default: false },
 	index: { type: Object, default: null }, history: { type: Object, default: null }, cellHistory: { type: Object, default: null },
 	newest: { type: Boolean, default: false }, testsKnown: { type: Boolean, default: true },
 });
@@ -160,20 +160,10 @@ async function copy() {
 watch(text, () => { copyState.value = null; });
 const uncopied = computed(() => Boolean(text.value) && !props.review?.copied);
 
-// Another content of the report has no decision of the earlier one: the page says so (R10.92).
-const notice = ref(null);
-// For another report of the run, Run review says it (R10.24).
-const nameOf = () => (linked.value ? [targetTitle(report.value, linked.value.targetId), linked.value.viewportId, typeLabel(linked.value.artifact)].filter(Boolean).join(' · ') : null);
-watch([report, decisions, linked], ([now, marks]) => {
-	const { last } = props.memory;
-	if (now && last && now !== last.report) {
-		// The open place that the new content does not hold: the page names it before it shows another one.
-		const lost = last.name && last.picked === props.picked && (props.embedded || last.id === props.route.reportId) && !linked.value;
-		notice.value = [last.had && last.id === props.route.reportId ? 'The page shows another content of this report now. The decisions on the earlier content are gone.' : null,
-			lost ? `The place that was open has no finding to decide now: ${last.name}.` : null].filter(Boolean).join(' ') || null;
-	}
-	if (now) props.memory.last = { report: now, id: props.route.reportId, had: Object.keys(marks).length, picked: props.picked, name: nameOf() };
-}, { immediate: true });
+// Another content of the report has no decision of the earlier one, and it can miss the open place: the page says so (R10.92).
+const missing = computed(() => (report.value && !linked.value ? resultName(report.value, props.picked) : null));
+const notice = computed(() => [props.lost ? 'The page shows another content of this report now. The decisions on the earlier content are gone.' : null,
+	missing.value ? `The place that was open has no finding to decide now: ${missing.value}.` : null].filter(Boolean).join(' '));
 
 const wide = () => window.matchMedia?.('(min-width: 1024px)')?.matches !== false;
 const onKey = (event) => {
