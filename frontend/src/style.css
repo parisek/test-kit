@@ -151,10 +151,12 @@ a.tk-row:hover { background: var(--accent); }
 
 /* R10.28, PRODUCT.md: every control has a 2.75rem touch area on a coarse pointer. */
 /* As in 1.x: the visible size stays, a transparent ::after gives the hit area. */
-.tk-nav a, .tk-tab, .tk-toggle, .tk-list a, [data-report-wait] a, [data-earlier-decisions] a, [data-state=no-progress] a { position: relative; }
+.tk-nav a, .tk-tab, .tk-toggle, .tk-list a, [data-state=no-progress] a { position: relative; }
 @media (pointer: coarse) {
 	.tk-slider input[type=range] { height: 2.75rem; }
-	.tk-nav a::after, .tk-path a::after, .tk-tab::after, .tk-toggle::after, .tk-list a::after, [data-report-wait] a::after, [data-earlier-decisions] a::after, [data-state=no-progress] a::after, [data-folded] a::after, [data-folded-other] a::after { content: ""; position: absolute; left: 50%; top: 50%; width: max(100%, 2.75rem); height: max(100%, 2.75rem); transform: translate(-50%, -50%); }
+	.tk-nav a::after, .tk-path a::after, .tk-tab::after, .tk-toggle::after, .tk-list a::after, [data-state=no-progress] a::after, [data-folded] a::after, [data-folded-other] a::after { content: ""; position: absolute; left: 50%; top: 50%; width: max(100%, 2.75rem); height: max(100%, 2.75rem); transform: translate(-50%, -50%); }
+	/* A report id takes two lines on a phone. A box of its own keeps the hit area, which an ::after of an inline link loses there. */
+	[data-report-wait] a, [data-earlier-decisions] a { display: inline-flex; align-items: center; min-width: 2.75rem; min-height: 2.75rem; }
 	/* The bottom border of a tab sits outside its padding box: the hit area moves down by half of it to stay centered. */
 	.tk-tab::after { top: calc(50% + 1.5px); }
 }
