@@ -294,8 +294,13 @@ const linksReview = computed(() => Boolean(loadedReport.value) && state.route.sc
 	&& Boolean(resultPlace(loadedReport.value, loadedItems.value, state.result) ?? reviewPlace(loadedReport.value, loadedItems.value, state.route)));
 const review = computed(() => (loadedReport.value ? state.reviews.get(loadedReport.value) ?? null : null));
 // R10.93: the decisions live in the memory of the page, so the browser asks before the page closes while one is not copied.
-// The decisions of a content that another one replaced are gone (R10.92), so they ask nothing.
-const uncopied = computed(() => [...state.reviews.values()].some((row) => Object.keys(row.decisions).length > 0 && !row.copied));
+// It asks only for decisions that a screen can still show: the report is next to the page, or the index lists it.
+const heldId = (row) => row.ids.find((id) => (id === '' ? state.adjacent : Boolean(state.index?.reports.some((each) => each.id === id && each.available)))) ?? null;
+const waiting = (row) => Object.keys(row.decisions).length > 0 && !row.copied;
+const uncopied = computed(() => [...state.reviews.values()].some((row) => waiting(row) && heldId(row) !== null));
+// R10.24, R10.92: the decisions on an earlier report of the run of Run review, which the person did not copy yet.
+const earlierDecisions = computed(() => (state.route.screen !== 'run' || !loadedReport.value ? [] : [...state.reviews]
+	.filter(([report, row]) => report !== loadedReport.value && row.runs.includes(state.route.runId) && waiting(row)).map(([, row]) => ({ id: row.ids[0], listed: heldId(row) }))));
 const onLeave = (event) => { if (uncopied.value) event.preventDefault(); };
 onMounted(() => window.addEventListener('beforeunload', onLeave));
 onBeforeUnmount(() => window.removeEventListener('beforeunload', onLeave));
@@ -368,10 +373,10 @@ watchEffect(() => {
 		<LayerView v-else-if="view === 'layer'" :key="`${state.route.id}?${state.route.page}`" :index="state.index" :history="state.history" :route="state.route" :source="layerReport" :layers="state.layers" :adjacent="state.adjacent" :error="state.adjacent ? state.reports['']?.error ?? null : null" :running="Boolean(chip)" />
 		<EvidenceView v-else-if="view === 'evidence'" :route="state.route" :entry="state.reports[reportKey] ?? null" :source="reportSource" :adjacent="state.adjacent" :history="evidenceHistory" :index="state.index" :picked="state.result" @open="openResult" @gone="(notice) => dispatch('evidence-gone', notice)" />
 		<LiveView v-else-if="view === 'live'" :history="liveHistory" :adjacent="state.adjacent" :adjacent-report="adjacentReport" :loading="liveLoading" :sidebar="state.sidebar" @navigate="writeHash" @usable="dispatch('live-usable')" @sidebar="dispatch('sidebar')" />
-		<ReviewView v-else-if="view === 'review'" :key="reportKey" :route="state.route" :entry="state.reports[reportKey] ?? null" :source="reportSource" :adjacent="state.adjacent" :review="review" :picked="state.result" :index="state.index" :history="state.history" :cell-history="evidenceHistory" :newest="newestReport === state.route.reportId" :tests-known="!needsHistory || state.history?.status === 'ready'" @open="openResult" @review="(act) => dispatch('review', act)" />
-		<RunReview v-else-if="view === 'run'" :key="state.route.runId" :run-id="state.route.runId" :entry="state.progress[state.route.runId] ?? null" :report-id="shownReportId" :unread="state.runUnread[state.route.runId] ?? null" :report-invalid="state.reports[reportKey]?.status === 'error'" :decided="Object.keys(review?.decisions ?? {}).length > 0" v-slot="{ memory }">
+		<ReviewView v-else-if="view === 'review'" :key="reportKey" :route="state.route" :entry="state.reports[reportKey] ?? null" :source="reportSource" :adjacent="state.adjacent" :review="review" :lost="Boolean(state.reviewsLost[state.adjacent ? '' : state.route.reportId])" :picked="state.result" :index="state.index" :history="state.history" :cell-history="evidenceHistory" :newest="newestReport === state.route.reportId" :tests-known="!needsHistory || state.history?.status === 'ready'" @open="openResult" @review="(act) => dispatch('review', act)" />
+		<RunReview v-else-if="view === 'run'" :key="state.route.runId" :run-id="state.route.runId" :entry="state.progress[state.route.runId] ?? null" :report-id="shownReportId" :unread="state.runUnread[state.route.runId] ?? null" :report-invalid="state.reports[reportKey]?.status === 'error'" :earlier="earlierDecisions">
 			<!-- R10.24, R10.90: the review screen shows once the report of the run is listed. -->
-			<ReviewView v-if="shownReportId" :key="reportKey" embedded :memory="memory" :ended="!['running', 'stalled'].includes(state.progress[state.route.runId]?.progress?.view)" :route="{ ...state.route, reportId: shownReportId }" :entry="state.reports[reportKey] ?? null" :source="reportSource" :review="review" :picked="state.result" :index="state.index" :history="state.history" :cell-history="lastWalk" :newest="newestReport === shownReportId" :tests-known="!needsHistory || state.history?.status === 'ready'" @open="openResult" @review="(act) => dispatch('review', act)" />
+			<ReviewView v-if="shownReportId" :key="reportKey" embedded :lost="Boolean(state.reviewsLost[shownReportId])" :ended="!['running', 'stalled'].includes(state.progress[state.route.runId]?.progress?.view)" :route="{ ...state.route, reportId: shownReportId }" :entry="state.reports[reportKey] ?? null" :source="reportSource" :review="review" :picked="state.result" :index="state.index" :history="state.history" :cell-history="lastWalk" :newest="newestReport === shownReportId" :tests-known="!needsHistory || state.history?.status === 'ready'" @open="openResult" @review="(act) => dispatch('review', act)" />
 		</RunReview>
 	</main>
 	<footer class="tk-footer">Local evidence only</footer>

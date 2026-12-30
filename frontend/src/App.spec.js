@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { flushPromises, mount } from '@vue/test-utils';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
@@ -833,12 +833,10 @@ describe('Review screen (R10.90 to R10.95)', () => {
 		wrapper.unmount();
 	});
 	it('says that the decisions are gone when the content of the report changes, and only then (R10.92)', async () => {
-		const ready = (report) => ({ status: 'ready', report: adaptReport(structuredClone(report)) });
-		const wrapper = mount(ReviewView, { props: { route: { screen: 'report', reportId: 'rep2' }, entry: ready(V4), source: 'http://localhost/report.json' } });
-		await wrapper.setProps({ entry: ready(V4), review: null });
+		const entry = { status: 'ready', report: adaptReport(structuredClone(V4)) };
+		const wrapper = mount(ReviewView, { props: { route: { screen: 'report', reportId: 'rep2' }, entry, source: 'http://localhost/report.json' } });
 		expect(wrapper.find('[data-review-notice]').exists(), 'no decision was lost').toBe(false);
-		await wrapper.setProps({ review: { decisions: { any: 'fix' }, splits: [], copied: false } });
-		await wrapper.setProps({ entry: ready(V4), review: null });
+		await wrapper.setProps({ lost: true });
 		expect(wrapper.find('[data-review-notice]').text()).toBe('The page shows another content of this report now. The decisions on the earlier content are gone.');
 		wrapper.unmount();
 	});
@@ -986,13 +984,18 @@ describe('Runs (R10.25)', () => {
 
 
 describe('running run (R10.24, R10.27)', () => {
-	const now = new Date().toISOString();
+	// Each test takes its own time: a run whose file is older than 30 seconds reads as stalled.
+	let now;
+	let index;
 	const progress = (extra = {}) => ({
 		schemaVersion: 1, runId: 'run9', command: 'after', side: 'local', state: 'running', startedAt: now, updatedAt: now,
 		cells: { total: 8, done: 5, failed: 0 }, current: { targetId: 'home', viewportId: 'mobile', step: 'settle', stepStartedAt: now },
 		estimate: { remainingMs: null, basis: 'none' }, ...extra,
 	});
-	const index = { ...INDEX, runs: [{ id: 'run9', createdAt: now, path: 'runs/run9/run.json', progress: 'runs/run9/progress.json' }] };
+	beforeEach(() => {
+		now = new Date().toISOString();
+		index = { ...INDEX, runs: [{ id: 'run9', createdAt: now, path: 'runs/run9/run.json', progress: 'runs/run9/progress.json' }] };
+	});
 	it('shows the run chip and the running row above the reports', async () => {
 		serve({ 'index.json': index, 'runs/run9/progress.json': progress() });
 		const wrapper = await open('#runs');
@@ -1258,7 +1261,7 @@ describe('running run (R10.24, R10.27)', () => {
 		return { wrapper, names, served, refresh };
 	}
 	const withoutFirst = (report) => ({ ...report, findings: report.findings.filter((finding) => finding.artifact !== 'screenshot'), entries: report.entries.map((entry, i) => (i ? entry : { ...entry, viewports: entry.viewports.map((viewport) => ({ ...viewport, artifacts: { ...viewport.artifacts, screenshot: { ...viewport.artifacts.screenshot, class: 'match' } } })) })) });
-	it('says that another report of the run shows, and that the decisions are gone (R10.92)', async () => {
+	it('says that another report of the run shows, and where the decisions on the earlier one are (R10.92)', async () => {
 		const { wrapper, names, served, refresh } = await replaceReport(withoutFirst, async (page) => {
 			document.body.dispatchEvent(new KeyboardEvent('keydown', { key: '2', bubbles: true }));
 			await flushPromises();
@@ -1267,7 +1270,9 @@ describe('running run (R10.24, R10.27)', () => {
 		expect(wrapper.findAll('[data-change]').map((row) => row.attributes('data-change'))).toEqual([names[1]]);
 		expect(wrapper.find('[data-left]').text()).toBe('1 to decide');
 		expect(wrapper.find('[data-decision-badge]').exists()).toBe(false);
-		expect(wrapper.find('[data-report-changed]').text()).toBe('This run has another report now, and the page shows it. The decisions on the earlier report are gone.');
+		expect(wrapper.find('[data-report-changed]').text()).toBe('This run has another report now, and the page shows it.');
+		expect(wrapper.find('[data-earlier-decisions]').text()).toBe('You decided on an earlier report of this run, and the decisions are not copied: rep9');
+		expect(wrapper.find('[data-earlier-decisions] a').attributes('href')).toBe('#r-rep9');
 		expect(wrapper.find('[data-review-notice]').exists(), 'the page says it once').toBe(false);
 		// The live region is on the page before the text comes, and an earlier notice goes away with its report.
 		const region = wrapper.find('[data-report-changed]').element.parentElement;
@@ -1290,7 +1295,7 @@ describe('running run (R10.24, R10.27)', () => {
 		expect(document.activeElement, 'the focus never falls to the page').not.toBe(document.body);
 		wrapper.unmount();
 	});
-	it('names the open place that another report of the run no longer holds, and asks nothing about its decisions (R10.92, R10.93)', async () => {
+	it('names the open place that another report of the run no longer holds, and still asks about its decisions (R10.92, R10.93)', async () => {
 		const leaves = () => window.dispatchEvent(new Event('beforeunload', { cancelable: true }));
 		const { wrapper, names } = await replaceReport(withoutFirst, async (page) => {
 			await page.findAll('[data-change]')[0].trigger('click');
@@ -1303,7 +1308,7 @@ describe('running run (R10.24, R10.27)', () => {
 		});
 		expect(wrapper.find('[data-change][aria-current=true]').attributes('data-change')).toBe(names[1]);
 		expect(wrapper.find('[data-review-notice]').text()).toBe('The place that was open has no finding to decide now: Home · desktop · Visual.');
-		expect(leaves()).toBe(true);
+		expect(leaves(), 'the earlier report still holds the decision').toBe(false);
 		wrapper.unmount();
 	});
 	it('names the lost place also when the run has no report for a moment', async () => {
@@ -1321,7 +1326,7 @@ describe('running run (R10.24, R10.27)', () => {
 		served['index.json'] = { ...served['index.json'], reports: [] };
 		await refresh();
 		await vi.waitFor(() => expect(wrapper.find('[data-report-wait="waiting"]').exists()).toBe(true));
-		expect(window.dispatchEvent(new Event('beforeunload', { cancelable: true })), 'the decision can come back').toBe(false);
+		expect(window.dispatchEvent(new Event('beforeunload', { cancelable: true })), 'no screen can show the decision').toBe(true);
 		served['reports/rep11/report.json'] = withoutFirst(served['reports/rep10/report.json']);
 		served['index.json'] = { ...served['index.json'], reports: [{ ...reports[0], id: 'rep11', path: 'reports/rep11/report.json', createdAt: new Date(Date.now() + 4000).toISOString() }] };
 		await refresh();
@@ -1329,17 +1334,21 @@ describe('running run (R10.24, R10.27)', () => {
 		document.dispatchEvent(new Event('visibilitychange'));
 		await vi.waitFor(() => expect(wrapper.find('[data-review-notice]').text()).toBe('The place that was open has no finding to decide now: Home · desktop · Visual.'));
 		expect(wrapper.find('[data-decision-badge]').exists()).toBe(false);
+		expect(wrapper.find('[data-earlier-decisions]').text()).toBe('The decisions on the earlier report rep9 are gone: the store no longer lists it.');
 		expect(window.dispatchEvent(new Event('beforeunload', { cancelable: true }))).toBe(true);
 		wrapper.unmount();
 	});
 	it('keeps the decisions of Run review when the person leaves it and comes back (R10.92, R10.93)', async () => {
 		const go = async (hash) => { window.history.replaceState(null, '', hash); window.dispatchEvent(new HashChangeEvent('hashchange')); await flushPromises(); };
 		const leaves = () => window.dispatchEvent(new Event('beforeunload', { cancelable: true }));
-		const { wrapper } = await replaceReport((report) => report, async (page) => {
+		const { wrapper, served, refresh } = await replaceReport((report) => report, async (page) => {
 			document.body.dispatchEvent(new KeyboardEvent('keydown', { key: '2', bubbles: true }));
 			await flushPromises();
 			expect(page.findAll('[data-decision-badge]')).toHaveLength(1);
 		});
+		// Without a running run in the list, the page forgets the run when the person leaves it.
+		served['index.json'] = { ...served['index.json'], runs: [] };
+		await refresh();
 		await go('#runs');
 		expect(wrapper.find('[data-screen=run]').exists()).toBe(false);
 		expect(leaves()).toBe(false);
@@ -1347,6 +1356,40 @@ describe('running run (R10.24, R10.27)', () => {
 		await vi.waitFor(() => expect(wrapper.findAll('[data-change]')).toHaveLength(2));
 		expect(wrapper.findAll('[data-decision-badge]')).toHaveLength(1);
 		expect(wrapper.find('[data-left]').text()).toBe('1 of 2 left to decide');
+		wrapper.unmount();
+	});
+	it.each([['a newer report', 'rep10'], ['another content of its report', 'rep9']])('names the decisions when the person comes back to a run that has %s', async (_, id) => {
+		const go = async (hash) => { window.history.replaceState(null, '', hash); window.dispatchEvent(new HashChangeEvent('hashchange')); await flushPromises(); };
+		const { wrapper, served, refresh } = await replaceReport((report) => report, async () => {});
+		const only = (row) => { served['index.json'] = { ...served['index.json'], runs: [], reports: [row] }; };
+		// The list has no running run, so the page forgets the run when the person leaves it.
+		const [newer, older] = served['index.json'].reports;
+		await go('#runs');
+		only(older);
+		await refresh();
+		await go('#run/run9');
+		await vi.waitFor(() => expect(wrapper.find('[data-report-wait="found"]').text()).toContain('rep9'));
+		document.body.dispatchEvent(new KeyboardEvent('keydown', { key: '2', bubbles: true }));
+		await flushPromises();
+		expect(wrapper.findAll('[data-decision-badge]')).toHaveLength(1);
+		await go('#runs');
+		served[`reports/${id}/report.json`] = withoutFirst(served['reports/rep9/report.json']);
+		if (id === 'rep10') served['index.json'] = { ...served['index.json'], reports: [newer, older] };
+		await refresh();
+		await go('#run/run9');
+		await vi.waitFor(() => expect(wrapper.find('[data-report-wait="found"]').text()).toContain(id));
+		await flushPromises();
+		expect(wrapper.find('[data-decision-badge]').exists()).toBe(false);
+		const leaves = window.dispatchEvent(new Event('beforeunload', { cancelable: true }));
+		if (id === 'rep9') {
+			expect(wrapper.find('[data-review-notice]').text()).toMatch(/^The page shows another content of this report now\. The decisions on the earlier content are gone\./);
+			expect(leaves).toBe(true);
+		} else {
+			expect(wrapper.find('[data-earlier-decisions] a').attributes('href')).toBe('#r-rep9');
+			expect(leaves).toBe(false);
+			await go('#r-rep9');
+			await vi.waitFor(() => expect(wrapper.findAll('[data-decision-badge]')).toHaveLength(1));
+		}
 		wrapper.unmount();
 	});
 	it('says that a newer report of the run cannot be read while an older one shows (R10.24)', async () => {
