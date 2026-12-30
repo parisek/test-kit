@@ -70,7 +70,7 @@ What stays our own:
 | A touch area of 44px at 390px | R10.28. The stock button is 36px high. |
 | The value of `--ring` (zinc 900 in light, zinc 300 in dark) | Keyboard focus must be visible. A stock control draws the ring at half opacity. The stock value then has 1.55:1 on white and 1.84:1 on zinc 950, and the limit is 3:1 (parisek/styleguide#361). |
 | The light value of `--muted-foreground` (lightness 0.54, not 0.552) | The stock value has 4.39:1 on `--muted`, and the limit for text is 4.5:1 (owner decision of 2026-12-30, parisek/styleguide#361). |
-| The line of the selected state (Colors, "Selected state") | The fill of the stock secondary button has 1.1:1 on white, and a state needs 3:1 (owner decision of 2026-12-30). |
+| The line of the selected state (Colors, "Selected state") | The fill of the stock secondary button has 1.1:1 on white, and a state needs 3:1 (owner decision of 2026-12-30, #705). The open page in the navigation has the same fill, so it has the same line. |
 | The system font | The viewer CSP loads no font. |
 | The native select element and native scrolling | The stock Select, Combobox, ScrollArea, Resizable and Chart break the viewer CSP (R10.98). |
 
@@ -102,7 +102,7 @@ Neutrals come from the contract. The four verdict colors are the only addition. 
 
 Counts: a count above zero uses its verdict color. A count of zero uses the muted text color. A verdict color appears on a dot, a count or a word. It never fills a row, a card or a selected state.
 
-**Selected state.** The selected button of a group (a change, a part, a place, a filter, a viewport, a mode) and the open page in the navigation have the fill of the stock secondary button and a line of 2px in the text color at its bottom edge. The fill alone has a contrast of 1.1:1 on the light page, so it cannot carry the state (owner decision of 2026-12-30).
+**Selected state.** The selected button of a group (a change, a part, a place, a filter, a viewport, a mode) and the open page in the navigation have the fill of the stock secondary button and a line of 2px in the text color at its bottom edge. The fill alone has a contrast of 1.1:1 on the light page, so it cannot carry the state (R10.96, exceptions of "Stock look (2.1)").
 
 ## Typography
 
