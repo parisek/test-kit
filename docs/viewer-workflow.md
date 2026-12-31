@@ -115,7 +115,7 @@ A decision belongs to one content of one report. When a run gets a newer report,
 | Fix it (2) | The finding, its link, and that it gets a fix and a new run. For a layout difference also `record-decision` with `implement`, where R9.14 allows it (a design value, no decision yet, a complete artifact): it labels the difference and never explains it (gate 8, 2026-12-15). | Every finding. |
 | Not sure yet (3) | The finding and its link. For "Noise or unstable" also `test-kit run --config FILE --side ID --target ID --viewport ID` with the compared side of the report, or the other side when that one is a design. | Every finding. The capture command needs an item with a viewport and at least one side that is not a design (R10.40). |
 
-Each decision also names the command that returns the evidence: `query` where it answers for the type and the viewport, else `bundle` for the finding, such as a screenshot (R10.93).
+Each decision also names the command that returns the evidence: `query` where it answers for the type and the viewport, else `bundle` for the finding, such as a screenshot (R10.93 for `query`, R11.10 for `bundle`).
 
 `--config`, `--cause`, `--reason`, `--owner` and `--output` stay placeholders. The cause, the reason and the owner come from the person (R10.93). The config is the config file of the project. The output is a folder for the evidence files. A value from the report reaches the text only when it passes the rules of R10.41, else the text counts it as left out.
 
@@ -154,7 +154,7 @@ The Live page shows no class and no verdict. It is a look, not evidence (V3). Th
 
 ## Decided points
 
-These decisions of 1.x stay valid in 2.0 unless this file says otherwise. Where a line names a 1.x view (the Overview matrix, the Evidence view, Run details), the same text shows in its place now: a cell of Tests, the Evidence screen, the review screen and its "About this run" (R10.21, R10.90). Finished run, Exceptions, the decision cards and Collected ended with 2.1. Where a line names one of them, read "the review screen". Where a line names a decision action, read the decision that covers it in the table of "Review screen". A cell of Tests stays short: it shows its class and its state, and no warning line and no size line (owner decision of 2026-12-29, #673). The 1.x view set (Overview, Evidence, Findings, Run info) and the breadcrumb are replaced by the screens and paths above (gate 5).
+These decisions of 1.x stay valid in 2.0 unless this file says otherwise. Where a line names a 1.x view (the Overview matrix, the Evidence view, Run details), the same text shows in its place now: a cell of Tests, the Evidence screen, the review screen and its "About this run" (R10.21, R10.90). Finished run, Exceptions, the decision cards and Collected ended with 2.1. Where a line names one of them, read "the review screen". Where a line names a decision action, read the decision that covers it: "This is OK" for Known difference, Record decision `report-only` and Allowlist entry, "Fix it" for Fix and Record decision `implement`, "Not sure yet" for Pass on and Noise or unstable. A cell of Tests stays short: it shows its class and its state, and no warning line and no size line (owner decision of 2026-12-29, #673). The 1.x view set (Overview, Evidence, Findings, Run info) and the breadcrumb are replaced by the screens and paths above (gate 5).
 
 The owner decided these on 2026-10-22:
 

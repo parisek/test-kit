@@ -54,7 +54,7 @@ Kept from 1.x: the token contract, the verdict colors, the touch size (#194), th
 
 ## Stock look (2.1)
 
-Status: approved by the owner on 2026-12-29 (#698, option 1). The review screen, the header, the buttons, the notices and the key help use the stock components (#703, #705). The stock look decides size, type, radius, shadow and neutral colors on every screen. The rules on meaning always hold: verdicts, words, states, gaps and links.
+Status: approved by the owner on 2026-12-29 (#698, option 1). The review screen, the buttons (also those of the header), the notices and the key help use the stock components (#703, #705). The stock look decides size, type, radius, shadow and neutral colors on every screen. The rules on meaning always hold: verdicts, words, states, gaps and links.
 
 **shadcn-vue decides the look.** The viewer uses the style `new-york-v4` with zinc colors. Size, spacing, type, radius and shadow are those of the stock component (R10.96).
 
@@ -88,7 +88,7 @@ The system keeps the shared UI token contract of the styleguide (`frontend/ui-co
 - Exceptions first. A list shows what needs a decision. Matching results are a count with a link, never a long list.
 - Time is a first-class element: every record shows a local time. The ISO time stays in a `title`. A duration shows against the median of the earlier runs.
 - A verdict is always a word plus a dot. Color never carries the verdict alone.
-- Borders separate. Only a stock component, or a native control that copies its look, has a shadow.
+- Borders separate. Only a stock component, and the native select of the review screen, has a shadow.
 
 ## Colors
 
@@ -111,10 +111,10 @@ One system sans for text. One system mono for records: identifiers, times, paths
 The sizes are steps of the stock scale (R10.96). A stock component keeps its own size. Text outside a component uses these:
 
 - **Title** 1.5rem, 600. One per page. On the review screen the number of changes left has this size, because it is what the person looks for first. The title of the report there is 1.125rem.
-- **Heading** 1.125rem, 600. On the review screen the title of the open change is 1.25rem, and a heading inside its closed part ("Checks", "Runs of this result", "Where it fails") or inside "About this run" is 1rem. "What changed" of a screenshot is 1.125rem. The headings of the accessibility evidence and "Parts" of the design evidence have the body size. The line "No change to decide" is 1rem too.
+- **Heading** 1.125rem, 600. On the review screen the title of the open change is 1.25rem, and a heading inside its closed part ("Checks", "Runs of this result", "Where it fails") or inside "About this run" is 1rem. "What changed" of a screenshot is 1.125rem. The headings of the accessibility evidence and "Parts" of the design evidence have the body size there, and the heading size on Evidence. The line "No change to decide" is 1rem too.
 - **Body** 0.875rem, 400. Line length stays under 75 characters.
 - **Label** 0.875rem, 500. Table headers, small captions, the header path.
-- **Caption** 0.75rem, 400, in the muted text color. Only on the review screen: the place and the parts of a change in the list, the scope line, the copy status, the place count and what a decision covers.
+- **Caption** 0.75rem, 400, in the muted text color. Only on the review screen: the place and the parts of a change in the list, the scope line, the design differences without a finding, the copy status, the place count and what a decision covers.
 - **Record** 0.75rem mono. Text smaller than 0.75rem is not used.
 
 ## Layout
@@ -131,11 +131,11 @@ Items in a row wrap by the width of their content. Every flex or grid child that
 
 ## Elevation & Depth
 
-Depth comes from a 1px border. A stock component keeps the shadow that it has, and a native control that copies its look has the same one. The viewer adds no other.
+Depth comes from a 1px border. A stock component keeps the shadow that it has. The native select of the review screen stands beside stock buttons and has the same one. No other native control has a shadow.
 
 ## Shapes
 
-The radius is `--radius` of the theme (0.625rem) and the stock steps of it. A verdict dot is a circle. No side-stripe borders on cards or rows.
+The radius is `--radius` of the theme (0.625rem) and the stock steps of it. A verdict dot is a circle. A mark of the run strip is 10px wide and has 2px. No side-stripe borders on cards or rows.
 
 ## Components
 
