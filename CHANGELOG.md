@@ -10,11 +10,11 @@ The viewer gets one review screen: a person decides each change once, on one pag
 
 **Migration from 2.0:** a project changes nothing in its configuration. Reports of 2.0 and their links still open. Two cases need an action, both under "Fixed": a baseline that was made while the configuration held `known_diffs` records, and a project that imports a file of a retired package.
 
-**A decision covers one pair of runs.** A record of `record-known` belongs to the exact runs that it compared (R7.3). The next `after` shows the same difference again.
+**An accepted difference can come back.** A record of `record-known` belongs to the exact pair of runs that it compared (R5.2), so the next `after` shows the same difference again. A record of `record-allowed` or of `record-decision` with `report-only` stays in force for later runs while its finding or its design value stays the same (R9.12, R9.14).
 
-**Trial:** the state of `main` before #722 ran in a downstream project on a local site with 3 targets and 2 viewports (#706). It found #722, which this version fixes. A small local site then proved the fix with the real commands. Not tried: `perf`, a remote side, `--live-remote` and `history --publish`.
+**Trial:** `main` at `c671243`, the commit before the fix of #722, ran in a downstream project on a local site with 3 targets and 2 viewports (#706). The trial found #722. A small local site then proved the fix with the real commands. The commands of "Copy for the agent" hold a report path that starts at the store folder: run them from there, or correct the path. Not tried: `perf`, a remote side, `--live-remote` and `history --publish`.
 
-**Security:** two low findings of 2.0.0 stay open (#680, #681).
+**Security:** the release review (`docs/process.md` section 6, with a full audit) found no critical, high or medium finding. Low findings are open, all for a run, a report or a store that somebody else made, or for a hostile page: #680, #681, #725, #726 and #727. `query --changes` adds one more slow command to #680. The older issue #511 (only the first hop of a redirect chain is checked) stays open too.
 
 ### Added
 
