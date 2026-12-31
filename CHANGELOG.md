@@ -4,10 +4,21 @@ Versions follow semver. Each release uses an immutable git tag.
 
 ## [Unreleased]
 
+## [2.1.0] - 2026-12-31
+
+The viewer gets one review screen: a person decides each change once, on one page, and copies one text for the agent. All screens use the stock look of shadcn-vue. No new check or artifact runs by default (R5.1), and the report keeps schema version 4.
+
+**Migration from 2.0:** a project changes nothing in its configuration. Reports of 2.0 and their links still open. Two cases need an action, both under "Fixed": a baseline that was made while the configuration held `known_diffs` records, and a project that imports a file of a retired package.
+
+**A decision covers one pair of runs.** A record of `record-known` belongs to the exact runs that it compared (R7.3). The next `after` shows the same difference again.
+
+**Trial:** the state of `main` before #722 ran in a downstream project on a local site with 3 targets and 2 viewports (#706). It found #722, which this version fixes. A small local site then proved the fix with the real commands. Not tried: `perf`, a remote side, `--live-remote` and `history --publish`.
+
+**Security:** two low findings of 2.0.0 stay open (#680, #681).
+
 ### Added
 
 - `query REPORT --changes [--max-targets N]` returns the findings to decide, grouped into changes: the appearance of a target, a layout part of a target, or the same check with the same message (R10.91, R11.34, #702). It is additive. `summary` and the other queries do not change.
-
 - **One review screen in the viewer.** It shows the changes to decide at the left, the changed area before and after at the right, and three decisions: "This is OK", "Fix it" and "Not sure yet". A part, a target or a viewport of a change can be decided alone. "Copy for the agent" copies one text with all decisions, their links and the commands that record them (R10.90 to R10.95, #703). "Link to this change" gives the link of the first finding when the change opens at another place. A link to a type without a finding to decide opens Evidence (R10.94).
 
 ### Changed
