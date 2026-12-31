@@ -8,10 +8,18 @@ Versions follow semver. Each release uses an immutable git tag.
 
 - `query REPORT --changes [--max-targets N]` returns the findings to decide, grouped into changes: the appearance of a target, a layout part of a target, or the same check with the same message (R10.91, R11.34, #702). It is additive. `summary` and the other queries do not change.
 
+- **One review screen in the viewer.** It shows the changes to decide at the left, the changed area before and after at the right, and three decisions: "This is OK", "Fix it" and "Not sure yet". A part, a target or a viewport of a change can be decided alone. "Copy for the agent" copies one text with all decisions, their links and the commands that record them (R10.90 to R10.95, #703).
+
+### Changed
+
+- The review screen uses the stock components and colors of shadcn-vue (R10.96 to R10.98, #700, #701).
+- The review screen replaces the screens Finished run and Exceptions, the decision cards and the Collected tray (#704). Migration: none. A link to a report, to `#r-<report id>/exceptions` or to a finding still opens it.
+- The key `4` has no action. "Noise or unstable" is part of "Not sure yet".
+
 ### Documentation
 
-- The specification and the design files describe milestone 2.1: one review screen, findings grouped into changes, one text for the agent, and the stock shadcn-vue look (R10.90 to R10.98, R11.34, #698). Only the grouping and its query are built (#702).
-- `scripts/update-stock-components.mjs` copies stock components of shadcn-vue and records their source. `frontend/` holds the first ones, and the viewer has their theme. No screen uses them yet (R10.96 to R10.98, #700, #701).
+- The specification and the design files describe the review screen and the stock look (R10.90 to R10.98, R11.34, #698).
+- `scripts/update-stock-components.mjs` copies stock components of shadcn-vue and records their source (R10.96, #701).
 
 ### Fixed
 

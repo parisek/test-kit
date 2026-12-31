@@ -4,8 +4,8 @@
 //   #run/<run id>             Run review of a running run
 //   #r-<report id>[/<view>[/<target id>/<viewport id>/<artifact>/<finding id>]][?mode=<mode>]
 //                             the 1.x finding link of R10.14: overview, findings and info open the
-//                             Finished run, evidence opens the Evidence screen
-//   #r-<report id>/exceptions the Exceptions of a report (R10.44), `#exceptions` next to an adjacent report.json
+//                             review screen, evidence opens the review screen or the Evidence screen (R10.94)
+//   #r-<report id>/exceptions the review screen too (R10.94), `#exceptions` next to an adjacent report.json
 //   #tests[?filter=<filter>&viewport=<viewport id>&q=<search>]   the Tests atlas (R10.63)
 //   #component/<id>[?tab=<tab>&sort=<sort>], #page/<id>[?tab=<tab>]   also next to an adjacent report.json (R10.60),
 //                             with the tab (R10.64, R10.65) and the sort of the tests of a component

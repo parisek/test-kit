@@ -2,7 +2,7 @@
 // Where a check of the shown result fails and what is different there (R10.33; DESIGN.md "Where it happens grid", "What
 // is different table"). The parent keys it by result. Report and sidecar data is untrusted: only text nodes, and links
 // built by buildRoute.
-import { computed, nextTick, ref } from 'vue';
+import { computed, nextTick, ref, watch } from 'vue';
 import CountParts from './CountParts.vue';
 import DifferentFacts from './DifferentFacts.vue';
 import PartList from './layers/PartList.vue';
@@ -11,14 +11,17 @@ import { countParts } from '../state/exceptions-model.js';
 import { useSteps } from './use-steps.js';
 
 const PART = 50;
-const props = defineProps({ report: { type: Object, required: true }, item: { type: Object, required: true }, toDecide: { type: Array, required: true }, source: { type: String, default: null }, reportId: { type: String, default: null }, adjacent: { type: Boolean, default: false } });
+const props = defineProps({ report: { type: Object, required: true }, item: { type: Object, required: true }, toDecide: { type: Array, required: true }, source: { type: String, default: null }, reportId: { type: String, default: null }, adjacent: { type: Boolean, default: false },
+	// The check of the open change: the section starts with it.
+	check: { type: String, default: null } });
 // A click on a cell: the Evidence screen then puts its result in focus, also when the link cannot name it.
 defineEmits(['follow']);
 const checks = computed(() => openChecks(props.report, props.item));
-const picked = ref(null);
+const picked = ref(props.check);
 const current = computed(() => checks.value.find((row) => row.check === picked.value) ?? checks.value[0]);
 const limit = ref(PART);
 const pick = (check) => { picked.value = check; limit.value = PART; };
+watch(() => props.check, pick);
 const box = ref(null);
 // The last part takes the button away: the focus then moves to the table, not to the page.
 async function more(event) {
@@ -47,6 +50,7 @@ const count = (n) => `${n} ${n === 1 ? 'finding' : 'findings'}`;
 		</template>
 		<p data-where-sentence><strong>{{ current.name }}</strong><template v-if="current.name !== current.check">{{ ' ' }}<span class="tk-record tk-muted">{{ current.check }}</span></template>. {{ view.sentence }}.</p>
 		<p class="tk-muted" data-where-counts><CountParts :parts="countParts(view)" /></p>
+		<p v-if="view.change" class="tk-muted" data-where-change>Against the previous run: {{ view.change }}. New and changed describe the result of the cell. The report does not say which check did it.</p>
 		<template v-if="view.rows.length">
 			<div ref="box" class="tk-table-box" tabindex="0" role="region" aria-label="Cells of the check, by viewport">
 				<table class="tk-atlas" data-where-grid>
@@ -66,6 +70,17 @@ const count = (n) => `${n} ${n === 1 ? 'finding' : 'findings'}`;
 			<button v-if="view.rows.length > limit" type="button" class="tk-filter tk-button" data-where-more @click="more">Show {{ Math.min(PART, view.rows.length - limit) }} more</button>
 		</template>
 		<p v-else class="tk-muted" data-where-none>The report has no measured cell of this check.</p>
+		<template v-if="view.loose.length">
+			<h3>Outside the measured cells</h3>
+			<PartList :key="view.check" :items="view.loose" data-where-outside>
+				<template #default="{ item: at }">
+					<span>{{ at.title }} · <span class="tk-record">{{ at.place }}</span></span>
+					<span class="tk-muted">{{ at.state }}</span>
+					<span v-if="at.message">{{ at.message }}</span>
+					<a v-if="at.href" :href="at.href" class="tk-text-link">Open evidence</a>
+				</template>
+			</PartList>
+		</template>
 		<h3>What is different where it fails</h3>
 		<DifferentFacts :facts="facts" :steps="steps"><p class="tk-muted" data-nothing-to-compare>Not in this report: the check needs a cell that fails and a cell that matches.</p></DifferentFacts>
 	</section>

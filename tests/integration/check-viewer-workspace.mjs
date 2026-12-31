@@ -19,6 +19,11 @@ try {
   page.on('pageerror', error => errors.push(error.message));
   const open = async (tab, place, kind) => {
     await tab.goto(`${server.origin}/#evidence/${place}/${kind}`);
+    // A place to decide opens on the review screen, at the changed area. The whole images are one step away (R10.90, R10.94).
+    if (kind === 'screenshot') {
+      await tab.locator('[data-evidence=screenshot], [data-changed-area]').first().waitFor();
+      if (await tab.locator('[data-changed-area]').count()) await tab.locator('[data-whole]').click();
+    }
     const part = tab.locator(kind === 'screenshot' ? '[data-evidence=screenshot]' : `[data-detail=${kind}]`);
     await part.waitFor();
     await part.locator('[data-detail-loading]').waitFor({ state: 'detached' });
@@ -33,7 +38,7 @@ try {
   const button = at('Primary button').find(place => place.endsWith('/mobile'));
 
   await page.goto(server.origin);
-  await page.locator('[data-screen=report]').waitFor();
+  await page.locator('[data-screen=review]').waitFor();
   assert.match(await (await open(page, home, 'behavior')).textContent(), /Disclosure does not open/);
   assert.match(await (await open(page, home, 'content')).textContent(), /The checks read the stored page/);
   // No simulated evidence type: the demo has no Lighthouse artifact, so Speed has no tab.
@@ -63,7 +68,7 @@ try {
     for (const [place, kind] of [[home, 'behavior'], [home, 'content'], [home, 'html'], [home, 'status'], [button, 'screenshot']]) {
       await open(preview, place, kind);
       assert.equal(await fits(preview), true, `${kind} overflows at ${width}`);
-      for (const summary of await preview.locator('[data-screen=evidence] summary').all()) if (await summary.isVisible()) await summary.click();
+      for (const summary of await preview.locator('[data-screen=evidence] summary, [data-screen=review] summary, [data-more] > button').all()) if (await summary.isVisible()) await summary.click();
       assert.equal(await fits(preview), true, `${kind} with open details overflows at ${width}`);
     }
     await context.close();

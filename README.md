@@ -83,7 +83,7 @@ Two deployed or local sites, one page with two paths, lazy images, masks and fix
 
 ## The viewer
 
-The viewer shows the results that need a decision first. Open one to see the evidence of both sides, then copy a command that records your decision. The viewer itself changes nothing.
+The viewer shows the results that need a decision first. It groups them into changes, and shows the changed area before and after. Decide each change: "This is OK", "Fix it" or "Not sure yet". Then copy one text with all decisions for your AI agent. The viewer itself changes nothing.
 
 ![The Evidence screen of one page with the slider between the state before and after the change.](docs/images/viewer-evidence.png)
 

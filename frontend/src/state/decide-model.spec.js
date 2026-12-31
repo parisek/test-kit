@@ -4,11 +4,13 @@ import { describe, expect, it } from 'vitest';
 import { adaptReport } from '../../../src/report/model.js';
 import { summarize } from '../../../src/report/classify.js';
 import { buildRoute } from './route.js';
-import { changeWord, deltaLine, evidenceRoute, fixedSince, placeText, runItems, runSentence, comparesRuns, runSentenceParts } from './decide-model.js';
+import { changeWord, deltaLine, evidenceRoute, fixedSince, placeText, runItems, comparesRuns, runSentenceParts } from './decide-model.js';
 
 const raw = JSON.parse(readFileSync(resolve(process.cwd(), '../tests/fixtures/reports/v4.json'), 'utf8'));
 const report = adaptReport(raw);
 const time = (iso) => `T(${iso})`;
+
+const runSentence = (items) => runSentenceParts(items).map((part) => part.text).join(' · ');
 
 describe('Finished run model (R10.43)', () => {
 	it('sorts the scopes of a report by class, in report order', () => {

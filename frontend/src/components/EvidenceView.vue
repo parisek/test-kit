@@ -1,27 +1,23 @@
 <script setup>
 // The Evidence screen (R10.30): one item of one report with its viewport row, the evidence type tabs and the evidence
 // of the selected type. Report data is untrusted: only text nodes, and links built by buildRoute from the route.
-import { computed, inject, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
-import { artifactIndex } from '../../../src/report/classify.js';
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import { artifactIndex, findingIsExplained } from '../../../src/report/classify.js';
 import { liveLinkOf } from '../state/live-link.js';
 import { EVIDENCE_NOTICES, EVIDENCE_TYPES, STATE_WORDS, availabilityText, cellFacts, compositionLines, allowlistRows, evidenceTabsWithClass, checkList, checksElsewhere, resolveItem, sideNames, viewportRow } from '../state/evidence-model.js';
 import { absoluteLines, catalogRows } from '../state/check-model.js';
-import { cellResults, cellStrip, decideQueue, tabWord } from '../state/cell-model.js';
-import { evidenceHref, exactHref, hasAddress, placeText, resultHref, runItems } from '../state/decide-model.js';
-import { itemKey } from '../state/exceptions-model.js';
-import { singleKey } from '../state/keys.js';
+import { cellResults, cellStrip, tabWord } from '../state/cell-model.js';
+import { checkHref, resultHref, runItems } from '../state/decide-model.js';
+import { decideResult } from '../state/review-model.js';
 import { MODE_LIST } from '../state/compare-model.js';
 import { buildRoute } from '../state/route.js';
 import { clockTime } from '../state/time.js';
 import { titleOf } from '../state/title.js';
 import AllowlistRows from './AllowlistRows.vue';
 import CheckCatalog from './CheckCatalog.vue';
-import CollectedTray from './CollectedTray.vue';
-import DecidePanel from './DecidePanel.vue';
 import ItemNotes from './ItemNotes.vue';
 import KeyHelp from './KeyHelp.vue';
 import RunStrip from './RunStrip.vue';
-import WhereItFails from './WhereItFails.vue';
 import AccessibilityEvidence from './evidence/AccessibilityEvidence.vue';
 import DesignEvidence from './evidence/DesignEvidence.vue';
 import EvidenceDetail from './evidence/EvidenceDetail.vue';
@@ -93,23 +89,14 @@ function follow({ key, href }, event) {
 	open(key, href);
 	focusLine(false);
 }
-// R10.29: the previous and the next item to decide of the run, on the page and with the keys k and j. Not every link can name
-// its result (R10.14), so the page names the item it goes to.
-const queue = computed(() => decideQueue(items.value, result.value, (row) => hasAddress(row, props.route.reportId, { adjacent: props.adjacent })));
-const queueLine = ref(null);
-// The parts of the line. An item that no link names exactly is a button, because its address opens another result in a new tab.
-const steps = computed(() => [['previous', 'Previous'], ['next', queue.value.index < 0 ? 'First' : 'Next']].filter(([id]) => queue.value[id])
-	.map(([id, text]) => ({ id, text, to: queue.value[id], href: exactHref(queue.value[id], props.route.reportId, { report: report.value, adjacent: props.adjacent }) })));
-const queueHref = (to) => evidenceHref(to, props.route.reportId, { report: report.value, adjacent: props.adjacent });
-// The focus moves with the item, so a key never acts on the item that was in focus before.
+// The focus stays in the page when the part that held it goes away.
 const heading = ref(null);
 let waiting = false;
 const focusLine = (always) => nextTick(() => {
 	waiting = false;
 	if (!always && document.activeElement && document.activeElement !== document.body) return;
-	// The page of another report has no line and no title until the report is read. A failed read has its own
-	// title, and a run without an item to decide has no line.
-	const place = queueLine.value ?? heading.value;
+	// The page of another report has no title until the report is read. A failed read has its own title.
+	const place = heading.value;
 	waiting = !place;
 	place?.focus();
 });
@@ -119,14 +106,6 @@ watch(() => props.entry?.status, (status) => {
 	if (screen.value?.contains(document.activeElement)) waiting = true;
 	if (waiting && ['ready', 'error'].includes(status)) focusLine(false);
 });
-// Without an event a key acted. A click that opens another tab or window leaves this page alone.
-function goTo(to, event = null) {
-	const href = queueHref(to);
-	if (!href || (event && newWindow(event))) return;
-	event?.preventDefault();
-	open(itemKey(to), href);
-	focusLine(!event);
-}
 // Every other link of the page to itself, such as the tab in view, the viewport or the header path, opens the result that it
 // opens in a new window. The browser would keep the history entry with its result.
 function onClick(event) {
@@ -146,22 +125,19 @@ const inView = computed(() => (item.value.artifact ? results.value.rows[0] : { t
 const strip = computed(() => (result.value && !props.adjacent && props.history?.status === 'ready' ? cellStrip(props.history.history, props.route.reportId, report.value, result.value) : null));
 const times = computed(() => new Map((props.index?.reports ?? []).map((row) => [row.id, row.createdAt])));
 const timeOf = (id) => (times.value.get(id) ? clockTime(times.value.get(id)) : null);
-const shortcuts = inject('shortcuts', ref(true));
-const collected = inject('collected', ref([]));
-const panel = ref(null);
-// Keys 1 to 4 act only while the focus is in the decision group of the result (R10.29, R10.40).
-function onKey(event) {
-	if (!shortcuts.value || event.defaultPrevented || event.target?.closest?.('[role=dialog]')) return;
-	const key = singleKey(event);
-	if (key === 'j' || key === 'k') {
-		const to = key === 'j' ? queue.value.next : queue.value.previous;
-		if (!to) return;
-		event.preventDefault();
-		goTo(to);
-	} else if (['1', '2', '3', '4'].includes(key) && panel.value?.holds(document.activeElement) && panel.value.key(key)) event.preventDefault();
-}
-onMounted(() => document.addEventListener('keydown', onKey));
-onBeforeUnmount(() => document.removeEventListener('keydown', onKey));
+// R10.94: a result to decide opens the review screen, also when no link can name it (R10.14).
+const keyOf = (row) => decideResult(report.value, row) ?? row.key;
+// A link that names an explained finding opens this page, also when its result holds another finding to decide.
+const toDecide = computed(() => {
+	const finding = result.value?.decide ? result.value.findings.find((row) => !findingIsExplained(report.value, row)) : null;
+	return finding ? { key: keyOf(result.value), href: checkHref({ ...result.value, findings: [finding] }, props.route.reportId, { report: report.value, adjacent: props.adjacent }) } : null;
+});
+const noDecision = computed(() => {
+	if (!result.value) return 'This cell has no result to decide.';
+	if (toDecide.value) return `${result.value.label}: ${result.value.word}. The finding of this link is explained. Another finding of the same result needs a decision.`;
+	if (result.value.decide) return `${result.value.label}: ${result.value.word}. The report has no finding of it, so it is in no change to decide.`;
+	return `${result.value.label}: ${result.value.word}. Only an unexplained result needs a decision.`;
+});
 const label = (id) => EVIDENCE_TYPES.find((type) => type.id === id)?.label ?? id;
 </script>
 
@@ -178,11 +154,6 @@ const label = (id) => EVIDENCE_TYPES.find((type) => type.id === id)?.label ?? id
 		<div v-else-if="item && !item.missing" class="tk-columns">
 			<div class="tk-main-column">
 				<p v-for="notice in item.notices" :key="notice" class="tk-notice" role="status" data-notice>{{ EVIDENCE_NOTICES[notice] }}</p>
-				<nav v-if="queue.total" ref="queueLine" class="tk-position tk-queue" tabindex="-1" aria-label="Items to decide" data-queue>
-					<p class="tk-muted" role="status" data-position>{{ queue.index < 0 ? `${queue.total} to decide in this run` : `${queue.index + 1} of ${queue.total} to decide` }}<span v-if="queue.index >= 0" class="sr-only">: {{ title }}, {{ placeText(result) }}</span><template v-if="shortcuts"> · keys j and k</template></p>
-					<component :is="step.href ? 'a' : 'button'" v-for="step in steps" :key="step.id" :href="step.href ?? undefined" :type="step.href ? undefined : 'button'" :title="`${step.to.title} · ${placeText(step.to)}`" :data-queue-step="step.id" @click="goTo(step.to, step.href ? $event : null)">{{ step.text }}</component>
-				</nav>
-				<p v-if="queue.passed.length" class="tk-muted" data-queue-passed>Previous and Next pass {{ queue.passed.length === 1 ? 'an item' : `${queue.passed.length} items` }} that no link can open, because an ID holds a character that a link cannot carry: <template v-for="(row, i) in queue.passed.slice(0, 5)" :key="i">{{ i ? ', ' : '' }}{{ row.title }} · <span class="tk-record">{{ placeText(row) }}</span></template><template v-if="queue.passed.length > 5"> and {{ queue.passed.length - 5 }} more</template>. The page of the run, in the path at the top, shows {{ queue.passed.length === 1 ? 'it' : 'them' }}.</p>
 				<h1 ref="heading" tabindex="-1">{{ title }}</h1>
 				<p v-if="item.target.path" class="tk-record tk-muted">{{ item.target.path }}</p>
 				<p v-if="itemHref"><a :href="itemHref" class="tk-layer-link" data-item-link>Open the {{ item.target.kind }}</a></p>
@@ -224,11 +195,11 @@ const label = (id) => EVIDENCE_TYPES.find((type) => type.id === id)?.label ?? id
 				</section>
 				<p v-if="tabs.length" class="tk-muted" data-checks-note>Only the checks set up in the config run. Nothing runs by default.</p>
 				<div v-if="results.rows.length > (item.artifact ? 1 : 0)" class="tk-filters" role="group" aria-label="Result in focus" data-results>
-					<component :is="hrefOf(row, route.mode) ? 'a' : 'button'" v-for="row in results.rows" :key="row.key" :href="hrefOf(row, route.mode) ?? undefined" :type="hrefOf(row, route.mode) ? undefined : 'button'" class="tk-filter tk-button" :aria-current="hrefOf(row, route.mode) && row === result ? 'true' : undefined" :aria-pressed="hrefOf(row, route.mode) ? undefined : row === result ? 'true' : 'false'" :data-result="row.artifact" @click="hrefOf(row, route.mode) ? follow({ key: row.key, href: hrefOf(row, route.mode) }, $event) : open(row.key)">
+					<component :is="hrefOf(row, route.mode) ? 'a' : 'button'" v-for="row in results.rows" :key="row.key" :href="hrefOf(row, route.mode) ?? undefined" :type="hrefOf(row, route.mode) ? undefined : 'button'" class="tk-filter tk-button" :aria-current="hrefOf(row, route.mode) && row === result ? 'true' : undefined" :aria-pressed="hrefOf(row, route.mode) ? undefined : row === result ? 'true' : 'false'" :data-result="row.artifact" @click="hrefOf(row, route.mode) ? follow({ key: keyOf(row), href: hrefOf(row, route.mode) }, $event) : open(keyOf(row))">
 						<span class="tk-verdict" :data-status="row.cls ?? 'none'" :data-word="wordMark(row.word, row.cls)"><span class="tk-dot" aria-hidden="true"></span>{{ row.label }} · {{ row.word }}</span>
 					</component>
 				</div>
-				<p v-if="results.rows.length > (item.artifact ? 1 : 0)" class="tk-muted" data-results-note>This list holds the type in view and each result without a tab. The selected one is the subject of Decide, Where it fails and Runs of this result.<template v-if="movesTo"> The link of a result without a tab opens its item with the {{ movesTo }} evidence.</template></p>
+				<p v-if="results.rows.length > (item.artifact ? 1 : 0)" class="tk-muted" data-results-note>This list holds the type in view and each result without a tab. The selected one is the subject of Runs of this result.<template v-if="movesTo"> The link of a result without a tab opens its item with the {{ movesTo }} evidence.</template></p>
 				<ScreenshotComparison v-if="item.artifact === 'screenshot'" :screenshot="selected" :source="source" :item="title" :viewport-id="item.viewportId" :sides="sides" :limit="report.meta?.matchBelow ?? null" :mode="route.mode" :modes="modes" @follow="(mode, event) => result && follow({ key: result.key, href: mode.href }, event)" />
 				<AccessibilityEvidence v-else-if="item.artifact === 'a11y'" :key="`${route.reportId} ${placeKey}`" :report="report" :target-id="item.target.id" :viewport-id="item.viewportId" :artifact="selected" :source="source" :adjacent="adjacent" />
 				<DesignEvidence v-else-if="item.artifact === 'layout'" :key="`${route.reportId} ${placeKey}`" :report="report" :target-id="item.target.id" :viewport-id="item.viewportId" :item="title" :layout="selected ?? null" :screenshot="artifactIndex(item.target, item.viewportId, 'screenshot') ?? null" :source="source" :sides="sides" />
@@ -244,19 +215,15 @@ const label = (id) => EVIDENCE_TYPES.find((type) => type.id === id)?.label ?? id
 					</template>
 					<p v-if="noTab" class="tk-muted" data-no-tab-note>{{ result.label }} has no tab. A copied link to a run or an item without a finding of it opens the item, with another result in focus when it has one.</p>
 				</section>
-				<WhereItFails v-if="result?.decide" :key="`${route.reportId} ${result.key}`" :report="report" :item="result" :to-decide="items.toDecide" :source="source" :report-id="route.reportId" :adjacent="adjacent" @follow="follow" />
 			</div>
 			<aside class="tk-context" aria-label="Decision" data-context>
-				<template v-if="result?.decide">
-					<DecidePanel :key="`${route.reportId} ${result.key}`" ref="panel" :report="report" :item="result" :source="source" :report-id="route.reportId" :adjacent="adjacent" />
-				</template>
-				<section v-else data-no-decision>
+				<section data-no-decision>
 					<h2>Decide</h2>
-					<p class="tk-muted">{{ result ? `${result.label}: ${result.word}. Only an unexplained result needs a decision.` : 'This cell has no result to decide.' }}</p>
+					<p class="tk-muted">{{ noDecision }}</p>
+					<p v-if="toDecide?.href"><a :href="toDecide.href" class="tk-text-link" data-to-decide @click="follow(toDecide, $event)">Open the finding to decide</a></p>
 				</section>
-				<!-- The keys of the screen: 1 to 4 here, s in the comparison. The help also turns them off (WCAG 2.1.4). -->
-				<div class="tk-position"><p v-if="shortcuts && result?.decide" class="tk-muted" data-decide-keys>Keys 1 to 4 act while the focus is in Decide.</p><KeyHelp /></div>
-				<CollectedTray :entries="collected" />
+				<!-- The key of the screen is s, in the comparison. The help also turns it off (WCAG 2.1.4). -->
+				<div class="tk-position"><KeyHelp /></div>
 			</aside>
 		</div>
 	</section>

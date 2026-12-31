@@ -6,6 +6,8 @@ import { readProgress } from './progress.js';
 import { NAV_OF, NOTICES, parseRoute } from './route.js';
 import { runningHistory } from './tests-model.js';
 import { readShortcuts, writeShortcuts } from './keys.js';
+import { withoutSplit } from './review-model.js';
+import { sameData } from './same-data.js';
 import { readSidebar, writeSidebar } from './sidebar.js';
 import { nextTheme, readTheme, writeTheme } from './theme.js';
 
@@ -40,14 +42,35 @@ export function createViewer({ storage, hash = '', result = null, adjacent = fal
 		reports: byId(),
 		// R10.10: the URL of the report that the person opened in the form, or null for the adjacent report.json.
 		reportUrl: null,
-		// R10.42: what the person copied in this page view. It lives in the memory of the page; a reload empties it.
-		collected: [],
+		// R10.92, R10.93: the decisions of the person, by the content of a report: { decisions, splits, copied, ids, runs }. They live in
+		// the memory of the page. The content is the key, so Run review and the link of its report share them, and
+		// another content of the same file starts without any.
+		reviews: new Map(), reviewsLost: byId(),
 		// R10.60: the history walk of the test screens: { status: 'loading' | 'ready', key, history, reportsOmitted }.
 		// `key` names the index rows it read, so a new index.json reads the history again.
 		history: null,
 		// R10.81, R10.82: the sidecars read for the site layers of one report: { reportId, <layer id>: { status, values } }.
 		layers: null,
 	});
+	// R10.92: a decision belongs to the content it was made on. A second read of the same content keeps its object, so the
+	// decisions stay. A row names the report ids that hold its content. Another content under an id takes the id from the
+	// row, and a row without an id is gone: `reviewsLost` names the id until the person decides on the new content.
+	const sameContent = (report) => (state.reviews.size ? [...state.reviews.keys()].find((each) => sameData(each, report)) ?? report : report);
+	const showReport = (id, report) => {
+		for (const [content, row] of [...state.reviews]) {
+			if (content === report) { if (!row.ids.includes(id)) state.reviews.set(content, { ...row, ids: [...row.ids, id] }); continue; }
+			if (!row.ids.includes(id)) continue;
+			const ids = row.ids.filter((each) => each !== id);
+			if (ids.length) state.reviews.set(content, { ...row, ids });
+			else {
+				state.reviews.delete(content);
+				if (Object.keys(row.decisions).length) state.reviewsLost[id] = true;
+			}
+		}
+	};
+	const readyEntry = (data) => ({ status: 'ready', report: sameContent(markRaw(adaptReport(data))), error: null });
+	// The report id of the screen that shows a report: '' for the adjacent report.json.
+	const shownId = () => (state.adjacent ? '' : state.route.screen === 'run' ? state.runReport[state.route.runId] ?? null : state.route.reportId ?? null);
 	const setRoute = (value) => {
 		const from = state.route;
 		state.hash = value;
@@ -71,11 +94,19 @@ export function createViewer({ storage, hash = '', result = null, adjacent = fal
 			writeSidebar(storage, state.sidebar);
 		} else if (action === 'live-usable') {
 			state.liveUsable = state.route.screen === 'live';
-		} else if (action === 'collect') {
-			// Collected keeps every entry until a reload: no entry leaves without a word. The lines are the copied text,
-			// built by state/commands.js. The same action copied twice stays one entry: the CLI refuses a second record.
-			const same = (entry) => entry.label === value.label && entry.lines.join('\n') === value.lines.join('\n');
-			if (value && Array.isArray(value.lines) && value.lines.length && !state.collected.some(same)) state.collected = [...state.collected, value];
+		} else if (action === 'review') {
+			const { report, act, change, decision, split, keep = [], of } = value;
+			// `ids`: the report ids that hold this content. `runs`: the runs whose Run review showed it.
+			const now = state.reviews.get(report) ?? { decisions: {}, splits: [], copied: false, ids: [shownId()].filter((id) => id !== null), runs: state.route.screen === 'run' ? [state.route.runId] : [] };
+			delete state.reviewsLost[shownId()];
+			const without = (keys) => Object.fromEntries(Object.entries(now.decisions).filter(([key]) => !keys.includes(key)));
+			// The same decision a second time takes the mark away (R10.92). A split and its end change which findings a row names,
+			// so the decisions of these rows go. The end of a split can change other splits too, so the screen names the rows to `keep`.
+			if (act === 'decide') state.reviews.set(report, { ...now, decisions: now.decisions[change] === decision ? without([change]) : { ...now.decisions, [change]: decision }, copied: false });
+			else if (act === 'split') state.reviews.set(report, { ...now, splits: [...now.splits, split], decisions: without([split.key]), copied: false });
+			else if (act === 'join') {
+				state.reviews.set(report, { ...now, splits: withoutSplit(now.splits, split), decisions: Object.fromEntries(Object.entries(now.decisions).filter(([key]) => keep.includes(key))), copied: false });
+			} else if (act === 'copied' && now.decisions === of.decisions && now.splits === of.splits) state.reviews.set(report, { ...now, copied: true });
 		} else if (action === 'hash') {
 			// The address and the result of its history entry change together, so no screen sees the one without the other.
 			const { hash: to, result: key = null } = typeof value === 'string' ? { hash: value } : value;
@@ -151,7 +182,8 @@ export function createViewer({ storage, hash = '', result = null, adjacent = fal
 			if (error) state.reports[key] = { status: 'error', report: null, error };
 			else {
 				try {
-					state.reports[key] = { status: 'ready', report: markRaw(adaptReport(data)), error: null };
+					state.reports[key] = readyEntry(data);
+					showReport(key, state.reports[key].report);
 				} catch (problem) {
 					state.reports[key] = { status: 'error', report: null, error: problem.message };
 				}
@@ -164,7 +196,18 @@ export function createViewer({ storage, hash = '', result = null, adjacent = fal
 				delete state.runUnread[value.runId];
 				delete state.reports[runReportKey(value.runId)];
 			} else {
-				dispatch('report-read', { key: runReportKey(value.runId), data: value.report });
+				const key = runReportKey(value.runId);
+				try {
+					const entry = readyEntry(value.report);
+					state.reports[key] = entry;
+					// An earlier read under the id can hold another content of the file.
+					if (state.reports[value.reportId]?.status === 'ready') state.reports[value.reportId] = entry;
+					showReport(value.reportId, entry.report);
+					const row = state.reviews.get(entry.report);
+					if (row) state.reviews.set(entry.report, { ...row, runs: [...new Set([...row.runs, value.runId])] });
+				} catch (problem) {
+					state.reports[key] = { status: 'error', report: null, error: problem.message };
+				}
 				state.runReport[value.runId] = value.reportId;
 			}
 		} else if (action === 'run-unread') {

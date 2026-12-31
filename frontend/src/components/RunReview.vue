@@ -1,8 +1,8 @@
 <script setup>
 // Run review of a run (R10.24, R10.27): the progress block while the run runs, the states run failed and run seems
 // stalled, and the wait for the report of the run. During a run no report exists, so no result shows (owner decision
-// of 2026-12-15); once it is listed, the slot holds its decision cards (R10.43). Report data and the progress file are untrusted: only text nodes.
-import { computed, nextTick, provide, ref, watch } from 'vue';
+// of 2026-12-15); once it is listed, the slot holds the review screen (R10.90). Report data and the progress file are untrusted: only text nodes.
+import { computed, nextTick, ref, watch } from 'vue';
 import { basisText, cellText, cellsText, estimateText, runStateWord, sinceUpdate, usualCellMs, writesReport } from '../state/progress.js';
 import { formatDuration } from '../state/runs-model.js';
 import { clockTime, localTime } from '../state/time.js';
@@ -15,6 +15,8 @@ const props = defineProps({
 	// A report newer than `reportId` that could not be read (R10.24).
 	unread: { type: String, default: null },
 	reportInvalid: { type: Boolean, default: false },
+	// The earlier reports of this run with decisions that are not copied: { id, listed }, `listed` null when no link opens it.
+	earlier: { type: Array, default: () => [] },
 	now: { type: Function, default: () => Date.now() },
 });
 const progress = computed(() => (props.entry?.status === 'ready' ? props.entry.progress : null));
@@ -28,13 +30,14 @@ const stopCell = computed(() => {
 	const last = props.entry?.lastCell;
 	return last && progress.value && last.done === progress.value.cells.done ? cellText(last.cell) : null;
 });
-// The report shown before is no longer the result of the run (R10.24): the page says so, and the next result keeps the item in focus.
+// The page never changes the report under the person without saying so (docs/viewer-workflow.md, "Rules for every path").
 const notice = ref(null);
-provide('runResult', { notice });
 const gone = ref(false);
-watch(() => props.reportId, (id, before) => {
-	gone.value = id === null && before !== null;
-	if (gone.value) notice.value = null;
+let shown = props.reportId;
+watch(() => props.reportId, (id) => {
+	gone.value = id === null;
+	notice.value = id !== null && shown !== null && id !== shown ? 'This run has another report now, and the page shows it.' : null;
+	if (id !== null) shown = id;
 });
 // A change of the report can remove the part in focus (a link, the result, a dialog of the result). When nothing else
 // took the focus, the heading of the run takes it, never the page.
@@ -99,7 +102,11 @@ watch(() => [props.reportId, props.reportInvalid], async () => {
 				<p v-else class="tk-muted" data-report-wait="running">Results arrive when the comparison ends.</p>
 				<p v-if="reportId && unread" class="tk-notice" data-report-unread>A newer report is listed, but it cannot be read: <span class="tk-record">{{ unread }}</span>. It can be a report of this run. The viewer tries again.</p>
 			</div>
-			<div role="status"><p v-if="notice" class="tk-notice" data-report-changed>{{ notice }}</p></div>
+			<div role="status">
+				<p v-if="notice" class="tk-notice" data-report-changed>{{ notice }}</p>
+				<!-- A decision belongs to the content it was made on (R10.92), so it stays with the earlier report. -->
+				<p v-for="each in earlier" :key="each.id" class="tk-notice" data-earlier-decisions><template v-if="each.listed">You decided on an earlier report of this run, and the decisions are not copied: <a :href="`#r-${each.listed}`" class="tk-record">{{ each.listed }}</a></template><template v-else>The decisions on the earlier report <span class="tk-record">{{ each.id }}</span> are gone: the store no longer lists it.</template></p>
+			</div>
 			<slot v-if="reportId && view !== 'failed'"></slot>
 		</template>
 	</section>

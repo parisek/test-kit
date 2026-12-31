@@ -77,3 +77,21 @@ export function syncedScroll(from, to) {
 // R10.31 key s: toggles sync scroll. WCAG 2.1.4: the key acts only while the focus is inside the comparison, and never
 // in a form control or a frame (PRODUCT.md, R10.29), never with a modifier and never on repeat.
 export const isSyncKey = (event) => singleKey(event) === 's';
+
+// The part of A and B around a changed area (R10.90): one scale for both images, so the area lies at the same place. The
+// styles are numbers only. `region` is an area of regionsOf; an area that no box can show gives null.
+const CROP = { least: 360, room: 1.9, shape: 0.6 };
+export function cropOf(sizes, region) {
+	const canvas = canvasOf(sizes);
+	if (!canvas || !region || regionBox(region, canvas) === null) return null;
+	const width = Math.min(canvas.width, Math.max(CROP.least, region.width * CROP.room, (region.height * 1.2) / CROP.shape));
+	const height = Math.max(width * CROP.shape, Math.min(region.height * 1.1, width * 1.5));
+	const middle = (start, size, part, total) => Math.max(0, Math.min(Math.max(0, total - part), start + size / 2 - part / 2));
+	const x = middle(region.x, region.width, width, canvas.width), y = middle(region.y, region.height, height, canvas.height);
+	const pct = (value, total) => `${(100 * value) / total}%`;
+	const image = (size) => ({ width: pct(size.width, width), left: pct(-x, width), top: pct(-y, height) });
+	return {
+		stage: { aspectRatio: `${width} / ${height}` }, images: { a: image(sizes.a), b: image(sizes.b) },
+		mark: { left: pct(region.x - x, width), top: pct(region.y - y, height), width: pct(region.width, width), height: pct(region.height, height) },
+	};
+}

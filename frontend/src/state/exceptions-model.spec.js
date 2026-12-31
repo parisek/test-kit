@@ -1,10 +1,10 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { exceptionFacts, readSteps } from '../../../src/report/exceptions.js';
+import { countCells, exceptionCells, exceptionFacts, readSteps } from '../../../src/report/exceptions.js';
 import { adaptReport } from '../../../src/report/model.js';
 import { nearMisses } from '../../../src/report/near.js';
-import { changeText, countParts, exceptionRows, factsView, limitFiles, nearView, newnessNote, placeView } from './exceptions-model.js';
+import { changeText, countParts, factsView, limitFiles, nearView, newnessNote } from './exceptions-model.js';
 
 const V4 = JSON.parse(readFileSync(resolve(process.cwd(), '../tests/fixtures/reports/v4.json'), 'utf8'));
 // A page cloned from the fixture: one desktop row with a screenshot and a content artifact.
@@ -26,124 +26,11 @@ const delta = (items, extra = {}) => ({ ...structuredClone(V4.delta), state: 'co
 const change = (status, targetId, artifact) => ({ status, targetId, viewportId: 'desktop', artifact, stateA: 'complete', stateB: 'complete', classA: status === 'new' ? 'match' : 'unexplained', classB: 'unexplained', ...(artifact === 'screenshot' ? { ratio: { a: 0, b: 1 } } : {}) });
 const names = (model) => model.rows.map((row) => row.check);
 
-describe('Exceptions model (R10.44)', () => {
+describe('Facts and near misses (R10.44)', () => {
 	const pages = (list) => list.map((id) => page(id));
-	it('has one row for each check with an unexplained result, the narrowest first (rules 1 and 4)', () => {
-		const model = exceptionRows(report(pages(['a', 'b', 'c', 'd']), [pixels('a'), pixels('b'), outline('c')]));
-		expect(names(model)).toEqual(['heading-outline', 'screenshot']);
-		expect(model.rows[0].counts).toEqual({ failing: 1, explained: 0, matching: 3, unmeasured: 0 });
-		expect(model.rows.map((row) => row.sentence)).toEqual(['Fails in 1 of 4 cells that fail or match', 'Fails in 2 of 4 cells that fail or match']);
-		expect(model.rows[1].places.map((place) => [place.item.targetId, place.item.artifact, place.outside])).toEqual([['a', 'screenshot', false], ['b', 'screenshot', false]]);
-	});
-	it('puts a check with nothing to compare last and says so', () => {
-		const model = exceptionRows(report(pages(['a', 'b']), [pixels('a'), pixels('b'), outline('a')]));
-		expect(names(model)).toEqual(['heading-outline', 'screenshot']);
-		expect(model.rows[1].comparable).toBe(false);
-		expect(model.rows[1].sentence).toBe('Fails in 2 cells. Nothing to compare: no cell matches');
-	});
-	it('orders equal shares by new, then changed, then by the checks of the report (rule 4)', () => {
-		const findings = [pixels('a'), outline('b')];
-		expect(names(exceptionRows(report(pages(['a', 'b']), findings)))).toEqual(['screenshot', 'heading-outline']);
-		const model = exceptionRows(report(pages(['a', 'b']), findings, { delta: delta([change('new', 'b', 'content'), change('changed', 'a', 'screenshot')]) }));
-		expect(names(model)).toEqual(['heading-outline', 'screenshot']);
-		expect(model.rows.map((row) => [row.new, row.changed, row.unknown])).toEqual([[1, 0, 0], [0, 1, 0]]);
-	});
-	it('counts a failing cell without a known change, and does not call it open (rule 5)', () => {
-		const value = report(pages(['a', 'b']), [pixels('a'), outline('b')], { delta: delta([change('open', 'a', 'screenshot')]) });
-		const [screenshot, content] = exceptionRows(value).rows;
-		expect(changeText(value.delta, screenshot)).toBe('still open: no cell is new or changed');
-		expect(changeText(value.delta, content)).toBe('1 with no known change');
-		expect(changeText(undefined, screenshot)).toBe(null);
-		expect(newnessNote(undefined)).toEqual({ state: 'none', text: null });
-		expect(newnessNote({ state: 'incompatible', diagnostic: 'The group differs.' })).toEqual({ state: 'incompatible', text: 'The group differs.' });
-	});
-	it('gives a row to an unexplained finding of an incomplete artifact, outside the cells (rule 2)', () => {
-		const value = report([page('a', { content: 'failed' }), page('b')], [outline('a')]);
-		const model = exceptionRows(value);
-		expect(names(model)).toEqual(['heading-outline']);
-		const [row] = model.rows;
-		expect([row.counts.failing, row.counts.unmeasured, row.outside]).toEqual([0, 1, 1]);
-		expect(row.sentence).toBe('Nothing to compare: no measured cell fails');
-		expect(countParts(row).map((part) => [part.status, part.value, part.text])).toEqual([['unexplained', 0, '0 failing'], ['explained', 0, '0 explained'], ['match', 1, '1 matching'],
-			['incomplete', 1, '1 unmeasured'], ['unexplained', 1, '1 unexplained outside the measured cells']]);
-		expect(placeView(value, row, row.places[0]).note).toBe('outside the measured cells: capture failed');
-		expect(model.notMeasured).toBeGreaterThan(0);
-	});
-	it('keeps the item of a viewport that was not measured when its finding names no viewport (rule 2)', () => {
-		const wide = page('a');
-		const mobile = structuredClone(wide.viewports[0]);
-		mobile.id = 'mobile';
-		mobile.artifacts = { content: { ...mobile.artifacts.content, state: 'failed' } };
-		wide.viewports.push(mobile);
-		const value = { ...report(pages(['b']), []), findings: [outline('a', { viewportId: null })] };
-		value.entries = [wide, ...value.entries];
-		const model = exceptionRows(value);
-		expect(model.toDecide).toBe(2);
-		expect(model.rows[0].places.map((place) => [place.item.viewportId, place.outside])).toEqual([['desktop', false], ['mobile', true]]);
-		expect(model.rows[0].outside).toBe(1);
-	});
-	it('puts the check with more failing cells first when share and change are equal (rule 4)', () => {
-		const value = report(pages(['a', 'b', 'c', 'd']), [pixels('a'), outline('b'), outline('c')]);
-		// The screenshot of two pages was not measured, so both checks fail in half of their cells.
-		for (const entry of value.entries.slice(2)) entry.viewports[0].artifacts.screenshot.state = 'failed';
-		const model = exceptionRows(value);
-		expect(model.rows.map((row) => [row.check, row.counts.failing, row.counts.matching])).toEqual([['heading-outline', 2, 2], ['screenshot', 1, 1]]);
-	});
-	it('puts each item to decide in at least one row, also a finding without a check of the catalog', () => {
-		const value = { ...report(pages(['a']), []), findings: [{ id: 'x', targetId: 'a', viewportId: 'desktop', artifact: 'layout', message: 'A part differs.' }] };
-		const model = exceptionRows(value);
-		expect([model.toDecide, names(model)]).toEqual([1, ['layout']]);
-	});
-	it('folds an explained check and says no exception only when nothing is to decide (rule 3)', () => {
-		const known = V4.causes.find((cause) => cause.known === true) ?? { id: 'known', title: 'Known', known: true };
-		const causes = [...V4.causes.filter((cause) => cause.id !== known.id), known];
-		const model = exceptionRows({ ...report(pages(['a', 'b']), []), causes, findings: [pixels('a', { causeId: known.id })] });
-		expect([model.rows, model.toDecide, model.folded]).toEqual([[], 0, 1]);
-	});
-	it('counts an explained check of an item that is still to decide, complete or not (rule 3)', () => {
-		const cause = { id: 'known', title: 'Known', known: true };
-		for (const content of ['complete', 'failed']) {
-			const base = report([page('a', { content }), page('b')], [outline('a')]);
-			const model = exceptionRows({ ...base, causes: [...base.causes, cause], findings: [outline('a'), { ...outline('a'), id: 'text-a', checkId: 'text-difference', causeId: 'known' }] });
-			expect([content, names(model), model.toDecide, model.folded]).toEqual([content, ['heading-outline'], 1, 1]);
-		}
-	});
-	it('shows the first three different messages of a place and counts the rest', () => {
-		const texts = ['One', 'Two', 'One', ' ', 'Three', 'Four', 'Five'];
-		const value = report(pages(['a', 'b']), texts.map((message, i) => outline('a', { id: `f${i}`, message })));
-		const [row] = exceptionRows(value).rows;
-		expect(placeView(value, row, row.places[0])).toMatchObject({ findings: '7 findings', messages: ['One', 'Two', 'Three'], more: '2 more messages of this check that the row does not show.' });
-	});
-	it('names the explained findings of the same check at a place (rule 6)', () => {
-		const cause = { id: 'known', title: 'Known', known: true };
-		const base = report(pages(['a', 'b']), [outline('a')]);
-		const known = ['x', 'y'].map((id) => ({ ...outline('a'), id, checkId: 'text-difference', causeId: 'known' }));
-		const value = { ...base, causes: [...base.causes, cause], findings: [{ ...outline('a'), id: 'open', checkId: 'text-difference' }, ...known] };
-		const [row] = exceptionRows(value).rows;
-		expect(placeView(value, row, row.places[0])).toMatchObject({ findings: '1 unexplained and 2 explained findings of this check', others: null });
-		expect(row.cells.find((cell) => cell.group === 'failing').findings, 'the count of query --exceptions').toBe(3);
-	});
-	it('says how many layout differences have no finding (R9.13)', () => {
-		const value = { ...report(pages(['a', 'b']), []), findings: [{ id: 'l', targetId: 'a', viewportId: 'desktop', artifact: 'layout', message: 'A part differs.' }] };
-		value.entries[0].viewports[0].artifacts.layout = { state: 'complete', scope: { checks: ['layout'] }, diff: { kind: 'layout', findingsOmitted: 150 } };
-		const [row] = exceptionRows(value).rows;
-		expect(placeView(value, row, row.places[0]).findings).toBe('1 finding, 150 more differences have no finding in this report');
-		expect(row.places[0].item.change).toBe('1 finding, 150 more differences have no finding in this report');
-	});
-	it('says when the item holds findings of other checks (rule 6)', () => {
-		const other = { ...outline('a'), id: 'text-a', checkId: 'text-difference' };
-		const base = report(pages(['a', 'b']), [outline('a')]);
-		const value = { ...base, findings: [outline('a'), other] };
-		const [row] = exceptionRows(value).rows;
-		expect(placeView(value, row, row.places[0])).toMatchObject({ messages: ['No h1 on a.'], more: null, findings: '1 finding', others: 'This item also holds findings of other checks: 1 unexplained. The decision is for the whole item. A record action that covers only a part of its unexplained findings says so.' });
-		const cause = { id: 'known', title: 'Known', known: true };
-		const explained = { ...base, causes: [...base.causes, cause], findings: [outline('a'), { ...other, causeId: 'known' }] };
-		const [only] = exceptionRows(explained).rows;
-		expect(placeView(explained, only, only.places[0]).others).toContain('other checks: 1 explained.');
-	});
 	it('names a fact that a cell does not hold as not recorded, and the facts that are the same', () => {
 		const value = report([page('a', { path: '/blog/a' }), page('b', { path: '/shop/b' })], [outline('a')]);
-		const [row] = exceptionRows(value).rows;
+		const cells = exceptionCells(value, 'heading-outline'), row = { cells, counts: countCells(cells) };
 		const view = factsView(exceptionFacts(value, row.cells), row.counts);
 		const both = (failing, matching) => [{ status: 'unexplained', value: failing, text: `${failing} of 1 failing` }, { status: 'match', value: matching, text: `${matching} of 1 matching` }];
 		expect(view.facts.map((fact) => fact.label)).toEqual(['Path']);
@@ -162,7 +49,7 @@ describe('Exceptions model (R10.44)', () => {
 		const value = report(pages(['a', 'b']), [outline('a')]);
 		value.entries[1].viewports[0].components = { a: { state: 'complete', items: [], omitted: 0 }, b: { state: 'complete', items: [], omitted: 0 } };
 		delete value.entries[0].viewports[0].components;
-		const [row] = exceptionRows(value).rows;
+		const cells = exceptionCells(value, 'heading-outline'), row = { cells, counts: countCells(cells) };
 		const view = factsView(exceptionFacts(value, row.cells), row.counts);
 		expect(view.facts.map((fact) => fact.name)).toContain('components');
 		expect(view.empty ?? '').not.toContain('Component');
