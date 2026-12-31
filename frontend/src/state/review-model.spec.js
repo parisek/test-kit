@@ -77,6 +77,18 @@ describe('Links of the review screen (R10.94)', () => {
 		expect(open('#r-rep1/evidence/about')).toEqual(['o2', 'desktop', 'content']);
 		expect(open('#r-rep1/evidence/home/desktop//o1'), 'the artifact of the finding').toEqual(['o1', 'desktop', 'content']);
 	});
+	it('takes the type of the link as the scope, also when the cell does not index it', () => {
+		const raw = { ...structuredClone(V4), findings: structuredClone(V4.findings) };
+		delete raw.entries[0].viewports[0].artifacts.content;
+		delete raw.delta;
+		const bare = adaptReport(raw);
+		const place = reviewPlace(bare, runItems(bare), parseRoute('#r-rep1/evidence/home/desktop/content'));
+		expect([place.artifact, place.finding.checkId, place.notices]).toEqual(['content', 'heading-outline', []]);
+		const named = reviewPlace(bare, runItems(bare), parseRoute(`#r-rep1/evidence/home/desktop/content/${place.finding.id}`));
+		expect([named.finding.id, named.notices], 'a link that names the finding says nothing more').toEqual([place.finding.id, []]);
+		const shown = reviewPlace(bare, runItems(bare), parseRoute('#r-rep1/evidence/home/desktop/html'));
+		expect([shown.artifact, shown.notices], 'a type without a finding gives way to the tab, and the page says so').toEqual(['screenshot', ['artifact']]);
+	});
 	it('leaves a scope without a finding to decide, and an explained finding, to Evidence', () => {
 		expect(open('#r-rep1/evidence/home/mobile/html')).toBeNull();
 		const explained = reportOf([...FINDINGS, at('k1', 'about', 'desktop', 'screenshot', { causeId: 'known' })], { causes: [{ id: 'known', title: 'Known', known: true }] });

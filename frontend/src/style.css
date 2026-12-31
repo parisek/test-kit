@@ -293,6 +293,8 @@ button.tk-tab[aria-selected=true] { color: var(--foreground); border-bottom-colo
 }
 /* R10.75: "Open in Live" of Evidence and Page, with the underline of the 1.x link. */
 .tk-open-live a { color: var(--foreground); text-decoration: underline; }
+/* R10.28: the link to the finding that needs a decision. */
+@media (pointer: coarse) { [data-no-decision] a { display: inline-flex; align-items: center; min-height: 2.75rem; min-width: 2.75rem; } }
 .tk-open-live { margin: 8px 0; font-size: 0.875rem; font-weight: 500; }
 @media (pointer: coarse) { .tk-open-live a { display: inline-flex; align-items: center; min-height: 2.75rem; min-width: 2.75rem; } }
 /* R10.74, R10.27 "side not reachable": beside the frame, which stays visible. */
