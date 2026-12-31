@@ -1010,7 +1010,7 @@ describe('Review screen (R10.90 to R10.95)', () => {
 		box.dispatchEvent(new Event('change'));
 		await flushPromises();
 		expect(window.localStorage.getItem('test-kit-shortcuts')).toBe('off');
-		document.querySelector('[data-key-help-close]').click();
+		document.querySelector('[data-key-help] [data-slot=dialog-close]').click();
 		await flushPromises();
 		expect(wrapper.find('[data-decision-bar] kbd').exists(), 'no button names a key that does nothing').toBe(false);
 		await press('j', document.body);
@@ -1602,7 +1602,7 @@ describe('running run (R10.24, R10.27)', () => {
 			await vi.waitFor(() => expect(document.activeElement?.closest('[data-key-help]')).not.toBeNull());
 		});
 		expect(document.activeElement.closest('[data-key-help]')).not.toBeNull();
-		document.querySelector('[data-key-help-close]').click();
+		document.querySelector('[data-key-help] [data-slot=dialog-close]').click();
 		await vi.waitFor(() => expect(document.querySelector('[data-key-help]')).toBeNull());
 		await vi.waitFor(() => expect(document.activeElement).toBe(wrapper.find('[data-key-help-open]').element));
 		wrapper.unmount();

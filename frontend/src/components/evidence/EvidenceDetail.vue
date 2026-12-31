@@ -19,6 +19,8 @@ import LayoutParts from './LayoutParts.vue';
 import LighthouseReports from './LighthouseReports.vue';
 import SpeedFacts from './SpeedFacts.vue';
 import StepTable from './StepTable.vue';
+import { Button } from '../ui/button';
+import { Alert, AlertDescription } from '../ui/alert';
 
 const props = defineProps({ report: { type: Object, required: true }, targetId: { type: String, required: true }, viewportId: { type: String, default: null }, kind: { type: String, required: true }, label: { type: String, required: true }, artifact: { type: Object, default: null }, source: { type: String, required: true }, sides: { type: Object, required: true } });
 const VIEWS = { content: ContentChecks, status: HttpFacts, lighthouse: SpeedFacts, html: HtmlLines, behavior: StepTable, layout: LayoutParts };
@@ -63,18 +65,18 @@ onBeforeUnmount(() => { request += 1; });
 
 <template>
 	<section ref="box" class="tk-detail" tabindex="-1" :aria-label="`${label} evidence`" :data-detail="kind">
-		<p v-if="note" class="tk-notice" role="status" data-detail-state>{{ note }}</p>
+		<Alert class="mb-4" v-if="note" role="status" data-detail-state><AlertDescription><p>{{ note }}</p></AlertDescription></Alert>
 		<p v-if="state.status === 'none'" class="tk-muted" data-detail-none>The report names no comparison file for this evidence.</p>
 		<p v-else-if="state.status === 'loading'" class="tk-muted" role="status" data-detail-loading>Reading the evidence.</p>
-		<div v-else-if="state.status === 'error'" class="tk-notice" role="status" data-detail-error>
-			<p>The comparison file cannot be read: it is missing, too large or not valid. This is not a verdict.</p>
-			<button type="button" class="tk-filter tk-button" data-detail-retry @click="again">Read it again</button>
-		</div>
+		<Alert class="mb-4" v-else-if="state.status === 'error'" role="status" data-detail-error>
+			<AlertDescription><p>The comparison file cannot be read: it is missing, too large or not valid. This is not a verdict.</p></AlertDescription>
+			<Button variant="outline" size="sm" class="col-start-2 mt-2 justify-self-start" type="button" data-detail-retry @click="again">Read it again</Button>
+		</Alert>
 		<component :is="VIEWS[kind]" v-else :data="state.data" :report="report" :target-id="targetId" :viewport-id="viewportId" :artifact="artifact" :source="source" :sides="sides" />
 		<ul v-if="findings.length" class="tk-check-rows" data-detail-findings>
 			<li v-for="finding in findings.slice(0, limit)" :key="finding.key"><span>{{ finding.message }}</span><span class="tk-verdict" :data-status="finding.status"><span class="tk-dot" aria-hidden="true"></span>{{ finding.word }}</span></li>
 		</ul>
-		<button v-if="findings.length > limit" type="button" class="tk-filter tk-button" @click="keepFocus($event, () => { limit += PART; }, () => box)">Show {{ Math.min(PART, findings.length - limit) }} more</button>
+		<Button variant="outline" size="sm" v-if="findings.length > limit" type="button" @click="keepFocus($event, () => { limit += PART; }, () => box)">Show {{ Math.min(PART, findings.length - limit) }} more</Button>
 		<p v-if="cut" class="tk-muted" data-findings-omitted>{{ cut }}.</p>
 		<LighthouseReports v-if="kind === 'lighthouse'" :artifact="artifact" :source="source" />
 		<p v-if="files.length" class="tk-detail-files" data-detail-files><span class="tk-muted">Stored files:</span><a v-for="file in files" :key="file.key" :href="file.href" target="_blank" rel="noreferrer" :data-file="file.key">{{ file.name }}</a></p>

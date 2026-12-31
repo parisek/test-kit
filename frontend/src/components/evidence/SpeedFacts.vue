@@ -6,6 +6,7 @@ import { computed } from 'vue';
 import { speedView } from '../../state/detail-model.js';
 import { metricLabel } from '../../state/layer-model.js';
 import MeasureBar from '../layers/MeasureBar.vue';
+import { Alert, AlertDescription } from '../ui/alert';
 
 defineOptions({ inheritAttrs: false });
 const props = defineProps({ data: { type: Object, required: true }, sides: { type: Object, required: true } });
@@ -13,7 +14,7 @@ const view = computed(() => speedView(props.data));
 </script>
 
 <template>
-	<p v-if="view.apart" class="tk-notice" role="status" data-speed-apart>{{ view.apart }} The values of each side stand apart, each on its own scale.</p>
+	<Alert class="mb-4" v-if="view.apart" role="status" data-speed-apart><AlertDescription><p>{{ view.apart }} The values of each side stand apart, each on its own scale.</p></AlertDescription></Alert>
 	<p v-else data-speed-note>A change counts only when it is larger than the noise, the wider range of the two sides.</p>
 	<p class="tk-muted" data-speed-settings>Measured on this machine. <template v-for="row in view.settings" :key="row.side">{{ row.side.toUpperCase() }} · {{ sides[row.side] }}: {{ row.text }}. </template></p>
 	<div class="tk-measures" data-speed-metrics>

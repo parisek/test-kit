@@ -1,5 +1,5 @@
 <script setup>
-// The notes of an item of Finished run and Run review: the cause when known, the standing known difference that explains
+// The notes of an item of the review screen and of Evidence: the cause when known, the standing known difference that explains
 // it (R9.15) and the capture warnings of its cell (R5.11). Report data is untrusted: only text nodes.
 // `cell` false leaves out the capture warnings, where another block shows them. `signals` false leaves out the availability
 // and the size of the cell (R8.18), which Evidence shows in its own lines.

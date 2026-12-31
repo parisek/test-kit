@@ -22,6 +22,8 @@ import AccessibilityEvidence from './evidence/AccessibilityEvidence.vue';
 import DesignEvidence from './evidence/DesignEvidence.vue';
 import EvidenceDetail from './evidence/EvidenceDetail.vue';
 import ScreenshotComparison from './evidence/ScreenshotComparison.vue';
+import { Button } from './ui/button';
+import { Alert, AlertDescription } from './ui/alert';
 
 // `entry` is the read of the report (state.reports), `source` the URL of its report.json, `history` the state of the walk
 // (R10.60) and `index` the report list, for the times of the run strip.
@@ -153,7 +155,7 @@ const label = (id) => EVIDENCE_TYPES.find((type) => type.id === id)?.label ?? id
 		</div>
 		<div v-else-if="item && !item.missing" class="tk-columns">
 			<div class="tk-main-column">
-				<p v-for="notice in item.notices" :key="notice" class="tk-notice" role="status" data-notice>{{ EVIDENCE_NOTICES[notice] }}</p>
+				<Alert class="mb-4" v-for="notice in item.notices" :key="notice" role="status" data-notice><AlertDescription><p>{{ EVIDENCE_NOTICES[notice] }}</p></AlertDescription></Alert>
 				<h1 ref="heading" tabindex="-1">{{ title }}</h1>
 				<p v-if="item.target.path" class="tk-record tk-muted">{{ item.target.path }}</p>
 				<p v-if="itemHref"><a :href="itemHref" class="tk-layer-link" data-item-link>Open the {{ item.target.kind }}</a></p>
@@ -164,15 +166,15 @@ const label = (id) => EVIDENCE_TYPES.find((type) => type.id === id)?.label ?? id
 				<div role="group" aria-label="View" :aria-owns="modes.length ? 'tk-view-modes' : undefined" data-view-group>
 				<nav class="tk-viewports" aria-label="Viewports" data-viewports>
 					<template v-for="cell in row" :key="cell.id">
-						<a v-if="cell.present" :href="link(cell.id, item.artifact)" class="tk-filter" :aria-current="cell.id === item.viewportId ? 'true' : undefined" :data-viewport="cell.id">
+						<Button as="a" :variant="cell.id === item.viewportId ? 'secondary' : 'ghost'" size="sm" v-if="cell.present" :href="link(cell.id, item.artifact)" class="h-auto min-h-8 max-w-full py-1 whitespace-normal wrap-anywhere" :aria-current="cell.id === item.viewportId ? 'true' : undefined" :data-viewport="cell.id">
 							<span class="tk-verdict" :data-status="cell.cls ?? 'none'"><span class="tk-dot" aria-hidden="true"></span><span>{{ cell.id }} · <span :class="{ 'tk-incomplete': incompleteWord(cell) }">{{ cell.word }}</span></span></span>
-						</a>
+						</Button>
 						<!-- A viewport of the report that the item has no cell for: shown, not a link (principle 1). -->
-						<span v-else class="tk-filter tk-filter-static" :data-viewport="cell.id" data-absent><span class="tk-verdict" data-status="none"><span class="tk-dot" aria-hidden="true"></span><span>{{ cell.id }} · <span class="tk-incomplete">{{ cell.word }}</span></span></span></span>
+						<span v-else class="text-muted-foreground inline-flex min-h-8 items-center rounded-md border border-dashed px-3 text-sm" :data-viewport="cell.id" data-absent><span class="tk-verdict" data-status="none"><span class="tk-dot" aria-hidden="true"></span><span>{{ cell.id }} · <span class="tk-incomplete">{{ cell.word }}</span></span></span></span>
 					</template>
 				</nav>
 				<p v-if="availability" class="tk-record tk-muted" data-availability>{{ availability }}</p>
-				<p v-if="facts.error" class="tk-notice" role="status" data-cell-error>{{ facts.error }}</p>
+				<Alert class="mb-4" v-if="facts.error" role="status" data-cell-error><AlertDescription><p>{{ facts.error }}</p></AlertDescription></Alert>
 				<nav v-if="tabs.length" class="tk-tabs" aria-label="Evidence type" data-tabs>
 					<a v-for="tab in tabs" :key="tab.id" :href="link(item.viewportId, tab.id)" class="tk-tab" :aria-current="tab.id === item.artifact ? 'true' : undefined" :data-tab="tab.id">{{ tab.label }}<span v-if="tab.word" class="tk-verdict" :data-status="tab.cls ?? 'none'" :data-word="wordMark(tabWord(report, items, item, tab).word, tab.cls)">&nbsp;·&nbsp;<span class="tk-dot" aria-hidden="true"></span>{{ tabWord(report, items, item, tab).word }}{{ ' ' }}<span v-if="tabWord(report, items, item, tab).count" class="tk-count" :data-status="tab.cls ?? 'unclassified'" data-tab-count>{{ tabWord(report, items, item, tab).count }}</span></span></a>
 				</nav>
@@ -195,9 +197,9 @@ const label = (id) => EVIDENCE_TYPES.find((type) => type.id === id)?.label ?? id
 				</section>
 				<p v-if="tabs.length" class="tk-muted" data-checks-note>Only the checks set up in the config run. Nothing runs by default.</p>
 				<div v-if="results.rows.length > (item.artifact ? 1 : 0)" class="tk-filters" role="group" aria-label="Result in focus" data-results>
-					<component :is="hrefOf(row, route.mode) ? 'a' : 'button'" v-for="row in results.rows" :key="row.key" :href="hrefOf(row, route.mode) ?? undefined" :type="hrefOf(row, route.mode) ? undefined : 'button'" class="tk-filter tk-button" :aria-current="hrefOf(row, route.mode) && row === result ? 'true' : undefined" :aria-pressed="hrefOf(row, route.mode) ? undefined : row === result ? 'true' : 'false'" :data-result="row.artifact" @click="hrefOf(row, route.mode) ? follow({ key: keyOf(row), href: hrefOf(row, route.mode) }, $event) : open(keyOf(row))">
+					<Button :as="hrefOf(row, route.mode) ? 'a' : 'button'" :variant="row === result ? 'secondary' : 'ghost'" size="sm" v-for="row in results.rows" :key="row.key" :href="hrefOf(row, route.mode) ?? undefined" :type="hrefOf(row, route.mode) ? undefined : 'button'" class="h-auto min-h-8 max-w-full py-1 whitespace-normal wrap-anywhere" :aria-current="hrefOf(row, route.mode) && row === result ? 'true' : undefined" :aria-pressed="hrefOf(row, route.mode) ? undefined : row === result ? 'true' : 'false'" :data-result="row.artifact" @click="hrefOf(row, route.mode) ? follow({ key: keyOf(row), href: hrefOf(row, route.mode) }, $event) : open(keyOf(row))">
 						<span class="tk-verdict" :data-status="row.cls ?? 'none'" :data-word="wordMark(row.word, row.cls)"><span class="tk-dot" aria-hidden="true"></span>{{ row.label }} · {{ row.word }}</span>
-					</component>
+					</Button>
 				</div>
 				<p v-if="results.rows.length > (item.artifact ? 1 : 0)" class="tk-muted" data-results-note>This list holds the type in view and each result without a tab. The selected one is the subject of Runs of this result.<template v-if="movesTo"> The link of a result without a tab opens its item with the {{ movesTo }} evidence.</template></p>
 				<ScreenshotComparison v-if="item.artifact === 'screenshot'" :screenshot="selected" :source="source" :item="title" :viewport-id="item.viewportId" :sides="sides" :limit="report.meta?.matchBelow ?? null" :mode="route.mode" :modes="modes" @follow="(mode, event) => result && follow({ key: result.key, href: mode.href }, event)" />

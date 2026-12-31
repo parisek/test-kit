@@ -148,7 +148,7 @@ export function createViewer({ storage, hash = '', result = null, adjacent = fal
 			// R10.67: an id that the last finished run does not hold opens Tests with a notice that names the id as text.
 			if (state.route.screen === 'component' || state.route.screen === 'page') {
 				const word = state.route.screen;
-				// An adjacent report.json has no Tests (R10.23): its Finished run opens.
+				// An adjacent report.json has no Tests (R10.23): its review screen opens.
 				if (state.adjacent) state.route = { ...parseRoute('', { adjacent: true }), notice: `The report has no ${word} “${value}”. The report opens instead.` };
 				else state.route = { ...state.route, screen: 'tests', id: null, tab: null, sort: null, filter: null, viewport: null, q: null, notice: `The last finished run has no ${word} “${value}”. Tests opens instead.` };
 			}
@@ -225,7 +225,7 @@ export function createViewer({ storage, hash = '', result = null, adjacent = fal
 				if (!parsed.ok) Object.assign(state, { source: 'error', sourceError: parsed.error, index: null });
 				else Object.assign(state, { source: 'index', sourceError: null, index: parsed });
 			} else if (value?.source === 'report') {
-				// The Finished run of the report opens directly; the hash forms are the adjacent ones (R10.23).
+				// The review screen of the report opens directly; the hash forms are the adjacent ones (R10.23).
 				Object.assign(state, { source: 'report', sourceError: null, report: value.data, reportUrl: value.url ?? null, adjacent: true });
 				dispatch('report-read', { key: '', data: value.data });
 				setRoute(state.hash);

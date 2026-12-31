@@ -3,6 +3,7 @@
 // between the failing and the matching cells, from `useSteps`. Report and sidecar data is untrusted: only text nodes.
 import { EXCEPTIONS_NOTE } from '../../../src/report/exceptions.js';
 import CountParts from './CountParts.vue';
+import { Alert, AlertDescription } from './ui/alert';
 
 defineProps({ facts: { type: Object, default: null }, steps: { type: Object, default: null } });
 </script>
@@ -11,7 +12,7 @@ defineProps({ facts: { type: Object, default: null }, steps: { type: Object, def
 	<template v-if="facts">
 		<p class="tk-muted" data-correlation>{{ EXCEPTIONS_NOTE }}</p>
 		<p v-if="steps?.status === 'loading'" class="tk-muted" role="status" data-steps="loading">Reading the behavior steps.</p>
-		<p v-else-if="steps?.unread" class="tk-notice" role="status" data-steps="unread">The steps of {{ steps.unread }} {{ steps.unread === 1 ? 'cell' : 'cells' }} were not read, so these facts can differ from the answer of the query for this check.</p>
+		<Alert class="mb-4" v-else-if="steps?.unread" role="status" data-steps="unread"><AlertDescription><p>The steps of {{ steps.unread }} {{ steps.unread === 1 ? 'cell' : 'cells' }} were not read, so these facts can differ from the answer of the query for this check.</p></AlertDescription></Alert>
 		<dl v-if="facts.facts.length" class="tk-facts" data-facts>
 			<template v-for="fact in facts.facts" :key="fact.name">
 				<dt :data-fact="fact.name">{{ fact.label }}</dt>

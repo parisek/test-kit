@@ -7,6 +7,7 @@ import { sameOriginUrl } from '../../../../src/report/safe.js';
 import { stepRows, stepTime, traceCommands } from '../../state/detail-model.js';
 import { copyText } from '../../state/copy.js';
 import RecordedFacts from './RecordedFacts.vue';
+import { Button } from '../ui/button';
 
 defineOptions({ inheritAttrs: false });
 const props = defineProps({ data: { type: Object, required: true }, artifact: { type: Object, default: null }, source: { type: String, required: true }, sides: { type: Object, required: true } });
@@ -59,8 +60,8 @@ const steps = (n) => `${n} ${n === 1 ? 'step' : 'steps'}`;
 			</table>
 		</div>
 		<div v-if="rows.same.length || all.length > limit" class="tk-filters">
-			<button v-if="rows.same.length" type="button" class="tk-filter tk-button" :aria-pressed="showSame ? 'true' : 'false'" data-steps-same @click="showSame = !showSame">Show the {{ steps(rows.same.length) }} without a difference</button>
-			<button v-if="all.length > limit" type="button" class="tk-filter tk-button" data-steps-more @click="more">Show {{ Math.min(PART, all.length - limit) }} more</button>
+			<Button :variant="showSame ? 'secondary' : 'ghost'" size="sm" v-if="rows.same.length" type="button" :aria-pressed="showSame ? 'true' : 'false'" data-steps-same @click="showSame = !showSame">Show the {{ steps(rows.same.length) }} without a difference</Button>
+			<Button variant="outline" size="sm" v-if="all.length > limit" type="button" data-steps-more @click="more">Show {{ Math.min(PART, all.length - limit) }} more</Button>
 		</div>
 		<p v-if="all.length > PART" class="tk-muted" role="status">Showing {{ shown.length }} of {{ all.length }}.</p>
 		<p v-if="someSkipped" class="tk-muted" data-steps-skipped>A skipped step does not prove that the behavior works.</p>
@@ -71,7 +72,7 @@ const steps = (n) => `${n} ${n === 1 ? 'step' : 'steps'}`;
 		<p class="tk-muted">Run the command in the folder of the report.</p>
 		<div v-for="trace in traces" :key="trace.side" class="tk-trace">
 			<pre class="tk-pre" tabindex="0" :aria-label="`Command for the trace of ${trace.side.toUpperCase()}`" role="region" :data-trace="trace.side">{{ trace.text }}</pre>
-			<button type="button" class="tk-filter tk-button" :data-trace-copy="trace.side" @click="copy(trace)">Copy the command for {{ trace.side.toUpperCase() }}</button>
+			<Button variant="outline" size="sm" type="button" :data-trace-copy="trace.side" @click="copy(trace)">Copy the command for {{ trace.side.toUpperCase() }}</Button>
 		</div>
 		<p class="tk-muted" role="status" data-trace-status>{{ status }}</p>
 	</section>

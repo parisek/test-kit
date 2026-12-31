@@ -1,6 +1,7 @@
 <script setup>
 // A long list in parts of 50 rows: the count line says how many rows show, and a button shows the next part.
 import { computed, nextTick, ref } from 'vue';
+import { Button } from '../ui/button';
 
 const PART = 50;
 const props = defineProps({ items: { type: Array, required: true } });
@@ -27,7 +28,7 @@ defineExpose({ async reveal(index) { while (index >= limit.value) limit.value +=
 		</ul>
 		<p v-if="items.length > PART" class="tk-more">
 			<span class="tk-muted" role="status" data-part>Showing {{ shown.length }} of {{ items.length }}</span>
-			<button v-if="items.length > shown.length" type="button" class="tk-filter" data-more @click="more">Show {{ Math.min(PART, items.length - shown.length) }} more</button>
+			<Button variant="outline" size="sm" v-if="items.length > shown.length" type="button" data-more @click="more">Show {{ Math.min(PART, items.length - shown.length) }} more</Button>
 		</p>
 	</div>
 </template>

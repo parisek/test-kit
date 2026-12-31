@@ -437,6 +437,13 @@ try {
 			assert.ok(scroll <= 0, `no horizontal page scroll on ${kind} evidence at ${width} px, got ${scroll}`);
 			if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/detail-${kind}-${width}.png`, fullPage: true });
 		}
+		// A comparison file that cannot be read: the button keeps its whole label.
+		const broken = await browser.newPage({ viewport: { width, height: 900 } });
+		await broken.route((address) => address.pathname.includes('/detail/') && address.pathname.endsWith('.json') && !address.pathname.endsWith('/report.json'), (route) => route.fulfill({ status: 404 }));
+		await broken.goto(`${url}detail/#evidence/home/desktop/content`);
+		const cut = await broken.locator('[data-detail-retry]').evaluate((el) => el.scrollWidth - el.clientWidth);
+		assert.ok(cut <= 0, `"Read it again" shows its whole label at ${width} px, cut by ${cut}`);
+		await broken.close();
 		// R10.35: the overlay lays the two images on one canvas, and the frame scrolls, not the page.
 		await page.locator('[data-tab=layout]').click();
 		await page.locator('[data-design-view=overlay]').click();
@@ -583,7 +590,7 @@ try {
 		await page.waitForSelector('[data-key-help]');
 		assert.ok(await page.locator('[data-key-help] [data-shortcuts] input').isChecked(), 'the shortcuts are on by default');
 		await page.locator('[data-key-help] [data-shortcuts]').click();
-		await page.locator('[data-key-help-close]').click();
+		await page.locator('[data-key-help] [data-slot=dialog-close]').click();
 		assert.equal(await page.evaluate(() => window.localStorage.getItem('test-kit-shortcuts')), 'off', 'the key help turns the shortcuts off (WCAG 2.1.4)');
 		assert.deepEqual(await page.evaluate(() => window.__violations), [], `no CSP violation on Review and the key help at ${width} px`);
 		await page.close();
@@ -921,6 +928,7 @@ try {
 		await page.click('nav[aria-label=Main] a[href="#runs"]');
 		await page.waitForSelector('[data-live-sentence]', { state: 'detached' });
 		assert.equal(await page.evaluate(() => location.hash), '#runs', `Runs leaves the Live page at ${width} px`);
+		assert.match(await page.locator('.tk-nav [aria-current=page]').evaluate((row) => getComputedStyle(row).backgroundImage), /^linear-gradient/, `the open page has a line in the navigation at ${width} px (PRODUCT.md)`);
 		await page.goBack();
 		await page.waitForSelector('[data-live-sentence]');
 		assert.ok((await page.evaluate(() => location.hash)).startsWith('#live/'), `Back returns to Live at ${width} px`);

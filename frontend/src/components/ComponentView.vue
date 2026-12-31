@@ -10,6 +10,8 @@ import { unreadNewer } from '../state/tests-model.js';
 import EmptyStore from './EmptyStore.vue';
 import RunStrip from './RunStrip.vue';
 import TimeChart from './TimeChart.vue';
+import { Button } from './ui/button';
+import { Alert, AlertDescription } from './ui/alert';
 
 // `history` is the state of the walk (state/viewer.js). Next to an adjacent report.json it holds that report only, and a
 // part that needs history says so (R10.60). `error` says why that report cannot be read. `running` says that a run is running now (R10.24).
@@ -71,8 +73,8 @@ const timeOf = (reportId) => {
 		<section v-else-if="view.missing" class="tk-state" data-state="loading" aria-busy="true"><span class="sr-only">Loading</span></section>
 		<template v-else>
 			<p class="tk-muted tk-lead" data-last-finished>Results of {{ adjacent ? 'this report' : 'the last finished run' }} (<span class="tk-record" :title="view.generated">{{ clockTime(view.generated) }}</span>).<template v-if="running"> A run is running now: this shows the last finished run.</template></p>
-			<p v-for="item in unread" :key="item.id" class="tk-notice" role="status" data-unread>The report of <span v-if="item.createdAt" class="tk-record" :title="item.createdAt">{{ clockTime(item.createdAt) }}</span><span v-else class="tk-record">{{ item.id }}</span> could not be read. This shows an older run.</p>
-			<p v-if="history.reportsOmitted" class="tk-notice" role="status" data-omitted>{{ history.reportsOmitted }} older {{ history.reportsOmitted === 1 ? 'report was' : 'reports were' }} not read: the history reads at most 64 MiB of reports.</p>
+			<Alert class="mb-4" v-for="item in unread" :key="item.id" role="status" data-unread><AlertDescription><p>The report of <span v-if="item.createdAt" class="tk-record" :title="item.createdAt">{{ clockTime(item.createdAt) }}</span><span v-else class="tk-record">{{ item.id }}</span> could not be read. This shows an older run.</p></AlertDescription></Alert>
+			<Alert class="mb-4" v-if="history.reportsOmitted" role="status" data-omitted><AlertDescription><p>{{ history.reportsOmitted }} older {{ history.reportsOmitted === 1 ? 'report was' : 'reports were' }} not read: the history reads at most 64 MiB of reports.</p></AlertDescription></Alert>
 			<p class="tk-muted" data-source-note>From the reports; the configuration is not loaded.</p>
 			<div class="tk-tabs" role="tablist" aria-label="Component view" data-tabs @keydown="tabKey">
 				<button v-for="[key, label] in TABS" :id="`component-tab-${key}`" :key="key" type="button" role="tab" class="tk-tab" :aria-selected="tab === key ? 'true' : 'false'" aria-controls="component-panel" :tabindex="tab === key ? 0 : -1" :data-tab="key" @click="open({ tab: key })">{{ label }}</button>
@@ -116,7 +118,7 @@ const timeOf = (reportId) => {
 					</ul>
 					<!-- Least stable compares the runs of the history, so an adjacent report has no sort. -->
 					<div v-if="!adjacent" class="tk-filters" role="group" aria-label="Sort">
-						<button v-for="[key, label] in SORTS" :key="key" type="button" class="tk-filter" :aria-pressed="sort === key ? 'true' : 'false'" :data-sort="key" @click="open({ sort: key })">{{ label }}</button>
+						<Button :variant="sort === key ? 'secondary' : 'ghost'" size="sm" v-for="[key, label] in SORTS" :key="key" type="button" :aria-pressed="sort === key ? 'true' : 'false'" :data-sort="key" @click="open({ sort: key })">{{ label }}</Button>
 					</div>
 					<div class="tk-table-box">
 						<table class="tk-atlas tk-test-list" data-test-list>

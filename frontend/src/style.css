@@ -4,41 +4,40 @@
 @import '../ui-contract/shadcn.css';
 @custom-variant dark (&:where(.dark, .dark *));
 
-/* DESIGN.md: header 52px, touch size 2.75rem, focus ring red, flat surfaces. */
+/* DESIGN.md: header 52px, touch size 2.75rem, flat surfaces. */
 @layer base {
 	/* The base layer of shadcn-vue: the color of a line without its own color (R10.96). */
 	* { @apply border-border outline-ring/50; }
 	html {
 		font-family: ui-sans-serif, system-ui, sans-serif;
-		color: var(--ui-text);
-		/* DESIGN.md "Page background": the toolbar color; panels take the surface. */
-		background: var(--ui-toolbar);
+		color: var(--foreground);
+		/* DESIGN.md "Page background": the background color of the theme; panels take the card color. */
+		background: var(--background);
 	}
 	body {
 		margin: 0;
 		min-width: 0;
 		/* DESIGN.md Typography: Body. */
-		font-size: 0.9375rem;
+		font-size: 0.875rem;
 	}
 	:focus-visible {
-		outline: 2px solid var(--ui-focus);
+		outline: 2px solid var(--ring);
 		outline-offset: 2px;
 	}
 }
 
-.tk-header { display: flex; flex-wrap: wrap; align-items: center; gap: 16px; min-height: 52px; padding: 8px 16px; border-bottom: 1px solid var(--ui-border); background: var(--ui-surface); }
+.tk-header { display: flex; flex-wrap: wrap; align-items: center; gap: 16px; min-height: 52px; padding: 8px 16px; border-bottom: 1px solid var(--border); background: var(--card); }
 .tk-header > * { min-width: 0; }
 .tk-mark { font-weight: 700; letter-spacing: -1px; }
 .tk-nav { display: flex; gap: 4px; }
-.tk-nav a { display: inline-flex; align-items: center; min-height: 2rem; padding: 0 12px; border-radius: 9999px; color: var(--ui-text); text-decoration: none; font-size: 0.8125rem; font-weight: 500; }
-.tk-nav a[aria-current=page] { background: var(--ui-active-surface); color: var(--ui-active-text); }
-.tk-path { min-width: 0; font-size: 0.8125rem; font-weight: 500; }
+.tk-nav a { display: inline-flex; align-items: center; min-height: 2rem; padding: 0 12px; border-radius: var(--radius-md); color: var(--foreground); text-decoration: none; font-size: 0.875rem; font-weight: 500; }
+.tk-nav a:hover, .tk-nav a[aria-current=page] { background: var(--accent); color: var(--accent-foreground); }
+.tk-path { min-width: 0; font-size: 0.875rem; font-weight: 500; }
 .tk-path ol { display: flex; flex-wrap: wrap; gap: 16px 8px; margin: 0; padding: 0; list-style: none; }
-.tk-path li { min-width: 0; overflow-wrap: anywhere; color: var(--ui-muted); }
-.tk-path a { position: relative; display: inline-flex; align-items: center; min-height: 2rem; color: var(--ui-text); }
+.tk-path li { min-width: 0; overflow-wrap: anywhere; color: var(--muted-foreground); }
+.tk-path a { position: relative; display: inline-flex; align-items: center; min-height: 2rem; color: var(--foreground); }
 .tk-end { margin-left: auto; display: flex; align-items: center; gap: 8px; }
-.tk-icon-button { display: inline-grid; place-items: center; width: 2rem; height: 2rem; border: 1px solid var(--ui-control-border); border-radius: 0.25rem; background: var(--ui-surface); color: var(--ui-text); }
-.tk-tooltip { border: 1px solid var(--ui-border); border-radius: 0.25rem; background: var(--ui-surface); color: var(--ui-text); padding: 4px 8px; font-size: 0.8125rem; }
+.tk-tooltip { border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--card); color: var(--foreground); padding: 4px 8px; font-size: 0.875rem; }
 .tk-main { padding: 24px 16px; min-width: 0; }
 /* DESIGN.md Typography: a line stays under 75 characters. A `ch` is the width of a zero, wider than a usual letter. */
 .tk-main p { max-width: 55ch; overflow-wrap: anywhere; }
@@ -48,55 +47,38 @@
 .tk-path a:hover, .tk-atlas tbody th a:hover, .tk-target-line > a:hover, .tk-plain-list a:hover, .tk-check-rows a:hover, .tk-measures a:hover { text-decoration: underline; }
 [data-report-wait] a, [data-earlier-decisions] a, [data-state=no-progress] a { text-decoration: underline; }
 .tk-main:focus { outline: none; }
-.tk-footer { padding: 0 16px 24px; font-size: 0.8125rem; color: var(--ui-muted); }
-/* Finished run (R10.43) and the decision card (DESIGN.md, Decisions): flat, a 1px border, no shadow. */
+.tk-footer { padding: 0 16px 24px; font-size: 0.875rem; color: var(--muted-foreground); }
 /* DESIGN.md Typography: the run sentence is Body, the headings are Heading. */
-.tk-notes { display: grid; gap: 4px; font-size: 0.8125rem; min-width: 0; }
+.tk-notes { display: grid; gap: 4px; font-size: 0.875rem; min-width: 0; }
 .tk-notes p { margin: 0; }
 .tk-list .tk-notes { flex-basis: 100%; }
 /* DESIGN.md Layout: a main column and a context column of 22rem at the right; below 1024px the context moves under it. */
 .tk-columns { display: grid; gap: 24px; }
 .tk-main-column, .tk-context { min-width: 0; }
-/* Report text without a place to break wraps in both columns and in the sheet (R10.8). */
+/* Report text without a place to break wraps in both columns (R10.8). */
 .tk-main-column, .tk-context { overflow-wrap: anywhere; }
 @media (min-width: 1024px) { .tk-columns { grid-template-columns: minmax(0, 1fr) 22rem; } }
 .tk-context > h2:first-child { margin-top: 0; }
 .tk-position { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; margin: 0 0 16px; }
 .tk-position p { margin: 0; }
-.tk-list { margin: 0; padding: 0; list-style: none; font-size: 0.9375rem; }
+.tk-list { margin: 0; padding: 0; list-style: none; font-size: 0.875rem; }
 /* The link of 1.x (DESIGN.md, Kept from 1.x) has an underline. */
-.tk-list a, [data-folded] a, [data-folded-other] a { color: var(--ui-text); text-decoration: underline; }
+.tk-list a, [data-folded] a, [data-folded-other] a { color: var(--foreground); text-decoration: underline; }
 /* Two folded lines keep their 2.75rem touch areas apart. */
 [data-folded], [data-folded-other], [data-later] { margin: 16px 0 0; }
 [data-folded] a, [data-folded-other] a { position: relative; display: inline-flex; align-items: center; min-height: 2rem; }
-.tk-list li { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: baseline; padding: 8px 0; border-bottom: 1px solid var(--ui-border); overflow-wrap: anywhere; }
-.tk-list a { position: relative; display: inline-flex; align-items: center; min-height: 2rem; color: var(--ui-text); }
-/* The decision group (DESIGN.md, Decisions): three labelled groups, the command box in the record style. */
-.tk-filter.tk-button:disabled { color: var(--ui-muted); cursor: not-allowed; }
+.tk-list li { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: baseline; padding: 8px 0; border-bottom: 1px solid var(--border); overflow-wrap: anywhere; }
+.tk-list a { position: relative; display: inline-flex; align-items: center; min-height: 2rem; color: var(--foreground); }
+/* The command box in the record style (DESIGN.md, Decisions). */
 .tk-command { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; width: 100%; }
-.tk-command pre { background: var(--ui-surface); margin: 0; width: 100%; max-height: 12rem; overflow: auto; padding: 8px; border: 1px solid var(--ui-border); border-radius: 0.25rem; white-space: pre-wrap; overflow-wrap: anywhere; }
-/* The key help (PRODUCT.md, WCAG 2.1.4): a dialog with a border and the surface color (DESIGN.md, Elevation). */
-.tk-overlay { position: fixed; inset: 0; background: var(--ui-text); opacity: 0.2; }
-.tk-dialog { position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%); width: min(32rem, calc(100vw - 32px)); max-height: calc(100vh - 32px); overflow: auto; display: flex; flex-direction: column; align-items: flex-start; gap: 16px; padding: 24px; border: 1px solid var(--ui-border); border-radius: 0.25rem; background: var(--ui-surface); color: var(--ui-text); }
-.tk-dialog-title { margin: 0; font-size: 1.125rem; font-weight: 600; }
-.tk-dialog p { margin: 0; }
-.tk-keys { display: grid; grid-template-columns: max-content 1fr; gap: 8px 16px; margin: 0; font-size: 0.8125rem; }
-.tk-keys dd { margin: 0; }
-.tk-keys kbd { padding: 0 4px; border: 1px solid var(--ui-control-border); border-radius: 0.25rem; }
-.tk-notice { margin: 0 0 16px; padding: 8px 16px; border: 1px solid var(--ui-border); border-radius: 0.25rem; background: var(--ui-surface); font-size: 0.8125rem; max-width: 55ch; overflow-wrap: anywhere; }
-.tk-skeleton { height: 2rem; margin: 0 0 8px; border-radius: 0.25rem; background: var(--ui-border); }
-.tk-runs h1 { font-size: 1.875rem; font-weight: 600; line-height: 1.2; margin: 0 0 16px; }
-.tk-filters { display: flex; flex-wrap: wrap; gap: 16px 8px; margin: 0 0 16px; }
-.tk-filter { max-width: 100%; overflow-wrap: anywhere; min-height: 2rem; padding: 0 16px; border: 1px solid var(--ui-control-border); border-radius: 9999px; background: var(--ui-surface); color: var(--ui-text); font-size: 0.8125rem; font-weight: 500; }
-/* DESIGN.md Shapes: a button has the 0.25rem radius; the full radius is for pills only. */
-.tk-filter.tk-button { display: inline-flex; align-items: center; gap: 8px; border-radius: 0.25rem; text-decoration: none; }
-/* DESIGN.md "Button primary". */
-.tk-filter.tk-button.tk-primary { border-color: var(--ui-active-surface); background: var(--ui-active-surface); color: var(--ui-active-text); }
-.tk-filter[aria-pressed=true] { background: var(--ui-active-surface); color: var(--ui-active-text); }
+.tk-command pre { background: var(--card); margin: 0; width: 100%; max-height: 12rem; overflow: auto; padding: 8px; border: 1px solid var(--border); border-radius: var(--radius-md); white-space: pre-wrap; overflow-wrap: anywhere; }
+.tk-skeleton { height: 2rem; margin: 0 0 8px; border-radius: var(--radius-md); background: var(--border); }
+.tk-runs h1 { font-size: 1.5rem; font-weight: 600; line-height: 1.33; letter-spacing: -0.025em; margin: 0 0 16px; }
+.tk-filters { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 16px; }
 :root { --verdict-match: #15803d; --verdict-unexplained: #b91c1c; --verdict-explained: #1d4ed8; --verdict-incomplete: #b45309; }
 .dark { --verdict-match: #4ade80; --verdict-unexplained: #f87171; --verdict-explained: #60a5fa; --verdict-incomplete: #fbbf24; }
-.tk-verdict { display: inline-flex; align-items: center; gap: 8px; font-size: 0.8125rem; font-weight: 500; }
-.tk-dot { width: 8px; height: 8px; border-radius: 9999px; background: var(--ui-muted); }
+.tk-verdict { display: inline-flex; align-items: center; gap: 8px; font-size: 0.875rem; font-weight: 500; }
+.tk-dot { width: 8px; height: 8px; border-radius: 9999px; background: var(--muted-foreground); }
 .tk-verdict[data-status=unexplained] .tk-dot { background: var(--verdict-unexplained); }
 .tk-verdict[data-status=explained] .tk-dot { background: var(--verdict-explained); }
 .tk-verdict[data-status=match] .tk-dot { background: var(--verdict-match); }
@@ -104,81 +86,74 @@
 .tk-count[data-status=unexplained] { color: var(--verdict-unexplained); }
 .tk-count[data-status=explained] { color: var(--verdict-explained); }
 /* DESIGN.md "Explained (standing)": the class word in the explained color. */
-:is(.tk-tab, a.tk-filter:not([aria-current]), .tk-filter[aria-pressed=false]) > .tk-verdict[data-word=standing], [data-explained] .tk-verdict[data-status=explained] { color: var(--verdict-explained); }
+:is(.tk-tab, [data-slot=button][data-variant=ghost]) > .tk-verdict[data-word=standing], [data-explained] .tk-verdict[data-status=explained] { color: var(--verdict-explained); }
 .tk-count[data-status=match] { color: var(--verdict-match); }
 .tk-count[data-status=incomplete] { color: var(--verdict-incomplete); }
-.tk-count[data-status=oracle], .tk-count[data-status=unclassified], .tk-count[data-zero] { color: var(--ui-muted); }
-.tk-trend, .tk-muted { color: var(--ui-muted); font-size: 0.8125rem; font-weight: 500; }
+.tk-count[data-status=oracle], .tk-count[data-status=unclassified], .tk-count[data-zero] { color: var(--muted-foreground); }
+.tk-trend, .tk-muted { color: var(--muted-foreground); font-size: 0.875rem; font-weight: 500; }
 /* After .tk-muted: a muted record keeps the record size (DESIGN.md Typography). */
 .tk-record { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.75rem; line-height: 1.4; letter-spacing: 0.02em; font-weight: 400; overflow-wrap: anywhere; }
 .tk-rows { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; list-style: none; margin: 0; padding: 0; }
 .tk-rows + .tk-rows { margin-top: 8px; }
 .tk-runs p + .tk-rows { margin-top: 16px; }
-/* DESIGN.md "Comparison row": the whole row is a link; it takes the toolbar tint on hover, and in dark a lighter border. */
-.tk-row { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: baseline; padding: 8px 16px; border: 1px solid var(--ui-border); border-radius: 0.25rem; background: var(--ui-surface); color: var(--ui-text); font-size: 0.9375rem; min-width: 0; overflow-wrap: anywhere; text-decoration: none; }
-a.tk-row:hover { background: var(--ui-toolbar); }
-.dark a.tk-row:hover { border-color: var(--ui-control-border); }
+/* DESIGN.md "Comparison row": the whole row is a link and takes the accent color on hover. */
+.tk-row { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: baseline; padding: 8px 16px; border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--card); color: var(--foreground); font-size: 0.875rem; min-width: 0; overflow-wrap: anywhere; text-decoration: none; }
+a.tk-row:hover { background: var(--accent); }
 .tk-row > * { min-width: 0; }
 .tk-thumb { display: inline-flex; align-items: center; gap: 8px; flex-shrink: 0; }
-.tk-thumb img { width: 64px; height: 40px; object-fit: cover; object-position: top left; border: 1px solid var(--ui-border); border-radius: 0.25rem; background: var(--ui-surface); }
+.tk-thumb img { width: 64px; height: 40px; object-fit: cover; object-position: top left; border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--card); }
 .tk-thumb img:not(.loaded) { border-style: dashed; }
 .tk-row-head { flex: 1 1 100%; display: flex; align-items: center; gap: 16px; }
 .tk-row-title { flex: 1 1 0; display: block; font-weight: 600; overflow-wrap: anywhere; }
-.tk-chip { display: inline-flex; align-items: center; min-height: 2rem; padding: 0 12px; border: 1px solid var(--ui-control-border); border-radius: 9999px; color: var(--ui-text); text-decoration: none; font-size: 0.8125rem; font-weight: 500; white-space: nowrap; }
-.tk-review h1 { font-size: 1.875rem; font-weight: 600; line-height: 1.2; margin: 0 0 8px; }
+.tk-review h1 { font-size: 1.5rem; font-weight: 600; line-height: 1.33; letter-spacing: -0.025em; margin: 0 0 8px; }
 .tk-review .tk-state h2 { font-size: 1.125rem; font-weight: 600; line-height: 1.3; margin: 0 0 8px; }
-.tk-progress { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 8px 16px; margin: 16px 0; font-size: 0.9375rem; max-width: 55ch; }
-.tk-progress dt { color: var(--ui-muted); font-size: 0.8125rem; font-weight: 500; }
+.tk-progress { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 8px 16px; margin: 16px 0; font-size: 0.875rem; max-width: 55ch; }
+.tk-progress dt { color: var(--muted-foreground); font-size: 0.875rem; font-weight: 500; }
 .tk-progress dd { margin: 0; overflow-wrap: anywhere; }
-.tk-evidence h1 { font-size: 1.875rem; font-weight: 600; line-height: 1.2; margin: 0 0 8px; overflow-wrap: anywhere; }
+.tk-evidence h1 { font-size: 1.5rem; font-weight: 600; line-height: 1.33; letter-spacing: -0.025em; margin: 0 0 8px; overflow-wrap: anywhere; }
 .tk-viewports { display: flex; flex-wrap: wrap; gap: 16px 8px; margin: 16px 0; }
 .tk-viewports a { display: inline-flex; align-items: center; text-decoration: none; }
-.tk-viewports a[aria-current=true] { background: var(--ui-active-surface); color: var(--ui-active-text); }
 /* Wrapped rows of tabs keep 16 px: a 2rem tab with its 2.75rem hit area (shifted 1.5 px down) and the -1px margin need 13.5 px (R10.28). */
-.tk-tabs { display: flex; flex-wrap: wrap; gap: 16px; margin: 0 0 16px; border-bottom: 1px solid var(--ui-border); }
-.tk-tab { display: inline-flex; align-items: center; min-height: 2rem; margin-bottom: -1px; padding: 0 8px; color: var(--ui-muted); text-decoration: none; font-size: 0.8125rem; font-weight: 500; border-bottom: 3px solid transparent; }
-.tk-tab[aria-current=true] { color: var(--ui-text); border-bottom-color: var(--ui-active-surface); font-weight: 700; }
+.tk-tabs { display: flex; flex-wrap: wrap; gap: 16px; margin: 0 0 16px; border-bottom: 1px solid var(--border); }
+.tk-tab { display: inline-flex; align-items: center; min-height: 2rem; margin-bottom: -1px; padding: 0 8px; color: var(--muted-foreground); text-decoration: none; font-size: 0.875rem; font-weight: 500; border-bottom: 3px solid transparent; }
+.tk-tab[aria-current=true] { color: var(--foreground); border-bottom-color: var(--primary); font-weight: 700; }
 .tk-shot-grid { display: grid; gap: 16px; grid-template-columns: minmax(0, 1fr); }
 @media (min-width: 1024px) { .tk-shot-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-.tk-shot { background: var(--ui-surface); margin: 0; min-width: 0; border: 1px solid var(--ui-border); border-radius: 0.25rem; overflow: hidden; }
-.tk-shot figcaption { display: flex; flex-wrap: wrap; gap: 8px; padding: 8px 16px; border-bottom: 1px solid var(--ui-border); font-size: 0.8125rem; font-weight: 500; }
+.tk-shot { background: var(--card); margin: 0; min-width: 0; border: 1px solid var(--border); border-radius: var(--radius-lg); overflow: hidden; }
+.tk-shot figcaption { display: flex; flex-wrap: wrap; gap: 8px; padding: 8px 16px; border-bottom: 1px solid var(--border); font-size: 0.875rem; font-weight: 500; }
 .tk-shot img { display: block; width: 100%; height: auto; }
 .tk-main .tk-shot p { max-width: none; padding: 24px 16px; text-align: center; }
-.tk-filter-static { display: inline-flex; align-items: center; border-style: dashed; color: var(--ui-muted); }
-.tk-filter[aria-current=true] { background: var(--ui-active-surface); color: var(--ui-active-text); }
-.tk-segments .tk-filter, .tk-blink-bar .tk-filter { display: inline-flex; align-items: center; }
-.tk-filter:disabled, .tk-filter[aria-disabled=true] { color: var(--ui-muted); border-style: dashed; cursor: not-allowed; }
 .tk-compare-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 16px; margin: 16px 0; }
 .tk-segments { display: flex; flex-wrap: wrap; gap: 12px 8px; }
-.tk-toggle, .tk-slider { display: inline-flex; align-items: center; gap: 8px; min-height: 2rem; font-size: 0.8125rem; font-weight: 500; }
-.tk-slider { padding: 8px 16px; border-bottom: 1px solid var(--ui-border); width: 100%; flex-wrap: wrap; }
+.tk-toggle, .tk-slider { display: inline-flex; align-items: center; gap: 8px; min-height: 2rem; font-size: 0.875rem; font-weight: 500; }
+.tk-slider { padding: 8px 16px; border-bottom: 1px solid var(--border); width: 100%; flex-wrap: wrap; }
 .tk-slider input { flex: 1 1 12rem; min-width: 0; }
-.tk-blink-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 16px; padding: 8px 16px; border-bottom: 1px solid var(--ui-border); }
+.tk-blink-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 16px; padding: 8px 16px; border-bottom: 1px solid var(--border); }
 /* R10.31: a tall page scrolls inside its frame, so A and B stay side by side and sync scroll can follow. */
 .tk-frame { max-height: 70vh; overflow: auto; }
-.tk-frame:focus-visible { outline: 2px solid var(--ui-focus); outline-offset: -2px; }
+.tk-frame:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
 .tk-stage { position: relative; max-width: none; }
 .tk-shot .tk-stage img { display: block; width: 100%; height: auto; max-width: none; }
 .tk-shot .tk-stage img.tk-over { position: absolute; top: 0; left: 0; }
-/* The split line of the Slider, in the active surface color with an outline for contrast on any image. */
-.tk-split { position: absolute; top: 0; bottom: 0; width: 2px; margin-left: -1px; background: var(--ui-active-surface); outline: 1px solid var(--ui-surface); pointer-events: none; }
+/* The split line of the Slider, in the primary color with an outline for contrast on any image. */
+.tk-split { position: absolute; top: 0; bottom: 0; width: 2px; margin-left: -1px; background: var(--primary); outline: 1px solid var(--card); pointer-events: none; }
 /* DESIGN.md "Evidence marks": border and active colors, a dashed line, a legend in words under the image. */
-.tk-area { position: absolute; border: 2px dashed var(--ui-active-surface); outline: 1px solid var(--ui-surface); pointer-events: none; }
-.tk-area span { position: absolute; top: 0; left: 0; padding: 0 4px; background: var(--ui-active-surface); color: var(--ui-active-text); font: 500 0.75rem/1.4 ui-monospace, SFMono-Regular, Menlo, monospace; }
+.tk-area { position: absolute; border: 2px dashed var(--primary); outline: 1px solid var(--card); pointer-events: none; }
+.tk-area span { position: absolute; top: 0; left: 0; padding: 0 4px; background: var(--primary); color: var(--primary-foreground); font: 500 0.75rem/1.4 ui-monospace, SFMono-Regular, Menlo, monospace; }
 .tk-changed { margin-top: 24px; }
 .tk-changed h2 { font-size: 1.125rem; font-weight: 600; line-height: 1.3; margin: 0 0 8px; }
 .tk-changed li { max-width: 55ch; }
-.tk-changed ol { margin: 0 0 8px; padding-left: 24px; list-style: decimal; font-size: 0.9375rem; }
+.tk-changed ol { margin: 0 0 8px; padding-left: 24px; list-style: decimal; font-size: 0.875rem; }
 .tk-source { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; margin: 16px 0 8px; }
-.tk-state h1 { font-size: 1.875rem; font-weight: 600; line-height: 1.2; }
-.tk-state p { font-size: 0.9375rem; color: var(--ui-muted); max-width: 55ch; }
+.tk-state h1 { font-size: 1.5rem; font-weight: 600; line-height: 1.33; letter-spacing: -0.025em; }
+.tk-state p { font-size: 0.875rem; color: var(--muted-foreground); max-width: 55ch; }
 
 /* R10.28, PRODUCT.md: every control has a 2.75rem touch area on a coarse pointer. */
 /* As in 1.x: the visible size stays, a transparent ::after gives the hit area. */
-.tk-nav a, .tk-icon-button, .tk-filter, .tk-chip, .tk-tab, .tk-toggle, .tk-list a, [data-state=no-progress] a { position: relative; }
+.tk-nav a, .tk-tab, .tk-toggle, .tk-list a, [data-state=no-progress] a { position: relative; }
 @media (pointer: coarse) {
 	.tk-slider input[type=range] { height: 2.75rem; }
-	.tk-nav a::after, .tk-icon-button::after, .tk-filter::after, .tk-chip::after, .tk-path a::after, .tk-tab::after, .tk-toggle::after, .tk-list a::after, [data-state=no-progress] a::after, [data-folded] a::after, [data-folded-other] a::after { content: ""; position: absolute; left: 50%; top: 50%; width: max(100%, 2.75rem); height: max(100%, 2.75rem); transform: translate(-50%, -50%); }
+	.tk-nav a::after, .tk-path a::after, .tk-tab::after, .tk-toggle::after, .tk-list a::after, [data-state=no-progress] a::after, [data-folded] a::after, [data-folded-other] a::after { content: ""; position: absolute; left: 50%; top: 50%; width: max(100%, 2.75rem); height: max(100%, 2.75rem); transform: translate(-50%, -50%); }
 	/* A report id takes two lines on a phone. A box of its own keeps the hit area, which an ::after of an inline link loses there. */
 	[data-report-wait] a, [data-earlier-decisions] a { display: inline-flex; align-items: center; min-width: 2.75rem; min-height: 2.75rem; }
 	/* The bottom border of a tab sits outside its padding box: the hit area moves down by half of it to stay centered. */
@@ -187,85 +162,78 @@ a.tk-row:hover { background: var(--ui-toolbar); }
 /* R10.22, DESIGN.md: at the mobile width of 390 px the navigation moves to a bottom bar. */
 /* The bottom padding keeps the 2.75rem touch area of R10.28 inside the screen. */
 @media (max-width: 390px) {
-	.tk-nav { position: fixed; z-index: 10; inset: auto 0 0 0; justify-content: space-around; padding: 4px 4px max(8px, env(safe-area-inset-bottom)); border-top: 1px solid var(--ui-border); background: var(--ui-surface); }
+	.tk-nav { position: fixed; z-index: 10; inset: auto 0 0 0; justify-content: space-around; padding: 4px 4px max(8px, env(safe-area-inset-bottom)); border-top: 1px solid var(--border); background: var(--card); }
 	.tk-footer { padding-bottom: 72px; }
 }
-/* R10.45: the card buttons and the decision sheet of the mobile width. Each control shows at one of the two widths only. */
-/* The sheet and its overlay lie above the bottom bar. */
-@media (max-width: 390px) {
-	.tk-overlay { z-index: 20; }
-	.tk-dialog { z-index: 21; }
-}
-.tk-tests h1 { font-size: 1.875rem; font-weight: 600; line-height: 1.2; margin: 0 0 8px; }
+.tk-tests h1 { font-size: 1.5rem; font-weight: 600; line-height: 1.33; letter-spacing: -0.025em; margin: 0 0 8px; }
 .tk-tests h2 { font-size: 1.125rem; font-weight: 600; line-height: 1.3; }
-.tk-project { background: var(--ui-surface); display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; margin: 16px 0; padding: 8px 16px; border: 1px solid var(--ui-border); border-radius: 0.25rem; font-size: 0.8125rem; }
+.tk-project { background: var(--card); display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; margin: 16px 0; padding: 8px 16px; border: 1px solid var(--border); border-radius: var(--radius-lg); font-size: 0.875rem; }
 .tk-project-item { display: inline-flex; align-items: center; gap: 8px; min-width: 0; }
 .tk-search { display: inline-flex; align-items: center; gap: 8px; min-width: 0; }
-.tk-search input { min-height: 2rem; min-width: 0; width: 16rem; max-width: 100%; padding: 0 8px; border: 1px solid var(--ui-control-border); border-radius: 0.25rem; background: var(--ui-surface); color: var(--ui-text); font-size: 0.9375rem; }
-.tk-table-box { background: var(--ui-surface); max-width: 100%; overflow-x: auto; border: 1px solid var(--ui-border); border-radius: 0.25rem; }
-.tk-atlas { border-collapse: collapse; width: 100%; font-size: 0.8125rem; }
+.tk-search input { min-height: 2rem; min-width: 0; width: 16rem; max-width: 100%; padding: 0 8px; border: 1px solid var(--input); border-radius: var(--radius-md); background: var(--card); color: var(--foreground); font-size: 0.875rem; }
+.tk-table-box { background: var(--card); max-width: 100%; overflow-x: auto; border: 1px solid var(--border); border-radius: var(--radius-lg); }
+.tk-atlas { border-collapse: collapse; width: 100%; font-size: 0.875rem; }
 .tk-atlas td { white-space: nowrap; }
 .tk-kind { display: block; }
 .tk-lead { margin: 0 0 16px; }
-.tk-atlas th, .tk-atlas td { padding: 8px 12px; border-bottom: 1px solid var(--ui-border); text-align: left; vertical-align: top; }
-.tk-atlas thead th { font-weight: 500; color: var(--ui-muted); white-space: nowrap; }
+.tk-atlas th, .tk-atlas td { padding: 8px 12px; border-bottom: 1px solid var(--border); text-align: left; vertical-align: top; }
+.tk-atlas thead th { font-weight: 500; color: var(--muted-foreground); white-space: nowrap; }
 .tk-atlas tbody th { font-weight: 500; overflow-wrap: anywhere; min-width: 9rem; max-width: 16rem; }
 .tk-atlas tbody th a { display: inline-flex; align-items: center; min-height: 2rem; }
-.tk-cell { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px; min-height: 2rem; color: var(--ui-text); text-decoration: none; }
+.tk-cell { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px; min-height: 2rem; color: var(--foreground); text-decoration: none; }
 a.tk-cell:hover .tk-verdict { text-decoration: underline; }
-.tk-hatch { padding: 0 8px; border-radius: 0.25rem; background-image: repeating-linear-gradient(135deg, var(--ui-border) 0 1px, transparent 1px 6px); }
-.tk-incomplete { color: var(--verdict-incomplete); font-size: 0.8125rem; font-weight: 500; }
+.tk-hatch { padding: 0 8px; border-radius: var(--radius-md); background-image: repeating-linear-gradient(135deg, var(--border) 0 1px, transparent 1px 6px); }
+.tk-incomplete { color: var(--verdict-incomplete); font-size: 0.875rem; font-weight: 500; }
 /* The same color for a result of Evidence without a class; the selected button keeps the color of its fill. */
-:is(.tk-tab, a.tk-filter:not([aria-current]), .tk-filter[aria-pressed=false]) > .tk-verdict[data-word=incomplete] { color: var(--verdict-incomplete); }
-/* On the active surface the amber has too little contrast. */
+:is(.tk-tab, [data-slot=button][data-variant=ghost]) > .tk-verdict[data-word=incomplete] { color: var(--verdict-incomplete); }
+/* On the selected button the amber has too little contrast. */
 [aria-current=true] > .tk-verdict .tk-incomplete { color: inherit; }
 .tk-slower { font-weight: 500; }
 @media (pointer: coarse) {
-	.tk-cell, .tk-filter, .tk-search input, .tk-atlas tbody th a { min-height: 2.75rem; }
+	.tk-cell, .tk-search input, .tk-atlas tbody th a { min-height: 2.75rem; }
 	a.tk-cell, .tk-atlas tbody th a { min-width: 2.75rem; }
 }
-.tk-filters a.tk-filter { display: inline-flex; align-items: center; text-decoration: none; }
 /* The check list of an item (R10.30): one row for each finding, text only; a 1px border between rows (DESIGN.md). */
 .tk-checks h2 { margin: 24px 0 8px; font-size: 1.125rem; font-weight: 600; }
 .tk-check-rows { margin: 0; padding: 0; list-style: none; }
-.tk-check-rows li { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 16px; min-width: 0; padding: 8px 0; border-top: 1px solid var(--ui-border); overflow-wrap: anywhere; }
+.tk-check-rows li { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 16px; min-width: 0; padding: 8px 0; border-top: 1px solid var(--border); overflow-wrap: anywhere; }
 .tk-check-rows li > span { min-width: 0; }
-.tk-checks-label { margin: 16px 0 4px; color: var(--ui-muted); font-size: 0.8125rem; font-weight: 500; }
+.tk-checks-label { margin: 16px 0 4px; color: var(--muted-foreground); font-size: 0.875rem; font-weight: 500; }
 
 /* Component (R10.64) and the run strip (R10.66, DESIGN.md "Run strip"). */
-button.tk-tab { background: none; border: 0; border-bottom: 3px solid transparent; font: inherit; font-size: 0.8125rem; font-weight: 500; cursor: pointer; }
-.tk-component h1 { font-size: 1.875rem; font-weight: 600; line-height: 1.2; margin: 0 0 8px; overflow-wrap: anywhere; }
+button.tk-tab { background: none; border: 0; border-bottom: 3px solid transparent; font: inherit; font-size: 0.875rem; font-weight: 500; cursor: pointer; }
+.tk-component h1 { font-size: 1.5rem; font-weight: 600; line-height: 1.33; letter-spacing: -0.025em; margin: 0 0 8px; overflow-wrap: anywhere; }
 .tk-component h2 { font-size: 1.125rem; font-weight: 600; line-height: 1.3; margin: 24px 0 8px; }
-button.tk-tab[aria-selected=true] { color: var(--ui-text); border-bottom-color: var(--ui-active-surface); font-weight: 700; }
+button.tk-tab[aria-selected=true] { color: var(--foreground); border-bottom-color: var(--primary); font-weight: 700; }
 .tk-targets, .tk-plain-list { list-style: none; margin: 0 0 16px; padding: 0; }
-.tk-targets > li { padding: 8px 0; border-bottom: 1px solid var(--ui-border); min-width: 0; }
+.tk-targets > li { padding: 8px 0; border-bottom: 1px solid var(--border); min-width: 0; }
 .tk-component h1 .tk-record { font-size: inherit; font-weight: inherit; }
-.tk-target-line { font-size: 0.9375rem; display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; min-width: 0; overflow-wrap: anywhere; }
+.tk-target-line { font-size: 0.875rem; display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; min-width: 0; overflow-wrap: anywhere; }
 .tk-plain-list li { padding: 4px 0; overflow-wrap: anywhere; }
-.tk-facts { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 4px 16px; margin: 0 0 8px; font-size: 0.9375rem; }
+.tk-facts { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 4px 16px; margin: 0 0 8px; font-size: 0.875rem; }
 .tk-facts-stacked { grid-template-columns: minmax(0, 1fr); }
-.tk-facts dt { color: var(--ui-muted); font-weight: 500; }
+.tk-facts dt { color: var(--muted-foreground); font-weight: 500; }
 .tk-facts dd { margin: 0; overflow-wrap: anywhere; }
 .tk-atlas td.tk-wrap { white-space: normal; min-width: 8rem; }
 @media (min-width: 768px) { .tk-atlas td.tk-wrap { min-width: 12rem; } }
 .tk-strip-box { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; min-width: 0; }
 .tk-strip { display: flex; gap: 2px; margin: 0; padding: 0; list-style: none; }
 .tk-strip li { display: flex; }
-.tk-strip-mark { position: relative; display: block; width: 10px; height: 1.25rem; border-radius: 2px; background: var(--ui-muted); }
+.tk-strip-mark { position: relative; display: block; width: 10px; height: 1.25rem; border-radius: 2px; background: var(--muted-foreground); }
 .tk-strip-mark[data-status=unexplained] { background: var(--verdict-unexplained); }
 .tk-strip-mark[data-status=explained] { background: var(--verdict-explained); }
 .tk-strip-mark[data-status=match] { background: var(--verdict-match); }
-.tk-strip-mark[data-mark=gap], .tk-strip-mark[data-mark=absent] { background: transparent; border: 1px dashed var(--ui-border); }
-.tk-strip-mark[data-mark=absent] { background-image: repeating-linear-gradient(135deg, var(--ui-border) 0 1px, transparent 1px 4px); }
+.tk-strip-mark[data-mark=gap], .tk-strip-mark[data-mark=absent] { background: transparent; border: 1px dashed var(--border); }
+.tk-strip-mark[data-mark=absent] { background-image: repeating-linear-gradient(135deg, var(--border) 0 1px, transparent 1px 4px); }
 @media (pointer: coarse) { a.tk-row { min-height: 2.75rem; } }
 /* Time chart (DESIGN.md, R10.62): bars in the muted color; a run where the row became slower takes the text color. No verdict color. */
 .tk-chart-box { min-width: 0; margin: 8px 0 0; }
 .tk-chart-box p { margin: 4px 0 0; }
-.tk-chart { display: flex; align-items: flex-end; gap: 4px; height: 4rem; max-width: 20rem; margin: 0; padding: 0; list-style: none; border-bottom: 1px solid var(--ui-border); }
+.tk-chart { display: flex; align-items: flex-end; gap: 4px; height: 4rem; max-width: 20rem; margin: 0; padding: 0; list-style: none; border-bottom: 1px solid var(--border); }
 .tk-chart li { position: relative; display: flex; flex: 1 1 0; align-items: flex-end; min-width: 0; max-width: 1.5rem; height: 100%; }
-.tk-chart-bar { display: block; width: 100%; background: var(--ui-muted); }
-.tk-chart li[data-changed] .tk-chart-bar { background: var(--ui-text); outline: 2px solid var(--ui-text); outline-offset: 1px; }
-.tk-chart li:not([data-point=time]) .tk-chart-bar { height: 50%; border: 1px dashed var(--ui-muted); background: transparent; }
+.tk-chart-bar { display: block; width: 100%; background: var(--muted-foreground); }
+.tk-chart li[data-changed] .tk-chart-bar { background: var(--foreground); outline: 2px solid var(--foreground); outline-offset: 1px; }
+.tk-chart li:not([data-point=time]) .tk-chart-bar { height: 50%; border: 1px dashed var(--muted-foreground); background: transparent; }
 @media (pointer: coarse) {
 	/* Each mark is a 2.75rem hit area in both directions; the strip wraps at 390 px. */
 	.tk-strip { flex-wrap: wrap; gap: 0; }
@@ -274,19 +242,18 @@ button.tk-tab[aria-selected=true] { color: var(--ui-text); border-bottom-color: 
 	a.tk-strip-mark::after { content: ""; position: absolute; top: 0; bottom: 0; left: -0.875rem; right: -0.875rem; }
 	.tk-target-line > a, .tk-plain-list a, .tk-check-rows a { display: inline-flex; align-items: center; min-height: 2.75rem; min-width: 2.75rem; }
 }
-.tk-target-line .tk-incomplete, .tk-target-line .tk-slower { font-size: 0.8125rem; font-weight: 500; }
-.tk-plain-list { font-size: 0.9375rem; }
+.tk-target-line .tk-incomplete, .tk-target-line .tk-slower { font-size: 0.875rem; font-weight: 500; }
+.tk-plain-list { font-size: 0.875rem; }
 .tk-plain-list .tk-verdict, .tk-page .tk-atlas th .tk-muted { margin-left: 0.5ch; }
 /* R10.70: the Live page of R10.17 in the full window width (DESIGN.md Layout). */
 .tk-live-pickers { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: end; }
-.tk-live-pickers label { min-width: 0; overflow-wrap: anywhere; display: grid; gap: 4px; font-size: 0.8125rem; font-weight: 500; color: var(--ui-muted); }
-.tk-live-pickers select { min-height: 2rem; min-width: 0; max-width: 16rem; padding: 0 8px; border: 1px solid var(--ui-control-border); border-radius: 0.25rem; background: var(--ui-surface); color: var(--ui-text); font: inherit; font-size: 0.9375rem; }
+.tk-live-pickers label { min-width: 0; overflow-wrap: anywhere; display: grid; gap: 4px; font-size: 0.875rem; font-weight: 500; color: var(--muted-foreground); }
+.tk-live-pickers select { min-height: 2rem; min-width: 0; max-width: 16rem; padding: 0 8px; border: 1px solid var(--input); border-radius: var(--radius-md); background: var(--card); color: var(--foreground); font: inherit; font-size: 0.875rem; }
 @media (pointer: coarse) { .tk-live-pickers select { min-height: 2.75rem; } }
 .tk-live-sentence { margin: 8px 0 0; }
-.tk-live-bar { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; margin: 16px 0 8px; font-size: 0.8125rem; font-weight: 500; }
+.tk-live-bar { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; margin: 16px 0 8px; font-size: 0.875rem; font-weight: 500; }
 .tk-live-bar p { margin: 0; min-width: 0; overflow-wrap: anywhere; }
-.tk-live-bar kbd { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.75rem; }
-.tk-note { margin: 8px 0; font-size: 0.8125rem; font-weight: 500; color: var(--ui-muted); max-width: 55ch; }
+.tk-note { margin: 8px 0; font-size: 0.875rem; font-weight: 500; color: var(--muted-foreground); max-width: 55ch; }
 /* The frames take their scale from the width, so a scroll bar that comes and goes must not change the width. */
 :root:has(.tk-live) { scrollbar-gutter: stable; }
 /* As in 1.x: a stage wider than the window scrolls inside its own box, never the page (R10.22). */
@@ -295,29 +262,28 @@ button.tk-tab[aria-selected=true] { color: var(--ui-text); border-bottom-color: 
 .tk-live-stage[data-layout="side-by-side"] { grid-template-columns: max-content max-content; }
 .tk-live-pane { margin: 0; min-width: 0; }
 .tk-live-pane[hidden] { display: none; }
-.tk-live-pane figcaption { width: 0; min-width: 100%; margin-bottom: 4px; font-size: 0.8125rem; font-weight: 500; color: var(--ui-muted); overflow-wrap: anywhere; }
+.tk-live-pane figcaption { width: 0; min-width: 100%; margin-bottom: 4px; font-size: 0.875rem; font-weight: 500; color: var(--muted-foreground); overflow-wrap: anywhere; }
 /* `clip`, not `hidden`: a side page that scrolls to its own element must not scroll the box (R10.17 item 3). */
-.tk-live-box { overflow: clip; border: 1px solid var(--ui-border); background: var(--ui-surface); }
+.tk-live-box { overflow: clip; border: 1px solid var(--border); background: var(--card); }
 .tk-live-frame { display: block; border: 0; transform-origin: 0 0; background: #fff; }
 /* As in 1.x: a side page without its own background shows on white, also in the dark theme (R10.70). */
 .tk-live-measure { margin-top: 24px; max-width: 55ch; }
 .tk-live-measure h2 { font-size: 1.125rem; font-weight: 600; margin: 0 0 8px; }
-.tk-live-measure p { font-size: 0.9375rem; }
-.tk-live-measure pre { overflow-x: auto; padding: 8px; border: 1px solid var(--ui-border); border-radius: 0.25rem; background: var(--ui-surface); font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.75rem; line-height: 1.4; white-space: pre-wrap; overflow-wrap: anywhere; }
+.tk-live-measure p { font-size: 0.875rem; }
+.tk-live-measure pre { overflow-x: auto; padding: 8px; border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--card); font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.75rem; line-height: 1.4; white-space: pre-wrap; overflow-wrap: anywhere; }
 .tk-live .tk-state h2 { font-size: 1.125rem; font-weight: 600; margin: 0 0 8px; }
 /* R10.72: the components panel at the left of the frames, collapsible with `[` (DESIGN.md Layout: the only left panel). */
 /* The line has one height while the reports load and after, so the controls below stay still (R10.27). */
-.tk-live-comparison { display: flex; flex-wrap: wrap; align-items: center; gap: 0 4px; min-height: 1.5rem; margin: 4px 0 0; font-size: 0.8125rem; font-weight: 500; }
+.tk-live-comparison { display: flex; flex-wrap: wrap; align-items: center; gap: 0 4px; min-height: 1.5rem; margin: 4px 0 0; font-size: 0.875rem; font-weight: 500; }
 .tk-live-comparison .tk-skeleton { width: 16rem; max-width: 100%; height: 1rem; margin: 0; }
 /* The link of 1.x (DESIGN.md, Kept from 1.x) has an underline. */
-.tk-live-comparison a, .tk-live-panel a { color: var(--ui-text); text-decoration: underline; }
+.tk-live-comparison a, .tk-live-panel a { color: var(--foreground); text-decoration: underline; }
 .tk-live-body { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; align-items: start; min-width: 0; }
 .tk-live-body[data-panel=shown] { grid-template-columns: 16rem minmax(0, 1fr); }
-.tk-live-panel { min-width: 0; max-height: 80vh; overflow-y: auto; overflow-wrap: anywhere; border: 1px solid var(--ui-border); border-radius: 0.25rem; padding: 24px; background: var(--ui-surface); }
+.tk-live-panel { min-width: 0; max-height: 80vh; overflow-y: auto; overflow-wrap: anywhere; border: 1px solid var(--border); border-radius: var(--radius-lg); padding: 24px; background: var(--card); }
 .tk-live-panel h2 { font-size: 1.125rem; font-weight: 600; margin: 0; }
-.tk-live-panel h3, [data-run-details] :is(h3, h4) { font-size: 0.8125rem; font-weight: 500; color: var(--ui-muted); margin: 16px 0 4px; }
+.tk-live-panel h3, [data-run-details] :is(h3, h4) { font-size: 0.875rem; font-weight: 500; color: var(--muted-foreground); margin: 16px 0 4px; }
 .tk-live-panel ul { margin: 0; padding: 0; list-style: none; }
-.tk-live-panel-toggle kbd { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.75rem; }
 .tk-live-panel-toggle { margin-bottom: 8px; }
 @media (pointer: coarse) { .tk-live-comparison { min-height: 2.75rem; } .tk-live-panel li a, .tk-live-comparison a { display: inline-flex; align-items: center; min-height: 2.75rem; min-width: 2.75rem; } }
 @media (max-width: 47.99rem) {
@@ -326,34 +292,33 @@ button.tk-tab[aria-selected=true] { color: var(--ui-text); border-bottom-color: 
 	.tk-live-panel { max-height: 40vh; }
 }
 /* R10.75: "Open in Live" of Evidence and Page, with the underline of the 1.x link. */
-.tk-open-live a { color: var(--ui-text); text-decoration: underline; }
+.tk-open-live a { color: var(--foreground); text-decoration: underline; }
 /* R10.28: the link to the finding that needs a decision. */
 @media (pointer: coarse) { [data-no-decision] a { display: inline-flex; align-items: center; min-height: 2.75rem; min-width: 2.75rem; } }
-.tk-open-live { margin: 8px 0; font-size: 0.8125rem; font-weight: 500; }
+.tk-open-live { margin: 8px 0; font-size: 0.875rem; font-weight: 500; }
 @media (pointer: coarse) { .tk-open-live a { display: inline-flex; align-items: center; min-height: 2.75rem; min-width: 2.75rem; } }
 /* R10.74, R10.27 "side not reachable": beside the frame, which stays visible. */
-.tk-live-state { box-sizing: border-box; width: 0; min-width: min(100%, 55ch, calc(100vw - 4rem)); margin: 0 0 8px; padding: 8px 16px; border: 1px solid var(--ui-border); border-radius: 0.25rem; background: var(--ui-surface); overflow-wrap: anywhere; }
+.tk-live-state { box-sizing: border-box; width: 0; min-width: min(100%, 55ch, calc(100vw - 4rem)); margin: 0 0 8px; padding: 8px 16px; border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--card); overflow-wrap: anywhere; }
 .tk-live-state h2 { font-size: 1.125rem; font-weight: 600; margin: 0 0 4px; }
-.tk-live-state p { font-size: 0.9375rem; margin: 0 0 8px; }
+.tk-live-state p { font-size: 0.875rem; margin: 0 0 8px; }
 
 /* Site layers (R10.80 to R10.86): the rows, the measure bar and the ratio scale of DESIGN.md. */
 .tk-layer h2 { margin: 24px 0 8px; }
-.tk-layer-rows li { font-size: 0.9375rem; padding: 12px 0; }
-.tk-layer-rows .tk-incomplete { font-size: 0.8125rem; }
+.tk-layer-rows li { font-size: 0.875rem; padding: 12px 0; }
+.tk-layer-rows .tk-incomplete { font-size: 0.875rem; }
 .tk-layer h2 + p { margin: 0 0 8px; }
 /* The disclosure of 1.x (DESIGN.md, Kept from 1.x). */
-.tk-folded summary { width: fit-content; min-height: 2rem; line-height: 2rem; font-size: 0.8125rem; font-weight: 500; cursor: pointer; }
+.tk-folded summary { width: fit-content; min-height: 2rem; line-height: 2rem; font-size: 0.875rem; font-weight: 500; cursor: pointer; }
 @media (pointer: coarse) { .tk-folded summary { min-height: 2.75rem; line-height: 2.75rem; } }
-.tk-text-link { position: relative; color: var(--ui-text); text-decoration: underline; }
-.tk-layer-link { position: relative; display: inline-flex; align-items: center; min-height: 2rem; color: var(--ui-text); text-decoration: underline; }
-.tk-atlas thead th .tk-filter { margin-left: 8px; }
-.tk-measures { display: grid; gap: 12px; flex-basis: 100%; min-width: 0; font-size: 0.8125rem; }
+.tk-text-link { position: relative; color: var(--foreground); text-decoration: underline; }
+.tk-layer-link { position: relative; display: inline-flex; align-items: center; min-height: 2rem; color: var(--foreground); text-decoration: underline; }
+.tk-measures { display: grid; gap: 12px; flex-basis: 100%; min-width: 0; font-size: 0.875rem; }
 .tk-measure-side { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; min-height: 1.5rem; min-width: 0; }
 .tk-scale { width: 12rem; max-width: 60vw; height: 1rem; overflow: visible; }
-.tk-scale-base { stroke: var(--ui-border); }
-.tk-scale-range, .tk-scale-below { fill: var(--ui-border); }
-.tk-scale-value { stroke: var(--ui-text); stroke-width: 2; }
-.tk-scale-budget { stroke: var(--ui-muted); stroke-width: 2; stroke-dasharray: 3 2; }
+.tk-scale-base { stroke: var(--border); }
+.tk-scale-range, .tk-scale-below { fill: var(--border); }
+.tk-scale-value { stroke: var(--foreground); stroke-width: 2; }
+.tk-scale-budget { stroke: var(--muted-foreground); stroke-width: 2; stroke-dasharray: 3 2; }
 .tk-ratio { display: inline-flex; align-items: center; gap: 8px; }
 .tk-more { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; margin: 12px 0; }
 @media (pointer: coarse) {
@@ -361,7 +326,7 @@ button.tk-tab[aria-selected=true] { color: var(--ui-text); border-bottom-color: 
 	.tk-layer-rows a { display: inline-flex; align-items: center; }
 	.tk-layer p > .tk-text-link::after { content: ""; position: absolute; left: 50%; top: 50%; width: max(100%, 2.75rem); height: 2.75rem; transform: translate(-50%, -50%); }
 }
-.tk-where h3 { margin: 16px 0 8px; font-size: 0.9375rem; font-weight: 600; }
+.tk-where h3 { margin: 16px 0 8px; font-size: 0.875rem; font-weight: 600; }
 /* The line of a term and of its value keep one baseline. */
 .tk-where .tk-facts { align-items: baseline; margin: 8px 0; }
 .tk-where .tk-facts dd p { margin: 0 0 4px; }
@@ -374,22 +339,22 @@ button.tk-tab[aria-selected=true] { color: var(--ui-text); border-bottom-color: 
 .tk-where .tk-atlas th, .tk-where .tk-atlas td { vertical-align: middle; }
 .tk-where tr[aria-current=true] th { font-weight: 600; }
 /* A border, so the focus outline of the mark stays visible. */
-.tk-strip-mark[data-current=true] { border: 2px solid var(--ui-text); }
+.tk-strip-mark[data-current=true] { border: 2px solid var(--foreground); }
 /* The hit area starts inside the border, so it is 2 px wider on each side (R10.28). */
 @media (pointer: coarse) { a.tk-strip-mark[data-current=true]::after { top: -2px; bottom: -2px; left: calc(-0.875rem - 2px); right: calc(-0.875rem - 2px); } }
 .tk-near { margin: 24px 0 0; }
 .tk-near summary { min-height: 2.75rem; padding: 8px 0; font-weight: 600; cursor: pointer; }
 /* The evidence of a comparison file (R10.30, R10.32): one part for each check, two sides next to each other where they fit. */
-.tk-detail { min-width: 0; margin: 16px 0; font-size: 0.9375rem; }
+.tk-detail { min-width: 0; margin: 16px 0; font-size: 0.875rem; }
 .tk-detail > p, .tk-detail > .tk-table-box { margin: 0 0 8px; }
-.tk-detail > .tk-notice, .tk-detail > .tk-filters, .tk-detail > .tk-table-box + .tk-filters { margin: 0 0 16px; }
+.tk-detail > .tk-filters, .tk-detail > .tk-table-box + .tk-filters { margin: 0 0 16px; }
 .tk-detail > .tk-table-box { margin-top: 8px; }
-.tk-detail h3 { margin: 0 0 8px; font-size: 0.9375rem; font-weight: 600; overflow-wrap: anywhere; }
-.tk-detail-part { padding: 16px 0; border-top: 1px solid var(--ui-border); }
+.tk-detail h3 { margin: 0 0 8px; font-size: 0.875rem; font-weight: 600; overflow-wrap: anywhere; }
+.tk-detail-part { padding: 16px 0; border-top: 1px solid var(--border); }
 .tk-detail-sides { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }
 @media (min-width: 768px) { .tk-detail-sides { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 .tk-detail-sides > div { min-width: 0; overflow-wrap: anywhere; }
-.tk-facts-small { gap: 4px 12px; font-size: 0.8125rem; }
+.tk-facts-small { gap: 4px 12px; font-size: 0.875rem; }
 .tk-atlas .tk-facts-small { grid-template-columns: minmax(0, 1fr); gap: 0; }
 .tk-atlas .tk-facts-small dd { margin-bottom: 4px; }
 .tk-trace { display: grid; justify-items: start; gap: 8px; margin: 0 0 8px; }
@@ -397,19 +362,21 @@ button.tk-tab[aria-selected=true] { color: var(--ui-text); border-bottom-color: 
 /* A recorded text keeps its spaces and line breaks, because they can be the difference. */
 .tk-exact, .tk-lines li { white-space: pre-wrap; overflow-wrap: anywhere; }
 .tk-lines { margin: 0 0 8px; padding: 0 0 0 16px; list-style: disc; }
-.tk-pre { max-width: 100%; max-height: 20rem; overflow: auto; margin: 8px 0 0; padding: 8px; border: 1px solid var(--ui-border); border-radius: 0.25rem; background: var(--ui-surface); font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.75rem; line-height: 1.4; white-space: pre-wrap; overflow-wrap: anywhere; }
-.tk-detail-files { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 16px; margin: 16px 0 0; font-size: 0.8125rem; }
-.tk-detail-files a { display: inline-flex; align-items: center; min-height: 2rem; color: var(--ui-text); text-decoration: underline; }
+.tk-pre { max-width: 100%; max-height: 20rem; overflow: auto; margin: 8px 0 0; padding: 8px; border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--card); font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.75rem; line-height: 1.4; white-space: pre-wrap; overflow-wrap: anywhere; }
+.tk-detail-files { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 16px; margin: 16px 0 0; font-size: 0.875rem; }
+.tk-detail-files a { display: inline-flex; align-items: center; min-height: 2rem; color: var(--foreground); text-decoration: underline; }
 .tk-code td { padding-top: 4px; padding-bottom: 4px; }
 .tk-code code { white-space: pre-wrap; }
-.tk-steps img { display: block; max-width: 100%; max-height: 12rem; margin-top: 8px; border: 1px solid var(--ui-border); }
+.tk-steps img { display: block; max-width: 100%; max-height: 12rem; margin-top: 8px; border: 1px solid var(--border); }
 .tk-steps [data-step-image] { display: inline-block; }
 @media (pointer: coarse) { .tk-detail-files a, .tk-steps [data-step-image] { min-width: 2.75rem; min-height: 2.75rem; } }
-/* R10.28: on a coarse pointer each control of the review screen takes 2.75rem. The stock components have no size for it. */
+/* R10.28: on a coarse pointer each stock button and each control of the review screen takes 2.75rem. The stock components have no size for it. */
 @media (pointer: coarse) {
-	[data-review] button, [data-review] select { min-width: 2.75rem; min-height: 2.75rem; }
-	[data-review] a:not(.tk-strip-mark), [data-review] summary { display: inline-flex; align-items: center; min-width: 2.75rem; min-height: 2.75rem; }
+	[data-slot=button], [data-slot=dialog-trigger], [data-slot=dialog-close], [data-review] button, [data-review] select { min-width: 2.75rem; min-height: 2.75rem; }
+	/* The icon stays at its place in the corner. */
+	[data-slot=dialog-close] { display: grid; place-items: center; margin: -0.875rem; }
+	[data-review] a:not(.tk-strip-mark, [data-folded] a, [data-folded-other] a), [data-review] summary { display: inline-flex; align-items: center; min-width: 2.75rem; min-height: 2.75rem; }
 }
 /* PRODUCT.md "Accessibility & Inclusion": the fill of the stock secondary button has a contrast of only 1.1:1 on the page. So the selected
-   one of a group also has a line in the text color, as the stock "line" tabs have. A background keeps the focus ring free. */
-[data-slot=button][data-variant=secondary]:is([aria-current=true], [aria-current=page], [aria-pressed=true]) { background-image: linear-gradient(currentColor, currentColor); background-position: bottom; background-repeat: no-repeat; background-size: 100% 2px; }
+   one of a group and the open page in the navigation also have a line in the text color, as the stock "line" tabs have. A background keeps the focus ring free. */
+[data-slot=button][data-variant=secondary]:is([aria-current=true], [aria-current=page], [aria-pressed=true]), .tk-nav a[aria-current=page] { background-image: linear-gradient(currentColor, currentColor); background-position: bottom; background-repeat: no-repeat; background-size: 100% 2px; }

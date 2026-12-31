@@ -7,6 +7,8 @@ import { clockTime, localTime } from '../state/time.js';
 import { previewPath, previewPosition } from '../state/index-list.js';
 import { sameOriginUrl } from '../../../src/report/safe.js';
 import { countsOf, durationTrend, filterRows, filtersOf, formatDuration, formatRatio, reportDuration, rowDetail, rowRecord, rowVerdict, runsRows, unexplainedTrend } from '../state/runs-model.js';
+import { Button } from './ui/button';
+import { Alert, AlertDescription } from './ui/alert';
 
 // `readReport(id)` resolves the parsed report.json of a row, or null when it cannot be read.
 // `running` is the running run of the index with its progress entry (R10.24), or null.
@@ -57,9 +59,9 @@ const imageLoaded = (row) => { loaded.value = new Set([...loaded.value, row.id])
 <template>
 	<section class="tk-runs" data-screen="runs">
 		<h1>Runs</h1>
-		<p v-if="index.skipped" class="tk-notice" role="status" data-skipped>Not listed because of an invalid id: {{ index.skipped }}.</p>
+		<Alert class="mb-4" v-if="index.skipped" role="status" data-skipped><AlertDescription><p>Not listed because of an invalid id: {{ index.skipped }}.</p></AlertDescription></Alert>
 		<div class="tk-filters" role="group" aria-label="Filter runs">
-			<button v-for="item in filters" :key="item.id" type="button" class="tk-filter" :aria-pressed="active === item.id ? 'true' : 'false'" :data-filter="item.id" @click="filter = item.id">{{ item.label }}</button>
+			<Button :variant="active === item.id ? 'secondary' : 'ghost'" size="sm" v-for="item in filters" :key="item.id" type="button" class="h-auto min-h-8 max-w-full py-1 whitespace-normal wrap-anywhere" :aria-pressed="active === item.id ? 'true' : 'false'" :data-filter="item.id" @click="filter = item.id">{{ item.label }}</Button>
 		</div>
 		<p v-if="trend.length > 1" class="tk-trend" data-trend>
 			Unexplained over the last {{ trend.length }} comparable runs, oldest first:

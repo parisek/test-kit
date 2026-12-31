@@ -5,6 +5,7 @@ import { computed, ref } from 'vue';
 import { designSides } from '../../state/evidence-model.js';
 import EvidenceDetail from './EvidenceDetail.vue';
 import ScreenshotComparison from './ScreenshotComparison.vue';
+import { Button } from '../ui/button';
 
 const props = defineProps({
 	report: { type: Object, required: true }, targetId: { type: String, required: true }, viewportId: { type: String, required: true }, item: { type: String, required: true },
@@ -22,7 +23,7 @@ const named = computed(() => Object.fromEntries(['a', 'b'].map((side) => [side, 
 		<ScreenshotComparison v-if="screenshot" :screenshot="screenshot" :source="source" :item="item" :viewport-id="viewportId" :sides="named" :limit="report.meta?.matchBelow ?? null" :mode="view" :modes="[]">
 			<template #modes="{ view: shown }">
 				<div class="tk-segments" role="group" aria-label="Design view">
-					<button v-for="entry in VIEWS" :key="entry.id" type="button" class="tk-filter" :aria-pressed="entry.id === shown ? 'true' : 'false'" :data-design-view="entry.id" @click="view = entry.id">{{ entry.label }}</button>
+					<Button :variant="entry.id === shown ? 'secondary' : 'ghost'" size="sm" v-for="entry in VIEWS" :key="entry.id" type="button" :aria-pressed="entry.id === shown ? 'true' : 'false'" :data-design-view="entry.id" @click="view = entry.id">{{ entry.label }}</Button>
 				</div>
 			</template>
 		</ScreenshotComparison>

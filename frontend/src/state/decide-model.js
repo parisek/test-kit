@@ -1,4 +1,4 @@
-// Pure facts of the Finished run (R10.43, R4.4): the items of a report by class, the run sentence, the delta line
+// Pure facts of a finished run (R10.43, R4.4): the items of a report by class, the run sentence, the delta line
 // and "fixed since". An item is one scope of the report, as in the delta of R9.22: a target, a viewport (null for
 // an artifact at target scope, R9.9) and an artifact. Report data is untrusted: the view shows these values as text.
 import { findingBasis } from '../../../src/report/catalog.js';

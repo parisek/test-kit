@@ -27,6 +27,7 @@ import EvidenceDetail from './evidence/EvidenceDetail.vue';
 import ScreenshotComparison from './evidence/ScreenshotComparison.vue';
 import { Button } from './ui/button';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from './ui/collapsible';
+import { Alert, AlertDescription } from './ui/alert';
 
 // `mode` is the image mode of the link and `hrefOf(mode)` the link of this place with a mode, or null when none can name it.
 const props = defineProps({
@@ -107,7 +108,7 @@ const WHY = 'The checks of this place, its last runs and where the check fails';
 
 <template>
 	<div ref="root" class="flex min-w-0 flex-col gap-4 wrap-anywhere" data-review-evidence :data-artifact="place.artifact">
-		<p v-if="facts.error" class="tk-notice" role="status" data-cell-error>{{ facts.error }}</p>
+		<Alert class="mb-4" v-if="facts.error" role="status" data-cell-error><AlertDescription><p>{{ facts.error }}</p></AlertDescription></Alert>
 		<p v-if="availability" class="text-muted-foreground" data-availability>{{ availability }}</p>
 		<ItemNotes v-if="item" :report="report" :item="item" />
 

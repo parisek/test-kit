@@ -22,7 +22,7 @@ test('no viewer source uses a Tailwind green or amber palette class for a state'
 test('a verdict dot takes the token of its verdict, and every other state is muted', () => {
   const css = readFileSync(join(root, 'style.css'), 'utf8');
   for (const verdict of ['match', 'explained', 'unexplained']) assert.ok(css.includes(`.tk-verdict[data-status=${verdict}] .tk-dot { background: var(--verdict-${verdict}); }`), verdict);
-  assert.match(css, /\n\.tk-dot \{[^}]*background: var\(--ui-muted\);/);
+  assert.match(css, /\n\.tk-dot \{[^}]*background: var\(--muted-foreground\);/);
 });
 
 test('a verdict color never fills a row or a panel', () => {

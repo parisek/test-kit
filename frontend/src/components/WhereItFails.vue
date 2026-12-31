@@ -9,6 +9,7 @@ import PartList from './layers/PartList.vue';
 import { openChecks, whereView } from '../state/cell-model.js';
 import { countParts } from '../state/exceptions-model.js';
 import { useSteps } from './use-steps.js';
+import { Button } from './ui/button';
 
 const PART = 50;
 const props = defineProps({ report: { type: Object, required: true }, item: { type: Object, required: true }, toDecide: { type: Array, required: true }, source: { type: String, default: null }, reportId: { type: String, default: null }, adjacent: { type: Boolean, default: false },
@@ -43,7 +44,7 @@ const count = (n) => `${n} ${n === 1 ? 'finding' : 'findings'}`;
 			<p class="tk-muted" data-where-checks-note>{{ checks.length }} checks have an unexplained finding in this result. Select one.</p>
 			<PartList :items="checks" data-where-checks>
 				<template #default="{ item: row }">
-					<button type="button" class="tk-filter tk-button" :aria-pressed="row.check === current.check ? 'true' : 'false'" :data-where-check="row.check" @click="pick(row.check)">{{ row.name }}</button>
+					<Button :variant="row.check === current.check ? 'secondary' : 'ghost'" size="sm" type="button" class="h-auto min-h-8 max-w-full py-1 whitespace-normal wrap-anywhere" :aria-pressed="row.check === current.check ? 'true' : 'false'" :data-where-check="row.check" @click="pick(row.check)">{{ row.name }}</Button>
 					<span class="tk-muted">{{ count(row.findings) }}</span>
 				</template>
 			</PartList>
@@ -67,7 +68,7 @@ const count = (n) => `${n} ${n === 1 ? 'finding' : 'findings'}`;
 				</table>
 			</div>
 			<p class="tk-muted" role="status" data-where-order>The items with the most failing cells come first<template v-if="view.rows[0].current && view.rows[0].failing">, after this item</template>.<template v-if="!view.rows.some((row) => row.current)"> The report has no cell of this check for this item.</template> Showing {{ Math.min(limit, view.rows.length) }} of {{ view.rows.length }}.</p>
-			<button v-if="view.rows.length > limit" type="button" class="tk-filter tk-button" data-where-more @click="more">Show {{ Math.min(PART, view.rows.length - limit) }} more</button>
+			<Button variant="outline" size="sm" v-if="view.rows.length > limit" type="button" data-where-more @click="more">Show {{ Math.min(PART, view.rows.length - limit) }} more</Button>
 		</template>
 		<p v-else class="tk-muted" data-where-none>The report has no measured cell of this check.</p>
 		<template v-if="view.loose.length">

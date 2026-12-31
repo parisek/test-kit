@@ -6,6 +6,7 @@
 import { computed, ref } from 'vue';
 import { historyIds } from '../../../src/report/atlas.js';
 import { copyText } from '../state/copy.js';
+import { Button } from './ui/button';
 
 const props = defineProps({ level: { type: String, default: 'h1' }, index: { type: Object, default: null } });
 const runs = computed(() => props.index?.runs.length ?? 0);
@@ -33,7 +34,7 @@ const copy = async () => { status.value = await copyText(command.value) ? 'Copie
 		</template>
 		<div class="tk-command">
 			<pre><code>{{ command }}</code></pre>
-			<button type="button" class="tk-filter tk-button" data-start-copy @click="copy">Copy command</button>
+			<Button variant="outline" size="sm" type="button" data-start-copy @click="copy">Copy command</Button>
 			<p role="status" data-start-status>{{ status }}</p>
 		</div>
 	</section>

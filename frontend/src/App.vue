@@ -31,6 +31,9 @@ import { classifySource, loadSource, openSource } from './state/source.js';
 import { createViewer, runReportKey } from './state/viewer.js';
 import { adaptReport } from '../../src/report/model.js';
 import { historyKey as historyKeyOf, readHistory, runningHistory } from './state/tests-model.js';
+import { Alert, AlertDescription } from './components/ui/alert';
+import { Button } from './components/ui/button';
+import { Moon, Sun } from '@lucide/vue';
 
 const storage = (() => {
 	try {
@@ -345,17 +348,17 @@ watchEffect(() => {
 			</ol>
 		</nav>
 		<div class="tk-end">
-			<a v-if="chip" class="tk-chip" :href="`#run/${chip.id}`" data-run-chip :title="chip.progress.startedAt">{{ chipText(chip.progress, clockTime) }}</a>
+			<Button v-if="chip" as="a" variant="outline" size="sm" :href="`#run/${chip.id}`" data-run-chip :title="chip.progress.startedAt">{{ chipText(chip.progress, clockTime) }}</Button>
 			<IconTooltip :text="themeLabel">
-				<button type="button" class="tk-icon-button" :aria-label="themeLabel" data-theme-toggle @click="dispatch('theme')">
-					<span aria-hidden="true">{{ state.theme === 'dark' ? '☀' : '◐' }}</span>
-				</button>
+				<Button type="button" variant="outline" size="icon-sm" :aria-label="themeLabel" data-theme-toggle @click="dispatch('theme')">
+					<Sun v-if="state.theme === 'dark'" aria-hidden="true" /><Moon v-else aria-hidden="true" />
+				</Button>
 			</IconTooltip>
 		</div>
 	</header>
 	<main ref="main" class="tk-main" tabindex="-1">
-		<p v-if="state.route.notice" class="tk-notice" role="status" data-notice>{{ state.route.notice }}</p>
-		<p v-if="state.refreshError && view === 'runs'" class="tk-notice" role="status" data-refresh-error>The list could not be read again ({{ state.refreshError }}). It shows the last list read.</p>
+		<Alert class="mb-4" v-if="state.route.notice" role="status" data-notice><AlertDescription><p>{{ state.route.notice }}</p></AlertDescription></Alert>
+		<Alert class="mb-4" v-if="state.refreshError && view === 'runs'" role="status" data-refresh-error><AlertDescription><p>The list could not be read again ({{ state.refreshError }}). It shows the last list read.</p></AlertDescription></Alert>
 		<section v-if="view === 'loading'" class="tk-state" data-state="loading" aria-busy="true">
 			<span class="sr-only">Loading</span>
 			<div v-for="n in 4" :key="n" class="tk-skeleton" aria-hidden="true"></div>

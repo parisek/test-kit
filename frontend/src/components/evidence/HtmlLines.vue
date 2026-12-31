@@ -4,6 +4,8 @@
 import { computed, ref } from 'vue';
 import { htmlWindow, ruleRows } from '../../state/detail-model.js';
 import RuleRow from './RuleRow.vue';
+import { Button } from '../ui/button';
+import { Alert, AlertDescription } from '../ui/alert';
 
 defineOptions({ inheritAttrs: false });
 const props = defineProps({ data: { type: Object, required: true }, report: { type: Object, required: true }, targetId: { type: String, required: true }, artifact: { type: Object, default: null } });
@@ -18,10 +20,10 @@ const explained = computed(() => !raw.value && props.data.rawChanged && !props.d
 
 <template>
 	<div v-if="data.rawWindow" class="tk-filters" role="group" aria-label="HTML text">
-		<button v-for="choice in [false, true]" :key="String(choice)" type="button" class="tk-filter tk-button" :aria-pressed="raw === choice ? 'true' : 'false'" :data-html-view="choice ? 'raw' : 'rules'" @click="raw = choice">{{ choice ? 'Raw response' : 'After the rules' }}</button>
+		<Button :variant="raw === choice ? 'secondary' : 'ghost'" size="sm" v-for="choice in [false, true]" :key="String(choice)" type="button" :aria-pressed="raw === choice ? 'true' : 'false'" :data-html-view="choice ? 'raw' : 'rules'" @click="raw = choice">{{ choice ? 'Raw response' : 'After the rules' }}</Button>
 	</div>
 	<p data-html-summary>{{ view.summary }}.</p>
-	<p v-if="explained" class="tk-notice" data-html-explained>The raw responses differ, and the evidenced rules explain every difference. Raw response shows it.</p>
+	<Alert class="mb-4" role="note" v-if="explained" data-html-explained><AlertDescription><p>The raw responses differ, and the evidenced rules explain every difference. Raw response shows it.</p></AlertDescription></Alert>
 	<p class="tk-muted" data-html-note>This is the text of the server response, not the page after scripts. It holds every line between the first and the last difference, so a line that both sides have can be in it.</p>
 	<div v-if="view.lines.length" class="tk-table-box" tabindex="0" role="region" aria-label="Changed lines">
 		<table class="tk-atlas tk-code" data-html-lines>
