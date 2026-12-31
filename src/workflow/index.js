@@ -253,7 +253,9 @@ async function executeWorkflow(command, options = {}, dependencies = {}) {
       // R6.16: `perfBlockPaths` changes no capture either, so it stays out of the side digest.
       const { sides: allSides, ...withStatus } = normalized;
       // R6.50: `components` changes no capture, so it is not part of the scope of a baseline either.
-      const shared = { ...(({ components, ...rest }) => rest)(withStatus), targets: withStatus.targets.map(({ expectStatus, expectText, ...target }) => target) };
+      // R5.2, #722: `known_diffs` changes no capture, and `record-known` writes it between two `after` runs. The empty value
+      // is the normalized default, so a baseline stored before this rule stays valid in a project without records.
+      const shared = { ...(({ components, ...rest }) => rest)(withStatus), known_diffs: {}, targets: withStatus.targets.map(({ expectStatus, expectText, ...target }) => target) };
       return { config: normalized, shared, sideDigest: digest(JSON.stringify((({ perfBlockPaths, ...rest }) => rest)(allSides[side]))), scope: digest(JSON.stringify({ config: shared })) };
     };
     let { config, shared, sideDigest, scope } = await build({});

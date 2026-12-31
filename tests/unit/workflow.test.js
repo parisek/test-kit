@@ -523,3 +523,37 @@ test('components.classPrefix stays out of the baseline scope and after passes it
  assert.equal(after.exitCode, 0);
  assert.equal(prefix, 'component-');
 });
+
+// R5.2, #722: `record-known` writes the record between two `after` runs, so it must not void the baseline.
+const knownRecords = { [`sha256:${'1'.repeat(64)}`]: [{ target: 'home', viewport: 'mobile', artifact: 'screenshot', cause: 'new-heading', reason: 'The person accepts the new heading.',
+ fingerprint: `sha256:${'2'.repeat(64)}`, evidence: { rawA: `sha256:${'3'.repeat(64)}`, rawB: `sha256:${'4'.repeat(64)}`, bindingHash: `sha256:${'5'.repeat(64)}`, policyHash: `sha256:${'6'.repeat(64)}` } }] };
+test('a known_diffs record keeps the baseline, and after passes the record to the comparison (R5.2, #722)', async t => {
+ const { options, compares, dependencies } = await subsetFixture(t);
+ const before = await runWorkflow('before', options, dependencies);
+ const written = JSON.parse(await readFile(options.config));
+ await writeFile(options.config, JSON.stringify({ ...written, known_diffs: knownRecords }));
+ const after = await runWorkflow('after', options, dependencies);
+ assert.equal(after.output.scope, before.output.scope);
+ assert.deepEqual(compares[0].known_diffs, knownRecords);
+ const subset = await runWorkflow('after', { ...options, viewport: 'mobile' }, dependencies);
+ assert.ok(subset.output.subset, 'the subset comes from the full baseline');
+ assert.equal(compares[1].runA, 'run-0');
+ assert.deepEqual(compares[1].known_diffs, knownRecords);
+});
+test('a baseline made with a known_diffs record serves after without the record (R5.2, #722)', async t => {
+ const { options, compares, dependencies } = await subsetFixture(t);
+ const written = JSON.parse(await readFile(options.config));
+ await writeFile(options.config, JSON.stringify({ ...written, known_diffs: knownRecords }));
+ await runWorkflow('before', options, dependencies);
+ await writeFile(options.config, JSON.stringify(written));
+ await runWorkflow('after', options, dependencies);
+ assert.equal(compares[0].runA, 'run-0');
+ assert.deepEqual(compares[0].known_diffs, {});
+});
+test('a changed target still voids the baseline beside a known_diffs record (R5.2, #722)', async t => {
+ const { options, dependencies } = await subsetFixture(t);
+ await runWorkflow('before', options, dependencies);
+ const written = JSON.parse(await readFile(options.config));
+ await writeFile(options.config, JSON.stringify({ ...written, known_diffs: knownRecords, targets: written.targets.map(target => ({ ...target, path: '/changed' })) }));
+ await assert.rejects(runWorkflow('after', options, { ...dependencies, capture: () => assert.fail('no capture') }), /Run before/);
+});
