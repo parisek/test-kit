@@ -373,7 +373,7 @@ Cost. The owner needs about 10 minutes for one pull request. This is an estimate
 How to re-check one pull request. The owner does these steps in the GitHub web interface:
 1. Open the pull request. Confirm that two record comments exist, with `reviewer` values `codex` and `claude`, and no edit mark.
 2. Compare the `sha` in each record with the last commit of the pull request before the merge. They must be equal.
-3. Compare the comment times with the sessions of the two reviewers (the Codex and Claude session logs). A record without a matching session is suspect.
+3. Compare the comment times with the sessions of the two reviewers (the Codex and Claude session logs). The Codex log of a cloud run ends with its container. For a record that says "in a cloud session", open the session that ran `codex-queue.sh`: its output holds the link of the record. A record without a matching session is suspect.
 4. Pick one citation (`path:line`) in each record. Open it at the head SHA. The line must support the claim.
 5. For a Tier 3 label, open the pull request timeline. The `labeled` event must come from the owner and be later than the last push.
 
