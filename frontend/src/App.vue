@@ -2,7 +2,7 @@
 // The frame of the viewer: the header (R10.22), the hash router (R10.26), the sources (R10.23), the states (R10.27)
 // and the screen of the route (R10.21). Every state change goes through the action list of state/viewer.js (R10.7).
 import { computed, markRaw, nextTick, onBeforeUnmount, onMounted, provide, shallowRef, watch, watchEffect } from 'vue';
-import IconTooltip from './components/ui/IconTooltip.vue';
+import IconTooltip from './components/IconTooltip.vue';
 import EmptyStore from './components/EmptyStore.vue';
 import EvidenceView from './components/EvidenceView.vue';
 import ExceptionsView from './components/ExceptionsView.vue';

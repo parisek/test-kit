@@ -882,7 +882,8 @@ The v0.1 milestone delivers local screenshot capture, comparison, viewer, bounde
 | Interaction artifact (R6.74 to R6.77) | built (#535): capture, `interaction`, `query --artifact interaction`; unit tests (`tests/unit/interaction.test.js`) and the browser check `layers/interaction.mjs` on synthetic pages (focus without style, unreachable control, reflow overflow, clipped text, infinite animation, trap, skip after a consent navigation) |
 | Other new layers of 1.9 (R6.78, R6.79, R11.50 to R11.52) | specified 2026-12-15; not built (milestone 1.9, #507) |
 | Changes (R10.91, R11.34) | grouping and `query --changes` built (#702); unit tests (`tests/unit/changes.test.js`). The split and the count above the list come with the screen (#703) |
-| Review screen, stock components (R10.90, R10.92 to R10.98) | specified 2026-12-29; not built (milestone 2.1, #706) |
+| Stock components and theme (R10.96 to R10.98) | the theme names (#700), nine components and the five packages built (#701); hash test (`tests/unit/stock-components.test.js`). No screen uses them yet |
+| Review screen (R10.90, R10.92 to R10.95) | specified 2026-12-29; not built (milestone 2.1, #706) |
 | Agent `summary` size | measured 1310 bytes for the six-target synthetic browser report, 2026-10-09 |
 
 ## 17. Open questions

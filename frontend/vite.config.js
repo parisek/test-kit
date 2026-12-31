@@ -1,3 +1,4 @@
+import { fileURLToPath } from 'node:url';
 import { defineConfig } from 'vite';
 import vue from '@vitejs/plugin-vue';
 import tailwind from '@tailwindcss/vite';
@@ -6,6 +7,8 @@ import tailwind from '@tailwindcss/vite';
 export default defineConfig({
 	base: './',
 	plugins: [vue(), tailwind()],
+	// The import path of the stock components (R10.96).
+	resolve: { alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) } },
 	build: {
 		outDir: process.env.TEST_KIT_VIEWER_OUT ?? '../viewer',
 		emptyOutDir: true,

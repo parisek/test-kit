@@ -1,9 +1,13 @@
 @import 'tailwindcss';
+@import 'tw-animate-css';
 @import '../ui-contract/tokens.css';
+@import '../ui-contract/shadcn.css';
 @custom-variant dark (&:where(.dark, .dark *));
 
 /* DESIGN.md: header 52px, touch size 2.75rem, focus ring red, flat surfaces. */
 @layer base {
+	/* The base layer of shadcn-vue: the color of a line without its own color (R10.96). */
+	* { @apply border-border outline-ring/50; }
 	html {
 		font-family: ui-sans-serif, system-ui, sans-serif;
 		color: var(--ui-text);
