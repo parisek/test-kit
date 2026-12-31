@@ -686,6 +686,20 @@ describe('Review screen (R10.90 to R10.95)', () => {
 		expect([linked.find('[data-change-link]').exists(), linked.find('[data-place-link]').attributes('href')], 'one link is enough at the first finding').toEqual([false, '#r-rep2/evidence/home/desktop/screenshot/home-desktop']);
 		linked.unmount();
 	});
+	it('links the first finding of a change also from a later finding of the same place (R10.94)', async () => {
+		const report = structuredClone(V4);
+		const first = report.findings.find((finding) => finding.artifact === 'content' && finding.viewportId === 'desktop');
+		report.findings.splice(report.findings.indexOf(first) + 1, 0, { ...structuredClone(first), id: 'content-second' });
+		serve(files(report));
+		const links = (page) => ['[data-place-link]', '[data-change-link]'].map((name) => (page.find(name).exists() ? page.find(name).attributes('href') : null));
+		const at = (id) => `#r-rep2/evidence/home/desktop/content/${id}`;
+		const later = await open(at('content-second'));
+		expect(links(later)).toEqual([at('content-second'), at(first.id)]);
+		later.unmount();
+		const own = await open(at(first.id));
+		expect(links(own)).toEqual([at(first.id), null]);
+		own.unmount();
+	});
 	it('keeps the side-by-side comparison of the whole images in the address (R10.94)', async () => {
 		const report = viewports();
 		Object.assign(report.entries[0].viewports[0].artifacts.screenshot.diff, { size: { a: { width: 400, height: 400 }, b: { width: 400, height: 400 } }, regions: [{ x: 10, y: 10, width: 40, height: 40 }] });

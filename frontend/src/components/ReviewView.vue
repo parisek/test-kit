@@ -96,8 +96,12 @@ const linkOf = (each, mode = null) => placeHref(report.value, items.value, each,
 // Inside Run review a step keeps the hash of the run, but the place still has its own link (R10.94).
 const hrefOf = (each, mode = null) => (props.embedded ? null : linkOf(each, mode));
 const linkMode = computed(() => (props.route.screen === 'evidence' && !props.embedded ? props.route.mode : null));
-// R10.94: the link of the change is that of its first finding. The change can open at another place, so it shows beside the link of the place then.
-const changeLink = computed(() => (places.value.length && placeKey(places.value[0]) !== placeKey(place.value) ? linkOf(places.value[0]) : null));
+// R10.94: the link of the change is that of its first finding. It shows beside the link of the place when the two differ:
+// the change can open at another place, or at a later finding of the first one.
+const changeLink = computed(() => {
+	const first = places.value.length ? linkOf(places.value[0]) : null;
+	return first === null || first === linkOf(place.value) ? null : first;
+});
 const link = computed(() => (place.value ? linkOf(place.value, linkMode.value) : null));
 
 const root = ref(null);
