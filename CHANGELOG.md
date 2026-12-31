@@ -8,7 +8,7 @@ Versions follow semver. Each release uses an immutable git tag.
 
 - `query REPORT --changes [--max-targets N]` returns the findings to decide, grouped into changes: the appearance of a target, a layout part of a target, or the same check with the same message (R10.91, R11.34, #702). It is additive. `summary` and the other queries do not change.
 
-- **One review screen in the viewer.** It shows the changes to decide at the left, the changed area before and after at the right, and three decisions: "This is OK", "Fix it" and "Not sure yet". A part, a target or a viewport of a change can be decided alone. "Copy for the agent" copies one text with all decisions, their links and the commands that record them (R10.90 to R10.95, #703).
+- **One review screen in the viewer.** It shows the changes to decide at the left, the changed area before and after at the right, and three decisions: "This is OK", "Fix it" and "Not sure yet". A part, a target or a viewport of a change can be decided alone. "Copy for the agent" copies one text with all decisions, their links and the commands that record them (R10.90 to R10.95, #703). "Link to this change" gives the link of the first finding when the change opens at another place. A link to a type without a finding to decide opens Evidence (R10.94).
 
 ### Changed
 

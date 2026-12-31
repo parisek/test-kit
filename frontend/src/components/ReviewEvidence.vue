@@ -33,7 +33,7 @@ import { Alert, AlertDescription } from './ui/alert';
 const props = defineProps({
 	report: { type: Object, required: true }, items: { type: Object, required: true }, change: { type: Object, required: true }, place: { type: Object, required: true }, source: { type: String, default: null },
 	reportId: { type: String, default: null }, adjacent: { type: Boolean, default: false }, history: { type: Object, default: null }, index: { type: Object, default: null },
-	mode: { type: String, default: null }, hrefOf: { type: Function, default: () => null }, link: { type: String, default: null },
+	mode: { type: String, default: null }, hrefOf: { type: Function, default: () => null }, link: { type: String, default: null }, changeLink: { type: String, default: null },
 });
 const emit = defineEmits(['mode']);
 const target = computed(() => targetOf(props.report, props.place.targetId));
@@ -135,8 +135,9 @@ const WHY = 'The checks of this place, its last runs and where the check fails';
 			<span class="text-muted-foreground" aria-hidden="true">Viewports</span>
 			<component :is="cell.href ? 'a' : 'span'" v-for="cell in viewports" :key="cell.id" :href="cell.href ?? undefined" :class="cell.href ? 'tk-text-link' : cell.id === place.viewportId ? 'font-medium' : 'text-muted-foreground'" :aria-current="cell.id === place.viewportId ? 'true' : undefined" :data-viewport="cell.id"><span class="tk-verdict" :data-status="cell.cls ?? 'none'"><span class="tk-dot" aria-hidden="true"></span><span :class="cell.href ? 'underline underline-offset-4' : undefined">{{ cell.id }} · {{ cell.word }}</span></span></component>
 		</nav>
-		<p v-if="others.length || liveHref || itemHref || link" class="flex flex-wrap items-center gap-x-4 gap-y-1" data-links>
+		<p v-if="others.length || liveHref || itemHref || link || changeLink" class="flex flex-wrap items-center gap-x-4 gap-y-1" data-links>
 			<a v-if="link" :href="link" class="tk-text-link" data-place-link>Link to this place</a>
+			<a v-if="changeLink" :href="changeLink" class="tk-text-link" data-change-link>Link to this change</a>
 			<a v-if="liveHref" :href="liveHref" class="tk-text-link" data-open-live>Open in Live</a>
 			<a v-if="itemHref" :href="itemHref" class="tk-text-link" data-item-link>Open the {{ target.kind }}</a>
 			<a v-for="tab in others" :key="tab.id" :href="tab.href" class="tk-text-link" :data-other="tab.id">{{ tab.label }}<template v-if="tab.word">: {{ tab.word }}</template></a>

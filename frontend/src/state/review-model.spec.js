@@ -86,8 +86,8 @@ describe('Links of the review screen (R10.94)', () => {
 		expect([place.artifact, place.finding.checkId, place.notices]).toEqual(['content', 'heading-outline', []]);
 		const named = reviewPlace(bare, runItems(bare), parseRoute(`#r-rep1/evidence/home/desktop/content/${place.finding.id}`));
 		expect([named.finding.id, named.notices], 'a link that names the finding says nothing more').toEqual([place.finding.id, []]);
-		const shown = reviewPlace(bare, runItems(bare), parseRoute('#r-rep1/evidence/home/desktop/html'));
-		expect([shown.artifact, shown.notices], 'a type without a finding gives way to the tab, and the page says so').toEqual(['screenshot', ['artifact']]);
+		expect(reviewPlace(bare, runItems(bare), parseRoute(`#r-rep1/evidence/home/desktop//${place.finding.id}`)).notices, 'also without a type').toEqual([]);
+		expect(reviewPlace(bare, runItems(bare), parseRoute('#r-rep1/evidence/home/desktop/html')), 'no other type takes the place of a type without a finding').toBeNull();
 	});
 	it('leaves a scope without a finding to decide, and an explained finding, to Evidence', () => {
 		expect(open('#r-rep1/evidence/home/mobile/html')).toBeNull();

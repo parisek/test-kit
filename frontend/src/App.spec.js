@@ -678,10 +678,27 @@ describe('Review screen (R10.90 to R10.95)', () => {
 		await rows(wrapper)[0].trigger('click');
 		await flushPromises();
 		expect(window.location.hash).toBe('#r-rep2/evidence/home/mobile/screenshot/home-mobile');
+		// R10.94: the change has the link of its first finding, also when it opens at another place.
+		expect(wrapper.find('[data-change-link]').attributes('href')).toBe('#r-rep2/evidence/home/desktop/screenshot/home-desktop');
 		wrapper.unmount();
 		const linked = await open('#r-rep2/evidence/home/desktop/screenshot/home-desktop');
 		expect(at(linked)).toBe('desktop');
+		expect([linked.find('[data-change-link]').exists(), linked.find('[data-place-link]').attributes('href')], 'one link is enough at the first finding').toEqual([false, '#r-rep2/evidence/home/desktop/screenshot/home-desktop']);
 		linked.unmount();
+	});
+	it('links the first finding of a change also from a later finding of the same place (R10.94)', async () => {
+		const report = structuredClone(V4);
+		const first = report.findings.find((finding) => finding.artifact === 'content' && finding.viewportId === 'desktop');
+		report.findings.splice(report.findings.indexOf(first) + 1, 0, { ...structuredClone(first), id: 'content-second' });
+		serve(files(report));
+		const links = (page) => ['[data-place-link]', '[data-change-link]'].map((name) => (page.find(name).exists() ? page.find(name).attributes('href') : null));
+		const at = (id) => `#r-rep2/evidence/home/desktop/content/${id}`;
+		const later = await open(at('content-second'));
+		expect(links(later)).toEqual([at('content-second'), at(first.id)]);
+		later.unmount();
+		const own = await open(at(first.id));
+		expect(links(own)).toEqual([at(first.id), null]);
+		own.unmount();
 	});
 	it('keeps the side-by-side comparison of the whole images in the address (R10.94)', async () => {
 		const report = viewports();
@@ -702,6 +719,20 @@ describe('Review screen (R10.90 to R10.95)', () => {
 		expect(document.activeElement.hasAttribute('data-whole')).toBe(true);
 		expect([window.location.hash, again.find('[data-changed-area]').exists()]).toEqual(['#r-rep2/evidence/home/desktop/screenshot/home-desktop', true]);
 		again.unmount();
+	});
+	it('opens Evidence for a type without a finding to decide, with the way to the other type (R10.94)', async () => {
+		const report = structuredClone(V4);
+		delete report.entries[0].viewports[0].artifacts.html;
+		report.findings = report.findings.filter((finding) => finding.artifact !== 'html');
+		serve(files(report));
+		const wrapper = await open('#r-rep2/evidence/home/desktop/html');
+		const decision = wrapper.find('[data-screen=evidence] [data-no-decision]');
+		expect(decision.text()).toContain('A finding of this result needs a decision.');
+		expect(decision.text()).not.toContain('is explained');
+		await wrapper.find('[data-to-decide]').trigger('click');
+		await flushPromises();
+		expect(wrapper.find('[data-screen=review]').exists() || wrapper.find('[data-review]').exists()).toBe(true);
+		wrapper.unmount();
 	});
 	it('names the other finding of a result when the link names an explained one (R10.94)', async () => {
 		const report = structuredClone(V4);

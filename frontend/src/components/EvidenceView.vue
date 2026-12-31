@@ -4,7 +4,7 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { artifactIndex, findingIsExplained } from '../../../src/report/classify.js';
 import { liveLinkOf } from '../state/live-link.js';
-import { EVIDENCE_NOTICES, EVIDENCE_TYPES, STATE_WORDS, availabilityText, cellFacts, compositionLines, allowlistRows, evidenceTabsWithClass, checkList, checksElsewhere, resolveItem, sideNames, viewportRow } from '../state/evidence-model.js';
+import { EVIDENCE_NOTICES, EVIDENCE_TYPES, STATE_WORDS, availabilityText, cellFacts, compositionLines, allowlistRows, evidenceTabsWithClass, checkList, checksElsewhere, linkedFinding, resolveItem, sideNames, viewportRow } from '../state/evidence-model.js';
 import { absoluteLines, catalogRows } from '../state/check-model.js';
 import { cellResults, cellStrip, tabWord } from '../state/cell-model.js';
 import { checkHref, resultHref, runItems } from '../state/decide-model.js';
@@ -134,8 +134,10 @@ const toDecide = computed(() => {
 	const finding = result.value?.decide ? result.value.findings.find((row) => !findingIsExplained(report.value, row)) : null;
 	return finding ? { key: keyOf(result.value), href: checkHref({ ...result.value, findings: [finding] }, props.route.reportId, { report: report.value, adjacent: props.adjacent }) } : null;
 });
+const explainedLink = computed(() => { const finding = linkedFinding(report.value, props.route); return Boolean(finding) && findingIsExplained(report.value, finding); });
 const noDecision = computed(() => {
 	if (!result.value) return 'This cell has no result to decide.';
+	if (toDecide.value && !explainedLink.value) return `${result.value.label}: ${result.value.word}. A finding of this result needs a decision.`;
 	if (toDecide.value) return `${result.value.label}: ${result.value.word}. The finding of this link is explained. Another finding of the same result needs a decision.`;
 	if (result.value.decide) return `${result.value.label}: ${result.value.word}. The report has no finding of it, so it is in no change to decide.`;
 	return `${result.value.label}: ${result.value.word}. Only an unexplained result needs a decision.`;
