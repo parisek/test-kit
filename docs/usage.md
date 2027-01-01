@@ -276,8 +276,8 @@ browser version or a changed list of viewports needs a new decision. A page whos
 changes with each response gets other hashes in each run, so its record does not apply
 later. When a rule is limited to pair keys (`applies.pairs`), a record explains its own pair
 only. A record of version 2.1 or older also explains its own pair only: record the difference once
-more in a later pair. Version 2.1 and older refuse a configuration with a new record, so
-update each copy of the project. The configuration holds at most 100 pairs, and a person
+more in a later pair. Version 2.1 and older refuse a configuration with a new record, and
+a report or a run that was made with it, so update each copy of the project. The configuration holds at most 100 pairs, and a person
 removes old records by hand.
 
 The command does not rewrite an existing report.

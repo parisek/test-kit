@@ -12,7 +12,7 @@ Neither function reads the filesystem. The hash excludes input origins and paths
 
 Version 0.1 starts with explicit local origins, list targets, and screenshots.
 Current development also accepts opt-in HTML, status, evidenced rules, and
-pair-scoped known differences. It rejects unsupported checks and unknown keys.
+known differences (R5.2, R5.22). It rejects unsupported checks and unknown keys.
 Rules and known differences do not enter screenshot capture settings hashes.
 Viewport dimensions range from 1 to 4096. Device scale factors range from 0.5
 to 3. A viewport cannot exceed 32 million physical pixels. Capture must also

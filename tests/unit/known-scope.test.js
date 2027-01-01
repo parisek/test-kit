@@ -41,6 +41,8 @@ test('a record of another pair matches only with an equal scope, cell and eviden
 	for (const at of [{ ...cell, target: 'contact' }, { ...cell, viewport: 'phone' }, { ...cell, artifact: 'html' }]) assert.equal(find(record(), { at }), null);
 	for (const name of Object.keys(evidence())) assert.equal(find(record(), { binding: { fingerprint: hash(91), evidence: { ...evidence(), [name]: hash(77) } } }), null, name);
 	assert.equal(find(record({ scope: { ...scope, sideB: 'production' } }), { pair: { ...scope, sideA: 'production' } }), null, 'no swap of the sides');
+	const two = { [hash(502)]: [record({ cause: 'first', fingerprint: hash(81) })], [other]: [record({ cause: 'second' })] };
+	assert.equal(knownForPair({ known: two, key, scope, rules: {} }).find(cell, { fingerprint: hash(91), evidence: evidence() }).cause, 'first', 'the order of the configuration');
 	assert.equal(find(record(), { rules: { r: { applies: { kinds: ['update'] } } } })?.cause, 'header');
 	assert.equal(find(record(), { rules: { r: { applies: { pairs: [other] } } } }), null, 'a rule limited to pairs');
 });
@@ -132,6 +134,31 @@ test('after: an accepted difference stays explained in later runs until a file c
 		assert.equal(broken((report) => { report.runs = []; }), false);
 		assert.equal(broken((report) => { delete report.findings[0].acceptance.evidence; }), false);
 		assert.equal(broken((report) => { report.rules = { r: { applies: { pairs: [hash(1)] } } }; }), false);
+
+		// A rule limited to pairs stops a copy, and not a record of the exact pair.
+		const exact = await compare(first);
+		const limited = (report) => { const copy = structuredClone(report); copy.rules = { r: { applies: { pairs: [hash(1)] } } }; return findingIsExplained(copy, copy.findings[0]); };
+		assert.equal(limited(exact.report), true);
+		assert.equal(limited(later.report), false);
+
+		// A full list: the report counts the finding, and the validator checks the count.
+		const held = JSON.parse(await readFile(configPath, 'utf8'));
+		const full = Array.from({ length: MAX_REPORT_RECORDS }, (_, n) => record({ target: `t${n}`, fingerprint: hash(1000 + n) }));
+		await writeFile(configPath, JSON.stringify({ ...held, known_diffs: { ...held.known_diffs, [later.report.pair.key]: full } }));
+		const omitted = await compare(same);
+		assert.equal(omitted.counts.unexplained, 1);
+		assert.equal(omitted.report.meta.knownOmitted, 1);
+		for (const value of [0, 1.5, '1', null]) assert.ok(validateReport({ ...omitted.report, meta: { ...omitted.report.meta, knownOmitted: value } }).some((text) => /knownOmitted/.test(text)));
+
+		// An old record: the same answer and the same keys in the report as before, and no second record for it.
+		const old = Object.fromEntries(Object.entries(held.known_diffs).map(([pair, list]) => [pair, list.map(({ scope: _, ...rest }) => rest)]));
+		await writeFile(configPath, JSON.stringify({ ...held, known_diffs: old }));
+		const plain = await compare(first);
+		assert.equal(plain.counts.explained, 1);
+		assert.equal(Object.hasOwn(plain.finding.acceptance, 'evidence'), false);
+		assert.equal((await compare(same)).counts.unexplained, 1);
+		await assert.rejects(accept(source.reportPath), /already recorded/);
+		await writeFile(configPath, JSON.stringify(held));
 
 		// The same evidence again: refused for the same kind, a second record for another kind.
 		await assert.rejects(accept(source.reportPath), /already recorded/);
