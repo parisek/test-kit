@@ -67,3 +67,13 @@ test('#738: a 16-bit PNG has half the pixel limit, and an 8-bit one keeps the wh
   }
   assert.throws(() => checkPng(sized(4_001, { depth: 16, interlaced: true })), /pixel limit of 20 million/);
 });
+
+test('#738: a bit depth or color type that PNG does not define is refused before the inflate', () => {
+  const file = (colorType, depth, interlaced) => pngOf([ihdr(1, 1, { colorType, depth, interlaced }), idat(5), end]);
+  const valid = { 0: [1, 2, 4, 8, 16], 2: [8, 16], 3: [1, 2, 4, 8], 4: [8, 16], 6: [8, 16] };
+  for (const interlaced of [false, true]) for (let colorType = 0; colorType < 9; colorType++) for (const depth of [0, 1, 2, 3, 4, 8, 16, 32, 255]) {
+    const check = () => checkPng(file(colorType, depth, interlaced));
+    if (valid[colorType]?.includes(depth)) assert.doesNotThrow(check, `${colorType}, ${depth}`);
+    else assert.throws(check, /invalid bit depth or color type/, `${colorType}, ${depth}`);
+  }
+});

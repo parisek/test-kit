@@ -10,7 +10,7 @@ Versions follow semver. Each release uses an immutable git tag.
 
 ### Fixed
 
-- `diff` and `bundle` refuse a 16-bit PNG with more than 20 million pixels (R11.10, #738). Such an image takes twice the memory for each pixel. The limit of 40 million stays for the other images, and the captures of the kit have 8 bits.
+- `diff` and `bundle` refuse a 16-bit PNG with more than 20 million pixels (R11.10, #738). Such an image takes twice the memory for each pixel. The limit of 40 million stays for the other images, and the captures of the kit have 8 bits. Both commands also refuse a PNG with a bit depth or color type that PNG does not define: such a file could take about 4 GB.
 
 ## [2.1.1] - 2027-01-01
 
