@@ -125,7 +125,7 @@ test-kit covers the Node side: capture, comparison, behavior, checks, speed, and
 
 ## Project status
 
-The package is alpha: an update can need a change in your project. Each [release](https://github.com/parisek/test-kit/releases) says what to do. [The project seam](docs/seam.md) lists which keys, commands and imports are frozen until the next major version. The [roadmap](https://github.com/parisek/test-kit/issues/5) holds the plan.
+The package is alpha: an update can need a change in your project. Each [release](https://github.com/parisek/test-kit/releases) says what to do. [The project seam](docs/seam.md) lists which keys, commands and imports are frozen until the next major version, and the exceptions so far. The [roadmap](https://github.com/parisek/test-kit/issues/5) holds the plan.
 
 ## Development
 
