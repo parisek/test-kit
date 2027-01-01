@@ -8,9 +8,9 @@ Versions follow semver. Each release uses an immutable git tag.
 
 A security patch for a run, a report or a store that somebody else made. No new check, command or option. The report keeps schema version 4.
 
-**Migration from 2.1.0:** none for the kit's own captures. `diff` and `bundle` now refuse a screenshot file that no capture of the kit makes, for example one that is higher than 30,000 pixels.
+**Migration from 2.1.0:** run `before` again after the update, as after each update that changes `package-lock.json` (R13.13). The captures of the kit itself stay valid. `diff` and `bundle` now refuse a screenshot file that no capture of the kit makes, for example one that is higher than 30,000 pixels.
 
-**Security:** #725, #726 and #727 are fixed. #680 is fixed except for one slow case: a report with thousands of explained findings without a viewport. #681 stays as a documented risk (R3.13). The older issue #511 (only the first hop of a redirect chain is checked) stays open.
+**Security:** #725, #726 and #727 are fixed. #680 is fixed in part: a report with many findings without a viewport is still slow. When the captures failed too, a report of 232 KB keeps `query --changes` busy for more than 45 seconds. 2.1.0 has the same slow case. #681 stays as a documented risk (R3.13). The older issue #511 (only the first hop of a redirect chain is checked) stays open.
 
 ### Fixed
 
@@ -18,11 +18,12 @@ A security patch for a run, a report or a store that somebody else made. No new 
   - `diff` and `bundle` check a PNG before they decode it (R11.10, #726). An interlaced file with more data than its size allows, a second header, an image without a pixel, a height over 30,000 pixels, a palette of more than 256 colors and more than 100,000 chunks are refused. They could take more than 1 GB of memory. A valid interlaced PNG still works.
   - A FIFO in place of a report, a run, a design file or a file of the store no longer makes a command wait without an end (#727).
   - A long run of digits in a color or a length of a layout file takes linear time (#725).
-- `summary`, `query --changes` and the viewer no longer scan the whole report for each target, viewport and finding (#680). A hostile report of 11 MB took about 30 seconds and now takes less than one. The answers do not change. A report with thousands of explained findings without a viewport still takes long.
+- `summary`, `query --changes` and the viewer no longer scan the whole report for each target, viewport and finding (#680). A hostile report of 11 MB took about 30 seconds and now takes less than one. The answers do not change. A report with many findings without a viewport is still slow, most of all when the captures failed.
 
 ### Changed
 
 - The viewer is built with Vue 3.5.48, Vite 8.4.6 and Vitest 5.1.2. Nothing changes in its look or its behaviour.
+- The kit is tested with Playwright 1.66.1. The peer range stays `>=1.49`. A project that updates Playwright gets another browser, so an old run and a new run are `incompatible` (R8.9): run `before` again.
 
 ### Documentation
 
