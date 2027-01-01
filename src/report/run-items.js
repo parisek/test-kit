@@ -3,7 +3,6 @@
 // `query --changes` share it (R11.6). Report data is untrusted: a caller shows these values as text.
 import { artifactClass, artifactIndex, artifactState, cellClass, cellState, findingIsExplained, findingsFor } from './classify.js';
 import { TARGET_SCOPE_ARTIFACTS } from './catalog.js';
-import { byId } from './lookup.js';
 import { formatRatio, titleOf } from './text.js';
 
 // The words of a scope that has no class because it is not complete (R10.27, principle 1).
@@ -25,12 +24,13 @@ function scopesOf(target) {
 // (`targetClass`, R8.12), so the page lists it too and never says "nothing to decide" over it. The rule is per finding,
 // as there: screenshot, HTML and status evidence counts only while its artifact is complete, except an HTML finding
 // without a viewport, which always counts, and a screenshot or HTML finding of a cell that has a class (`cellClass`).
-function counted(report, target, finding, state) {
+// `classes` holds the class of each cell of the target, and `classed` says that one of them is not null (#680).
+function counted({ classes, classed }, finding, state) {
 	if (state === 'complete' || !['screenshot', 'html', 'status'].includes(finding.artifact)) return true;
 	if (finding.artifact === 'html' && finding.viewportId == null) return true;
 	if (finding.artifact === 'status') return false;
-	if (finding.viewportId == null) return (target.viewports ?? []).some((row) => cellClass(report, target, row.id) !== null);
-	return byId(target.viewports, finding.viewportId) !== undefined && cellClass(report, target, finding.viewportId) !== null;
+	if (finding.viewportId == null) return classed;
+	return (classes.get(finding.viewportId) ?? null) !== null;
 }
 // The class of the counted findings of a scope that has no class of its own. Null when none counts.
 function looseClass(report, target, findings) {
@@ -92,7 +92,9 @@ export function runItems(whole) {
 	for (const target of whole?.entries ?? []) {
 		const report = { ...whole, findings: byTarget.get(target.id) ?? [] };
 		// The folded line counts cells, a target in a viewport, as DESIGN.md does ("238 match cells are not listed").
-		const matching = new Set((target.viewports ?? []).filter((row) => cellClass(report, target, row.id) === 'match').map((row) => row.id));
+		const classes = new Map((target.viewports ?? []).map((row) => [row.id, cellClass(report, target, row.id)]));
+		const cells = { classes, classed: [...classes.values()].some((cls) => cls !== null) };
+		const matching = new Set([...classes.keys()].filter((id) => classes.get(id) === 'match'));
 		result.matchCells += matching.size;
 		const scopes = scopesOf(target);
 		const notMeasured = (viewportId, state) => result.notMeasured.push({ targetId: target.id, title: titleOf(target), viewportId, artifact: null, state, cls: null, word: STATE_WORDS[state] ?? 'not measured' });
@@ -115,7 +117,7 @@ export function runItems(whole) {
 			// R8.12: a measured defect never hides behind an incomplete state. A scope without a class can still hold
 			// findings that Runs counts (one check of it was incomplete), so it shows with them too.
 			const findings = cls === null ? findingsFor(report, target.id, { viewportId: scope.viewportId, artifact: scope.artifact })
-				.filter((finding) => (scope.viewportId !== null || finding.viewportId == null) && counted(report, target, finding, state)) : [];
+				.filter((finding) => (scope.viewportId !== null || finding.viewportId == null) && counted(cells, finding, state)) : [];
 			const measured = looseClass(report, target, findings);
 			// The scope is then in two lists, because both facts are true: it has findings, and a part of it was not measured.
 			if (state !== 'complete') result.notMeasured.push({ ...item, cls: null, word: measured && measured !== 'oracle' ? `${word}, its findings are listed above` : word });
@@ -135,7 +137,7 @@ export function runItems(whole) {
 		}
 		for (const scope of looseScopes(report, target, scopes)) {
 			const { findings: all, ...place } = scope;
-			const findings = all.filter((finding) => counted(report, target, finding, 'missing'));
+			const findings = all.filter((finding) => counted(cells, finding, 'missing'));
 			const cls = looseClass(report, target, findings);
 			const item = { targetId: target.id, title: titleOf(target), ...place, state: 'missing', cls };
 			if (cls === null) result.notMeasured.push({ ...item, word: STATE_WORDS.missing });
