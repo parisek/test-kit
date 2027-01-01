@@ -30,7 +30,7 @@ export const REVIEWERS = ['codex', 'claude'];
 // The most that all delta reviews since the last full review may cover together. An estimate, not a measured limit.
 export const DELTA = { lines: 200, files: 10 };
 // A file that names a dependency. Without the proof of dev-dependencies.mjs it can change the runtime.
-const MANIFEST = /(?:^|\/)(?:package\.json|package-lock\.json|npm-shrinkwrap\.json|yarn\.lock|pnpm-lock\.yaml|composer\.json|composer\.lock)$/;
+const MANIFEST = /(?:^|\/)(?:package\.json|package-lock\.json|npm-shrinkwrap\.json|yarn\.lock|pnpm-lock\.yaml|composer\.json|composer\.lock)$/i;
 const PLAIN = ['100644', '100755', '000000'];
 
 // The risk of a diff: { risk: 'low' | 'medium' | 'high', reasons }. files: [{ path, oldMode, newMode }].
@@ -41,7 +41,7 @@ export function riskOf({ files, ownerPaths, highPaths, spec, dependencyProblems 
 	const reasons = files.flatMap(({ path, oldMode, newMode }) => {
 		if (isOwnerPath(path, ownerPaths)) return [`owner path ${path}`];
 		if (isOwnerPath(path, highPaths)) return [`high-risk path ${path}`];
-		if (spec.includes(path)) return [`the specification ${path}`];
+		if (isOwnerPath(path, spec)) return [`the specification ${path}`];
 		if (MANIFEST.test(path) && !proven) return [`${path} without the proof that only development dependencies change`];
 		return PLAIN.includes(oldMode) && PLAIN.includes(newMode) ? [] : [`${path} is no plain file`];
 	});
@@ -50,16 +50,27 @@ export function riskOf({ files, ownerPaths, highPaths, spec, dependencyProblems 
 	return files.every(({ path }) => /\.md$/i.test(path)) ? { risk: 'low', reasons: ['only documents'] } : { risk: 'medium', reasons: ['code'] };
 }
 
+// A text that says who wrote the change, beside the trailers. A mention of a model in a sentence is no such sign.
+const MADE = '\\b(?:written|built|made|created|generated|implemented|authored) (?:by|with|in)\\W+';
+const SIGNS = {
+	claude: new RegExp(`${MADE}claude\\b|claude\\.ai/code|claude\\.com/claude-code|^claude-session:|^claude/`, 'im'),
+	codex: new RegExp(`${MADE}(?:openai )?codex\\b|chatgpt\\.com/codex|^codex-session:|^codex/`, 'im'),
+};
+
 // The models that wrote the commits, from the author and the trailer Co-Authored-By. Undefined when a commit names none.
-// commits: the text of each commit. The author of the change can write any trailer, so this catches a mistake, not a lie.
-export function authorModels(commits) {
+// commits: the author and the trailers of each commit. others: the other texts that can name a model (the commit messages,
+// the body, the branch). A second model there counts as an author too, so a contradiction asks for both reviews.
+// The author of the change writes all of these texts. So this catches a mistake and a contradiction, not a consistent lie.
+export function authorModels(commits, others = []) {
 	const models = new Set();
 	for (const text of commits) {
 		const found = [['claude', /\bclaude\b|@anthropic\.com/i], ['codex', /\bcodex\b|@openai\.com/i]].filter(([, pattern]) => pattern.test(text));
 		if (!found.length) return undefined;
 		for (const [name] of found) models.add(name);
 	}
-	return models.size ? [...models] : undefined;
+	if (!models.size) return undefined;
+	for (const [name, sign] of Object.entries(SIGNS)) if (others.some((text) => sign.test(text ?? ''))) models.add(name);
+	return [...models];
 }
 
 // The tier that the body of the pull request names: the highest one. Undefined when it names none.
@@ -151,12 +162,20 @@ function open(pr, { base, rules, layer = false } = {}) {
 	if (bases.length !== 1) throw new Error(`The head has ${bases.length} merge bases with ${target}, not one.`);
 	const conf = show(tip, '.agent/project.conf') ?? '';
 	const spec = configuredFiles(conf, 'spec');
+	const custom = /^\s*requirement_pattern\s*=\s*(.*?)\s*$/m.exec(conf)?.[1];
+	const pattern = custom || DEFAULT_REQUIREMENT_PATTERN;
+	// The specification of main, as the gate gives it: all files of `spec` after each other.
+	const specText = spec.map((path) => show(tip, path) ?? '').join('');
+	if (!specText) throw new Error('The specification cannot be read.');
+	const requirementIds = requirementIdsFrom(specText, pattern);
 	return {
 		pr, pull, sha, tip, base: bases[0], layer, conf, spec,
 		ruleFiles: [...RULE_FILES, ...configuredFiles(conf, 'design_files')],
 		ownerPaths: parseList(readFileSync(join(HERE, 'owner-paths.txt'), 'utf8')),
 		highPaths: parseList(readFileSync(join(HERE, 'high-risk-paths.txt'), 'utf8')),
-		pattern: /^\s*requirement_pattern\s*=\s*(.*?)\s*$/m.exec(conf)?.[1] || DEFAULT_REQUIREMENT_PATTERN,
+		pattern, specText, requirementIds,
+		// Each record that counts names only requirements of main, as in check-record.mjs.
+		valid: { requirementIds, ...(custom ? { idFormat: null } : {}) },
 	};
 }
 
@@ -213,7 +232,7 @@ function brokenChain(at, entries, index, size) {
 	for (let n = index; Object.hasOwn(entries[n].record, 'builds_on'); n += 1) {
 		const [entry, earlier] = [entries[n], entries[n + 1]];
 		const name = entry.record.sha.slice(0, 7);
-		if (!earlier || unusable(earlier, entry.record.reviewer) || isCarried(earlier) || Object.hasOwn(earlier.record, 'layer') || earlier.record.sha !== entry.record.builds_on) return `the record below ${name} is not the one that it names`;
+		if (!earlier || unusable(earlier, entry.record.reviewer, at.valid) || isCarried(earlier) || Object.hasOwn(earlier.record, 'layer') || earlier.record.sha !== entry.record.builds_on) return `the record below ${name} is not the one that it names`;
 		const reason = weakened(entry.record, earlier.record) ?? notDelta(at, earlier, entry.record.sha, size, entry.at);
 		if (reason) return `the delta review of ${name} does not hold: ${reason}`;
 	}
@@ -225,7 +244,7 @@ function scopeOf(at, entries) {
 	const [entry] = entries;
 	if (at.layer) return { reason: 'a layer of a stack gets a full review' };
 	if (!entry) return { reason: 'there is no earlier record of this reviewer' };
-	const problem = unusable(entry, entry.record?.reviewer);
+	const problem = unusable(entry, entry.record?.reviewer, at.valid);
 	if (problem) return { reason: problem };
 	if (isCarried(entry)) return { reason: 'the earlier record is carried to a merge of the default branch' };
 	if (Object.hasOwn(entry.record, 'layer')) return { reason: 'the earlier record reviews a layer of a stack' };
@@ -236,8 +255,17 @@ function scopeOf(at, entries) {
 
 const isApproval = (record, devDependencies) => approvalBlockers(record, { layer: true, chain: true, devDependencies }).length === 0;
 // The reviewers whose newest record, on any commit, is no approval. A reviewer without a record objects to nothing.
-const objections = (entries, devDependencies) => REVIEWERS.filter((name) => entries[name][0] && (unusable(entries[name][0], name) || !isApproval(entries[name][0].record, devDependencies)));
-const authorsOf = (at) => authorModels(list(git('log', '--format=%an <%ae>%n%(trailers:key=Co-Authored-By,valueonly)%x00', `${at.base}..${at.sha}`), '\0').filter((text) => text.trim()));
+const objections = (at, entries, devDependencies) => REVIEWERS.filter((name) => entries[name][0] && (unusable(entries[name][0], name, at.valid) || !isApproval(entries[name][0].record, devDependencies)));
+function authorsOf(at) {
+	const log = (format) => list(git('log', `--format=${format}%x00`, `${at.base}..${at.sha}`), '\0').filter((text) => text.trim());
+	return authorModels(log('%an <%ae>%n%(trailers:key=Co-Authored-By,valueonly)'), [...log('%B').map((text) => text.trim()), at.pull.body, at.pull.head.ref]);
+}
+// The reviews that the change needs. plan and check both ask here, so they never name other reviewers for the same facts.
+const needs = (at, { risk, devDependencies }, entries) => neededReviews({
+	risk, authors: authorsOf(at), claimed: claimedTier(at.pull.body), layer: at.layer,
+	tiers: REVIEWERS.flatMap((name) => entries[name].filter((entry) => entry.ok && entry.record.sha === at.sha).map((entry) => entry.record.tier)),
+	open: objections(at, entries, devDependencies), carried: entries.codex.length > 0 && isCarried(entries.codex[0]),
+});
 const readEntries = (at) => {
 	const comments = allPages(`repos/{owner}/{repo}/issues/${at.pr}/comments`);
 	return Object.fromEntries(REVIEWERS.map((name) => [name, recordsOf(comments, name)]));
@@ -248,13 +276,11 @@ function plan(pr, { reviewer, out, ...options }) {
 	const { risk, reasons, devDependencies } = riskBetween(at, at.base, at.sha);
 	const entries = readEntries(at);
 	const scope = scopeOf(at, entries[reviewer]);
-	const needed = neededReviews({ risk, authors: authorsOf(at), claimed: claimedTier(at.pull.body), open: objections(entries, devDependencies), layer: at.layer });
+	const needed = needs(at, { risk, devDependencies }, entries);
 	const from = scope.entry?.record.sha;
-	// The specification of main, as the gate gives it: all files of `spec` after each other.
-	const text = at.spec.map((path) => show(at.tip, path) ?? '').join('');
-	if (!text) throw new Error('The specification cannot be read.');
+	const text = at.specText;
 	const diff = git('diff', '--no-renames', '--no-ext-diff', '--no-textconv', '-U10', at.base, at.sha);
-	const ids = [...new Set([...idsIn(diff, requirementIdsFrom(text, at.pattern)), ...(scope.entry?.record.requirements ?? []).filter((id) => id !== 'none')])];
+	const ids = [...new Set([...idsIn(diff, at.requirementIds), ...(scope.entry?.record.requirements ?? []).filter((id) => id !== 'none')])];
 	const result = {
 		pr: Number(pr), reviewer, sha: at.sha, base: at.base, rules: at.tip, risk, reasons, effort: risk, scope: from ? 'delta' : 'full',
 		...(from ? { builds_on: from, earlier: { tier: scope.entry.record.tier, requirements: scope.entry.record.requirements, approval: isApproval(scope.entry.record, devDependencies) } } : { full_because: scope.reason }),
@@ -272,12 +298,12 @@ function plan(pr, { reviewer, out, ...options }) {
 	return 0;
 }
 
-// The state of one reviewer on the head: { state: 'approval' | 'owner' | 'missing', reason, carried }.
+// The state of one reviewer on the head: { state: 'approval' | 'owner' | 'missing', reason }.
 function stateOf(at, name, entries, devDependencies) {
 	const index = name === 'codex' ? entries.findIndex((entry) => !isCarried(entry)) : 0;
 	const newest = entries[index];
 	const missing = (reason) => ({ state: 'missing', reason });
-	const problem = unusable(entries[0], name) ?? unusable(newest, name);
+	const problem = unusable(entries[0], name, at.valid) ?? unusable(newest, name, at.valid);
 	if (problem) return missing(problem);
 	const carried = index > 0;
 	if (name === 'codex') {
@@ -289,8 +315,20 @@ function stateOf(at, name, entries, devDependencies) {
 	const broken = brokenChain(at, entries, index, { lines: 0, paths: new Set() });
 	if (broken) return missing(broken);
 	const blockers = approvalBlockers(newest.record, { chain: true, devDependencies, layer: carried });
-	if (!blockers.length) return { state: 'approval', reason: 'approval', carried };
-	return newest.record.verdict === 'conflicts' ? missing(blockers.join(' ')) : { state: newest.record.verdict === 'needs-owner' ? 'owner' : 'missing', reason: blockers.join(' '), carried };
+	if (!blockers.length) return { state: 'approval', reason: 'approval' };
+	return newest.record.verdict === 'conflicts' ? missing(blockers.join(' ')) : { state: newest.record.verdict === 'needs-owner' ? 'owner' : 'missing', reason: blockers.join(' ') };
+}
+
+const labelsOf = (pull) => pull.labels.map((label) => label.name);
+// Why a run of the gate holds the pull request, also when the change needs no Codex review. A run that failed or was held
+// leaves only its status and its label on the owner's machine.
+function stopOf(at, codex) {
+	const label = labelsOf(at.pull).find((name) => ['gate/codex-pending', 'gate/codex-changes'].includes(name));
+	if (label) return `the label ${label} waits for a review or a fix.`;
+	const newest = allPages(`repos/{owner}/{repo}/commits/${at.sha}/statuses`).find((status) => CONTEXTS.includes(status.context));
+	// The record with the verdict needs-owner has the status failure.
+	if (!newest || newest.state === 'success' || (newest.state === 'failure' && codex.state === 'owner')) return undefined;
+	return `the newest status ${newest.context} is ${newest.state}. Run the gate again, or let the owner decide.`;
 }
 
 function check(pr) {
@@ -307,18 +345,19 @@ function check(pr) {
 	const entries = readEntries(at);
 	const states = Object.fromEntries(REVIEWERS.map((name) => [name, stateOf(at, name, entries[name], devDependencies)]));
 	const claimed = claimedTier(at.pull.body);
-	const tiers = REVIEWERS.flatMap((name) => entries[name].filter((entry) => entry.ok && entry.record.sha === at.sha).map((entry) => entry.record.tier));
-	const needed = neededReviews({ risk, authors: authorsOf(at), claimed, tiers, open: objections(entries, devDependencies), carried: states.codex.carried === true });
+	const needed = needs(at, { risk, devDependencies }, entries);
+	const stop = stopOf(at, states.codex);
 	console.log(`#${pr} at ${at.sha.slice(0, 7)}: risk ${risk} (${reasons.slice(0, 3).join(', ')}).`);
 	console.log(`- CI: ${ci.status === 0 ? 'green' : `not green: ${list(ci.stdout).filter((line) => !/^(?:success|skipped|neutral) /.test(line)).join(', ') || ci.stderr.trim()}`}`);
 	console.log(`- Reviews: ${needed.reviewers.join(' and ')} (${needed.reasons.join('; ')}).`);
 	for (const name of REVIEWERS) console.log(`- ${name}${needed.reviewers.includes(name) ? '' : ' (not needed)'}: ${states[name].reason}`);
+	if (stop) console.log(`- Gate: ${stop}`);
 	// The head can move while the script runs.
 	const now = api(`repos/{owner}/{repo}/pulls/${pr}`);
-	if (now.head.sha !== at.sha || now.body !== at.pull.body) { console.log('Not ready: the pull request changed meanwhile.'); return 1; }
+	if (now.head.sha !== at.sha || now.body !== at.pull.body || labelsOf(now).join() !== labelsOf(at.pull).join()) { console.log('Not ready: the pull request changed meanwhile.'); return 1; }
 	const found = needed.reviewers.map((name) => states[name].state);
-	if (ci.status !== 0 || found.includes('missing')) { console.log('Not ready.'); return 1; }
-	if (found.includes('owner') || claimed === 3) { console.log('The reviews are on the head. The owner decides.'); return 3; }
+	if (ci.status !== 0 || stop || found.includes('missing')) { console.log('Not ready.'); return 1; }
+	if (found.includes('owner') || claimed === 3 || labelsOf(at.pull).includes('gate/owner')) { console.log('The reviews are on the head. The owner decides.'); return 3; }
 	console.log('CI and the reviews are complete. The other conditions of docs/process.md, section 4, still apply.');
 	return 0;
 }

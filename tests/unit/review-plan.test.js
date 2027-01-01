@@ -2,8 +2,8 @@
 // scripts/process/test-review-plan.mjs runs the script with a real git repository and a fake gh.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync, readFileSync } from 'node:fs';
-import { parseList } from '../../scripts/process/check-owner-paths.mjs';
+import { existsSync, readFileSync, readdirSync } from 'node:fs';
+import { isOwnerPath, parseList } from '../../scripts/process/check-owner-paths.mjs';
 import { codexRecords, reviewRecords } from '../../scripts/process/carry-record.mjs';
 import { authorModels, claimedTier, neededReviews, rawFiles, riskOf, sizeOf, weakened } from '../../scripts/process/review-plan.mjs';
 
@@ -17,7 +17,7 @@ test('the risk comes from the paths, and a case that is not known is high', () =
 	assert.equal(risk([file('docs/viewer.md'), file('README.md')]), 'low');
 	assert.equal(risk([file('docs/viewer.md'), file('src/report/model.js')]), 'medium');
 	assert.equal(risk([file('package.json'), file('package-lock.json')], { dependencyProblems: [] }), 'low');
-	for (const path of ['AGENTS.md', 'docs/vision.md', 'docs/specification.md', 'docs/adr/0099-x.md', 'src/server/live.js', 'src/report/safe.js', 'frontend/.npmrc', '.github/workflows/ci.yml', 'package.json', 'frontend/package-lock.json', 'tests/x/yarn.lock']) {
+	for (const path of ['AGENTS.md', 'docs/vision.md', 'docs/specification.md', 'docs/adr/0099-x.md', 'src/server/live.js', 'src/report/safe.js', 'frontend/.npmrc', '.github/workflows/ci.yml', 'package.json', 'frontend/package-lock.json', 'tests/x/yarn.lock', 'Package.json', 'docs/Specification.md']) {
 		assert.equal(risk([file('docs/viewer.md'), file(path)]), 'high', path);
 	}
 	assert.equal(risk([file('docs/viewer.md', { newMode: '120000' })]), 'high');
@@ -29,6 +29,33 @@ test('each path of the high-risk list exists', () => {
 	const named = list('high-risk-paths.txt').filter((path) => !path.startsWith('*/'));
 	assert.ok(named.length > 10);
 	for (const path of named) assert.equal(existsSync(new URL(path, root)), true, path);
+});
+
+test('each source file that reads files, starts a process or takes text from outside is on a list', () => {
+	const lists = [...list('owner-paths.txt'), ...list('high-risk-paths.txt')];
+	const files = ['bin', 'src', 'scripts', 'frontend/src'].flatMap((folder) => readdirSync(new URL(folder, root), { recursive: true }).map((name) => `${folder}/${name.replaceAll('\\', '/')}`))
+		.filter((path) => /\.(?:[cm]?js|ts|vue)$/.test(path) && !/\.(?:spec|test)\./.test(path));
+	const module = /(?:from|require\(|import\()\s*['"](?:node:)?(?:fs|fs\/promises|child_process|https?|http2|net|tls|dgram|vm|worker_threads)['"]/;
+	const browser = /\bfetch\(|postMessage|addEventListener\(\s*['"]message['"]|v-html|innerHTML|insertAdjacentHTML|srcdoc/;
+	const missing = files.filter((path) => !isOwnerPath(path, lists)).filter((path) => {
+		const text = readFileSync(new URL(path, root), 'utf8');
+		return module.test(text) || (path.startsWith('frontend/') && browser.test(text));
+	});
+	assert.ok(files.length > 200);
+	assert.deepEqual(missing, [], 'add each path to scripts/process/high-risk-paths.txt');
+});
+
+test('another sign of the author beside the trailer counts too', () => {
+	const codex = ['Codex <codex@openai.com>'];
+	assert.deepEqual(authorModels(codex, ['Fix the finding of Claude.\n\nCo-Authored-By: Codex <codex@openai.com>', 'codex/fix']), ['codex']);
+	for (const sign of ['Written by Claude Code. Tier 3.', 'Generated with [Claude Code](https://claude.com/claude-code)', 'https://claude.ai/code/session_01ABC', 'Claude-Session: x', 'claude/fix-it']) {
+		assert.deepEqual(authorModels(codex, [sign]).sort(), ['claude', 'codex'], sign);
+	}
+	assert.deepEqual(authorModels(['Claude <noreply@anthropic.com>'], ['Built by Codex.']), ['claude', 'codex']);
+	// The template names both models, and it is no sign.
+	assert.deepEqual(authorModels(codex, [readFileSync(new URL('.github/PULL_REQUEST_TEMPLATE.md', root), 'utf8')]), ['codex']);
+	// A sign alone does not name the author of each commit.
+	assert.equal(authorModels(['A <a@example.com>'], ['claude/fix-it']), undefined);
 });
 
 test('authorModels needs a model in each commit', () => {

@@ -24,10 +24,10 @@ function commit(files, message = `change${CLAUDE}`) {
 	git('add', '-A'); git('commit', '-q', '--allow-empty', '-m', message);
 	return git('rev-parse', 'HEAD');
 }
-const entry = (version, more) => ({ version, resolved: `https://registry.npmjs.org/p/-/p-${version}.tgz`, integrity: 'sha512-a', ...more });
+const entry = (name, version, more) => ({ version, resolved: `https://registry.npmjs.org/${name}/-/${name}-${version}.tgz`, integrity: 'sha512-a', ...more });
 const packages = (run, lint) => {
 	const manifest = { name: 'x', version: '1.0.0', dependencies: { run }, devDependencies: { lint } };
-	return { 'package.json': JSON.stringify(manifest), 'package-lock.json': JSON.stringify({ name: 'x', version: '1.0.0', lockfileVersion: 3, packages: { '': manifest, 'node_modules/run': entry(run), 'node_modules/lint': entry(lint, { dev: true }) } }) };
+	return { 'package.json': JSON.stringify(manifest), 'package-lock.json': JSON.stringify({ name: 'x', version: '1.0.0', lockfileVersion: 3, packages: { '': manifest, 'node_modules/run': entry('run', run), 'node_modules/lint': entry('lint', lint, { dev: true }) } }) };
 };
 
 // main: the scripts of this checkout, the rules, a specification and two packages.
@@ -49,13 +49,17 @@ mkdirSync(join(T, 'bin'));
 const GH = join(T, 'bin/gh');
 // Each answer is a file of $API, named by the path. A list that has no file is empty. A write fails.
 writeFileSync(GH, `#!/usr/bin/env node
-const { existsSync, readFileSync } = require('node:fs');
+const { existsSync, readFileSync, renameSync } = require('node:fs');
 const args = process.argv.slice(2);
 if (args[0] !== 'api' || args.includes('--method') || args.includes('-X')) process.exit(1);
 const path = args[1].replace('repos/{owner}/{repo}/', '').replace(/\\?.*/, '').replaceAll('/', '-');
 const file = ${JSON.stringify(API)} + '/' + path;
 if (/[?&]page=[2-9]/.test(args[1])) console.log('[]');
-else if (existsSync(file)) console.log(readFileSync(file, 'utf8'));
+else if (existsSync(file)) {
+	console.log(readFileSync(file, 'utf8'));
+	// The next read gets another answer.
+	if (existsSync(file + '.next')) renameSync(file + '.next', file);
+}
 else if (/^(issues-7-(comments|events)|commits-.*-statuses|actions-runs)$/.test(path)) console.log(args.includes('--jq') ? '' : '[]');
 else process.exit(1);
 `);
@@ -64,12 +68,14 @@ chmodSync(GH, 0o755);
 const answer = (path, value) => writeFileSync(join(API, path), typeof value === 'string' ? value : JSON.stringify(value));
 const body = (tier) => `## Tier, principle and requirement\n\n- Tier (1, 2 or 3): ${tier}\n`;
 let comments;
+let pull;
 // pr: a fresh pull request 7 with this head, green CI and no record.
-function pr(head, { tier = 1, ci = 'success' } = {}) {
+function pr(head, { tier = 1, ci = 'success', labels = [], text = '', headRepo = 'o/r', ref = 'main' } = {}) {
 	rmSync(API, { recursive: true, force: true }); mkdirSync(API); comments = [];
 	git('push', '-q', '-f', 'origin', `${head}:refs/heads/pr`);
 	const repo = { full_name: 'o/r', default_branch: 'main' };
-	answer('pulls-7', { state: 'open', body: body(tier), labels: [], head: { sha: head, ref: 'pr', repo }, base: { ref: 'main', repo } });
+	pull = { state: 'open', body: body(tier) + text, labels: labels.map((name) => ({ name })), head: { sha: head, ref: 'pr', repo: { ...repo, full_name: headRepo } }, base: { ref, repo } };
+	answer('pulls-7', pull);
 	answer(`commits-${head}-check-runs`, `1\tNode 22\t1\t${ci}`);
 }
 // record: one more comment with a record. A Codex record gets the status of the gate, unless status is false.
@@ -169,6 +175,39 @@ pr(TWO, { tier: 2 }); record('codex', TWO); record('claude', ONE); record('claud
 pr(risky); record('codex', risky); record('claude', ONE); record('claude', risky, delta); check('a delta review over a security path does not count', 1, /high-risk path/);
 pr(TWO); record('codex', ONE, conflict); record('codex', TWO, delta); check('a delta review of Codex counts alone for tier 1', 0);
 pr(TWO); record('codex', ONE, { ...conflict, status: false }); record('codex', TWO, delta); check('a delta review of Codex on a record without the gate does not count', 1, /no result of the gate/);
+
+// Each counted record names requirements of main, also the one below a delta review.
+pr(TWO, { tier: 2 }); record('codex', TWO); record('claude', TWO, { more: { requirements: ['R999.99'] } }); check('a requirement that main does not know is no valid record', 1, /claude: .*not in the specification: R999\.99/);
+pr(TWO, { tier: 2 }); record('codex', TWO); record('claude', ONE, { more: { requirements: ['R999.99'] } }); record('claude', TWO, delta); check('the same holds for the record below a delta review', 1, /not the one that it names/);
+
+// A required check must run.
+pr(TWO, { ci: 'skipped' }); record('codex', TWO); check('a skipped required check is not green', 1, /not green: did-not-run Node 22/);
+
+// plan and check choose the reviewers from the same facts.
+pr(TWO); record('codex', TWO, { more: { tier: 2 } }); plan('a tier 2 record on the head asks for both reviews in the plan too', 'codex', { reviews: /"codex","claude".*names tier 2/ });
+pr(TWO); record('codex', TWO); record('codex', TWO, { note: `\n\n---\n_Carried to \`${TWO.slice(0, 7)}\` by \`scripts/process/carry-record.mjs\`._` }); plan('a carried record asks for both reviews in the plan too', 'claude', { reviews: /carried/ });
+
+// Codex wrote the change, so a Claude approval alone is enough until something speaks against it.
+const CODEX = '\n\nCo-Authored-By: Codex <codex@openai.com>';
+const byCodex = fix({ 'src/b.js': '// R1.1\ncodex\n' }, `change${CODEX}`);
+git('checkout', '-q', '--detach', M0);
+const ALONE = commit({ 'src/b.js': '// R1.1\ncodex\n' }, `change${CODEX}`);
+pr(byCodex); record('claude', byCodex); check('commits of both models ask for both', 1, /both models/);
+pr(ALONE); record('claude', ALONE); check('a Claude approval alone is enough for a change of Codex', 0);
+const gateStatus = (state) => answer(`commits-${ALONE}-statuses`, [{ id: 3, context: 'review/codex', state, description: 'Codex record held', target_url: '', created_at: '2099-01-01T00:09:00Z' }]);
+for (const state of ['error', 'pending', 'failure']) { pr(ALONE); record('claude', ALONE); gateStatus(state); check(`a gate status ${state} on the head is not ready`, 1, new RegExp(`review/codex is ${state}`)); }
+for (const label of ['gate/codex-changes', 'gate/codex-pending']) { pr(ALONE, { labels: [label] }); record('claude', ALONE); check(`the label ${label} is not ready`, 1, new RegExp(label)); }
+pr(ALONE, { labels: ['gate/owner'] }); record('claude', ALONE); check('the label gate/owner gives the change to the owner', 3, /The owner decides/);
+pr(ALONE, { text: '\nWritten by Claude Code.\n' }); record('claude', ALONE); check('a body that names another author than the trailer asks for both', 1, /both models/);
+git('checkout', '-q', '--detach', M0);
+const MIXED = commit({ 'src/b.js': '// R1.1\nmixed\n' }, `change\n\nWritten by Claude Code. Tier 3.${CODEX}`);
+pr(MIXED); record('claude', MIXED); check('a commit text that names another author than its trailer asks for both', 1, /both models/);
+
+// The guards of a run.
+pr(ALONE); record('claude', ALONE); answer('pulls-7.next', { ...pull, body: body(2) }); check('a pull request that changes during the run is not ready', 1, /changed meanwhile/);
+for (const [name, options, pattern] of [['a head outside this repository', { headRepo: 'x/r' }, /outside this repository/], ['another base than the default branch', { ref: 'other' }, /The base is not main/]]) {
+	pr(ALONE, options); record('claude', ALONE); check(`${name} is refused`, 2, pattern);
+}
 
 // Development dependencies.
 git('checkout', '-q', '--detach', M0);

@@ -4,7 +4,13 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { devDependencyProblems, runtimePackages } from '../../scripts/process/dev-dependencies.mjs';
 
-const entry = (version, more = {}) => ({ version, resolved: `https://registry.npmjs.org/p/-/p-${version}.tgz`, integrity: 'sha512-abc', ...more });
+const entry = (version, more = {}) => ({ version, integrity: 'sha512-abc', ...more });
+const url = (name, version) => `https://registry.npmjs.org/${name}/-/${name.split('/').at(-1)}-${version}.tgz`;
+// Each entry without its own `resolved` gets the address of its own package.
+const withUrls = (packageLock) => {
+	for (const [key, item] of Object.entries(packageLock?.packages ?? {})) if (key && !('resolved' in item)) item.resolved = url(key.split('node_modules/').at(-1), item.version);
+	return packageLock;
+};
 const manifest = () => ({ name: 'x', version: '1.0.0', scripts: { test: 'node --test' }, peerDependencies: { lint: '^9.0.0' }, dependencies: { run: '1.0.0' }, devDependencies: { lint: '9.0.0' } });
 const lock = () => ({
 	name: 'x', version: '1.0.0', lockfileVersion: 3, requires: true,
@@ -25,6 +31,8 @@ function problems(change = () => {}, { files, modes } = {}) {
 	after['package-lock.json'].packages[''].devDependencies.lint = '9.1.0';
 	after['package-lock.json'].packages['node_modules/lint'] = entry('9.1.0', { dev: true, dependencies: { helper: '^1.0.0' } });
 	change(after['package.json'], after['package-lock.json'], after);
+	withUrls(before['package-lock.json']);
+	withUrls(after['package-lock.json']);
 	const text = (side) => (path) => (side[path] === undefined ? undefined : JSON.stringify(side[path]));
 	const changed = (files ?? ['package.json', 'package-lock.json']).map((path) => ({ path, oldMode: '100644', newMode: '100644', ...modes }));
 	return devDependencyProblems(changed, text(before), text(after)).join('\n');
@@ -67,6 +75,32 @@ test('each other change is refused with its reason', () => {
 		[(pkg, packageLock, after) => { after['package-lock.json'] = undefined; }, /cannot be read/],
 	];
 	for (const [change, pattern] of cases) assert.match(problems(change), pattern, String(pattern));
+});
+
+test('a lockfile entry must hold the package of its own folder and version', () => {
+	const helper = (more, version = '1.0.1') => (pkg, packageLock) => { packageLock.packages['node_modules/helper'] = entry(version, { dev: true, ...more }); };
+	const scoped = (more) => (pkg, packageLock) => { packageLock.packages['node_modules/lint/node_modules/@scope/part'] = entry('2.0.0-rc.1', { dev: true, ...more }); };
+	assert.equal(problems(helper({})), '');
+	assert.equal(problems(scoped({})), '');
+	for (const change of [
+		helper({ resolved: url('other', '1.0.1') }),
+		helper({ resolved: url('helper', '1.0.0') }),
+		helper({ resolved: `${url('helper', '1.0.1')}?x` }),
+		helper({ resolved: undefined }),
+		// npm writes `name` for an alias: the folder has another name than the package.
+		helper({ name: 'other', resolved: url('other', '1.0.1') }),
+		helper({ name: 'helper' }),
+		helper({ resolved: url('helper', '../1.0.1') }, '../1.0.1'),
+		scoped({ resolved: url('part', '2.0.0-rc.1') }),
+		scoped({ resolved: url('@other/part', '2.0.0-rc.1') }),
+	]) assert.match(problems(change), /is not the package of this name and version/);
+});
+
+test('npm writes the addresses of this repository in the form that the proof asks for', () => {
+	for (const path of ['package-lock.json', 'frontend/package-lock.json']) {
+		const { packages } = JSON.parse(readFileSync(new URL(`../../${path}`, import.meta.url), 'utf8'));
+		for (const [key, item] of Object.entries(packages)) if (key && !item.name && !item.inBundle && !item.link) assert.equal(item.resolved, url(key.split('node_modules/').at(-1), item.version));
+	}
 });
 
 test('another file, another mode and an empty diff are refused', () => {

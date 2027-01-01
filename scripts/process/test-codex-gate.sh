@@ -62,7 +62,7 @@ case "$1 $2" in
 			# What review-plan.mjs reads: the pull request, its comments and the statuses of a commit, each as one page of JSON.
 			"api repos/{owner}/{repo}/pulls/7")
 				[ "${GH_NO_PULL:-0}" = 0 ] || exit 1
-				jq -n --arg sha "$HEAD_SHA" --arg ref "${GH_BASE:-main}" --arg body "${PR_BODY:-}" '{state: "open", body: $body, labels: [], head: {sha: $sha, ref: "pr", repo: {full_name: "o/r"}}, base: {ref: $ref, repo: {full_name: "o/r", default_branch: "main"}}}' ;;
+				jq -n --arg sha "${PLAN_SHA:-$HEAD_SHA}" --arg ref "${GH_BASE:-main}" --arg body "${PR_BODY:-}" '{state: "open", body: $body, labels: [], head: {sha: $sha, ref: "pr", repo: {full_name: "o/r"}}, base: {ref: $ref, repo: {full_name: "o/r", default_branch: "main"}}}' ;;
 			*"/issues/7/comments?per_page=100&page=1") cat "$GH_T/old-comments.json" 2>/dev/null || echo '[]' ;;
 			*"/statuses?per_page=100&page=1") sha=${2#*/commits/}; cat "$GH_T/old-statuses-${sha%%/*}.json" 2>/dev/null || echo '[]' ;;
 			*"/statuses/"*" -f state="*)
@@ -473,6 +473,11 @@ reset; HEAD_SHA=$FIXED CODEX_RESULT=$(result fits 1 R1.1) run_gate
 [ "$rc" -eq 2 ] && [ ! -f "$T/comment.md" ] && grep -q 'says nothing about the findings' <<<"$out" && [ "$(tail -1 "$T/statuses")" = error ] \
 	&& pass "gate: a delta review that skips the earlier findings posts nothing" || bad "gate: skipped findings (exit $rc): $out"
 rm -f "$T/old-comments.json" "$T"/old-statuses-*.json; g checkout -q feature
+# GitHub names another head while the plan runs: a push and a push back. The plan of that commit says nothing about this one.
+reset; PLAN_SHA=$SMALL CODEX_RESULT=$(result fits 1 R1.1) run_gate
+if grep -q -- '--effort high ' "$T/codex-args" && grep -q 'Read the whole file' "$T/prompt.md" && grep -q 'no plan for #7: full review with high effort' <<<"$out"; then
+	pass "gate: a plan for another commit does not count"
+else bad "gate: plan of another commit (exit $rc): $out"; fi
 # A large diff: the gate hands over the files that fit and names the others. A deleted file keeps its text.
 g checkout -q -b large main; mkdir -p "$T/wt/src"; echo 'gone text' > "$T/wt/src/gone.js"; g add -A; g commit -q -m keep; LARGE_BASE=$(g rev-parse HEAD)
 g rm -q src/gone.js; mkdir -p "$T/wt/src"; for n in 1 2 3; do awk 'BEGIN { for (i = 0; i < 3000; i++) print "0123456789 0123456789 0123456789" }' > "$T/wt/src/big$n.js"; done
@@ -661,8 +666,24 @@ for lint in success ""; do
 	if [ -n "$lint" ]; then [ "$rc" -eq 0 ]; else [ "$rc" -eq 1 ] && grep -qx 'missing lint' <<<"$out"; fi \
 		&& pass "ci: a required check is ${lint:-missing}" || bad "ci: required check ${lint:-missing} (exit $rc): $out"
 done
+# A skipped job ran nothing. Only the check of the text of the pull request may be skipped: Dependabot writes no agent record.
+echo '{"rules":[{"type":"required_status_checks","parameters":{"required_status_checks":[{"context":"Node 22"},{"context":"pr-fields-check"}]}}]}' > "$T/ruleset.json"
+ci() { printf "$1" > "$T/checks"; rc=0; out=$("$HERE/ci-state.sh" "$HEAD_SHA" ${2:+"$T/ruleset.json"}) || rc=$?; }
+ci '1\tNode 22\t1\tsuccess\n2\tpr-fields-check\t1\tskipped\n3\tother\t1\tskipped\n' ruleset
+[ "$rc" -eq 0 ] && pass "ci: pr-fields-check and a check that is not required may be skipped" || bad "ci: skipped body check (exit $rc): $out"
+for state in skipped neutral; do
+	ci "1\tNode 22\t1\t$state\n2\tpr-fields-check\t1\tsuccess\n" ruleset
+	[ "$rc" -eq 1 ] && pass "ci: a required suite that is $state is not green" || bad "ci: required suite $state (exit $rc): $out"
+done
+ci '1\tNode 22\t1\tskipped\n'
+[ "$rc" -eq 1 ] && pass "ci: only skipped checks are not green" || bad "ci: only skipped (exit $rc): $out"
+awk 'BEGIN { print "1\tA first\t1\tfailure"; for (i = 2; i <= 12000; i++) printf "%d\tcheck %d\t1\tsuccess\n", i, i }' > "$T/checks"
+rc=0; "$HERE/ci-state.sh" "$HEAD_SHA" > /dev/null || rc=$?
+[ "$rc" -eq 1 ] && pass "ci: one red check among 12000 is red" || bad "ci: one red check among 12000 (exit $rc)"
 echo '{"rules":[]}' > "$T/ruleset.json"; rc=0; "$HERE/ci-state.sh" "$HEAD_SHA" "$T/ruleset.json" >/dev/null 2>&1 || rc=$?
 [ "$rc" -eq 2 ] && pass "ci: a ruleset without a required check is an error" || bad "ci: empty ruleset (exit $rc)"
+# The queue tests below need green CI.
+printf '1\tNode 22\t1\tsuccess\n' > "$T/checks"
 # A PR with gate/codex-approved: the status context depends on the base (a layer of a stack has its own).
 : > "$T/pending"; echo 7 > "$T/approved"
 echo '[{"context":"review/codex-stack","state":"success"}]' > "$T/commit-statuses.json"

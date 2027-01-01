@@ -10,7 +10,15 @@ export const DEPENDENCY_FILES = FOLDERS.flatMap((folder) => [`${folder}package.j
 // A changelog line goes with each change and has no effect on a build.
 const BESIDE = ['CHANGELOG.md'];
 const VERSION = /^[~^]?\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/;
-const REGISTRY = 'https://registry.npmjs.org/';
+const EXACT = /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/;
+const NAME = /^(?:@[a-z0-9._~-]+\/)?[a-z0-9._~-]+$/i;
+
+// Whether a lockfile entry holds the package that its folder and its version name. npm installs what `resolved` and
+// `integrity` say, whatever the folder is called. An alias has a field `name`; it has no proof.
+function isOwnPackage(path, { name: alias, version, resolved }) {
+	const name = path.slice(path.lastIndexOf('node_modules/') + 'node_modules/'.length);
+	return alias === undefined && NAME.test(name) && EXACT.test(version) && resolved === `https://registry.npmjs.org/${name}/-/${name.split('/').at(-1)}-${version}.tgz`;
+}
 
 const without = (object, key) => { const { [key]: dropped, ...rest } = object ?? {}; return rest; };
 const changedKeys = (a, b) => [...new Set([...Object.keys(a), ...Object.keys(b)])].filter((key) => !isDeepStrictEqual(a[key], b[key]));
@@ -66,8 +74,9 @@ function lockProblems(path, before, after, manifest) {
 		if (runtime.has(name)) problems.push(`${path}: ${name}: it is a runtime package.`);
 		else if ([old[name], entry].some((item) => item && item.dev !== true)) problems.push(`${path}: ${name}: it is not a development package.`);
 		if (!entry) continue;
-		if (entry.link || !String(entry.resolved).startsWith(REGISTRY)) problems.push(`${path}: ${name}: it does not come from the npm registry.`);
+		if (entry.link || !isOwnPackage(name, entry)) problems.push(`${path}: ${name}: it is not the package of this name and version from the npm registry.`);
 		if (!/^sha512-/.test(entry.integrity ?? '')) problems.push(`${path}: ${name}: it has no integrity hash.`);
+		// The head writes this flag, so a missing flag is no proof that the package has no install script.
 		if (entry.hasInstallScript && !old[name]?.hasInstallScript) problems.push(`${path}: ${name}: it brings an install script.`);
 	}
 	return problems;

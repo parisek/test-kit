@@ -4,7 +4,10 @@
 # Usage: scripts/process/ci-state.sh <sha> [<ruleset file>]
 #   <ruleset file>: a ruleset as in docs/process/ruleset-main.json. Each check that it requires must have a run on the commit.
 # Env: GH (the gh binary).
-# Exit: 0 green, 1 red, still running or missing, 2 the result cannot be read, 64 usage.
+# A check that was skipped or is neutral ran nothing. It is fine for a check that the ruleset does not require. A required one
+# must have the result success ("did-not-run" otherwise), and at least one check must have run.
+# The one exception is pr-fields-check: it reads only the body, and its workflow skips it for Dependabot.
+# Exit: 0 green, 1 red, still running, missing or not run, 2 the result cannot be read, 64 usage.
 set -euo pipefail
 
 GH=${GH:-gh}
@@ -34,10 +37,16 @@ fi
 missing=""
 while IFS= read -r name; do
 	[ -n "$name" ] || continue
-	printf '%s\n' "$latest" | cut -f2 | grep -qxF -- "$name" || missing="$missing$(printf 'missing\t%s' "$name")"$'\n'
+	printf '%s\n' "$latest" | cut -f2 | grep -cxF -- "$name" >/dev/null || missing="$missing$(printf 'missing\t%s' "$name")"$'\n'
 done <<< "$required"
+latest=$(printf '%s\n' "$latest" | REQUIRED="$required" awk -F '\t' -v OFS='\t' '
+	BEGIN { n = split(ENVIRON["REQUIRED"], names, "\n"); for (i = 1; i <= n; i++) need[names[i]] = 1 }
+	$1 == "success" { ran = 1 }
+	($1 == "skipped" || $1 == "neutral") && ($2 in need) && !($1 == "skipped" && $2 == "pr-fields-check") { $1 = "did-not-run" }
+	{ print }
+	END { if (!ran) print "missing", "a check that ran" }')
 result=$(printf '%s\n%s' "$latest" "$missing" | grep . || true)
-[ -n "$result" ] || { echo "missing any check"; exit 1; }
 # The name of a check is text of the pull request, and it goes into the prompt of a reviewer.
 printf '%s\n' "$result" | tr '\t' ' ' | tr -cd 'A-Za-z0-9 ,._/()\n-' | cut -c1-120
-! printf '%s\n' "$result" | cut -f1 | grep -qvE '^(success|skipped|neutral)$'
+# Counted, not `grep -q`: that one stops early, and with pipefail a long list then looked green.
+[ "$(printf '%s\n' "$result" | cut -f1 | grep -cvE '^(success|skipped|neutral)$')" -eq 0 ]

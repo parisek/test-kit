@@ -118,12 +118,13 @@ export function reviewRecords(comments, reviewer) {
 export const codexRecords = (comments) => reviewRecords(comments, 'codex');
 
 // Why an entry of reviewRecords() cannot be used. Undefined means that it can.
-export function unusable(entry, reviewer = 'codex') {
+// options: those of validateRecord(), such as the identifiers of the specification.
+export function unusable(entry, reviewer = 'codex', options = {}) {
 	const name = reviewer === 'claude' ? 'Claude' : 'Codex';
 	if (!entry) return `there is no ${name} record.`;
 	if (!entry.ok) return `the newest review record does not parse: ${entry.errors.join(' ')}`;
 	if (entry.edited) return `the newest ${name} record was edited.`;
-	const valid = validateRecord(entry.record);
+	const valid = validateRecord(entry.record, options);
 	return valid.ok ? undefined : `the newest ${name} record is invalid: ${valid.errors.join(' ')}`;
 }
 
@@ -368,6 +369,8 @@ function main(argv) {
 		return done;
 	}
 
+	// A delta review holds for the commits that it names. review-plan.mjs cannot prove that chain across a merge.
+	if (Object.hasOwn(record, 'builds_on')) return no('a delta review does not move to a merge. Set the label gate/codex-pending: Codex then reviews the whole change.');
 	if (stacked) return no(`the base is not ${target}. Merge the lower pull request first, then set the base to ${target}.`);
 	fetch(target, sha, record.sha);
 	if (!isAncestor(record.sha, sha)) return no(`the head does not hold the reviewed commit ${record.sha.slice(0, 7)}.`);
