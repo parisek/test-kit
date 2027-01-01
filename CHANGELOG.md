@@ -4,6 +4,10 @@ Versions follow semver. Each release uses an immutable git tag.
 
 ## [Unreleased]
 
+### Changed
+
+- The viewer is built with Vue 3.5.48, Vite 8.4.6 and Vitest 5.1.2. Nothing changes in its look or its behaviour.
+
 ## [2.1.0] - 2026-12-31
 
 The viewer gets one review screen: a person decides each change once, on one page, and copies one text for the agent. All screens use the stock look of shadcn-vue. No new check or artifact runs by default (R5.1), and the report keeps schema version 4.

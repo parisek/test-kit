@@ -1,6 +1,6 @@
 Third-party code of the viewer: the compiled viewer and its source
 
-Vue 3.5.46
+Vue 3.5.48
 
 The MIT License (MIT)
 
