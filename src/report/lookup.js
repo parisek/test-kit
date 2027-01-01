@@ -1,7 +1,8 @@
 // Lookups by id over the lists of a report, in constant time (#680). A report is untrusted and can hold tens of
 // thousands of entries, viewports, causes and findings, so a scan for each of them takes quadratic time. Pure (R4.4).
-// An index belongs to one array and is built again when the length of the array changes. `byId` also sees an item that
-// another one replaced under the same id. Nothing else may change the id, the target or the viewport of an item in place.
+// An index belongs to one array and is built again when the length of the array changes. A lookup also sees
+// that an item it would return was replaced. It does not see an item that moves to another id, target or viewport in place,
+// so no code may do that after a lookup.
 const indexes = new WeakMap();
 
 function indexOf(list, build) {
@@ -31,7 +32,7 @@ function buildFindings(list) {
 	for (const [at, finding] of list.entries()) {
 		if (!targets.has(finding.targetId)) targets.set(finding.targetId, { all: [], viewports: new Map(), loose: [] });
 		const target = targets.get(finding.targetId), item = { at, finding };
-		target.all.push(finding);
+		target.all.push(item);
 		if (finding.viewportId == null) target.loose.push(item);
 		else if (target.viewports.has(finding.viewportId)) target.viewports.get(finding.viewportId).push(item);
 		else target.viewports.set(finding.viewportId, [item]);
@@ -46,8 +47,15 @@ function buildFindings(list) {
 export function findingsOf(list, targetId, viewportId, spreads) {
 	const target = indexOf(list, buildFindings).get(targetId);
 	if (!target) return [];
-	if (viewportId === null) return target.all.slice();
-	const own = target.viewports.get(viewportId) ?? [], loose = target.loose.filter((item) => spreads(item.finding));
-	const items = own.length && loose.length ? [...own, ...loose].sort((a, b) => a.at - b.at) : own.length ? own : loose;
+	const items = viewportId === null ? target.all : scoped(target, viewportId, spreads);
+	if (items.some((item) => list[item.at] !== item.finding)) {
+		indexes.delete(list);
+		return findingsOf(list, targetId, viewportId, spreads);
+	}
 	return items.map((item) => item.finding);
+}
+
+function scoped(target, viewportId, spreads) {
+	const own = target.viewports.get(viewportId) ?? [], loose = target.loose.filter((item) => spreads(item.finding));
+	return own.length && loose.length ? [...own, ...loose].sort((a, b) => a.at - b.at) : own.length ? own : loose;
 }

@@ -8,6 +8,10 @@ Versions follow semver. Each release uses an immutable git tag.
 
 - `summary`, `query --changes` and the viewer no longer scan the whole report for each target, viewport and finding (#680). A hostile report of 11 MB took about 30 seconds and now takes less than one. The answers do not change. A report with thousands of explained findings without a viewport still takes long.
 
+### Changed
+
+- The viewer is built with Vue 3.5.48, Vite 8.4.6 and Vitest 5.1.2. Nothing changes in its look or its behaviour.
+
 ### Documentation
 
 - The README has a section on the project status and names `query --changes`. The status table of the specification shows what 1.1, 1.8 and 1.9 built (#692).

@@ -6,6 +6,10 @@ import { join } from 'node:path';
 import { byId, findingsOf } from '../../src/report/lookup.js';
 import { summarizeReport } from '../../src/query/summary.js';
 import { queryChanges } from '../../src/query/changes.js';
+import { reportChanges } from '../../src/report/changes.js';
+import { validateReport } from '../../src/report/model.js';
+import { runItems } from '../../src/report/run-items.js';
+import { standingFor } from '../../src/standing/model.js';
 
 test('byId gives the first item with the id and sees an added item (#680)', () => {
 	const list = [{ id: 'a', n: 1 }, null, { id: 'a', n: 2 }];
@@ -30,6 +34,8 @@ test('findingsOf keeps the report order and gives a new list (#680)', () => {
 	assert.deepEqual(ids('none', null), []);
 	findingsOf(list, 't', null).pop();
 	assert.equal(ids('t', null).length, 5);
+	list[0] = { ...list[0], id: 'new' };
+	assert.deepEqual(ids('t', 'v'), ['new', 1, 5], 'a replaced finding');
 });
 
 // A report with `entries` targets, each with `cells` viewports, one finding and one cause for each cell.
@@ -61,4 +67,36 @@ test('summary and query --changes do not scan the whole report for each cell (#6
 			assert.ok((user + system) / 1e6 < 10, `${entries} targets with ${cells} viewports take ${((user + system) / 1e6).toFixed(1)} s`);
 		}
 	} finally { await rm(dir, { recursive: true, force: true }); }
+});
+
+// One case for each other scan that #680 removed. The bound is for CPU time. The old code needs several times more.
+const many = (size, make) => Array.from({ length: size }, (_, at) => make(at));
+const CASES = {
+	'the report check of lint findings': () => {
+		const report = hostile(80_000, 1);
+		report.checks = { rule: { basis: 'absolute', layer: 'package', title: 'rule' } };
+		report.findings = many(80_000, (at) => ({ id: `f${at}`, targetId: `t${at}`, artifact: 'lint', checkId: 'rule', runId: 'a', layer: 'package', message: 'm', location: { file: 'a.js', line: 1 } }));
+		return () => assert.deepEqual(validateReport(report), []);
+	},
+	'the properties of a design change': () => {
+		const findings = many(80_000, (at) => ({ id: `f${at}`, targetId: 't', viewportId: 'v', artifact: 'layout', part: 'p', property: `x${at}` }));
+		const report = { checks: {}, causes: [], entries: [], findings };
+		return () => assert.equal(reportChanges(report, { toDecide: [{ targetId: 't', viewportId: 'v', findings }] })[0].properties.length, 80_000);
+	},
+	'failed viewports with a complete artifact': () => {
+		const report = hostile(1, 80_000);
+		report.findings = [];
+		for (const row of report.entries[0].viewports) row.state = 'failed';
+		return () => assert.equal(runItems(report).notMeasured.length, 80_000);
+	},
+	'standing records': () => {
+		const report = { ...hostile(80_000, 1), standing: [] };
+		return () => { for (const finding of report.findings) assert.equal(standingFor(report, finding), null); };
+	},
+};
+for (const [name, prepare] of Object.entries(CASES)) test(`no scan of the whole list: ${name} (#680)`, () => {
+	const run = prepare(), start = process.cpuUsage();
+	run();
+	const { user, system } = process.cpuUsage(start);
+	assert.ok((user + system) / 1e6 < 2, `it takes ${((user + system) / 1e6).toFixed(1)} s`);
 });
