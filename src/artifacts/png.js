@@ -13,8 +13,8 @@ const MAX_PALETTE_BYTES = 768;
 // Some encoders add bytes after the last row. They cost no memory worth a refusal.
 const SPARE_BYTES = 65_536;
 const CHANNELS = { 0: 1, 2: 3, 3: 1, 4: 2, 6: 4 };
-// The bit depths that PNG defines for each color type. `pngjs` inflates an interlaced file before it refuses another one,
-// and an invalid depth would raise the size limit of that data (#738).
+// The bit depths that PNG defines for each color type. An invalid depth would raise the size limit of the inflate in
+// `checkPng` (#738).
 const DEPTHS = { 0: [1, 2, 4, 8, 16], 2: [8, 16], 3: [1, 2, 4, 8], 4: [8, 16], 6: [8, 16] };
 // The seven passes of Adam7 as [first column, first row, column step, row step].
 const PASSES = [[0, 0, 8, 8], [4, 0, 8, 8], [0, 4, 4, 8], [2, 0, 4, 4], [0, 2, 2, 4], [1, 0, 2, 2], [0, 1, 1, 2]];
