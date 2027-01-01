@@ -10,7 +10,7 @@ Versions follow semver. Each release uses an immutable git tag.
 
 ### Fixed
 
-- `summary`, `query --changes` and the viewer are faster for a report with many findings without a viewport (#680). The case with failed captures and the case with lint findings no longer take minutes. The time for the other findings still grows with the number of viewports times the number of findings: 5,000 of each take about 2 seconds.
+- `summary`, `query --changes` and the viewer are faster for a report with many findings without a viewport (#680). With 30,000 viewports and 30,000 lint findings, `query --changes` takes less than 1 second (2.1.1: 18 seconds). With failed captures and 5,000 of each, it takes about 1 second (2.1.1: 1,000 of each do not finish in 45 seconds). The time for findings other than lint still grows with viewports times findings, also with failed captures: on a loaded Mac, 20,000 of each take 14 seconds with failed captures and 50 seconds with unexplained findings.
 
 ## [2.1.1] - 2027-01-01
 

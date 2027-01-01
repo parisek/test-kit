@@ -1,7 +1,7 @@
 // Lookups by id over the lists of a report, in constant time (#680). A report is untrusted and can hold tens of
 // thousands of entries, viewports, causes and findings, so a scan for each of them takes quadratic time. Pure (R4.4).
 // An index belongs to one array and is built again when the length of the array changes. A lookup also sees
-// that an item it would return was replaced. It does not see an item that moves to another id, target or viewport in place,
+// that an item it would return was replaced. It does not see an item whose id, target, viewport or artifact changes in place,
 // so no code may do that after a lookup.
 const indexes = new WeakMap();
 
