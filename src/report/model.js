@@ -190,6 +190,8 @@ export function validateReport(report) {
 	if (report.known_diffs !== undefined && !subject) {
 		try { normalizeKnown(report.known_diffs); } catch { problems.push('Invalid known difference evidence.'); }
 	}
+	const knownOmitted = report.meta?.knownOmitted;
+	if (knownOmitted !== undefined && (!Number.isSafeInteger(knownOmitted) || knownOmitted < 1)) problems.push('meta.knownOmitted must be a positive integer.');
 	if (report.meta?.comparisonPolicyHash !== undefined) {
 		if (!isHash(report.meta.comparisonPolicyHash) || !isHash(identity?.key)) problems.push('Invalid comparison policy identity.');
 		try { normalizeRules(report.rules); } catch { problems.push('Invalid evidenced rules.'); }

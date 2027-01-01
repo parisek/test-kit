@@ -104,8 +104,13 @@ try {
     assert.ok((await readFile(configPath)).equals(unchanged));
   }
   const repeat = await capture({ configPath, side: 'b' });
-  const newPair = await compare('new-pair', (await loadConfig(configPath)).config, [a.run.id, repeat.run.id]);
-  assert.equal(summarizeReport(newPair.report).counts.unexplained, 1);
+  // R5.22: a new capture with the same bytes stays explained. A record without `scope` keeps its one pair.
+  const scoped = (await loadConfig(configPath)).config;
+  const newPair = await compare('new-pair', scoped, [a.run.id, repeat.run.id]);
+  assert.equal(summarizeReport(newPair.report).counts.explained, 1);
+  const old = Object.fromEntries(Object.entries(scoped.known_diffs).map(([pair, records]) => [pair, records.map(({ scope, ...record }) => record)]));
+  const oldRecord = await compare('new-pair-old-record', { ...scoped, known_diffs: old }, [a.run.id, repeat.run.id]);
+  assert.equal(summarizeReport(oldRecord.report).counts.unexplained, 1);
   // Same run IDs with altered raw bytes cannot reuse acceptance.
   const rawFile = join(b.runDir, b.run.captures[0].artifacts.html.path);
   await writeFile(rawFile, Buffer.concat([after, Buffer.from('<!-- new difference -->')]));

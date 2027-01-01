@@ -2,10 +2,10 @@
 
 Rules match every supplied scope axis (R8.4, R8.5).
 Literal HTML normalizers inspect original spans. They preserve raw bytes.
-Known differences bind one ordered run pair and exact evidence (R5.2, R5.3).
+Known differences bind exact evidence (R5.2, R5.3). A record with a `scope` also explains a later pair with the same scope and evidence (R5.22). `known.js` holds this rule for the producer, the classifier and `record-known`.
 Classification uses one pure per-finding acceptance evaluator (R11.6).
 
-`model.js`, `normalize.js`, and `classify.js` are pure (R4.4).
+`model.js`, `normalize.js`, `known.js`, and `classify.js` are pure (R4.4).
 `normalizeRules` and `normalizeKnown` reject malformed scope and evidence.
 `normalizeHtml` applies bounded literal spans from the original strings.
 Distinct reserved tokens preserve occurrence count and order. A collision or

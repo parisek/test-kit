@@ -5,6 +5,7 @@ import { compareBehaviorArtifact } from '../behavior/compare-artifact.js';
 import { compareContentArtifact } from '../content/compare-artifact.js';
 import { compareLayoutArtifact } from '../layout/compare-artifact.js';
 import { normalizeRules, normalizeKnown, isHash } from '../rules/model.js';
+import { knownForPair } from '../rules/known.js';
 import { pairKey, policyHash, evidenceBinding, comparatorIndex } from '../rules/evidence.js';
 import { compareResponseArtifact } from '../artifacts/compare.js';
 import { openForRead } from '../artifacts/open-file.js';
@@ -477,7 +478,9 @@ export async function compareRuns({ runsRoot, runA: aId, runB: bId, outputDir, k
 		report.meta.skipped = new Map(allTargets).size * new Map(allViewports).size - compared;
 	}
 	report.rules = rules;
-	report.known_diffs = { [key]: known_diffs[key] ?? [] };
+	// R5.22: a record of another pair also applies when its scope and its evidence are equal. The report gets a copy of it.
+	const known = knownForPair({ known: known_diffs, key, scope: { kind, sideA: a.side, sideB: b.side }, rules });
+	report.known_diffs = { [key]: known.records };
 	report.meta.comparisonPolicyHash = policyHash(rules);
 	for (const finding of findings) {
 		if (!['screenshot', 'html', 'status', 'content'].includes(finding.artifact)) continue;
@@ -488,13 +491,11 @@ export async function compareRuns({ runsRoot, runA: aId, runB: bId, outputDir, k
 		const binding = await evidenceBinding({ runsRoot, aRunId: aId, bRunId: bId,
 			targetId: finding.targetId, viewportId: finding.viewportId, artifact: finding.artifact, rules, runs: [a, b], contentPolicy: { checks: contentChecks ?? b.settings.checks ?? [], expectedLanguage: contentExpectedLanguage ?? b.settings.content?.expectedLanguage ?? null } });
 		finding.evidenceFingerprint = binding.fingerprint;
-		const accepted = report.known_diffs[key].find(record => record.target === finding.targetId
-			&& record.viewport === finding.viewportId && record.artifact === finding.artifact && record.fingerprint === binding.fingerprint
-			&& Object.keys(binding.evidence).every(key => record.evidence[key] === binding.evidence[key]));
+		const accepted = entry.judge === 'oracle' ? null : known.find({ target: finding.targetId, viewport: finding.viewportId, artifact: finding.artifact }, binding);
 		const normalization = finding.artifact === 'html' && row.artifacts.html.diff?.rawChanged && !row.artifacts.html.diff.changed;
-		if (accepted && entry.judge !== 'oracle') {
+		if (accepted) {
 			finding.causeId = accepted.cause;
-			finding.acceptance = { ...binding, policyHash: binding.evidence.policyHash, evidence: undefined, sources: undefined };
+			finding.acceptance = { ...binding, policyHash: binding.evidence.policyHash, evidence: accepted.scope ? binding.evidence : undefined, sources: undefined };
 			if (!report.causes.some(cause => cause.id === accepted.cause)) report.causes.push({ id: accepted.cause, title: accepted.cause, detail: accepted.reason, known: true, acceptance: 'recorded-evidence' });
 		} else if (normalization) {
 			const id = '@normalization/' + finding.targetId + '/' + finding.viewportId;
@@ -503,6 +504,7 @@ export async function compareRuns({ runsRoot, runA: aId, runB: bId, outputDir, k
 			report.causes.push({ id, title: 'Evidenced HTML normalization', known: true, acceptance: 'normalization' });
 		}
 	}
+	if (known.omitted) report.meta.knownOmitted = known.omitted;
 	// R9.12: the producer decides the status of each allowlist entry once, with the clock of this run. The classifier reads the result only.
 	const copied = allowlistForReport(allowlist, report, now);
 	if (copied.allowlist.length) report.allowlist = copied.allowlist;

@@ -125,7 +125,7 @@ export function parseStanding(bytes, options) {
 // The sides of run A and run B of a pair report, from the report's own `runs` list. Null when it cannot tell.
 export function pairSides(report) {
 	if (!isPlain(report?.pair) || !Array.isArray(report.runs)) return null;
-	const side = (id) => report.runs.find((run) => isPlain(run) && run.id === id)?.side;
+	const side = (id) => byId(report.runs, id)?.side;
 	const sideA = side(report.pair.aRunId), sideB = side(report.pair.bRunId);
 	return typeof sideA === 'string' && typeof sideB === 'string' ? { kind: report.pair.kind, sideA, sideB } : null;
 }
