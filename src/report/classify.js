@@ -1,32 +1,34 @@
 import { findingIsExplained } from '../rules/classify.js';
 import { TARGET_SCOPE_ARTIFACTS } from './catalog.js';
+import { byId, findingsOf } from './lookup.js';
 export { findingIsExplained } from '../rules/classify.js';
 // Shared pure classification for the viewer and queries (R4.4, R11.6).
 export const CLASSES = ['unexplained', 'explained', 'oracle', 'match'];
 // The order in which the Evidence view picks its first target: worst class first (#218).
 export const WORST_FIRST = ['unexplained', 'explained', 'oracle', 'unclassified', 'match'];
 
+// A finding without a viewport belongs to each viewport, except a finding at target scope (R9.9).
+const spreads = (finding) => !TARGET_SCOPE_ARTIFACTS.includes(finding.artifact);
 export function findingsFor(report, targetId, { viewportId = null, artifact = null } = {}) {
-	return report.findings.filter((finding) => finding.targetId === targetId
-		&& (artifact === null || finding.artifact === artifact)
-		&& (viewportId === null || (finding.viewportId == null ? !TARGET_SCOPE_ARTIFACTS.includes(finding.artifact) : finding.viewportId === viewportId)));
+	const findings = findingsOf(report.findings, targetId, viewportId, spreads);
+	return artifact === null ? findings : findings.filter((finding) => finding.artifact === artifact);
 }
 
 // The artifact index at viewport scope, or at target scope when `viewportId` is null (R9.9).
 export function artifactIndex(target, viewportId, artifact) {
 	if (viewportId === null || viewportId === undefined) return target.artifacts?.[artifact];
-	return target.viewports.find(row => row.id === viewportId)?.artifacts?.[artifact];
+	return byId(target.viewports, viewportId)?.artifacts?.[artifact];
 }
 
 // The number of executed checks of an artifact: `diff.checks` for a pair artifact, `result.checks` for an absolute one.
 const executedChecks = (index) => index?.diff?.checks ?? index?.result?.checks;
 
 export function causeIsKnown(report, causeId) {
-	return report.causes.some((cause) => cause.id === causeId && cause.known === true);
+	return byId(report.causes, causeId)?.known === true;
 }
 
 export function cellState(target, viewportId) {
-	const cell = target.viewports.find((row) => row.id === viewportId);
+	const cell = byId(target.viewports, viewportId);
 	const stored = cell?.state ?? (cell?.error ? 'failed' : cell ? 'complete' : 'missing');
 	// R8.7: every selected artifact counts, status included (#295).
 	const states = [stored, ...Object.keys(cell?.artifacts ?? {}).map(kind => cell.artifacts[kind]?.state)].filter(Boolean);
@@ -36,7 +38,7 @@ export function cellState(target, viewportId) {
 // A selected artifact keeps its state when another artifact fails (R11.6).
 export function artifactState(target, viewportId, artifact) {
 	if (viewportId === null || viewportId === undefined) return target.artifacts?.[artifact]?.state ?? 'missing';
-	const cell = target.viewports.find(row => row.id === viewportId);
+	const cell = byId(target.viewports, viewportId);
 	if (!cell) return 'missing';
 	const selected = cell.artifacts?.[artifact];
 	const stored = cell.state ?? (cell.error ? 'failed' : 'complete');
@@ -60,9 +62,9 @@ export function artifactClass(report, target, viewportId, artifact) {
 
 export function cellClass(report, target, viewportId) {
 	if (cellState(target, viewportId) !== 'complete') return null;
-	const contentCell = target.viewports.find(row => row.id === viewportId);
+	const contentCell = byId(target.viewports, viewportId);
 	if (contentCell?.artifacts?.content && !contentCell.artifacts.screenshot && !contentCell.artifacts.html && !contentCell.artifacts.behavior && !(executedChecks(contentCell.artifacts.content) > 0)) return null;
-	const cell = target.viewports.find((row) => row.id === viewportId);
+	const cell = byId(target.viewports, viewportId);
 	const statusOnly = cell?.artifacts?.status && Object.keys(cell.artifacts).every(kind => kind === 'status');
 	if (target.judge === 'oracle') return statusOnly ? null : 'oracle';
 	// State first (R8.7): a status finding counts only while its artifact is complete.
@@ -85,7 +87,7 @@ export function targetClass(report, target) {
 	const findings = findingsFor(report, target.id).filter((finding) => {
 		if (!['screenshot', 'html', 'status'].includes(finding.artifact)) return true;
 		if (finding.artifact === 'html' && finding.viewportId == null) return true;
-		const row = target.viewports.find(row => row.id === finding.viewportId);
+		const row = byId(target.viewports, finding.viewportId);
 		return row?.artifacts?.[finding.artifact]?.state === 'complete';
 	});
 	if (findings.length) values.push(target.judge === 'oracle' ? 'oracle' : findings.every((finding) => findingIsExplained(report, finding)) ? 'explained' : 'unexplained');

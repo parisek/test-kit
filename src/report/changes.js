@@ -42,7 +42,7 @@ export function reportChanges(report, items = runItems(report)) {
 			let part = placed.get(finding);
 			if (!part) {
 				const { key, ...name } = placeOf(finding, placed.size);
-				if (!changes.has(key)) changes.set(key, { key, ...name, properties: name.kind === 'design' ? [] : null, count: 0, parts: [] });
+				if (!changes.has(key)) changes.set(key, { key, ...name, properties: name.kind === 'design' ? new Set() : null, count: 0, parts: [] });
 				const change = changes.get(key);
 				part = change.parts.find((each) => each.artifact === finding.artifact);
 				if (!part) change.parts.push(part = { artifact: finding.artifact, findings: [], cells: new Map() });
@@ -50,12 +50,12 @@ export function reportChanges(report, items = runItems(report)) {
 				placed.set(finding, part);
 				change.count += 1;
 				const property = text(finding.property);
-				if (change.properties && property && !change.properties.includes(property)) change.properties.push(property);
+				if (change.properties && property) change.properties.add(property);
 			}
 			part.cells.set(keyOf(item.targetId, item.viewportId), { targetId: item.targetId, viewportId: item.viewportId });
 		}
 	}
-	return [...changes.values()].map((change) => ({ ...change, parts: change.parts.map((part) => ({ ...part, cells: [...part.cells.values()] })) }));
+	return [...changes.values()].map((change) => ({ ...change, properties: change.properties && [...change.properties], parts: change.parts.map((part) => ({ ...part, cells: [...part.cells.values()] })) }));
 }
 
 // R9.13, R10.91: the layout differences without a finding, once for each layout cell. They belong to no change.

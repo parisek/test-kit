@@ -1,0 +1,60 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { byId, findingsOf } from '../../src/report/lookup.js';
+import { summarizeReport } from '../../src/query/summary.js';
+import { queryChanges } from '../../src/query/changes.js';
+
+test('byId gives the first item with the id and sees an added item (#680)', () => {
+	const list = [{ id: 'a', n: 1 }, null, { id: 'a', n: 2 }];
+	assert.equal(byId(list, 'a').n, 1);
+	assert.equal(byId(list, 'b'), undefined);
+	list.push({ id: 'b', n: 3 });
+	assert.equal(byId(list, 'b').n, 3);
+	assert.equal(byId(undefined, 'a'), undefined);
+});
+
+test('findingsOf keeps the report order and gives a new list (#680)', () => {
+	const list = [['t', 'v'], ['t', null], ['u', 'v'], ['t', 'w'], ['t', undefined, 'lint'], ['t', 'v']]
+		.map(([targetId, viewportId, artifact = 'html'], at) => ({ id: at, targetId, viewportId, artifact }));
+	const ids = (...args) => findingsOf(list, ...args, (finding) => finding.artifact !== 'lint').map((finding) => finding.id);
+	assert.deepEqual(ids('t', 'v'), [0, 1, 5]);
+	assert.deepEqual(ids('t', 'x'), [1]);
+	assert.deepEqual(ids('t', null), [0, 1, 3, 4, 5]);
+	assert.deepEqual(ids('none', null), []);
+	findingsOf(list, 't', null).pop();
+	assert.equal(ids('t', null).length, 5);
+});
+
+// A report with `entries` targets, each with `cells` viewports, one finding and one cause for each cell.
+function hostile(entries, cells) {
+	const viewports = Array.from({ length: cells }, (_, v) => ({ id: `v${v}` }));
+	const report = { schemaVersion: 4, meta: { title: 'example-site', generated: '2026-01-01', matchBelow: 3, viewports }, runs: [{ id: 'a', side: 'a' }, { id: 'b', side: 'b' }],
+		pair: { kind: 'adhoc', aRunId: 'a', bRunId: 'b' }, rules: {}, checks: {}, entries: [], findings: [], causes: [] };
+	for (let t = 0; t < entries; t++) {
+		report.entries.push({ id: `t${t}`, title: 't', kind: 'component', viewports: viewports.map(({ id }) => ({ id, state: 'complete', ratio: 5, artifacts: { screenshot: { a: null, b: null, diff: null, state: 'complete' } } })) });
+		for (let v = 0; v < cells; v++) {
+			report.causes.push({ id: `c${t}-${v}`, title: 'c' });
+			report.findings.push({ id: `f${t}-${v}`, targetId: `t${t}`, viewportId: `v${v}`, artifact: 'screenshot', layer: 'package', message: 'm', causeId: `c${t}-${v}` });
+		}
+	}
+	return report;
+}
+
+// #680. The bound is wide, because a loaded machine is slow: with a scan for each cell, each case needs more than 20 seconds.
+test('summary and query --changes do not scan the whole report for each cell (#680)', async () => {
+	const dir = await mkdtemp(join(tmpdir(), 'test-kit-lookup-'));
+	try {
+		for (const [entries, cells] of [[30_000, 1], [1, 30_000]]) {
+			const report = hostile(entries, cells), file = join(dir, 'report.json');
+			await writeFile(file, JSON.stringify(report));
+			const start = process.cpuUsage();
+			assert.equal(summarizeReport(report).counts.unexplained, entries);
+			assert.equal((await queryChanges(file)).changes[0].kind, 'appearance');
+			const { user, system } = process.cpuUsage(start);
+			assert.ok((user + system) / 1e6 < 10, `${entries} targets with ${cells} viewports take ${((user + system) / 1e6).toFixed(1)} s`);
+		}
+	} finally { await rm(dir, { recursive: true, force: true }); }
+});
