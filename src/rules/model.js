@@ -45,21 +45,31 @@ export function ruleApplies(rule, context) {
   }
   return true;
 }
+// R5.22: the scope in which a record also explains a later pair.
+const PAIR_KINDS = ['convergence', 'self-baseline', 'update', 'migration', 'deploy', 'adhoc', 'drift'];
+function normalizeKnownScope(scope) {
+  keys(scope, ['kind', 'sideA', 'sideB']);
+  if (!PAIR_KINDS.includes(scope.kind) || ![scope.sideA, scope.sideB].every(value => typeof value === 'string' && ID.test(value))) fail();
+  return { kind: scope.kind, sideA: scope.sideA, sideB: scope.sideB };
+}
 export function normalizeKnown(input = {}) {
   if (!plain(input) || Object.keys(input).length > 100) fail();
   return Object.fromEntries(Object.entries(input).map(([pair, records]) => {
     if (!isHash(pair) || !Array.isArray(records) || records.length > 100) fail();
     const fingerprints = new Set();
     return [pair, records.map(record => {
-      keys(record, ['target', 'viewport', 'artifact', 'cause', 'reason', 'fingerprint', 'evidence']);
+      keys(record, ['target', 'viewport', 'artifact', 'cause', 'reason', 'fingerprint', 'evidence', 'scope']);
       if (![record.target, record.viewport, record.cause].every(value => typeof value === 'string' && ID.test(value))
         || !['screenshot', 'html', 'status', 'content'].includes(record.artifact) || !text(record.reason, 1000)
         || !isHash(record.fingerprint)) fail();
-      if (fingerprints.has(record.fingerprint)) fail();
-      fingerprints.add(record.fingerprint);
+      const scope = Object.hasOwn(record, 'scope') ? normalizeKnownScope(record.scope) : null;
+      // R5.22: the same evidence can have one record for each pair kind.
+      const identity = `${record.fingerprint} ${scope?.kind ?? ''}`;
+      if (fingerprints.has(identity)) fail();
+      fingerprints.add(identity);
       keys(record.evidence, ['rawA', 'rawB', 'bindingHash', 'policyHash']);
       if (!Object.values(record.evidence).every(isHash) || Object.keys(record.evidence).length !== 4) fail();
-      return { ...record, evidence: { ...record.evidence } };
+      return { ...record, evidence: { ...record.evidence }, ...(scope ? { scope } : {}) };
     })];
   }));
 }

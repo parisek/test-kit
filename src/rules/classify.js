@@ -1,4 +1,5 @@
 import { isHash, ruleApplies } from './model.js';
+import { recordCovers } from './known.js';
 import { findingBasis } from '../report/catalog.js';
 import { byId } from '../report/lookup.js';
 import { isAllowlisted } from '../allowlist/model.js';
@@ -37,5 +38,6 @@ function relativeIsExplained(report, finding) {
   const records = report.known_diffs?.[report.pair.key];
   return Array.isArray(records) && records.some(record => record && record.target === finding.targetId
     && record.viewport === finding.viewportId && record.artifact === finding.artifact
-    && record.cause === cause.id && record.fingerprint === accepted.fingerprint && record.evidence?.policyHash === accepted.policyHash && accepted.policyHash === report.meta?.comparisonPolicyHash);
+    && record.cause === cause.id && record.evidence?.policyHash === accepted.policyHash && accepted.policyHash === report.meta?.comparisonPolicyHash
+    && recordCovers(report, finding, record));
 }

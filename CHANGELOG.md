@@ -4,6 +4,9 @@ Versions follow semver. Each release uses an immutable git tag.
 
 ## [Unreleased]
 
+### Added
+
+- An accepted difference stays in force until it changes (R5.22, #730). A record of `record-known` now holds the pair kind and the two sides. It explains a later `diff` or `after` while the files of both sides and the settings are exactly the same. Before, the next `after` showed the same difference again. Migration: a stored record keeps its one pair, so accept the difference once more in a later pair. Version 2.1 and older refuse a configuration, a report or a stored run with a new record (a run holds the configuration of its capture), so update each copy of a project.
 ## [2.1.1] - 2027-01-01
 
 A security patch for a run, a report or a store that somebody else made. No new check, command or option. The report keeps schema version 4.

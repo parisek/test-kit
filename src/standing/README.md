@@ -1,7 +1,7 @@
 # src/standing
 
 Standing known differences explain a bounded screenshot difference that a project decided on purpose and documents (R9.15, #393).
-A known difference of R5.2 binds one pair key and one exact fingerprint. A standing entry binds a scope and a bound instead, and stays fail-closed.
+A known difference of R5.2 binds the exact evidence of both sides (R5.22). A standing entry binds a scope and a bound instead, and stays fail-closed.
 
 | File | Holds | Pure |
 | --- | --- | --- |

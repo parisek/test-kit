@@ -84,7 +84,7 @@ Marking of the file as a whole: frozen for the keys in the table, with `schemaVe
 | `screenshot.timeoutMs` | number | `30000` | no | 1 to 120000. |
 | `screenshot.fullPage` | boolean | `true` | no | |
 | `rules` | object | `{}` | no | Evidenced normaliser rules (R8.4, R8.5). Shape in `src/rules/model.js`. |
-| `known_diffs` | object | `{}` | no | Keyed by pair hash (R5.2). Written by `record-known` (R5.3). |
+| `known_diffs` | object | `{}` | no | Keyed by pair hash (R5.2). Written by `record-known` (R5.3). Addition in 2.2: a record holds `scope` and explains later pairs (R5.22). |
 | `content.expectedLanguage` | string | none | no | For the `lang` check. |
 | `behavior.source` | string | none | with `behavior` artifact | Trusted contract directory. Plain relative path. |
 | `behavior.lockfile` | string | `package-lock.json` | no | |

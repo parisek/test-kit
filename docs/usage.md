@@ -186,7 +186,7 @@ The entry binds the design value of that difference: the value of run B in a dri
 
 ### Standing known differences
 
-Some differences are decided on purpose and stay: own breakpoints, a fluid type ramp, a third-party thumbnail on one side. A known difference of `record-known` binds one exact screenshot, so each edit of the component makes the finding unexplained again. A standing known difference binds a scope and a bound instead (R9.15). Record it from one reviewed finding:
+Some differences are decided on purpose and stay: own breakpoints, a fluid type ramp, a third-party thumbnail on one side. A known difference of `record-known` binds the exact files of both sides, so each edit of the component makes the finding unexplained again. A standing known difference binds a scope and a bound instead (R9.15). Record it from one reviewed finding:
 
 ```sh
 test-kit record-known tests/visual/report/report.json --standing --target grid --viewport desktop \
@@ -261,14 +261,26 @@ Record an observed screenshot, HTML, status or content difference through the CL
 `--artifact status` for an intended redirect, for example a trailing slash:
 
 ```sh
-test-kit record-known tests/visual/report/report.json --config test-kit.config.json --target home --viewport desktop --artifact html --cause response-token --reason 'The observed token differs in this exact pair.'
+test-kit record-known tests/visual/report/report.json --config test-kit.config.json --target home --viewport desktop --artifact html --cause response-token --reason 'The observed token differs between the two sides.'
 test-kit diff <run-a> <run-b> --config test-kit.config.json --output tests/visual/reviewed
 ```
 
 The command verifies bounded local source files and their report copies. It records
 one exact ordered pair, target, viewport, artifact, full raw hashes, effective capture
-provenance, and comparison policy. Reversed pairs, new runs, changed raw files,
-and changed policy need new evidence. It does not rewrite an existing report.
+provenance, and comparison policy. It also records the pair kind and the two sides.
+
+The record stays in force until the difference changes (R5.22). A later `diff` or `after`
+with the same pair kind and sides explains the finding when the files of both sides and the
+settings are exactly the same. One changed pixel, a swap of the sides, a changed rule, a new
+browser version or a changed list of viewports needs a new decision. A page whose HTML
+changes with each response gets other hashes in each run, so its record does not apply
+later. When a rule is limited to pair keys (`applies.pairs`), a record explains its own pair
+only. A record of version 2.1 or older also explains its own pair only: record the difference once
+more in a later pair. Version 2.1 and older refuse a configuration with a new record, and
+a report or a run that was made with it, so update each copy of the project. The configuration holds at most 100 pairs, and a person
+removes old records by hand.
+
+The command does not rewrite an existing report.
 The configuration update uses an atomic rename and an optimistic original-byte
 check. A concurrent change detected before rename fails without overwriting it.
 This check is not a lock across other writers.
