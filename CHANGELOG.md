@@ -4,6 +4,14 @@ Versions follow semver. Each release uses an immutable git tag.
 
 ## [Unreleased]
 
+## [2.1.1] - 2027-01-01
+
+A security patch for a run, a report or a store that somebody else made. No new check, command or option. The report keeps schema version 4.
+
+**Migration from 2.1.0:** none for the kit's own captures. `diff` and `bundle` now refuse a screenshot file that no capture of the kit makes, for example one that is higher than 30,000 pixels.
+
+**Security:** #725, #726 and #727 are fixed. #680 is fixed except for one slow case: a report with thousands of explained findings without a viewport. #681 stays as a documented risk (R3.13). The older issue #511 (only the first hop of a redirect chain is checked) stays open.
+
 ### Fixed
 
 - Security, for a run, a report or a store that somebody else made:
@@ -20,6 +28,7 @@ Versions follow semver. Each release uses an immutable git tag.
 
 - The README has a section on the project status and names `query --changes`. The status table of the specification shows what 1.1, 1.8 and 1.9 built (#692).
 - The specification names a risk of a capture: a hostile site can exhaust the memory of the process with a compressed response (R3.13, #681).
+- The specification has the rule that keeps an accepted difference in force until it changes (R5.22, #730). This version does not hold the code: a record of `record-known` still covers one exact pair of runs.
 
 ## [2.1.0] - 2026-12-31
 
