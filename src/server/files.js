@@ -1,11 +1,12 @@
-import { realpath, open } from 'node:fs/promises';
+import { realpath } from 'node:fs/promises';
 import { resolve, relative, extname } from 'node:path';
 import { comparisonDetail } from '../artifacts/schema.js';
+import { openForRead } from '../artifacts/open-file.js';
 import { relativePath } from '../report/safe.js';
 
 export const MAX_BYTES = 80_000_000;
 export async function boundedRead(file, maxBytes = MAX_BYTES) {
-	const handle = await open(file, 'r');
+	const handle = await openForRead(file);
 	try {
 		const info = await handle.stat();
 		if (!info.isFile() || info.size > maxBytes) throw Object.assign(new Error('File exceeds the size limit.'), { code: 'EFBIG' });

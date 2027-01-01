@@ -74,6 +74,11 @@ async function isViewerIndex(fs, path) {
   } catch { return false; }
 }
 
+// The bytes of a viewer file in the store, or null when the path is no regular file: a FIFO would hang the read (#727).
+async function readStored(fs, path) {
+  return (await fs.stat(path)).isFile() ? fs.readFile(path) : null;
+}
+
 // Returns false when a fresh claim met a foreign file (nothing of it was replaced), else true.
 // `written` collects the files a fresh claim created, so a blocked claim can remove exactly those.
 async function copyViewer(fs, store, fresh, written = []) {
@@ -81,12 +86,12 @@ async function copyViewer(fs, store, fresh, written = []) {
     const bytes = await boundedRead(join(packageRoot, 'viewer', name));
     if (fresh) {
       if (await writeIfAbsent(join(store, name), bytes, { fs })) { written.push(name); continue; }
-      const current = await fs.readFile(join(store, name)).catch(() => null);
+      const current = await readStored(fs, join(store, name)).catch(() => null);
       if (current && current.equals(bytes)) continue;
       return false;
     }
     let current = null;
-    try { current = await fs.readFile(join(store, name)); } catch (error) { if (error.code !== 'ENOENT') throw error; }
+    try { current = await readStored(fs, join(store, name)); } catch (error) { if (error.code !== 'ENOENT') throw error; }
     if (current && current.equals(bytes)) continue;
     await writeAtomic(fs, join(store, name), bytes);
   }

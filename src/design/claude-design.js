@@ -33,7 +33,7 @@ export async function readProjectFile(project, path, what, maxBytes = MAX_DESIGN
   try { file = await realpath(resolve(project, path)); } catch { throw Object.assign(new Error(`The ${what} is missing: ${PROJECT_DIR}/${path}`), { code: 'ENOENT' }); }
   if (!inside(project, file) || file === project) throw Object.assign(new Error(`The ${what} escapes ${PROJECT_DIR}/: ${path}`), { code: 'ESCAPE' });
   let seen, handle;
-  try { seen = await stat(file); handle = await open(file, constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0)); }
+  try { seen = await stat(file); handle = await open(file, constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0) | (constants.O_NONBLOCK ?? 0)); }
   catch { throw Object.assign(new Error(`The ${what} cannot be opened: ${PROJECT_DIR}/${path}`), { code: 'EOPEN' }); }
   try {
     const info = await handle.stat();

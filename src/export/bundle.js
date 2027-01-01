@@ -5,13 +5,14 @@ import { mkdir, writeFile } from 'node:fs/promises';
 import { basename, dirname, join, resolve } from 'node:path';
 import { adaptReport } from '../report/model.js';
 import { readSidecar } from '../artifacts/compare.js';
+import { PIXEL_LIMIT, checkPng } from '../artifacts/png.js';
 import { findingIsExplained } from '../report/classify.js';
 
 const SAFE_ID = /^[A-Za-z0-9][A-Za-z0-9_.-]{0,199}$/;
 export const CROP_MARGIN = 24;
 export const CROP_LIMIT = 2400;
 export const REGION_LIMIT = 50;
-const PIXEL_LIMIT = 40_000_000;
+export { pngPixels } from '../artifacts/png.js';
 const TEXT_LIMIT = 500;
 
 const whole = (value, max) => Number.isSafeInteger(value) && value >= 0 && value <= max;
@@ -80,25 +81,8 @@ export function bundleMarkdown(record) {
   return lines.join('\n');
 }
 
-const SIGNATURE = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
-// The size of a PNG from its chunks, before a decoder allocates memory. The first chunk must be IHDR,
-// and no later chunk may be IHDR: a decoder can take its size from a second header. Pure (R4.4).
-export function pngPixels(bytes) {
-  if (!Buffer.isBuffer(bytes) || bytes.length < 33 || !bytes.subarray(0, 8).equals(SIGNATURE)) throw new Error('The image is not a PNG.');
-  let pixels = null;
-  for (let at = 8; at + 8 <= bytes.length;) {
-    const length = bytes.readUInt32BE(at), type = bytes.toString('latin1', at + 4, at + 8);
-    if (pixels === null && (type !== 'IHDR' || length !== 13)) throw new Error('The PNG does not start with one IHDR chunk.');
-    if (type === 'IHDR' && pixels !== null) throw new Error('The PNG has more than one IHDR chunk.');
-    if (type === 'IHDR') pixels = bytes.readUInt32BE(at + 8) * bytes.readUInt32BE(at + 12);
-    if (type === 'IEND') break;
-    at += 12 + length;
-  }
-  return pixels;
-}
-
 function decode(PNG, bytes) {
-  if (pngPixels(bytes) > PIXEL_LIMIT) throw new Error('PNG exceeds the pixel limit.');
+  checkPng(bytes);
   const image = PNG.sync.read(bytes);
   if (image.width * image.height > PIXEL_LIMIT) throw new Error('PNG exceeds the pixel limit.');
   return image;
