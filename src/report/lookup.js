@@ -56,6 +56,8 @@ export function findingsOf(list, targetId, viewportId, spreads) {
 }
 
 function scoped(target, viewportId, spreads) {
-	const own = target.viewports.get(viewportId) ?? [], loose = target.loose.filter((item) => spreads(item.finding));
+	// The same findings spread to each viewport, so they are filtered once and not for each of them.
+	if (target.spreads !== spreads) Object.assign(target, { spreads, spread: target.loose.filter((item) => spreads(item.finding)) });
+	const own = target.viewports.get(viewportId) ?? [], loose = target.spread;
 	return own.length && loose.length ? [...own, ...loose].sort((a, b) => a.at - b.at) : own.length ? own : loose;
 }

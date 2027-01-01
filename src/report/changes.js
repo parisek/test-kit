@@ -37,10 +37,13 @@ function placeOf(finding, serial) {
 export function reportChanges(report, items = runItems(report)) {
 	const changes = new Map(), placed = new Map();
 	for (const item of items.toDecide) {
+		// An item of each viewport can hold the same findings, so the work for each pair of them stays small (#680).
+		const cell = { targetId: item.targetId, viewportId: item.viewportId }, cellKey = keyOf(item.targetId, item.viewportId);
+		const parts = new Set();
 		for (const finding of item.findings) {
-			if (findingIsExplained(report, finding)) continue;
 			let part = placed.get(finding);
 			if (!part) {
+				if (findingIsExplained(report, finding)) continue;
 				const { key, ...name } = placeOf(finding, placed.size);
 				if (!changes.has(key)) changes.set(key, { key, ...name, properties: name.kind === 'design' ? new Set() : null, count: 0, parts: [] });
 				const change = changes.get(key);
@@ -52,8 +55,9 @@ export function reportChanges(report, items = runItems(report)) {
 				const property = text(finding.property);
 				if (change.properties && property) change.properties.add(property);
 			}
-			part.cells.set(keyOf(item.targetId, item.viewportId), { targetId: item.targetId, viewportId: item.viewportId });
+			parts.add(part);
 		}
+		for (const part of parts) part.cells.set(cellKey, cell);
 	}
 	return [...changes.values()].map((change) => ({ ...change, properties: change.properties && [...change.properties], parts: change.parts.map((part) => ({ ...part, cells: [...part.cells.values()] })) }));
 }
