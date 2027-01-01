@@ -5,6 +5,7 @@ import { dirname, basename, resolve } from 'node:path';
 import { adaptReport } from '../report/model.js';
 import { readSidecar } from '../artifacts/compare.js';
 import { artifactState } from '../report/classify.js';
+import { byId } from '../report/lookup.js';
 import { layoutOmitted, reportChanges } from '../report/changes.js';
 import { runItems } from '../report/run-items.js';
 import { nextCommand } from './exceptions.js';
@@ -47,7 +48,7 @@ function nextOf(report, changes) {
 	for (const change of changes) {
 		for (const { artifact, cells } of change.parts) {
 			for (const { targetId, viewportId } of cells) {
-				const target = report.entries.find((entry) => entry.id === targetId);
+				const target = byId(report.entries, targetId);
 				if (artifactState(target, viewportId, artifact) !== 'complete' || (viewportId === null && !NO_VIEWPORT.includes(artifact))) continue;
 				const command = nextCommand(targetId, viewportId, artifact, null);
 				if (command) return [command, VIEWER];

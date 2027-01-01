@@ -10,6 +10,7 @@ Versions follow semver. Each release uses an immutable git tag.
   - `diff` and `bundle` check a PNG before they decode it (R11.10, #726). An interlaced file with more data than its size allows, a second header, an image without a pixel, a height over 30,000 pixels, a palette of more than 256 colors and more than 100,000 chunks are refused. They could take more than 1 GB of memory. A valid interlaced PNG still works.
   - A FIFO in place of a report, a run, a design file or a file of the store no longer makes a command wait without an end (#727).
   - A long run of digits in a color or a length of a layout file takes linear time (#725).
+- `summary`, `query --changes` and the viewer no longer scan the whole report for each target, viewport and finding (#680). A hostile report of 11 MB took about 30 seconds and now takes less than one. The answers do not change. A report with thousands of explained findings without a viewport still takes long.
 
 ### Changed
 
@@ -18,6 +19,7 @@ Versions follow semver. Each release uses an immutable git tag.
 ### Documentation
 
 - The README has a section on the project status and names `query --changes`. The status table of the specification shows what 1.1, 1.8 and 1.9 built (#692).
+- The specification names a risk of a capture: a hostile site can exhaust the memory of the process with a compressed response (R3.13, #681).
 
 ## [2.1.0] - 2026-12-31
 
