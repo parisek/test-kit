@@ -1,7 +1,7 @@
 // Lookups by id over the lists of a report, in constant time (#680). A report is untrusted and can hold tens of
 // thousands of entries, viewports, causes and findings, so a scan for each of them takes quadratic time. Pure (R4.4).
-// An index belongs to one array and is built again when the length of the array changes. Nothing changes the id, the
-// target, the viewport or the artifact of an item after it enters a report.
+// An index belongs to one array and is built again when the length of the array changes. `byId` also sees an item that
+// another one replaced under the same id. Nothing else may change the id, the target or the viewport of an item in place.
 const indexes = new WeakMap();
 
 function indexOf(list, build) {
@@ -14,12 +14,17 @@ function indexOf(list, build) {
 
 function buildIds(list) {
 	const map = new Map();
-	for (const item of list) if (item !== null && typeof item === 'object' && !map.has(item.id)) map.set(item.id, item);
+	for (const [at, item] of list.entries()) if (item !== null && typeof item === 'object' && !map.has(item.id)) map.set(item.id, at);
 	return map;
 }
 
 /** The first item of `list` with this id, as `list.find((item) => item.id === id)` gives it. */
-export const byId = (list, id) => (Array.isArray(list) ? indexOf(list, buildIds).get(id) : undefined);
+export function byId(list, id) {
+	if (!Array.isArray(list)) return undefined;
+	const at = indexOf(list, buildIds).get(id);
+	if (at === undefined) return undefined;
+	return list[at]?.id === id ? list[at] : list.find((item) => item?.id === id);
+}
 
 function buildFindings(list) {
 	const targets = new Map();

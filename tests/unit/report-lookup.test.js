@@ -13,6 +13,10 @@ test('byId gives the first item with the id and sees an added item (#680)', () =
 	assert.equal(byId(list, 'b'), undefined);
 	list.push({ id: 'b', n: 3 });
 	assert.equal(byId(list, 'b').n, 3);
+	list[0] = { id: 'a', n: 4 };
+	assert.equal(byId(list, 'a').n, 4, 'a replaced item');
+	list[0] = { id: 'c', n: 5 };
+	assert.equal(byId(list, 'a').n, 2, 'the next item with the id');
 	assert.equal(byId(undefined, 'a'), undefined);
 });
 
