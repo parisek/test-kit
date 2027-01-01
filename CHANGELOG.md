@@ -4,6 +4,10 @@ Versions follow semver. Each release uses an immutable git tag.
 
 ## [Unreleased]
 
+### Documentation
+
+- The README has a section on the project status and names `query --changes`. The status table of the specification shows what 1.1, 1.8 and 1.9 built (#692).
+
 ## [2.1.0] - 2026-12-31
 
 The viewer gets one review screen: a person decides each change once, on one page, and copies one text for the agent. All screens use the stock look of shadcn-vue. No new check or artifact runs by default (R5.1), and the report keeps schema version 4.

@@ -101,12 +101,13 @@ An agent reads short answers and not the whole report:
 
 ```sh
 npx test-kit summary test-kit/reports/<id>/report.json --filter unexplained
+npx test-kit query test-kit/reports/<id>/report.json --changes
 npx test-kit query test-kit/reports/<id>/report.json --target home --viewport desktop --artifact html --max-lines 40
 npx test-kit delta test-kit/reports/<id>/report.json --since previous
 npx test-kit status
 ```
 
-The answers of `summary`, `query` and `delta` have a size limit and say how much they left out. `summary` and `query` name the next useful step. `npx test-kit --help` lists the commands.
+The answers of `summary`, `query` and `delta` have a size limit and say how much they left out. `query --changes` lists the same changes as the review screen of the viewer. `summary` and `query` name the next useful step. `npx test-kit --help` lists the commands.
 
 ## Documents
 
@@ -122,8 +123,12 @@ The answers of `summary`, `query` and `delta` have a size limit and say how much
 
 test-kit covers the Node side: capture, comparison, behavior, checks, speed, and the ESLint and Stylelint rules. A project installs it with npm from a git tag. PHP and Twig lint rules are in a second package, [`lint-kit`](https://github.com/parisek/lint-kit), which a project installs with Composer from Packagist.
 
+## Project status
+
+The package is alpha: an update can need a change in your project. Each [release](https://github.com/parisek/test-kit/releases) says what to do. [The project seam](docs/seam.md) lists which keys, commands and imports are frozen until the next major version. The [roadmap](https://github.com/parisek/test-kit/issues/5) holds the plan.
+
 ## Development
 
-See [CONTRIBUTING.md](CONTRIBUTING.md). The plan is the [roadmap](https://github.com/parisek/test-kit/issues/5). A change to the [specification](docs/specification.md) also updates [the parent issue](https://github.com/portadesign/tailwind-base/issues/873).
+See [CONTRIBUTING.md](CONTRIBUTING.md). A change to the [specification](docs/specification.md) also updates [the parent issue](https://github.com/portadesign/tailwind-base/issues/873).
 
 The package uses the [MIT licence](LICENSE).
