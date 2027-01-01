@@ -111,12 +111,11 @@ try {
   const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
   const errors = []; page.on('pageerror', error => errors.push(error.message));
   await page.goto(viewer.origin);
-  await page.locator('#notice').filter({ hasText: 'Loaded' }).waitFor();
-  await page.locator('[data-view=findings]').click();
-  await page.locator('.finding-place').filter({ has: page.getByRole('heading', { name: 'home · wide', exact: true }) }).getByRole('button', { name: 'Open HTML evidence' }).first().click();
-  assert.equal(await page.getByRole('navigation', { name: 'Evidence type' }).getByRole('button', { name: 'HTML', exact: true }).getAttribute('aria-pressed'), 'true');
-  const html = page.getByRole('region', { name: 'HTML line comparison' });
-  await html.waitFor();
+  await page.locator('[data-change]').first().waitFor();
+  await page.goto(`${viewer.origin}/#evidence/home/wide/html`);
+  await page.locator('[data-review-evidence][data-artifact=html]').waitFor();
+  const html = page.locator('[data-detail=html]');
+  await html.locator('[data-html-lines]').waitFor();
   assert.match(await html.textContent(), /before/);
   assert.match(await html.textContent(), /after/);
   assert.ok(await html.locator('code').count() > 0);

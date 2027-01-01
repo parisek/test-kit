@@ -1,5 +1,5 @@
 // The Component screen, the run strip and the component map facts (R10.64, R10.66, R6.52, R11.30, #577).
-// Pure: no DOM, no file system (R4.4). `tests --component`, `query --components` and the 2.0 viewer (`frontend-next/`)
+// Pure: no DOM, no file system (R4.4). `tests --component`, `query --components` and the viewer (`frontend/`)
 // use these functions, so a person and an agent see the same facts (R11.6).
 // Report data is untrusted: every ID is matched against the report, every list is bounded by the report bounds.
 import { artifactClass, artifactState, cellClass, cellState, targetClass, findingsFor, findingIsExplained, WORST_FIRST } from './classify.js';
@@ -95,8 +95,9 @@ export function runStrip(history, markOf) {
 	});
 }
 
-// R10.66: the sentence of a strip: "match × 9, then unexplained in this run (last mark)".
-export function stripSentence(marks) {
+// R10.66: the sentence of a strip: "match × 9, then unexplained in this run (last mark)". `here`
+// names the run of the last mark when it is not the shown one (Evidence of an older report).
+export function stripSentence(marks, here = 'in this run') {
 	if (!marks.length) return 'no run in the history';
 	const groups = [];
 	for (const mark of marks) {
@@ -106,7 +107,7 @@ export function stripSentence(marks) {
 	}
 	return groups.map((group, index) => {
 		const end = index === groups.length - 1;
-		if (end && group.count === 1) return group.class ? `${group.word} in this run (last mark)` : `${group.word} (last mark)`;
+		if (end && group.count === 1) return group.class ? `${group.word} ${here} (last mark)` : `${group.word} (last mark)`;
 		return `${group.word} × ${group.count}${end ? ' (last mark)' : ''}`;
 	}).join(', then ');
 }

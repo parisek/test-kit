@@ -99,6 +99,10 @@ test('a missing peer gives missing, a broken run gives failed, a throw gives fai
     await assert.rejects(access(join(dir, 'a11y/home/narrow.json')));
     const bad = await runPagePacks({ ...base, viewportId: 'tiny', runners: { a11y: async () => null } });
     assert.equal(bad.a11y.error.code, 'PACK_FAILED');
+    // #677: a folder that cannot be made gives the code, not the absolute path.
+    await writeFile(join(dir, 'file'), '');
+    const lost = await runPagePacks({ ...base, runDir: join(dir, 'file'), runners: { a11y: async () => gapArtifact('failed', 'x') } });
+    assert.equal(lost.a11y.error.message, 'A system error (ENOTDIR).');
   } finally { await rm(dir, { recursive: true, force: true }); }
 });
 

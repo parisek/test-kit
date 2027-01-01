@@ -43,6 +43,14 @@ function summaryOrNull(input) {
 const WORKFLOW_LABELS = new Set(['before', 'after', 'run']);
 const NAME_MAX = 80;
 
+// The title of a pair whose runs have one side (R10.13, #565): `local: before → after`, else the side alone.
+function sameSideTitle(side, runA, runB) {
+  if (!side) return null;
+  const a = nameOrNull(runA.label);
+  const b = nameOrNull(runB.label);
+  return a && b ? `${side}: ${a} → ${b}` : side;
+}
+
 // A short display text, or null: a string with no control or format characters, 1 to NAME_MAX characters.
 function nameOrNull(value) {
   if (typeof value !== 'string') return null;
@@ -66,15 +74,20 @@ function runName(run) {
 }
 
 // The title of a comparison row (R10.13): the labels of a pair when a person named both runs, else the
-// sides (`reference → styleguide`). A subject report takes the name of its run. Null when a part is unknown.
+// sides (`reference → styleguide`). A pair of one side names the side first (`local: before → after`). A subject
+// report takes the name of its run. Null when a part is unknown.
 function titleOrNull(value) {
   if (isObject(value.pair)) {
-    const a = runName(runOf(value, value.pair.aRunId));
-    const b = runName(runOf(value, value.pair.bRunId));
+    const runA = runOf(value, value.pair.aRunId);
+    const runB = runOf(value, value.pair.bRunId);
+    // The raw sides decide: a shared side that is no name gives no title.
+    if (runA && runB && typeof runA.side === 'string' && runA.side === runB.side) return sameSideTitle(nameOrNull(runA.side), runA, runB);
+    const a = runName(runA);
+    const b = runName(runB);
     if (!a || !b) return null;
     if (a.given && b.given) return `${a.name} → ${b.name}`;
-    const sideA = nameOrNull(runOf(value, value.pair.aRunId).side);
-    const sideB = nameOrNull(runOf(value, value.pair.bRunId).side);
+    const sideA = nameOrNull(runA.side);
+    const sideB = nameOrNull(runB.side);
     return sideA && sideB ? `${sideA} → ${sideB}` : null;
   }
   if (isObject(value.subject)) return runName(runOf(value, value.subject.runId))?.name ?? null;
@@ -129,20 +142,20 @@ function clockIso(now) {
 /**
  * Build the `index.json` object of a publish directory (R10.13).
  * @param {{ runs?: Array<{id: string, value?: object, error?: string}>, reports?: Array<{id: string, value?: object, error?: string}> }} history result of `scanHistory`
- * @param {{ now: Date|number|string, unavailableReportIds?: Iterable<string>, evidencePaths?: Map<string, Map<string, string>> }} options `now` is the clock; `unavailableReportIds` names readable reports whose evidence is missing or oversized; `evidencePaths` maps a report id to its published evidence names (publish only)
+ * @param {{ now: Date|number|string, unavailableReportIds?: Iterable<string>, evidencePaths?: Map<string, Map<string, string>>, runningRunId?: string|null }} options `now` is the clock; `unavailableReportIds` names readable reports whose evidence is missing or oversized; `evidencePaths` maps a report id to its published evidence names (publish only); `runningRunId` names the run whose progress file says `running` (store viewer only, R10.24)
  * @returns {{ schemaVersion: 1, generatedAt: string, reports: object[], runs: object[] }}
  */
-export function buildPublishIndex(history, { now, unavailableReportIds = [], evidencePaths = null } = {}) {
+export function buildPublishIndex(history, { now, unavailableReportIds = [], evidencePaths = null, runningRunId = null } = {}) {
   const generatedAt = clockIso(now);
   const unavailable = new Set(unavailableReportIds);
   const scanned = list => (Array.isArray(list) ? list : []).filter(entry => isObject(entry) && validId(entry.id));
 
   const runHashes = new Map();
   const runs = scanned(history?.runs).map(({ id, value }) => {
-    if (!isObject(value)) return { id, createdAt: null, settingsHash: null, path: null };
+    if (!isObject(value)) return { id, createdAt: null, settingsHash: null, path: null, progress: null };
     const settingsHash = hashOrNull(value.settingsHash);
     runHashes.set(id, settingsHash);
-    return { id, createdAt: isoOrNull(value.at), settingsHash, path: `runs/${id}/run.json` };
+    return { id, createdAt: isoOrNull(value.at), settingsHash, path: `runs/${id}/run.json`, progress: id === runningRunId ? `runs/${id}/progress.json` : null };
   });
 
   const runHash = runId => (validId(runId) ? runHashes.get(runId) ?? null : null);

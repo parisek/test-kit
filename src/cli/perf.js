@@ -1,3 +1,4 @@
+import { errorText } from '../report/safe.js';
 import { mkdir, writeFile, rename, readFile, access } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { execFile } from 'node:child_process';
@@ -93,7 +94,7 @@ export async function runPerfCommand(options = {}, dependencies = {}) {
       name: artifact.tool, version: artifact.version, settingsHash: artifact.settingsHash, browserVersion: artifact.browserVersion, artifact: 'lighthouse' }])).values()];
     if (run.captures.length === plan.targets.length && run.captures.every(capture => capture.state === 'captured')) run.state = 'complete';
   } catch (error) {
-    run.error = { code: 'PERFORMANCE_COMMAND_FAILED', message: error.message };
+    run.error = { code: 'PERFORMANCE_COMMAND_FAILED', message: errorText(error) };
     run.captures = plan.targets.map(target => ({ targetId: target.id, viewportId: plan.viewport.id, state: 'failed', error: run.error,
       artifacts: { lighthouse: { kind: 'lighthouse', state: 'failed', tool: 'lighthouse', version, settingsHash: hash, browserVersion: 'unknown', error: run.error } } }));
   }

@@ -17,7 +17,11 @@ test-kit summary <report.json> --filter all --max-targets 20
 test-kit serve <report.json>
 ```
 
-The CLI prints run IDs and output paths. Use those paths in later commands.
+`<run-a>` and `<run-b>` are run IDs: the directory names under `runsRoot`, for example
+`2026-11-25T10-15-00-000Z-4242-1a2b3c4`. `capture` prints the ID of its run as `id`. A path in
+place of an ID fails. The directory of `diff --output` must be empty or absent.
+The CLI also prints output paths. Use those paths in later commands.
+A pixel ratio is a compass, not a verdict. An unknown noise floor is explicit.
 The viewer and summary use the same classifier. A matching screenshot can have
 an HTTP availability error. Incomplete or incompatible evidence is reported
 separately. Fix capture errors before interpreting the comparison.
@@ -178,7 +182,7 @@ test-kit record-decision tests/visual/drift/report.json --target home --viewport
   --decision report-only --reason 'The design leads; the site follows in the next release.' --owner example-team
 ```
 
-The entry binds the design value of that difference: the value of run B in a drift pair, else the value of the design run. On the next `diff`, a difference with an active `report-only` entry is `explained`. It stays in the findings with a `decision` label. `implement` never explains: the difference stays `unexplained` until the site matches. When the design moves the value again, the entry is `stale` and the difference is `unexplained`: decide again. When no difference has the key, the entry is `absent`, for example after the site implemented the gap. `summary` and `query` count the entries by status in `decisions` (R9.14, R11.9). An invalid file fails `diff` before any report. `--decisions FILE` sets another path. The viewer shows no decision yet.
+The entry binds the design value of that difference: the value of run B in a drift pair, else the value of the design run. On the next `diff`, a difference with an active `report-only` entry is `explained`. It stays in the findings with a `decision` label. `implement` never explains: the difference stays `unexplained` until the site matches. When the design moves the value again, the entry is `stale` and the difference is `unexplained`: decide again. When no difference has the key, the entry is `absent`, for example after the site implemented the gap. `summary` and `query` count the entries by status in `decisions` (R9.14, R11.9). An invalid file fails `diff` before any report. `--decisions FILE` sets another path. The viewer shows a decided difference on the Design tab (R10.35) and offers "Record decision" in the decision group (R10.40).
 
 ### Standing known differences
 

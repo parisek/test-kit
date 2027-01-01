@@ -21,6 +21,7 @@ Usage: test-kit <command> [options]
   query REPORT --artifact site-files [--max-lines N]   robots.txt and llms.txt of both sides and the changed lines
   query REPORT --target ID --durations [--viewport ID] [--store PATH] [--config FILE]   Durations of each viewport from run.json (R6.41), measured on the machine of each run.
   query REPORT --components [--target ID] [--component ID] [--max-targets N]   The components in the server HTML of each page (R6.52), with components.classPrefix.
+  query REPORT --changes [--max-targets N]   The findings to decide, grouped into changes (R11.34).
   query REPORT --near [--target ID] [--kind speed|layout|contrast|pixel|standing] [--within P] [--max-targets N] [--max-lines N]   Results that pass within P percent of their limit (R9.26, R9.27). Never a finding.
   query REPORT --exceptions --check ID [--max-targets N]   Where one check fails against where it matches, and the facts of the report that differ (R9.23 to R9.25). A correlation, not a cause.
   query REPORT --layer contrast|speed|readability|health [--max-targets N] [--max-lines N]   One fact over all pages, by page and by cause (R11.33). Never a score.
@@ -39,10 +40,11 @@ Usage: test-kit <command> [options]
   diff --since REPORT   Also store in the report its delta against REPORT (R9.22).
   status [--config FILE] [--store PATH] [--run ID] [--watch]   The progress of a run from its progress.json (R11.20): one JSON line, or NDJSON with --watch until the run ends. It writes nothing.
   note RUN [--file FILE] [--config FILE] [--store PATH]   Attach the JSON object in FILE to a stored run as server facts. Without --file, list the notes of the run.
+  --store PATH   The folder of runs, reports and the store viewer: a plain path relative to the folder of the config file, never absolute and without "..". Default test-kit. status and query --durations read it from the working directory instead, take any path, and without it use the runs folder of the configuration.
   -h, --help     Show this help.
   -v, --version  Show the version.
 `;
-const FLAGS = { perf: ['ddev', 'store', 'path', 'config', 'side', 'targets', 'label', 'runs', 'form-factor', 'throttling', 'budget', 'consent', 'allow-high-load', 'fail-on-budget'], capture: ['config', 'side', 'label', 'artifacts', 'packs'], diff: ['config', 'output', 'kind', 'checks', 'fail-on-budget'], summary: ['max-targets', 'filter', 'target'], serve: ['port', 'live', 'live-remote', 'config'], query: ['target', 'viewport', 'artifact', 'max-lines', 'durations', 'store', 'config', 'components', 'component', 'max-targets', 'exceptions', 'check', 'near', 'kind', 'within', 'layer'], 'record-known': ['config', 'target', 'viewport', 'artifact', 'cause', 'reason'],
+const FLAGS = { perf: ['ddev', 'store', 'path', 'config', 'side', 'targets', 'label', 'runs', 'form-factor', 'throttling', 'budget', 'consent', 'allow-high-load', 'fail-on-budget'], capture: ['config', 'side', 'label', 'artifacts', 'packs'], diff: ['config', 'output', 'kind', 'checks', 'fail-on-budget'], summary: ['max-targets', 'filter', 'target'], serve: ['port', 'live', 'live-remote', 'config'], query: ['target', 'viewport', 'artifact', 'max-lines', 'durations', 'store', 'config', 'components', 'component', 'max-targets', 'exceptions', 'check', 'near', 'kind', 'within', 'layer', 'changes'], 'record-known': ['config', 'target', 'viewport', 'artifact', 'cause', 'reason'],
   'record-allowed': ['config', 'target', 'check', 'viewport', 'fingerprint', 'reason', 'owner', 'expires', 'allowlist'] };
 const workflowFlags = ['config', 'side', 'target', 'path', 'selector', 'viewport', 'suite', 'checks', 'contracts', 'label', 'store', 'ddev'];
 for (const name of ['run', 'before', 'after']) FLAGS[name] = workflowFlags;
@@ -92,7 +94,7 @@ export function parseCommand(argv) {
     const name = argument.slice(2);
     if (!argument.startsWith('--') || !FLAGS[command].includes(name)) throw new Error(`Unknown option: ${argument}`);
     if (Object.hasOwn(options, name)) throw new Error(`Duplicate option: ${argument}`);
-    if (['consent', 'allow-high-load', 'fail-on-budget', 'ddev', 'packs', 'keep-existing', 'prune', 'yes', 'reports', 'live', 'live-remote'].includes(name) || (command === 'record-known' && name === 'standing') || (command === 'query' && ['durations', 'components', 'exceptions', 'near'].includes(name)) || (command === 'after' && name === 'delta') || (command === 'status' && name === 'watch') || (command === 'tests' && name === 'atlas')) { options[name] = true; continue; }
+    if (['consent', 'allow-high-load', 'fail-on-budget', 'ddev', 'packs', 'keep-existing', 'prune', 'yes', 'reports', 'live', 'live-remote'].includes(name) || (command === 'record-known' && name === 'standing') || (command === 'query' && ['durations', 'components', 'exceptions', 'near', 'changes'].includes(name)) || (command === 'after' && name === 'delta') || (command === 'status' && name === 'watch') || (command === 'tests' && name === 'atlas')) { options[name] = true; continue; }
     const value = args[++index];
     if (value == null || value.startsWith('--') || value === '') throw new Error(`Missing value: ${argument}`);
     options[name] = value;
@@ -128,19 +130,20 @@ export function parseCommand(argv) {
   if (command === 'query' && options.components && (options.durations || options.viewport !== undefined || options.artifact !== undefined || options['max-lines'] !== undefined || options.store !== undefined || options.config !== undefined)) throw new Error('query --components takes only --target, --component and --max-targets');
   if (command === 'query' && options.exceptions && (options.components || options.durations || options.target !== undefined || options.viewport !== undefined || options.artifact !== undefined || options['max-lines'] !== undefined || options.store !== undefined || options.config !== undefined || options.component !== undefined)) throw new Error('query --exceptions takes only --check and --max-targets');
   if (command === 'query' && options.near && (options.components || options.durations || options.exceptions || options.viewport !== undefined || options.artifact !== undefined || options.store !== undefined || options.config !== undefined || options.component !== undefined || options.check !== undefined)) throw new Error('query --near takes only --target, --kind, --within, --max-targets and --max-lines');
+  if (command === 'query' && options.changes && Object.keys(options).some(name => !['changes', 'max-targets'].includes(name))) throw new Error('query --changes takes only --max-targets');
   if (command === 'query' && options.layer !== undefined && Object.keys(options).some(name => !['layer', 'max-targets', 'max-lines'].includes(name))) throw new Error('query --layer takes only --max-targets and --max-lines');
   if (command === 'query' && options.layer !== undefined && !['contrast', 'speed', 'readability', 'health'].includes(options.layer)) throw new Error('--layer must be contrast, speed, readability or health');
   if (command === 'query' && !options.near && (options.kind !== undefined || options.within !== undefined)) throw new Error('--kind and --within need --near');
   if (command === 'query' && options.near && options.kind !== undefined && !['speed', 'layout', 'contrast', 'pixel', 'standing'].includes(options.kind)) throw new Error('--kind must be speed, layout, contrast, pixel or standing');
   if (command === 'query' && options.exceptions && options.check === undefined) throw new Error('query --exceptions needs --check ID');
   if (command === 'query' && !options.exceptions && options.check !== undefined) throw new Error('--check needs --exceptions');
-  if (command === 'query' && !options.components && !options.exceptions && !options.near && !options.layer && (options.component !== undefined || options['max-targets'] !== undefined)) throw new Error('--component and --max-targets need --components, --exceptions, --near or --layer');
+  if (command === 'query' && !options.components && !options.exceptions && !options.near && !options.layer && !options.changes && (options.component !== undefined || options['max-targets'] !== undefined)) throw new Error('--component and --max-targets need --components, --exceptions, --near, --changes or --layer');
   if (command === 'query' && options.component !== undefined && !/^[A-Za-z0-9_-]{1,64}$/.test(options.component)) throw new Error('--component must be a component ID: 1 to 64 letters, digits, _ and -');
   if (command === 'query' && options.durations && (!options.target || options.artifact !== undefined || options['max-lines'] !== undefined)) throw new Error('query --durations requires --target and takes no --artifact or --max-lines');
   if (command === 'query' && !options.durations && !options.components && !options.exceptions && !options.near && (options.store !== undefined || options.config !== undefined)) throw new Error('--store and --config need --durations');
   // R11.52: `query --artifact site-files` reads the project entry. It takes no target and no viewport.
   if (command === 'query' && options.artifact === 'site-files' && (options.target !== undefined || options.viewport !== undefined || options.durations || options.components)) throw new Error('query --artifact site-files takes only --max-lines');
-  if (command === 'query' && !options.durations && !options.components && !options.exceptions && !options.near && !options.layer && options.artifact !== 'site-files' && (!options.target || (!options.viewport && !['lint', 'a11y'].includes(options.artifact)) || !['html', 'status', 'content', 'behavior', 'layout', 'lighthouse', ...LAYER_ARTIFACTS, 'lint', 'a11y'].includes(options.artifact))) throw new Error(`query requires --target, --artifact html|status|content|behavior|layout|lighthouse|${LAYER_ARTIFACTS.join('|')}|lint|a11y, and --viewport (optional for lint and a11y)`);
+  if (command === 'query' && !options.durations && !options.components && !options.exceptions && !options.near && !options.layer && !options.changes && options.artifact !== 'site-files' && (!options.target || (!options.viewport && !['lint', 'a11y'].includes(options.artifact)) || !['html', 'status', 'content', 'behavior', 'layout', 'lighthouse', ...LAYER_ARTIFACTS, 'lint', 'a11y'].includes(options.artifact))) throw new Error(`query requires --target, --artifact html|status|content|behavior|layout|lighthouse|${LAYER_ARTIFACTS.join('|')}|lint|a11y, and --viewport (optional for lint and a11y)`);
   // R9.15: `record-known --standing` takes its own flags. Without the switch, they are refused.
   const STANDING_ONLY = ['standing-file', 'max-ratio', 'max-size-delta', 'ref', 'owner', 'review-by', 'id'];
   if (command === 'record-known' && !options.standing && STANDING_ONLY.some(name => options[name] !== undefined)) throw new Error('--standing-file, --max-ratio, --max-size-delta, --ref, --owner, --review-by and --id need --standing.');
@@ -263,7 +266,12 @@ export async function dispatch({ command, positions, options }, dependencies = {
   }
   if (command === 'capture') {
     const capture = dependencies.capture ?? (await import('../capture/index.js')).capture;
-    const result = await capture({ configPath: options.config ?? 'test-kit.config.json', side: options.side, label: options.label ?? '', artifacts: options.artifacts?.split(','), targets: options.target?.split(','), viewports: options.viewport?.split(','), packs: options.packs === true, retries: options.retries, keepExisting: options['keep-existing'] === true });
+    const { defaultStartedRefresh } = await import('../workflow/index.js');
+    const started = await defaultStartedRefresh(options.config ?? 'test-kit.config.json', dependencies);
+    let result;
+    try {
+      result = await capture({ configPath: options.config ?? 'test-kit.config.json', onStarted: started?.onStarted ?? null, side: options.side, label: options.label ?? '', artifacts: options.artifacts?.split(','), targets: options.target?.split(','), viewports: options.viewport?.split(','), packs: options.packs === true, retries: options.retries, keepExisting: options['keep-existing'] === true });
+    } catch (error) { started?.failed(); throw error; }
     // R13.51: the output names a pack that did not run. A skipped pack is never reported as run.
     const packs = result.run.packs ? { packs: result.run.packs } : {};
     // R5.11: one stderr line when a capture stored lazy images that did not load. Stdout stays one JSON line.
@@ -398,6 +406,10 @@ export async function dispatch({ command, positions, options }, dependencies = {
     if (options.layer) {
       const { queryLayer } = await import('../query/layer.js');
       return { output: await queryLayer(positions[0], { layer: options.layer, maxTargets: options.maxTargets ?? 20, maxLines: options.maxLines ?? 20 }), exitCode: 0 };
+    }
+    if (options.changes) {
+      const { queryChanges } = await import('../query/changes.js');
+      return { output: await queryChanges(positions[0], { maxTargets: options.maxTargets ?? 20 }), exitCode: 0 };
     }
     if (options.near) {
       const { queryNear } = await import('../query/near.js');

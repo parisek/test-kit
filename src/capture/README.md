@@ -133,7 +133,7 @@ step sends no request and does not change the engine version.
 
 Targets can set partial `settle` overrides and `settleBySide` overrides for
 configured sides. Scalar options inherit. An explicit array replaces the
-inherited array. The report timeline shows the global recipe and target
+inherited array. The run details show the global recipe and target
 overrides (R5.4). Screenshot, content, and behavior comparison bind the
 effective recipe. A changed recipe is incompatible for that target.
 Defaults retain their previous capture hashes.
@@ -181,6 +181,10 @@ artifact only. The settings hash of a layer binds its version and its own settin
 ## Progress (R6.44 to R6.46, #521)
 
 `progress.js` holds the rules of `runs/<id>/progress.json`. `createProgressWriter` writes the file at the start, when a step of R6.40 starts (the cell timer tells it), when a cell ends, at least every 5 seconds and once at the end. Between the first and the last write it writes at most once each 250 ms; a write inside that window waits for its end and carries the latest values. `capture` writes each file as a temp file in the run directory plus a rename. A failed write prints one warning on stderr and changes nothing else. `acceptProgress` is the reader rule of R6.46 and `derivedState` gives `stalled` for a running file older than 30 seconds.
+
+`progress-file.js` holds `failEndedProgress`. `after` calls it when it stops after its capture and before its report (R6.44).
+
+The option `onStarted` of `capture` runs once, with the run ID, after the first write of the file and before the first cell. The commands pass the refresh of the store viewer (R10.24). Its time counts in `timings.ms` of the run (R6.40). Measured 2026-12-27 on a 4-core Xeon 2.1 GHz cloud container, Node 22.23, with 20 synthetic reports of 3 viewports: 343 to 423 ms with 10 targets in each report, 2.9 to 3.1 s with 100 targets (5 refreshes each). The refresh reads every report twice, as the refresh at the end does.
 
 `estimateRemaining` (R6.45) uses the mean cell `ms` of this run, else of the newest earlier run with state `complete`, the same side and the same `settingsHash` and timings in every cell (`progress-history.js`), else none. The walk reads at most the 20 newest runs by capture run ID and 64 MiB in all, with the file rules of R6.41 (`readRun` of `src/query/durations.js`).
 

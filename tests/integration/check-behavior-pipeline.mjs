@@ -1,11 +1,12 @@
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
-import { mkdtemp, mkdir, writeFile, readFile, rm } from 'node:fs/promises';
+import { mkdtemp, mkdir, writeFile, readFile, readdir, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { capture } from '../../src/capture/index.js';
 import { compareRuns } from '../../src/compare/runs.js';
 import { queryArtifact } from '../../src/query/artifact.js';
+import { exportReport } from '../../src/export/report.js';
 import { serve } from '../../src/server/serve.js';
 import { targetClass } from '../../src/report/classify.js';
 const directory = await mkdtemp(join(tmpdir(), 'test-kit-behavior-pipeline-'));
@@ -42,5 +43,11 @@ try {
   const trace = await fetch(`${viewer.origin}/${detail.traceB}`);
   assert.equal(trace.status, 200); assert.match(trace.headers.get('content-disposition'), /attachment/);
   assert.equal((await fetch(`${viewer.origin}/runs/${b.run.id}/run.json`)).status, 404);
+  // R6.3, #675: a trace holds cookies and request headers, so an export holds none.
+  const exported = await exportReport({ reportPath: result.reportPath, outputDir: join(directory, 'export') });
+  assert.equal((await readdir(join(directory, 'export'), { recursive: true })).some((name) => name.endsWith('.zip')), false);
+  const copy = JSON.parse(await readFile(join(directory, 'export', exported.paths[artifact.diff.src])));
+  assert.deepEqual([copy.traceA, copy.traceB], [null, null]);
+  assert.ok(detail.traceB);
   console.log('Behavior pipeline: real capture, retained failure, bounded query, screenshot and trace serving verified.');
 } finally { if (viewer) await viewer.close(); await new Promise(resolve => site.close(resolve)); await rm(directory, { recursive: true, force: true }); }

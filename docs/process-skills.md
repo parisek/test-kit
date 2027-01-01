@@ -337,7 +337,7 @@ Issue #490 (roadmap #5, milestone 1.7, gate 4, F4) adds a setup script for the C
 
 `scripts/process/cloud-setup.sh` is the setup script of the environment. The owner enters it once in the environment settings (`bash scripts/process/cloud-setup.sh`).
 
-- It runs `npm ci` for the root, `frontend` and `frontend-next` with `--ignore-scripts`, like `setup` in `.agent/project.conf`. No install script of a dependency runs.
+- It runs `npm ci` for the root and `frontend` with `--ignore-scripts`, like `setup` in `.agent/project.conf`. No install script of a dependency runs.
 - The cloud image holds a Chromium in `PLAYWRIGHT_BROWSERS_PATH` (`/opt/pw-browsers`). Its revision can differ from the revision that the pinned Playwright expects. The script then adds a link from the pinned folder name (for example `chromium-1254`) to the newest present revision. It never replaces a real folder. It replaces a dangling link at the pinned name. It uses no GNU-only option, so it also runs on macOS.
 - It is idempotent. `--browsers-only` skips `npm ci`.
 - Measured on 2026-12-04: Playwright 1.65.0 pins revision 1254, the image holds 1243, and Chromium starts through the link.
@@ -373,7 +373,7 @@ Cost. The owner needs about 10 minutes for one pull request. This is an estimate
 How to re-check one pull request. The owner does these steps in the GitHub web interface:
 1. Open the pull request. Confirm that two record comments exist, with `reviewer` values `codex` and `claude`, and no edit mark.
 2. Compare the `sha` in each record with the last commit of the pull request before the merge. They must be equal.
-3. Compare the comment times with the sessions of the two reviewers (the Codex and Claude session logs). A record without a matching session is suspect.
+3. Compare the comment times with the sessions of the two reviewers (the Codex and Claude session logs). The Codex log of a cloud run ends with its container. For a record that says "in a cloud session", open the session that ran `codex-queue.sh`: its output holds the link of the record. A record without a matching session is suspect.
 4. Pick one citation (`path:line`) in each record. Open it at the head SHA. The line must support the claim.
 5. For a Tier 3 label, open the pull request timeline. The `labeled` event must come from the owner and be later than the last push.
 

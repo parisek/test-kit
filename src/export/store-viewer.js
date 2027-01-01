@@ -1,5 +1,5 @@
 import * as nodeFs from 'node:fs/promises';
-import { dirname, join, relative, isAbsolute, resolve } from 'node:path';
+import { dirname, join, relative, isAbsolute, resolve, sep } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { historyEvidencePath, scanHistory } from '../history/index.js';
@@ -7,9 +7,11 @@ import { writeIfAbsent } from '../config/store.js';
 import { boundedRead } from '../server/files.js';
 import { buildPublishIndex } from './index-file.js';
 import { prepareReportEvidence } from './report.js';
-import { plainPath, MAX_REPORT_BYTES } from '../delta/store.js';
+import { plainPath, plainPaths, MAX_REPORT_BYTES } from '../delta/store.js';
 import { relativePath } from '../report/safe.js';
 import { MAX_SIDECAR_BYTES } from '../packs/a11y/contrast.js';
+import { CAPTURE_RUN_ID } from '../report/run-id.js';
+import { acceptProgress, MAX_PROGRESS_BYTES, PROGRESS_FILE } from '../capture/progress.js';
 
 // The store viewer (R10.16, #312): the viewer files and `index.json` at the root of the store.
 // It reads the store in place. It copies nothing and replaces no folder. Each write is a temp file plus a rename.
@@ -21,7 +23,7 @@ export const VIEWER_MARKER = '.test-kit-viewer';
 export const MARKER_BODY = `${JSON.stringify({ tool: 'test-kit', kind: 'store-viewer', schemaVersion: 1 })}\n`;
 const ACTIVE = /\.(?:html?|xhtml|svg|js|mjs)$/i;
 const ROUNDS = 4;
-// How many sidecars of one report the index checks at the same time.
+// How many sidecars, or folders of them, of one report the index checks at the same time.
 const CHECKS_AT_ONCE = 64;
 
 const inside = (parent, child) => {
@@ -93,19 +95,26 @@ async function copyViewer(fs, store, fresh, written = []) {
 
 // R10.81: the contrast layer of the 2.0 viewer needs the `a11y` sidecars in place. A browser cannot check the file rules
 // of R6.48, so the index does it: a plain relative path, a regular file, no symbolic link in the path, at most 2 MiB.
-async function contrastProblem(root, report) {
+// `stat` is for tests.
+export async function contrastProblem(root, report, { stat } = {}) {
   const indexes = report.entries.flatMap(entry => [entry.artifacts, ...entry.viewports.map(row => row.artifacts)]).map(artifacts => artifacts?.a11y);
   const paths = indexes.map(index => index?.evidence?.src).filter(src => src !== undefined && src !== null);
+  // The sidecars of a report share a few folders, so one pass checks each folder once and each file on its own. After the last
+  // file it checks the folders again: a folder that is no longer plain then refuses the report. A folder that is swapped
+  // and swapped back during the pass is not seen. No walk of lstat calls is atomic, and the next refresh checks again.
+  const plain = plainPaths(root, { stat });
+  const reason = src => `has missing or oversized evidence, or a symbolic link in its path (${src})`;
   const fails = async src => {
     if (!relativePath(src)) return true;
-    try { return (await plainPath(root, join(root, src))).size > MAX_SIDECAR_BYTES; } catch { return true; }
+    try { return (await plain(join(root, src))).size > MAX_SIDECAR_BYTES; } catch { return true; }
   };
   for (let at = 0; at < paths.length; at += CHECKS_AT_ONCE) {
     const part = paths.slice(at, at + CHECKS_AT_ONCE);
     const bad = part[(await Promise.all(part.map(fails))).indexOf(true)];
-    if (bad !== undefined) return `has missing or oversized evidence, or a symbolic link in its path (${bad})`;
+    if (bad !== undefined) return reason(bad);
   }
-  return null;
+  const changed = await plain.changedFolder(CHECKS_AT_ONCE);
+  return changed === null ? null : reason(paths.find(src => resolve(root, src).startsWith(changed + sep)));
 }
 
 // A report is listed with a path only when the viewer can read its evidence in place without active content.
@@ -138,6 +147,20 @@ export async function reportProblem(store, id) {
   return contrastProblem(root, prepared.report);
 }
 
+// R10.13: the id of the newest run by capture run ID (R6.41) when its progress file passes R6.46 and says `running`, else
+// null. The file is untrusted: a regular file, no symbolic link in the path, at most 64 KiB. The state `stalled` is for
+// the reader: a run whose process died still says `running` here.
+export async function runningRunId(store, ids) {
+  const id = ids.filter(name => CAPTURE_RUN_ID.test(name)).sort().at(-1);
+  if (id === undefined) return null;
+  const file = join(store, 'runs', id, PROGRESS_FILE);
+  try {
+    if ((await plainPath(store, file)).size > MAX_PROGRESS_BYTES) return null;
+    const bytes = await boundedRead(file, MAX_PROGRESS_BYTES);
+    return acceptProgress(JSON.parse(bytes.toString('utf8')), id)?.state === 'running' ? id : null;
+  } catch { return null; }
+}
+
 async function build(store, now) {
   const history = await scanHistory(store);
   const unavailable = [];
@@ -147,7 +170,7 @@ async function build(store, now) {
     const problem = await reportProblem(store, id);
     if (problem) { unavailable.push(id); warnings.push(`test-kit: warning: report ${id} ${problem}. It is listed without a path.`); }
   }
-  const index = buildPublishIndex(history, { now, unavailableReportIds: unavailable });
+  const index = buildPublishIndex(history, { now, unavailableReportIds: unavailable, runningRunId: await runningRunId(store, history.runs.map(run => run.id)) });
   return { index, unavailable, warnings, runCount: index.runs.filter(row => row.path).length, reportCount: index.reports.filter(row => row.path).length };
 }
 

@@ -128,15 +128,31 @@ test('absoluteCoverage tells a measured absolute check from one that is not meas
 	const content = (state, scope, ran = 1) => ({ state, diff: { checks: ran }, ...(scope ? { scope: { checks: scope } } : {}) });
 	const page = (desktop, artifacts) => ({ id: 'home', kind: 'page', title: 'Home', viewports: [{ id: 'desktop', artifacts: { screenshot: { state: 'failed' }, ...desktop } }], ...(artifacts ? { artifacts } : {}) });
 	const of = (entry) => absoluteCoverage(report({ entries: [entry], checks }), entry);
-	assert.deepEqual(of(page({})), { ran: 0, unmeasured: [], unrecorded: [] });
-	assert.deepEqual(of(page({ content: content('failed', ['text-difference']) })), { ran: 0, unmeasured: [], unrecorded: [] });
-	assert.deepEqual(of(page({ content: content('complete', ['lang']) }, { lint: { state: 'failed' } })), { ran: 1, unmeasured: [{ kind: 'lint', viewportId: null, state: 'failed' }], unrecorded: [] });
+	assert.deepEqual(of(page({})), { ran: 0, unmeasured: [], unrecorded: [], gaps: [] });
+	assert.deepEqual(of(page({ content: content('failed', ['text-difference']) })), { ran: 0, unmeasured: [], unrecorded: [], gaps: [] });
+	assert.deepEqual(of(page({ content: content('complete', ['lang']) }, { lint: { state: 'failed' } })), { ran: 1, unmeasured: [{ kind: 'lint', viewportId: null, state: 'failed' }], unrecorded: [], gaps: [] });
 	assert.deepEqual(of(page({ content: content('failed') })).unmeasured, [{ kind: 'content', viewportId: 'desktop', state: 'failed' }]);
 	assert.deepEqual(of(page({ content: content('complete') })).unrecorded, [{ kind: 'content', viewportId: 'desktop' }]);
-	const none = { ran: 0, unmeasured: [{ kind: 'content', viewportId: 'desktop', state: 'without an executed check' }], unrecorded: [] };
+	const none = { ran: 0, unmeasured: [{ kind: 'content', viewportId: 'desktop', state: 'without an executed check' }], unrecorded: [], gaps: [] };
 	assert.deepEqual(of(page({ content: content('complete', ['lang'], 0) })), none, 'a selected check that did not run is not measured (R8.7)');
 	assert.deepEqual(of(page({ content: { state: 'complete', scope: { checks: ['lang'] } } })), none, 'a result without a count proves nothing, as the classifier says');
-	assert.deepEqual(of(page({ behavior: content('complete'), layout: content('failed') })), { ran: 0, unmeasured: [], unrecorded: [] }, 'behavior and layout hold no absolute check');
+	assert.deepEqual(of(page({ behavior: content('complete'), layout: content('failed') })), { ran: 0, unmeasured: [], unrecorded: [], gaps: [] }, 'behavior and layout hold no absolute check');
+	const failed = (desktop, state = 'failed', artifacts = {}) => { const entry = page(desktop); entry.viewports.push({ id: 'mobile', state, artifacts }); return of(entry).gaps; };
+	assert.deepEqual(failed({ content: content('complete', ['lang']) }), [{ viewportId: 'mobile', state: 'failed', kinds: ['content'] }], 'a capture that failed before its checks leaves no result at the cell');
+	const both = { content: content('complete', ['lang']), a11y: { state: 'complete', result: { checks: 1 } } };
+	assert.deepEqual(failed(both, 'failed', { content: both.content }), [{ viewportId: 'mobile', state: 'failed', kinds: ['a11y'] }], 'a result that stayed does not hide the lost one');
+	const alone = { id: 'home', kind: 'page', title: 'Home', viewports: [{ id: 'desktop', state: 'failed', artifacts: {} }] };
+	const about = { ...page({ a11y: both.a11y }), id: 'about' };
+	assert.deepEqual(absoluteCoverage(report({ entries: [alone, about], checks }), alone).gaps, [{ viewportId: 'desktop', state: 'failed', kinds: ['a11y'] }], 'the other items of the report say which checks are absent');
+	const shot = page({ a11y: both.a11y });
+	shot.viewports.push({ id: 'mobile', state: 'incompatible', artifacts: { screenshot: { state: 'incompatible' } } });
+	assert.deepEqual(of(shot), { ran: 1, unmeasured: [], unrecorded: [], gaps: [{ viewportId: 'mobile', state: 'incompatible', kinds: ['a11y'] }] }, 'the state of a screenshot is not the state of an accessibility result (R10.61)');
+	const single = { ...page({ content: { state: 'complete', result: { checks: 1, violations: false } }, behavior: { state: 'failed' } }) };
+	assert.deepEqual(absoluteCoverage({ ...report({ entries: [single], checks }), pair: undefined, subject: { runId: 'b' } }, single), { ran: 1, unmeasured: [{ kind: 'behavior', viewportId: 'desktop', state: 'failed' }], unrecorded: [], gaps: [] }, 'every result of one run is absolute (R9.9)');
+	assert.deepEqual(failed({}), [], 'without an absolute check in the run nothing is absent');
+	assert.deepEqual(failed({ content: content('complete', ['lang']) }, 'complete'), [{ viewportId: 'mobile', state: 'complete', kinds: ['content'] }], 'a complete viewport can lack a result that another one holds');
+	const calm = { id: 'home', kind: 'page', title: 'Home', viewports: [{ id: 'desktop', artifacts: {} }] };
+	assert.deepEqual(absoluteCoverage(report({ entries: [calm, about], checks }), calm).gaps, [], 'the run can leave a check out for a whole item');
 });
 
 test('the Page facts: styleguide result, contract on the page, absolute findings, whole IDs in the viewer map (R10.65)', async () => {

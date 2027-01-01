@@ -10,7 +10,7 @@ The project supplies `test-kit.config.json`. Paths resolve from its directory.
 The CLI may accept an explicit config path. The default runs root is
 `test-kit/runs` (`.test-kit/runs` before 1.2.0). Resolve a side origin only from explicit configuration.
 A side origin must be local unless the side sets `"remote": true`. A remote side reads its own
-origin only (see `README.md`, "Compare a deployed site"). Do not infer the CMS from a directory name.
+origin only (see [Compare a deployed site](configuration.md#compare-a-deployed-site)). Do not infer the CMS from a directory name.
 
 ```json
 {
@@ -305,7 +305,7 @@ bounds steps by count and serialized size and records omissions.
 
 ## Opt-in Lighthouse extension (v0.2.0)
 
-Requirements: R6.5–R6.12, R6.16, R6.17, R8.7–R8.9, R9.2, R10.4, R11.6.
+Requirements: R6.5–R6.12, R6.16, R6.17, R8.7–R8.9, R9.2, R10.30, R11.6.
 
 `perf` selects explicit page IDs and a configured local or remote side, over HTTP or HTTPS. It writes
 an initial partial manifest before browser requests, then an atomic final

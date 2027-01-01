@@ -40,12 +40,16 @@ export function recordConsoleMessage(log, { type, text, url }) {
   add(log, item);
 }
 
+// The line start of a stack frame. Only spaces and tabs: `\s` also matches a line end, and a message of blank lines then
+// takes quadratic time (#676).
+const FRAME = /^[ \t]+at\s/m;
+
 // An uncaught page error. The source is the origin of the first URL of the stack.
 // V8 starts the stack with the name and the message, so a URL in the message is skipped: the search starts at the first
 // frame line (`    at ...`).
 export function recordPageError(log, { message, stack }) {
-  const frames = typeof stack === 'string' ? stack.slice(Math.max(0, stack.search(/^\s+at\s/m))) : '';
-  const first = typeof stack === 'string' && /^\s+at\s/m.test(stack) ? frames.match(/\bhttps?:\/\/[^\s)]+/i)?.[0] ?? null : null;
+  const start = typeof stack === 'string' ? stack.search(FRAME) : -1;
+  const first = start >= 0 ? stack.slice(start).match(/\bhttps?:\/\/[^\s)]+/i)?.[0] ?? null : null;
   add(log, { kind: 'pageerror', text: messageText(message, MAX_TEXT) ?? '', source: originOf(first) });
 }
 

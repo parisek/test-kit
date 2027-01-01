@@ -441,3 +441,9 @@ test('depth is the real height of the graph, whatever the property order or shar
   assert.equal(run(wide).checks.deep.state, 'complete');
   assert.ok(performance.now() - start < 5000);
 });
+
+test('a check that throws a system error or an unreadable value gives a diagnostic without a local path (#677)', () => {
+  const thrown = (value) => runChecks(resolveChecks({ custom: [{ layer: 'project', check: { ...throwingCheck, check() { throw value; } } }] }), { artifact: 'content', value: {} }, ctx).checks['example-throws'].diagnostic;
+  assert.match(thrown(Object.assign(new Error("ENOENT: open '/lost/a'"), { code: 'ENOENT', syscall: 'open' })), /A system error \(ENOENT\)\.$/);
+  assert.match(thrown(Object.create(null)), /The thrown value has no text\.$/);
+});

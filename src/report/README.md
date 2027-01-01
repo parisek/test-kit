@@ -23,7 +23,7 @@ Every reader in the package, and the version it reads. A raw reader reads only k
 | `record-allowed` | `src/allowlist/record.js` | `adaptReport` |
 | `record-decision` | `src/decisions/record.js` | `adaptReport` |
 | Report export (R10.11) and `prepareReportEvidence` (store viewer, `history --publish`) | `src/export/report.js` | `adaptReport` |
-| Viewer | `frontend/src/state/useViewer.js` (compiled into `viewer/`) | `adaptReport` |
+| Viewer | `frontend/src/state/viewer.js` (compiled into `viewer/`) | `adaptReport` |
 | `index.json` writer (R10.13) | `src/export/index-file.js` | `adaptToCurrent` and `validateReport`, versions 2 to 4; version 1 gets no summary and no preview |
 | Producer `compareRuns` | `src/compare/runs.js` | `validateReport` on the report it writes |
 | `scanHistory` (history page) | `src/history/index.js` | raw JSON: `meta.title`, `meta.generated`, `findings.length` |
@@ -46,5 +46,7 @@ The legacy screenshot adapter keeps stored cell states when there is no
 artifact map. New reports keep their artifact-specific states.
 
 `failures.js` builds the stderr lines for the failed cells of a capture (R5.16). It is pure and reads the run as untrusted data.
+
+`run-items.js` holds the items of a report by class (R10.43): what is to decide, explained, not measured, and the counts of the rest. The viewer and `query --changes` share it. `changes.js` groups the findings to decide into changes (R10.91) for `query --changes`. The review screen of 2.1 will use it too (#703). `text.js` holds the title of an entry and the text of a pixel ratio.
 
 `atlas.js` holds the pure facts of the test screens (R10.60 to R10.63, R11.32): the test types in their order, the history walk that the viewer and `tests` share (`walkHistory`: the newest 10 report IDs, gaps in place, 64 MiB; the caller gives the reader), the cell of a test type, the atlas rows, and the time against the median of at most 8 older comparable reports. "Slower than usual" is a change of time, never a class or a finding (R6.41). `component.js` holds the pure facts of the Component screen (R10.64, R10.66, R6.52, R11.30): the targets of a component (`componentMatch`, `reportTarget`, moved from `src/query/inventory.js`), the class of a test type or a behavior contract over its targets, what the report indexes for it, the run strip and its sentence, and "where used" from the component map (`usedOn`, which `query --components` uses). `page.js` holds the pure facts of the Page screen (R10.65): the component map of a page (`pageMap`, moved from `src/query/atlas.js`), the result of a component in the styleguide, the behavior contract of a component on a page, the findings of the absolute checks of a page, and which of these checks were measured (`absoluteCoverage`). `cut.js` holds `markCut` and `wasCut` (an id cut for an answer, R11.2), shared by the query layer and the viewer. `exceptions.js` holds the exception model of one check (R9.23, R9.24): the cells by group, the facts that differ, and the `steps` fact through a reader that the caller gives. `near.js` holds the near misses (R9.26, R9.27), with a reader too. `query --exceptions`, `query --near` and the Exceptions screen of the 2.0 viewer (R10.44) share them. `run-id.js` holds the form of a capture run ID (R6.41), so the viewer can check a report ID without the file system.

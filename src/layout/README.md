@@ -21,4 +21,4 @@ Tolerances: 1 px for a length, 0.01 for a line-height ratio, exact for keywords,
 The same token on both sides is a match, also when the values differ. `layout.aliases` maps a token of side A to a token of side B.
 Each difference is a relative finding with the check `layout`, with `part` and `property`. No known difference or allowlist entry explains it. A `report-only` decision for the same design value does (R9.14, `src/decisions/`).
 A pair with a design run binds the extractor (tool and version), the viewport and the part shape. Its settle recipe, browser settings, entry settings hash and browser version do not decide (R8.15).
-The viewer shows nothing new for this artifact. `summary` and `query --artifact layout` show the differences.
+The viewer shows the parts and their differences on the Design tab (R10.35). `summary` and `query --artifact layout` show the differences.

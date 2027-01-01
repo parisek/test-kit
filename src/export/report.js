@@ -7,8 +7,10 @@ import { boundedRead, reportFiles, readReportFile } from '../server/files.js';
 
 const packageRoot = fileURLToPath(new URL('../../', import.meta.url));
 
+const TRACE = 'application/zip';
+
 function rewrite(value, paths, field = '', parent = '') {
-	if (typeof value === 'string') return (['src', 'screenshot', 'traceA', 'traceB', 'json', 'html', 'evidence'].includes(field) || (parent === 'shots' && ['target', 'render', 'diff'].includes(field))) ? paths.get(value) ?? value : value;
+	if (typeof value === 'string') return (['src', 'screenshot', 'json', 'html', 'evidence'].includes(field) || (parent === 'shots' && ['target', 'render', 'diff'].includes(field))) ? paths.get(value) ?? value : value;
 	if (Array.isArray(value)) return value.map(item => rewrite(item, paths, field, parent));
 	if (value && typeof value === 'object') return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, rewrite(item, paths, key, field)]));
 	return value;
@@ -22,8 +24,10 @@ export async function prepareReportEvidence(reportPath) {
 	let adapted;
 	try { adapted = adaptReport(original); } catch (error) { error.code = 'EINVALIDREPORT'; throw error; }
 	const files = await reportFiles(adapted, root);
-	const paths = new Map([...files].map(([src, descriptor]) => {
-		const extension = descriptor.type === 'image/png' ? '.png' : descriptor.type === 'application/zip' ? '.zip' : descriptor.type === 'application/json' ? '.json' : descriptor.attachment ? '.html.txt' : '.txt';
+	// R6.3: a trace stays local. It holds cookies and request headers (#675). It has no evidence name, but it stays in
+	// `files`: a missing trace is missing evidence (R10.12, R10.16).
+	const paths = new Map([...files].filter(([, descriptor]) => descriptor.type !== TRACE).map(([src, descriptor]) => {
+		const extension = descriptor.type === 'image/png' ? '.png' : descriptor.type === 'application/json' ? '.json' : descriptor.attachment ? '.html.txt' : '.txt';
 		return [src, 'evidence/' + createHash('sha256').update(src).digest('hex') + extension];
 	}));
 	return { root, original, report: adapted, files, paths };
@@ -32,8 +36,10 @@ export async function prepareReportEvidence(reportPath) {
 // Write report.json and its allowed evidence into `targetDir` with safe generated names.
 // It adds no viewer. Export and publish share it (R10.11, R10.12).
 export async function writeReportEvidence({ reportPath, targetDir, prepared }) {
-	const { root, original, files, paths } = prepared ?? await prepareReportEvidence(reportPath);
+	const { root, original, report, files, paths } = prepared ?? await prepareReportEvidence(reportPath);
 	const written = [];
+	// Only the comparison sidecar of a behavior artifact names traces. A contract result can hold a key with the same name.
+	const behavior = new Set(report.entries.flatMap((entry) => entry.viewports.map((row) => row.artifacts?.behavior?.diff?.src)));
 	async function store(path, data) {
 		await mkdir(dirname(join(targetDir, path)), { recursive: true });
 		await writeFile(join(targetDir, path), data, { flag: 'wx' });
@@ -41,8 +47,13 @@ export async function writeReportEvidence({ reportPath, targetDir, prepared }) {
 	}
 	for (const [src, descriptor] of files) {
 		let data = await readReportFile(root, src, descriptor.maxBytes);
+		if (descriptor.type === TRACE) continue;
 		// Raw Lighthouse JSON is evidence. Comparison sidecars can contain nested paths.
-		if (descriptor.type === 'application/json' && descriptor.maxBytes === 2 * 1024 * 1024) data = JSON.stringify(rewrite(JSON.parse(data), paths));
+		if (descriptor.type === 'application/json' && descriptor.maxBytes === 2 * 1024 * 1024) {
+			const detail = rewrite(JSON.parse(data), paths);
+			if (behavior.has(src)) for (const key of ['traceA', 'traceB']) if (detail[key] != null) detail[key] = null;
+			data = JSON.stringify(detail);
+		}
 		await store(paths.get(src) ?? src, data);
 	}
 	await store('report.json', JSON.stringify(rewrite(original, paths)));

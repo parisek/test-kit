@@ -4,6 +4,7 @@ import { mkdir, mkdtemp, readFile, readdir, rm, symlink, writeFile } from 'node:
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { exportHistory } from '../../src/export/history.js';
+import { renderHistory } from '../../src/history/index.js';
 
 async function fixture(t) {
   const root = await mkdtemp(join(tmpdir(), 'test-kit-history-export-'));
@@ -30,6 +31,18 @@ test('history snapshot has relative feedback links and escaped partial-run metad
   assert.ok(detail.includes('&lt;script&gt;'));
   assert.ok(!detail.includes('<script>'));
   assert.ok(await readFile(join(options.local, 'runs/run-a/run.json')));
+});
+
+test('a malformed record does not hide the other runs (#679)', async t => {
+  const options = await fixture(t);
+  const bad = { toString: 1, valueOf: 1 };
+  await mkdir(join(options.local, 'runs/run-b'));
+  await writeFile(join(options.local, 'runs/run-b/run.json'), JSON.stringify({ label: bad, state: 'partial', at: bad, settings: { targets: [{ id: bad }, { id: 'home' }], artifacts: [bad, 'html'] } }));
+  await writeFile(join(options.local, 'runs/run-b/feedback.json'), JSON.stringify({ state: bad, findings: [{ message: bad, targetId: bad }, { message: 'Second' }] }));
+  assert.match(renderHistory({ runs: [], reports: [{ id: 'rep-a', value: { meta: { title: bad } } }] }), />rep-a<\/a>/);
+  await exportHistory(options);
+  assert.ok((await readFile(join(options.outputDir, 'runs/run-b/index.html'), 'utf8')).includes('Second'));
+  assert.ok((await readFile(join(options.outputDir, 'index.html'), 'utf8')).includes('&lt;unsafe&gt;'));
 });
 
 test('history export does not overwrite an existing destination or write inside its store', async t => {

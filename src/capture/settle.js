@@ -74,7 +74,19 @@ export async function settlePage({ page, recipe, active = () => true, progress =
       }
       const images = [...document.images].filter(image => image.getClientRects().length > 0);
       if (images.length > 1000) throw new Error('Lazy-image page exceeds the image limit.');
-      for (const image of images) if (image.loading === 'lazy') image.loading = 'eager';
+      // `auto` in `sizes` works only on a lazy image. An eager one falls through to the next size, and the screenshot then
+      // requests another file and can catch the image blank (#694). So the next size becomes `width`, the rendered content
+      // width that `auto` stood for. `auto` stays, because the browser gives such an image size containment: without it the
+      // height follows the ratio of the file, and the page can grow.
+      // The browser reads `auto` only at the very start of the value of the image itself. Any other image stays as it is.
+      const auto = element => /^auto(,|$)/i.test(element.sizes);
+      const fixAutoSizes = image => {
+        if (!auto(image)) return;
+        const siblings = image.parentElement?.localName === 'picture' ? [...image.parentElement.children] : [];
+        const elements = [image, ...siblings.filter(child => child.localName === 'source' && auto(child))];
+        for (const element of elements) element.sizes = `auto, ${image.width}px`;
+      };
+      for (const image of images) if (image.loading === 'lazy') { fixAutoSizes(image); image.loading = 'eager'; }
       await Promise.all(images.map(image => new Promise(resolve => {
         if (image.complete) { resolve(); return; }
         const complete = () => { clearTimeout(timer); image.removeEventListener('load', complete); image.removeEventListener('error', complete); resolve(); };
