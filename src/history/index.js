@@ -1,6 +1,7 @@
 import { createServer } from 'node:http';
-import { open, readdir, realpath } from 'node:fs/promises';
+import { readdir, realpath } from 'node:fs/promises';
 import { resolve, relative, isAbsolute } from 'node:path';
+import { openForRead } from '../artifacts/open-file.js';
 import { serve } from '../server/serve.js';
 import { loopbackHostMatches } from '../server/host.js';
 import { validId } from './valid-id.js';
@@ -28,7 +29,7 @@ export async function historyEvidencePath(local, kind, id, filename) {
 }
 export async function loadHistoryEvidence(local, kind, id, filename) {
   const path = await historyEvidencePath(local, kind, id, filename);
-  const handle = await open(path, 'r');
+  const handle = await openForRead(path);
   try {
     const info = await handle.stat();
     if (!info.isFile() || info.size > MAX_INDEX_FILE_BYTES) throw new Error('Evidence metadata is too large.');

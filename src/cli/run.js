@@ -350,9 +350,9 @@ export async function dispatch({ command, positions, options }, dependencies = {
     finally { process.off('SIGINT', onInterrupt); }
   }
   if (command === 'summary') {
-    const { open } = await import('node:fs/promises');
+    const { openForRead } = await import('../artifacts/open-file.js');
     const { summarizeReport } = await import('../query/summary.js');
-    const handle = await open(positions[0], 'r');
+    const handle = await openForRead(positions[0]);
     let bytes;
     try {
       const info = await handle.stat();

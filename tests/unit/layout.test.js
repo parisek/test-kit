@@ -351,3 +351,17 @@ test('the snapshot builder turns raw page values into the stored shape', () => {
   assert.equal(validateLayoutSnapshot(result).parts[0].records[1].tokens['layout.gap'], '--spacing-2');
   assert.equal(result.parts[0].records[0].tokens['layout.gap'], undefined);
 });
+
+// #725: the old number pattern tried each split of a run of digits, so the time grew with the square of its length.
+test('#725: a long run of digits in a colour or a length takes linear time', () => {
+	const cost = (size) => {
+		const digits = '1'.repeat(size), start = process.cpuUsage();
+		assert.equal(colour(`rgb(${digits}x 0 0)`).length, 200);
+		assert.equal(length(`${digits}x`), null);
+		const { user, system } = process.cpuUsage(start);
+		return (user + system) / 1000;
+	};
+	// The old pattern needed about 40 seconds for each of the two values.
+	assert.ok(cost(200_000) < 5000, 'the parse takes less than five seconds');
+	for (const [text, expected] of [['12px', 12], ['-1.5px', -1.5], ['.5px', 0.5], ['1e2px', 100], ['1.px', null], ['.px', null], ['1.2.3px', null], ['--1px', null]]) assert.equal(length(text), expected, text);
+});

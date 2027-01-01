@@ -29,12 +29,17 @@ const round = (value, digits = 3) => {
   return Object.is(result, -0) ? 0 : result;
 };
 
+// A CSS number. Each digit has one place in the pattern, so a long run of digits takes linear time (#725).
+const NUMBER = String.raw`-?(?:\d+(?:\.\d+)?|\.\d+)(?:e[-+]?\d+)?`;
+const LENGTH = new RegExp(`^(${NUMBER})px$`, 'i');
+const COMPONENT = new RegExp(`^(${NUMBER})(%|deg)?$`, 'i');
+
 // A CSS length in px, or null. `normal` reads as 0 for gap and letter spacing (CSS defines it so).
 export function length(value, { normal = null } = {}) {
   if (typeof value !== 'string') return null;
   const text = value.trim();
   if (text === 'normal') return normal;
-  const match = /^(-?\d*\.?\d+(?:e[-+]?\d+)?)px$/i.exec(text);
+  const match = LENGTH.exec(text);
   if (!match) return text === '0' ? 0 : null;
   const number = Number(match[1]);
   return Number.isFinite(number) ? round(number) : null;
@@ -68,7 +73,7 @@ export const MAX_COLOUR_TEXT = 200;
 // One numeric component of a colour function. `percent` is the value of 100%.
 function component(text, percent = 1) {
   if (text === 'none') return 0;
-  const match = /^(-?\d*\.?\d+(?:e[-+]?\d+)?)(%|deg)?$/i.exec(text);
+  const match = COMPONENT.exec(text);
   if (!match) return null;
   const number = Number(match[1]);
   if (!Number.isFinite(number)) return null;

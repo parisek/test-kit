@@ -7,8 +7,10 @@ import { compareLayoutArtifact } from '../layout/compare-artifact.js';
 import { normalizeRules, normalizeKnown, isHash } from '../rules/model.js';
 import { pairKey, policyHash, evidenceBinding, comparatorIndex } from '../rules/evidence.js';
 import { compareResponseArtifact } from '../artifacts/compare.js';
+import { openForRead } from '../artifacts/open-file.js';
+import { checkPng } from '../artifacts/png.js';
 import { statusDifference } from '../artifacts/schema.js';
-import { readFile, mkdir, writeFile, realpath, readdir, open } from 'node:fs/promises';
+import { readFile, mkdir, writeFile, realpath, readdir } from 'node:fs/promises';
 import { resolve, join, relative, dirname } from 'node:path';
 import { errorText, relativePath } from '../report/safe.js';
 import { SCHEMA_VERSION, validateReport } from '../report/model.js';
@@ -81,7 +83,7 @@ export async function readRun(root, id) {
 	// #415: name what a run ID is. The value is printed only when it is a plain relative path, so no other input reaches the text.
 	if (!relativePath(id) || id.includes('/')) throw new Error(`Run IDs are the directory names under runsRoot, not paths.${relativePath(id) && id.length <= 200 ? ` Got: ${id}.` : ''}`);
 	const path = await contained(root, `${id}/run.json`);
-	const handle = await open(path, 'r');
+	const handle = await openForRead(path);
 	let bytes;
 	try {
 		const info = await handle.stat();
@@ -125,7 +127,7 @@ export async function readRun(root, id) {
 }
 
 async function readPng(path) {
-	const file = await open(path, 'r');
+	const file = await openForRead(path);
 	try {
 		const info = await file.stat();
 		if (!info.isFile() || info.size > 80_000_000) throw new Error('PNG exceeds the file size limit.');
@@ -328,7 +330,7 @@ export async function compareRuns({ runsRoot, runA: aId, runB: bId, outputDir, k
 					const bytes = await readPng(source);
 					// R8.15: a design run is immutable. The image must still have the hash recorded at import.
 					if (isDesignRun(run) && sha256(bytes) !== capture.design?.sha256) throw new Error('Design image changed after import.');
-					if (bytes.length < 24 || bytes.readUInt32BE(16) * bytes.readUInt32BE(20) > 40_000_000) throw new Error('PNG exceeds the pixel limit.');
+					checkPng(bytes);
 					const image = PNG.sync.read(bytes);
 					const src = `runs/${run.id}/${capture.path}`;
 					await mkdir(dirname(join(output, src)), { recursive: true });

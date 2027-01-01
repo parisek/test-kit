@@ -1,5 +1,6 @@
-import { mkdir, writeFile, rename, realpath, open, rm } from 'node:fs/promises';
+import { mkdir, writeFile, rename, realpath, rm } from 'node:fs/promises';
 import { resolve, join, relative, dirname, isAbsolute } from 'node:path';
+import { openForRead } from '../artifacts/open-file.js';
 import { loadConfig, designSettings, settingsHash } from '../config/index.js';
 import { screenshotScope, settleRecipe } from '../config/settings.js';
 import { recordSelection, cellSelected } from '../capture/selection.js';
@@ -29,7 +30,7 @@ export async function readDesignFile(root, source) {
   try { file = await realpath(resolve(base, source)); } catch { throw new Error(`Design image is missing: ${source}`); }
   const offset = relative(base, file);
   if (!offset || offset.startsWith('..') || isAbsolute(offset)) throw new Error(`Design image escapes its root: ${source}`);
-  const handle = await open(file, 'r');
+  const handle = await openForRead(file);
   try {
     const info = await handle.stat();
     if (!info.isFile()) throw new Error(`Design image is not a regular file: ${source}`);

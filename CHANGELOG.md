@@ -4,6 +4,13 @@ Versions follow semver. Each release uses an immutable git tag.
 
 ## [Unreleased]
 
+### Fixed
+
+- Security, for a run, a report or a store that somebody else made:
+  - `diff` and `bundle` check a PNG before they decode it (R11.10, #726). An interlaced file with more data than its size allows, a second header and a palette of more than 256 colors are refused. They could take more than 1 GB of memory. A valid interlaced PNG still works.
+  - A FIFO in place of a report, run or design file no longer makes a command wait without an end (#727).
+  - A long run of digits in a color or a length of a layout file takes linear time (#725).
+
 ### Documentation
 
 - The README has a section on the project status and names `query --changes`. The status table of the specification shows what 1.1, 1.8 and 1.9 built (#692).

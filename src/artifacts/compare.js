@@ -2,11 +2,12 @@ import { normalizeHtml } from '../rules/normalize.js';
 import { byteHash, policyHash, comparatorIndex } from '../rules/evidence.js';
 import { artifactState } from './state.js';
 import { statusDetail, statusDifference } from './schema.js';
-import { open, realpath, mkdir, writeFile } from 'node:fs/promises';
+import { realpath, mkdir, writeFile } from 'node:fs/promises';
 import { join, resolve, relative, dirname } from 'node:path';
 import { relativePath } from '../report/safe.js';
 import { MAX_RESPONSE_BYTES } from './response.js';
 import { settingsHash } from '../config/settings.js';
+import { openForRead } from './open-file.js';
 import { lineWindow, boundedDifference } from './diff.js';
 
 export async function readSidecar(root, path, maxBytes = MAX_RESPONSE_BYTES) {
@@ -14,7 +15,7 @@ export async function readSidecar(root, path, maxBytes = MAX_RESPONSE_BYTES) {
   const base = await realpath(root), file = await realpath(resolve(base, path));
   const offset = relative(base, file);
   if (!offset || offset.startsWith('..') || offset.startsWith('/')) throw new Error('Sidecar escapes its root.');
-  const handle = await open(file, 'r');
+  const handle = await openForRead(file);
   try {
     const info = await handle.stat();
     if (!info.isFile() || info.size > maxBytes) throw new Error('Sidecar exceeds the size limit.');
