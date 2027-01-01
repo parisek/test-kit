@@ -1,0 +1,27 @@
+# Paths that make a review a full review by both models with high effort (docs/process.md, section 4).
+# The same format as owner-paths.txt. The owner paths and the specification count too, so they are not listed again.
+# This list asks for no label and holds no merge. It only raises the review. When in doubt, add a path.
+# Security paths: servers, child processes, files of somebody else, writes and deletes, text that leaves the report.
+bin/
+src/server/
+src/export/
+src/capture/
+src/design/
+src/history/
+src/workflow/
+src/cli/
+src/perf/
+src/packs/
+src/artifacts/open-file.js
+src/artifacts/png.js
+src/compare/runs.js
+src/config/store.js
+src/query/plain-file.js
+src/report/safe.js
+src/site-files/
+*/.npmrc
+# git reads these. They can hide a change from a diff.
+*/.gitattributes
+*/.gitmodules
+# A new decision record is Tier 3 (docs/process.md, section 3).
+docs/adr/

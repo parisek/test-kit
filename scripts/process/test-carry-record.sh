@@ -29,7 +29,7 @@ changelog() { { printf '# Changelog\n\n## [Unreleased]\n\n'; printf -- '- %s\n' 
 
 # main holds the scripts of this checkout, the rule files and three blocks with the same lines.
 mkdir -p "$T/wt/src" "$T/wt/scripts/process" "$T/wt/docs/skills" "$T/wt/.agent"
-cp "$HERE/carry-record.mjs" "$HERE/records.mjs" "$HERE/gate-label.sh" "$T/wt/scripts/process/"
+cp "$HERE/carry-record.mjs" "$HERE/records.mjs" "$HERE/dev-dependencies.mjs" "$HERE/gate-label.sh" "$T/wt/scripts/process/"
 printf 'spec = docs/specification.md\ndesign_files = DESIGN.md\n' > "$T/wt/.agent/project.conf"
 for f in AGENTS.md DESIGN.md docs/process.md docs/vision.md docs/skills/vision-check.md; do echo "rule" > "$T/wt/$f"; done
 printf -- '- R1.1 One.\n- R1.2 Two.\n' > "$T/wt/docs/specification.md"
@@ -388,6 +388,10 @@ if [ "$rc" -eq 3 ] && [ ! -f "$T/label" ] && [ "$(jq -r .state "$T/status.json")
 	pass "carry: needs-owner stays needs-owner"
 else bad "carry: needs-owner (exit $rc): $out"; fi
 setup "$GOOD" "$OLD" "$M0" conflicts; no_carry "conflicts is not carried" 'verdict conflicts'
+setup "$GOOD" "$OLD" "$M0"; edit comments.json '.[0].body |= sub("\"tier\":2"; "\"tier\":2,\"builds_on\":\"eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee\"")'; carry --post
+[ "$rc" -eq 0 ] && grep -q "$GOOD" "$T/comment.json" && grep -q 'builds_on.*eeeeeee' "$T/comment.json" && pass "carry: a delta review of the gate moves and still names the record below it" || bad "carry: delta review (exit $rc): $out"
+setup "$GOOD" "$OLD" "$M0"; edit comments.json '.[0].body |= sub("\"tests\":\"present\""; "\"tests\":\"dev-dependencies\"")'
+no_carry "dev-dependencies for a change of other files is no approval" 'is no approval'
 setup "$GOOD" "$OLD" "$M0" fits 3; no_carry "fits with a blocker is not carried" 'is no approval'
 
 # Records and statuses that do not count.

@@ -62,8 +62,7 @@
 
 - [ ] The title is a Conventional Commit (`feat(capture): ...`). The squash commit uses it.
 - [ ] CI green on the head SHA.
-- [ ] Codex record `<!-- agent:review -->` on the head SHA.
-- [ ] Claude record `<!-- agent:review -->` on the head SHA.
+- [ ] The records `<!-- agent:review -->` that the change needs are on the head SHA. `node scripts/process/review-plan.mjs check <PR>` names them: Codex and Claude, or one of them for a Tier 1 change.
 - [ ] Release PR only: `<!-- agent:security-review -->` record with `Verdict: pass` on the head (`docs/process.md`, section 6).
 - [ ] Release, workflow change, security path or security finding: the owner decides.
 

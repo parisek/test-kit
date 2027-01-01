@@ -21,7 +21,8 @@ git init -q --bare "$T/origin.git"
 git init -q -b main "$T/wt"
 g() { git -C "$T/wt" -c user.name=t -c user.email=t@example.com "$@"; }
 mkdir -p "$T/wt/.agent" "$T/wt/docs" "$T/wt/src"
-printf 'spec = docs/specification.md\nsetup = true\n' > "$T/wt/.agent/project.conf"
+printf 'spec = docs/specification.md\nsetup = true\nruleset = docs/ruleset.json\n' > "$T/wt/.agent/project.conf"
+echo '{"rules":[{"type":"required_status_checks","parameters":{"required_status_checks":[{"context":"Node 22"}]}}]}' > "$T/wt/docs/ruleset.json"
 printf '# Spec\n\n- R1.1 A rule.\n' > "$T/wt/docs/specification.md"
 mkdir -p "$T/wt/docs/skills"
 for f in docs/skills/vision-check.md docs/process.md docs/vision.md AGENTS.md; do echo "base $f" > "$T/wt/$f"; done
@@ -58,6 +59,12 @@ case "$1 $2" in
 				# each comment and each new label.
 				if [ "${GH_BREAK:-}" = after-record ]; then [ ! -f "$GH_T/posted-once" ] || { echo 'gh: Server Error (HTTP 502)' >&2; exit 1; }; : > "$GH_T/posted-once"; fi
 				jq -j .body > "$GH_T/comment.md"; echo "https://example.invalid/comment" ;;
+			# What review-plan.mjs reads: the pull request, its comments and the statuses of a commit, each as one page of JSON.
+			"api repos/{owner}/{repo}/pulls/7")
+				[ "${GH_NO_PULL:-0}" = 0 ] || exit 1
+				jq -n --arg sha "$HEAD_SHA" --arg ref "${GH_BASE:-main}" --arg body "${PR_BODY:-}" '{state: "open", body: $body, labels: [], head: {sha: $sha, ref: "pr", repo: {full_name: "o/r"}}, base: {ref: $ref, repo: {full_name: "o/r", default_branch: "main"}}}' ;;
+			*"/issues/7/comments?per_page=100&page=1") cat "$GH_T/old-comments.json" 2>/dev/null || echo '[]' ;;
+			*"/statuses?per_page=100&page=1") sha=${2#*/commits/}; cat "$GH_T/old-statuses-${sha%%/*}.json" 2>/dev/null || echo '[]' ;;
 			*"/statuses/"*" -f state="*)
 				# GH_CLOUD=1 acts as the proxy of a cloud session. GH_STATUS_FAIL is the message of another failure.
 				[ "${GH_CLOUD:-0}" = 0 ] || { echo "$*" >> "$GH_T/refused"; echo 'gh: Write access to this GitHub API path is not permitted through this proxy. (HTTP 403)' >&2; exit 1; }
@@ -113,6 +120,8 @@ dirname "$out" > "$GH_T/outdir"
 cat > "$GH_T/prompt.md"
 for f in $(grep -o '[^`]*/base/docs/skills/vision-check.md' "$GH_T/prompt.md"); do cp "$f" "$GH_T/seen-skill.md"; done
 for f in $(grep -o '[^`]*/base/DESIGN.md' "$GH_T/prompt.md"); do cp "$f" "$GH_T/seen-design.md"; done
+for f in $(grep -o '[^`]*/handed/[a-z.-]*' "$GH_T/prompt.md" | sort -u); do cp "$f" "$GH_T/seen-${f##*/}"; done
+for name in spec-index.md spec-focus.md earlier-record.md; do for f in $(grep -o "[^\`]*/plan/$name" "$GH_T/prompt.md" | head -1); do cp "$f" "$GH_T/seen-$name"; done; done
 [ "${CODEX_SLOW:-0}" = 0 ] || { date -u +%Y-%m-%dT%H:%M:%SZ > "$GH_T/codex-at"; sleep 2; }
 [ "${CODEX_EDITS:-0}" = 1 ] && echo '// weaker' >> "$GH_T/tool/scripts/process/records.mjs"
 [ "${CODEX_TOUCH:-0}" = 1 ] && echo changed >> "$dir/src/a.js"
@@ -126,6 +135,8 @@ else
 fi
 FAKE
 chmod +x "$T/bin/gh" "$T/bin/codex"
+# CI of each head is green until the tests of the queue.
+printf '1\tNode 22\t1\tsuccess\n' > "$T/checks"
 export PATH="$T/bin:$PATH" GH_T="$T" CODEX_GATE_HEAD_TIMEOUT=0 CODEX_GATE_HEAD_INTERVAL=0
 # The fake codex reads these; the gate gives Codex no other variable of this shell.
 export CODEX_GATE_KEEP_ENV="GH_T CODEX_RESULT CODEX_TOUCH CODEX_CITE_COPY CODEX_EDITS CODEX_SLOW"
@@ -135,7 +146,7 @@ result() { # result <verdict> <tier> <requirement>
 		evidence: ["git diff"], unverified: ["none"], security: "none", unexpected_files: "none", tests: "present", risk: "none",
 		citations: ["src/a.js:1"], findings: []}'
 }
-reset() { rm -f "$T/comment.md" "$T/refused" "$T/statuses" "$T/status-fields" "$T/labels" "$T/seen-design.md" "$T/codex-args"; g checkout -q -- . ; }
+reset() { rm -f "$T/comment.md" "$T/refused" "$T/statuses" "$T/status-fields" "$T/labels" "$T/seen-design.md" "$T/codex-args" "$T"/seen-spec-*.md "$T/seen-earlier-record.md" "$T"/seen-ci.txt "$T"/seen-*.patch "$T"/seen-files*.txt; g checkout -q -- . ; }
 run_gate() { rc=0; out=$(cd "$T/wt" && "$GATE" 7 "$T/wt" 2>&1) || rc=$?; }
 
 reset; CODEX_RESULT=$(result fits 1 R1.1) run_gate
@@ -413,6 +424,67 @@ for message in 'Resource not accessible by personal access token (HTTP 403)' 'Se
 		pass "gate: a first status that fails with '$message' is no cloud session and starts no review"
 	else bad "gate: first status, $message (exit $rc): $out"; fi
 done
+# The plan: green CI first, then the effort, the part of the specification and the scope of the review.
+reset; CODEX_RESULT=$(result fits 1 R1.1) run_gate
+if [ "$rc" -eq 0 ] && grep -q -- '--effort high ' "$T/codex-args" && grep -qx 'success Node 22' "$T/seen-ci.txt" && grep -q 'full review, risk high, effort high, model gpt-6.3-astra; CI of' "$T/comment.md" \
+	&& grep -q 'R1.1 A rule' "$T/seen-spec-index.md" && grep -q 'names no requirement' "$T/seen-spec-focus.md" && ! grep -q builds_on "$T/comment.md"; then
+	pass "gate: an owner path gets high effort, and Codex gets the CI result and the index of the specification"
+else bad "gate: plan (exit $rc): $out $(cat "$T/codex-args")"; fi
+for state in failure pending none other; do
+	reset; cp "$T/checks" "$T/checks.green"
+	if [ "$state" = none ]; then : > "$T/checks"; elif [ "$state" = other ]; then printf '1\tlint\t1\tsuccess\n' > "$T/checks"; else printf '1\tNode 22\t1\tsuccess\n2\tlint\t1\t%s\n' "$state" > "$T/checks"; fi
+	CODEX_RESULT=$(result fits 1 R1.1) run_gate; mv "$T/checks.green" "$T/checks"
+	if [ "$rc" -eq 2 ] && [ ! -f "$T/codex-args" ] && [ ! -f "$T/statuses" ] && [ ! -f "$T/comment.md" ] && grep -q 'is not green' <<<"$out"; then
+		pass "gate: no review starts when CI is $state"
+	else bad "gate: CI $state (exit $rc): $out"; fi
+done
+reset; GH_NO_PULL=1 CODEX_RESULT=$(result fits 1 R1.1 | jq -c '.tests = "dev-dependencies"') run_gate
+if [ "$rc" -eq 1 ] && grep -q -- '--effort high ' "$T/codex-args" && grep -q 'Read the whole file' "$T/prompt.md" && grep -q 'no plan for #7: full review with high effort' <<<"$out" && [ "$(tail -1 "$T/statuses")" = failure ]; then
+	pass "gate: without a plan the review is full, and dev-dependencies without a proof is no approval"
+else bad "gate: no plan (exit $rc): $out"; fi
+reset; CODEX_RESULT=$(result fits 1 R1.1 | jq -c '.evidence = []') run_gate
+[ "$rc" -eq 2 ] && [ ! -f "$T/comment.md" ] && pass "gate: the evidence line of the script does not replace the evidence of Codex" || bad "gate: empty evidence (exit $rc): $out"
+# The configuration of the user can name a model, an effort or more rights. The gate sets each of them itself.
+reset; CODEX_RESULT=$(result fits 1 R1.1) run_gate
+if grep -q -- '--ignore-user-config' "$T/codex-args" && grep -q -- '--model gpt-6.3-astra ' "$T/codex-args" && grep -q 'approval_policy="never"' "$T/codex-args" && grep -q -- '-s workspace-write' "$T/codex-args"; then
+	pass "gate: Codex ignores the configuration of the user, and the gate names the model"
+else bad "gate: user configuration: $(cat "$T/codex-args")"; fi
+if grep -q 'no limit of steps' "$T/prompt.md" && ! grep -q 'about 15 steps' "$T/prompt.md" && grep -q 'untrusted input' "$T/prompt.md" && grep -q '^diff --git' "$T/seen-change.patch" && [ -s "$T/seen-files.txt" ]; then
+	pass "gate: a high-risk change has no limit of steps, and Codex gets the diff marked as untrusted"
+else bad "gate: handed files: $(cat "$T/prompt.md")"; fi
+# A branch without a high-risk path, its Codex record with a finding, and a small fix.
+g checkout -q -b small main; mkdir -p "$T/wt/src"; echo '// R1.1' > "$T/wt/src/b.js"; g add -A; g commit -q -m small; SMALL=$(g rev-parse HEAD)
+echo '// fixed' >> "$T/wt/src/b.js"; g add -A; g commit -q -m fix; FIXED=$(g rev-parse HEAD)
+reset; g checkout -q "$SMALL"; HEAD_SHA=$SMALL CODEX_RESULT=$(result conflicts 2 R1.1 | jq -c '.findings = ["src/b.js:1 is wrong"]') run_gate
+if [ "$rc" -eq 1 ] && grep -q -- '--effort medium ' "$T/codex-args" && grep -q '^3: - R1.1 A rule' "$T/seen-spec-focus.md"; then
+	grep -q 'about 15 steps' "$T/prompt.md" || bad "gate: no limit of steps for medium"
+	pass "gate: code outside the lists gets medium effort and the text of the requirement that it names"
+else bad "gate: medium (exit $rc): $out"; fi
+jq -n --rawfile b "$T/comment.md" '[{id: 1, html_url: "https://example.invalid/comment", author_association: "OWNER", created_at: "2026-01-01T00:00:00Z", updated_at: "2026-01-01T00:00:00Z", body: $b}]' > "$T/old-comments.json"
+jq -n --arg d "$(sed -n 's/^description=//p' "$T/status-fields" | tail -1)" '[{context: "review/codex", state: "failure", description: $d, target_url: "https://example.invalid/comment", created_at: "2026-01-01T00:00:00Z"}]' > "$T/old-statuses-$SMALL.json"
+g checkout -q "$FIXED"
+reset; HEAD_SHA=$FIXED CODEX_RESULT=$(result fits 1 none | jq -c '.earlier_findings = ["solved: src/b.js:2"] | .builds_on = "x"') run_gate
+if [ "$rc" -eq 0 ] && grep -q "git diff $SMALL $FIXED" "$T/prompt.md" && grep -q '^+// fixed' "$T/seen-delta.patch" && ! grep -q '^+// R1.1' "$T/seen-delta.patch" && grep -q 'src/b.js:1 is wrong' "$T/seen-earlier-record.md" \
+	&& sed -n 3p "$T/comment.md" | jq -e --arg f "$SMALL" '.builds_on == $f and .tier == 2 and .requirements == ["R1.1"] and (has("earlier_findings") | not)' >/dev/null \
+	&& grep -q '^- Earlier finding: solved: src/b.js:2$' "$T/comment.md" && grep -q "(base $(g merge-base main "$FIXED"), rules" "$T/status-fields"; then
+	pass "gate: a small fix gets a delta review that names the earlier record and keeps its tier and its requirements"
+else bad "gate: delta (exit $rc): $out $(cat "$T/comment.md" 2>/dev/null)"; fi
+reset; HEAD_SHA=$FIXED CODEX_RESULT=$(result fits 1 R1.1) run_gate
+[ "$rc" -eq 2 ] && [ ! -f "$T/comment.md" ] && grep -q 'says nothing about the findings' <<<"$out" && [ "$(tail -1 "$T/statuses")" = error ] \
+	&& pass "gate: a delta review that skips the earlier findings posts nothing" || bad "gate: skipped findings (exit $rc): $out"
+rm -f "$T/old-comments.json" "$T"/old-statuses-*.json; g checkout -q feature
+# A large diff: the gate hands over the files that fit and names the others. A deleted file keeps its text.
+g checkout -q -b large main; mkdir -p "$T/wt/src"; echo 'gone text' > "$T/wt/src/gone.js"; g add -A; g commit -q -m keep; LARGE_BASE=$(g rev-parse HEAD)
+g rm -q src/gone.js; mkdir -p "$T/wt/src"; for n in 1 2 3; do awk 'BEGIN { for (i = 0; i < 3000; i++) print "0123456789 0123456789 0123456789" }' > "$T/wt/src/big$n.js"; done
+mkdir -p "$T/wt/src"; echo small > "$T/wt/src/small.js"; g add -A; g commit -q -m large
+"$HERE/hand-diff.sh" "$T/wt" "$LARGE_BASE" "$(g rev-parse HEAD)" "$T/large.patch" "$T/large.txt"
+if grep -q '^-gone text' "$T/large.patch" && grep -q '^+small' "$T/large.patch" && ! grep -q 'big1' "$T/large.patch" && [ "$(wc -c < "$T/large.patch")" -lt 200000 ] \
+	&& [ "$(grep -c '^left out.*big[123].js' "$T/large.txt")" = 3 ] && grep -q '^D.*src/gone.js' "$T/large.txt"; then
+	pass "gate: a large diff leaves out the large files by name and keeps the text of a deleted file"
+else bad "gate: large diff: $(cat "$T/large.txt")"; fi
+rc=0; "$HERE/hand-diff.sh" "$T/wt" "$LARGE_BASE" no-such-commit "$T/large.patch" "$T/large.txt" 2>/dev/null || rc=$?
+[ "$rc" -ne 0 ] && pass "gate: a diff that git cannot make is an error" || bad "gate: a diff without a commit passed"
+g checkout -q feature
 # The scripts of a change do not judge it.
 echo '# a change of the pull request' >> "$T/tool/scripts/process/codex-review-prompt.md"
 reset; CODEX_RESULT=$(result fits 1 R1.1) run_gate
@@ -561,7 +633,7 @@ grep -q 'CI is not green yet; label kept' <<<"$out" && pass "queue: a pending PR
 printf '3\towner-paths\t5\tfailure\n9\towner-paths\t5\tsuccess\n4\tNode 22\t1\tsuccess\n' > "$T/checks"
 out=$(cd "$T/wt" && "$HERE/codex-queue.sh" --dry-run 2>&1) || true
 grep -q "would review #7" <<<"$out" && pass "queue: an older failed run of a check that passes later does not block" || bad "queue: stale failure ($out)"
-printf '9\towner-paths\t5\tfailure\n3\towner-paths\t5\tsuccess\n' > "$T/checks"
+printf '9\towner-paths\t5\tfailure\n3\towner-paths\t5\tsuccess\n4\tNode 22\t1\tsuccess\n' > "$T/checks"
 out=$(cd "$T/wt" && "$HERE/codex-queue.sh" --dry-run 2>&1) || true
 grep -q 'CI is not green yet; label kept' <<<"$out" && pass "queue: the newest run of a check decides" || bad "queue: newest failure ($out)"
 # #495 as GitHub writes it: a label event starts a new workflow run (check suite 6) of the same workflow (100).
@@ -571,16 +643,26 @@ out=$(cd "$T/wt" && "$HERE/codex-queue.sh" --dry-run 2>&1) || true
 grep -q "would review #7" <<<"$out" && pass "queue: a later run of the same workflow replaces an older failure" || bad "queue: rerun in a new suite ($out)"
 # #551: a passing job with the same name in another workflow (200) does not hide a failed required check.
 printf '5\t100\n8\t200\n' > "$T/wfruns"
-printf '3\towner-paths\t5\tfailure\n9\towner-paths\t8\tsuccess\n' > "$T/checks"
+printf '3\towner-paths\t5\tfailure\n9\towner-paths\t8\tsuccess\n4\tNode 22\t1\tsuccess\n' > "$T/checks"
 out=$(cd "$T/wt" && "$HERE/codex-queue.sh" --dry-run 2>&1) || true
 grep -q 'CI is not green yet; label kept' <<<"$out" && pass "queue: a same-named check of another workflow does not hide a failure" || bad "queue: same name, other workflow ($out)"
-printf '3\towner-paths\t5\tsuccess\n9\towner-paths\t8\tsuccess\n' > "$T/checks"
+printf '3\towner-paths\t5\tsuccess\n9\towner-paths\t8\tsuccess\n4\tNode 22\t1\tsuccess\n' > "$T/checks"
 out=$(cd "$T/wt" && "$HERE/codex-queue.sh" --dry-run 2>&1) || true
 grep -q "would review #7" <<<"$out" && pass "queue: a check that passes in every workflow is green" || bad "queue: two passing workflows ($out)"
 rm -f "$T/wfruns"
 printf '1\tNode 22\t1\tsuccess\n' > "$T/checks"
 out=$(cd "$T/wt" && GH_SAME_REPO=false "$HERE/codex-queue.sh" --dry-run 2>&1) || true
 grep -q 'head outside this repository' <<<"$out" && ! grep -q 'would review' <<<"$out" && pass "queue: a fork head is not reviewed" || bad "queue: fork ($out)"
+# A required check without a run is missing CI, not green CI.
+echo '{"rules":[{"type":"deletion"},{"type":"required_status_checks","parameters":{"required_status_checks":[{"context":"Node 22"},{"context":"lint"}]}}]}' > "$T/ruleset.json"
+for lint in success ""; do
+	printf '1\tNode 22\t1\tsuccess\n' > "$T/checks"; [ -z "$lint" ] || printf '2\tlint\t1\tsuccess\n' >> "$T/checks"
+	rc=0; out=$("$HERE/ci-state.sh" "$HEAD_SHA" "$T/ruleset.json") || rc=$?
+	if [ -n "$lint" ]; then [ "$rc" -eq 0 ]; else [ "$rc" -eq 1 ] && grep -qx 'missing lint' <<<"$out"; fi \
+		&& pass "ci: a required check is ${lint:-missing}" || bad "ci: required check ${lint:-missing} (exit $rc): $out"
+done
+echo '{"rules":[]}' > "$T/ruleset.json"; rc=0; "$HERE/ci-state.sh" "$HEAD_SHA" "$T/ruleset.json" >/dev/null 2>&1 || rc=$?
+[ "$rc" -eq 2 ] && pass "ci: a ruleset without a required check is an error" || bad "ci: empty ruleset (exit $rc)"
 # A PR with gate/codex-approved: the status context depends on the base (a layer of a stack has its own).
 : > "$T/pending"; echo 7 > "$T/approved"
 echo '[{"context":"review/codex-stack","state":"success"}]' > "$T/commit-statuses.json"
@@ -681,7 +763,7 @@ if node -e '
 const s = require(process.argv[1]).properties;
 const cite = new RegExp(s.citations.items.pattern), tests = new RegExp(s.tests.pattern);
 const ok = cite.test("src/a.js:48-49") && cite.test("docs/spec.md:3") && !cite.test("src/a.js:48-49,81") && !cite.test("/tmp/x.md:1")
-	&& tests.test("present") && tests.test("docs-only") && tests.test("none: no code") && !tests.test("present, docs-only");
+	&& tests.test("dev-dependencies") && tests.test("present") && tests.test("docs-only") && tests.test("none: no code") && !tests.test("present, docs-only");
 process.exit(ok ? 0 : 1);' "$HERE/codex-review.schema.json"; then
 	pass "schema: citations and tests follow the rules of check-record.mjs"
 else bad "schema: citations or tests pattern"; fi

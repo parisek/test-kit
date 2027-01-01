@@ -12,15 +12,16 @@
 import { execFileSync, spawnSync } from 'node:child_process';
 import { realpathSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { LEGACY_MARKERS, MARKER, approvalBlockers, parseRecord, validateRecord } from './records.mjs';
+import { devDependencyProblems } from './dev-dependencies.mjs';
+import { DEV_DEPENDENCIES, LEGACY_MARKERS, MARKER, approvalBlockers, parseRecord, validateRecord } from './records.mjs';
 
 // The gate sets the first context for a pull request against the default branch and the second one for a layer of a stack.
 export const CONTEXTS = ['review/codex', 'review/codex-stack'];
 // The one file that may differ from the merge of git: each pull request adds its line at the same place.
 export const CHANGELOG = 'CHANGELOG.md';
 // The review instruction. The design files come from .agent/project.conf.
-const RULE_FILES = ['AGENTS.md', 'docs/process.md', 'docs/vision.md', 'docs/skills/vision-check.md', '.agent/project.conf'];
-const OWN_FILES = ['carry-record.mjs', 'records.mjs', 'gate-label.sh'];
+export const RULE_FILES = ['AGENTS.md', 'docs/process.md', 'docs/vision.md', 'docs/skills/vision-check.md', '.agent/project.conf'];
+const OWN_FILES = ['carry-record.mjs', 'records.mjs', 'dev-dependencies.mjs', 'gate-label.sh'];
 const SHA = /^[0-9a-f]{40}$/;
 // The last line of a comment of this script. The gate ends its own comments with another line, after all text of the reviewer.
 const CARRIED = /\n---\n_Carried to `[0-9a-f]{7}` by `scripts\/process\/carry-record\.mjs`\._$/;
@@ -31,6 +32,10 @@ const FROM_CLOUD = /\n---\n_Codex review of `([0-9a-f]{7})` against `[0-9a-f]{7}
 // The words of a status that this script set. The gate never writes them.
 const CARRIED_STATUS = /, carried from [0-9a-f]{7} \(base /;
 const TAKEN_BACK = 'Codex: the gate ran at the same time as the carry';
+// Whether the gate set a status, and not this script.
+export const isGateStatus = ({ description }) => !CARRIED_STATUS.test(description ?? '') && description !== TAKEN_BACK;
+// The comment of a gate run in a cloud session that did not finish. It says nothing about the record of another reviewer.
+const GATE_FAILURE = /^[^\n]*\r?\nThe Codex gate did not finish on /;
 const GROUP_HEADING = /^### (?:Added|Changed|Deprecated|Removed|Fixed|Security)\s*$/;
 
 // The files that a key of .agent/project.conf names, such as "spec" or "design_files".
@@ -98,25 +103,28 @@ export function changelogDifferences({ reviewedPatch, patch, text, mainText }) {
 	return [];
 }
 
-// The comments that can hold the Codex record of a pull request, newest first. comments: the issue comments of the GitHub API.
+// The comments that can hold the record of one reviewer, newest first. comments: the issue comments of the GitHub API.
 // Only the owner and collaborators count: anyone can comment on a public repository. A comment with the marker that does not
 // parse stays in the list, so the caller stops there and never falls back to an older record.
-export function codexRecords(comments) {
+export function reviewRecords(comments, reviewer) {
 	return comments
 		.filter((comment) => ['OWNER', 'COLLABORATOR'].includes(comment.author_association))
 		.filter((comment) => [MARKER, ...LEGACY_MARKERS].includes(String(comment.body).split(/\r?\n/)[0].trim()))
 		.map((comment) => ({ id: comment.id, url: comment.html_url, body: comment.body, at: comment.created_at, byOwner: comment.author_association === 'OWNER', edited: comment.created_at !== comment.updated_at, ...parseRecord(comment.body) }))
-		.filter((entry) => !entry.ok || (entry.record.mode === 'pr' && entry.record.reviewer === 'codex'))
+		.filter((entry) => (entry.ok ? entry.record.mode === 'pr' && entry.record.reviewer === reviewer : reviewer === 'codex' || !GATE_FAILURE.test(entry.body)))
 		.sort((a, b) => (a.at === b.at ? b.id - a.id : a.at < b.at ? 1 : -1));
 }
 
-// Why an entry of codexRecords() cannot be used. Undefined means that it can.
-export function unusable(entry) {
-	if (!entry) return 'there is no Codex record.';
+export const codexRecords = (comments) => reviewRecords(comments, 'codex');
+
+// Why an entry of reviewRecords() cannot be used. Undefined means that it can.
+export function unusable(entry, reviewer = 'codex') {
+	const name = reviewer === 'claude' ? 'Claude' : 'Codex';
+	if (!entry) return `there is no ${name} record.`;
 	if (!entry.ok) return `the newest review record does not parse: ${entry.errors.join(' ')}`;
-	if (entry.edited) return 'the newest Codex record was edited.';
+	if (entry.edited) return `the newest ${name} record was edited.`;
 	const valid = validateRecord(entry.record);
-	return valid.ok ? undefined : `the newest Codex record is invalid: ${valid.errors.join(' ')}`;
+	return valid.ok ? undefined : `the newest ${name} record is invalid: ${valid.errors.join(' ')}`;
 }
 
 const withoutFooter = (body) => body.trimEnd().replace(FOOTER, '').trimEnd();
@@ -242,6 +250,17 @@ function treeDifferences({ reviewedBase, reviewed, base, sha }) {
 	return reasons;
 }
 
+// Whether the reviewed change updates only development dependencies (dev-dependencies.mjs).
+function changesOnlyDevDependencies(target, tip, sha) {
+	fetch(target, sha);
+	const bases = git('merge-base', '--all', tip, sha).split('\n').filter(Boolean);
+	if (bases.length !== 1) return false;
+	const parts = run('git', ['diff', '--raw', '-z', '--no-renames', '--no-ext-diff', '--ignore-submodules=none', bases[0], sha]).split('\0');
+	const files = [];
+	for (let at = 0; at + 1 < parts.length; at += 2) files.push({ path: parts[at + 1], oldMode: parts[at].slice(1, 7), newMode: parts[at].slice(8, 14) });
+	return devDependencyProblems(files, (path) => show(bases[0], path), (path) => show(sha, path)).length === 0;
+}
+
 function main(argv) {
 	const [pr, ...options] = argv;
 	if (!/^\d+$/.test(pr ?? '') || options.some((option) => option !== '--post')) {
@@ -256,7 +275,6 @@ function main(argv) {
 	process.chdir(git('rev-parse', '--show-toplevel'));
 	const pull = api(`repos/{owner}/{repo}/pulls/${pr}`);
 	const sha = pull.head.sha;
-	const ofGate = ({ description }) => !CARRIED_STATUS.test(description ?? '') && description !== TAKEN_BACK;
 	const target = pull.base.repo.default_branch;
 	if (!SHA.test(sha)) throw new Error('The head SHA is not 40 hex characters.');
 	if (pull.state !== 'open') return no('the pull request is not open.');
@@ -288,12 +306,14 @@ function main(argv) {
 	const problem = unusable(records[0]) ?? unusable(newest);
 	if (problem) return no(problem);
 	const { record } = newest;
-	const approved = approvalBlockers(record, { layer: true }).length === 0;
+	// The gate proved the chain of a delta review before it posted the record, and its status or last line below binds the record
+	// to that run. review-plan.mjs proves the chain again before a merge. The value dev-dependencies is proved here.
+	const approved = approvalBlockers(record, { layer: true, chain: true, devDependencies: record.tests === DEV_DEPENDENCIES && changesOnlyDevDependencies(target, tip, record.sha) }).length === 0;
 	if (!approved && record.verdict !== 'needs-owner') return no(`the newest Codex record is no approval (verdict ${record.verdict}). Fix or rebut it, then Codex reviews the head.`);
 	const gated = statusesOf(record.sha);
 	// A comment of this script that lost its last line looks like a record of the gate. Its status still shows the carry.
-	const withStatus = reviewedAgainst(gated.filter(ofGate), { url: newest.url, record, approved });
-	const reviewed = withStatus ?? reviewedInCloud(gated.filter(ofGate), newest);
+	const withStatus = reviewedAgainst(gated.filter(isGateStatus), { url: newest.url, record, approved });
+	const reviewed = withStatus ?? reviewedInCloud(gated.filter(isGateStatus), newest);
 	if (!reviewed) return no(`no gate status of ${record.sha.slice(0, 7)} belongs to that record, names its base and its rules, and is the newest one there. It is also no newer review of a cloud session.`);
 	// A rewritten branch can drop a commit with a later result of the gate. The commits of the head then do not show it.
 	// The gate sets a pending status when it starts. In a cloud session its record names the time.
@@ -321,7 +341,7 @@ function main(argv) {
 		if (now.state !== 'open' || now.head.sha !== sha || now.base.ref !== pull.base.ref) return { statuses, change: 'the pull request changed meanwhile.' };
 		if (gateLabels(now).join() !== gates.join()) return { statuses, change: 'a gate label changed meanwhile.' };
 		if (ofRuns(comments) !== ofRuns(records)) return { statuses, change: 'a review comment changed meanwhile.' };
-		return { statuses, change: statuses.find(ofGate)?.id === seen.find(ofGate)?.id ? undefined : 'the gate ran on the head meanwhile.' };
+		return { statuses, change: statuses.find(isGateStatus)?.id === seen.find(isGateStatus)?.id ? undefined : 'the gate ran on the head meanwhile.' };
 	};
 	// The gate itself reviewed the head. A carried record gets the full proof each time, also with its status: that status
 	// tells nothing about a run of the gate at the same time.
@@ -356,7 +376,7 @@ function main(argv) {
 	const path = Object.hasOwn(record, 'layer') ? [`--ancestry-path=${record.sha}`] : [];
 	const later = git('rev-list', ...path, `${record.sha}..${sha}`, `^${tip}`).split('\n').filter(Boolean);
 	// A status that this script set for one of its own comments is no result of the gate.
-	const ofCarry = (status, commit) => !ofGate(status)
+	const ofCarry = (status, commit) => !isGateStatus(status)
 		&& carried.some((entry) => entry.record.sha === commit && entry.url === status.target_url);
 	for (const commit of later) if (!(commit === sha ? own : statusesOf(commit)).every((status) => ofCarry(status, commit))) return no(`the gate already ran on the later commit ${commit.slice(0, 7)}.`);
 	const { rules } = reviewed;
@@ -411,7 +431,7 @@ function main(argv) {
 	// A run of the gate that started since then counts more. A status that the gate writes later than this read stands above the
 	// one of this script.
 	const after = statusesOf(sha);
-	if (after.some(ofGate)) {
+	if (after.some(isGateStatus)) {
 		// A carried status must not hide the run of the gate. Another carry can have taken it back already.
 		const top = after.find((status) => status.context === CONTEXTS[0]);
 		if (CARRIED_STATUS.test(top?.description ?? '')) setStatus('error', TAKEN_BACK);

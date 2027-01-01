@@ -20,6 +20,7 @@ Versions follow semver. Each release uses an immutable git tag.
 
 - The README has a section on the project status and names `query --changes`. The status table of the specification shows what 1.1, 1.8 and 1.9 built (#692).
 - The specification names a risk of a capture: a hostile site can exhaust the memory of the process with a compressed response (R3.13, #681).
+- The reviews of a pull request are smaller: a script sets their number, their scope and the effort of Codex (`docs/process.md`, section 4, "Size of a review"). The package does not change.
 
 ## [2.1.0] - 2026-12-31
 
