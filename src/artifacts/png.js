@@ -2,6 +2,8 @@
 import { inflateSync } from 'node:zlib';
 
 export const PIXEL_LIMIT = 40_000_000;
+// `pngjs` decodes 16-bit samples into two bytes each, so such an image takes twice the memory for each pixel (#738).
+const DEEP_PIXEL_LIMIT = PIXEL_LIMIT / 2;
 const SIGNATURE = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
 // The height limit of a capture and of a design image (`assertImageBounds`). `pngjs` makes one buffer for each row.
 const MAX_HEIGHT = 30_000;
@@ -11,6 +13,9 @@ const MAX_PALETTE_BYTES = 768;
 // Some encoders add bytes after the last row. They cost no memory worth a refusal.
 const SPARE_BYTES = 65_536;
 const CHANNELS = { 0: 1, 2: 3, 3: 1, 4: 2, 6: 4 };
+// The bit depths that PNG defines for each color type. An invalid depth would raise the size limit of the inflate in
+// `checkPng` (#738).
+const DEPTHS = { 0: [1, 2, 4, 8, 16], 2: [8, 16], 3: [1, 2, 4, 8], 4: [8, 16], 6: [8, 16] };
 // The seven passes of Adam7 as [first column, first row, column step, row step].
 const PASSES = [[0, 0, 8, 8], [4, 0, 8, 8], [0, 4, 4, 8], [2, 0, 4, 4], [0, 2, 2, 4], [1, 0, 2, 2], [0, 1, 1, 2]];
 
@@ -40,7 +45,7 @@ export function pngPixels(bytes) {
 }
 
 function interlacedBytes({ width, height, depth, colorType }) {
-  const bits = depth * (CHANNELS[colorType] ?? 4);
+  const bits = depth * CHANNELS[colorType];
   let total = 0;
   for (const [x, y, dx, dy] of PASSES) {
     const columns = Math.ceil((width - x) / dx), rows = Math.ceil((height - y) / dy);
@@ -54,8 +59,10 @@ function interlacedBytes({ width, height, depth, colorType }) {
 export function checkPng(bytes) {
   const png = readChunks(bytes);
   if (!png.width || !png.height) throw new Error('The PNG has no pixels.');
+  if (!DEPTHS[png.colorType]?.includes(png.depth)) throw new Error('The PNG has an invalid bit depth or color type.');
   if (png.height > MAX_HEIGHT) throw new Error(`The PNG is higher than ${MAX_HEIGHT} pixels.`);
   if (png.width * png.height > PIXEL_LIMIT) throw new Error('PNG exceeds the pixel limit.');
+  if (png.depth > 8 && png.width * png.height > DEEP_PIXEL_LIMIT) throw new Error('The PNG has 16 bits for each sample and exceeds the pixel limit of 20 million. Export it with 8 bits.');
   if (!png.interlaced) return;
   try { inflateSync(Buffer.concat(png.data), { maxOutputLength: interlacedBytes(png) + SPARE_BYTES }); }
   catch (error) { throw new Error(error?.code === 'ERR_BUFFER_TOO_LARGE' ? 'The PNG holds more image data than its size allows.' : 'The PNG image data cannot be read.'); }

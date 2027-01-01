@@ -10,6 +10,7 @@ Versions follow semver. Each release uses an immutable git tag.
 
 ### Fixed
 
+- `diff` and `bundle` refuse a 16-bit PNG with more than 20 million pixels (R11.10, #738). Such an image takes twice the memory for each pixel. The limit of 40 million stays for the other images, and the captures of the kit have 8 bits. Both commands also refuse a PNG with a bit depth or color type that PNG does not define: such a file could take about 4 GB.
 - `summary`, `query --changes` and the viewer are faster for a report with many findings without a viewport (#680). With 30,000 viewports and 30,000 lint findings, `query --changes` takes less than 1 second (2.1.1: 18 seconds). With failed captures and 5,000 of each, it takes about 1 second (2.1.1: 1,000 of each do not finish in 45 seconds). The time for findings other than lint still grows with viewports times findings, also with failed captures: on a loaded Mac, 20,000 of each take 14 seconds with failed captures and 50 seconds with unexplained findings.
 
 ## [2.1.1] - 2027-01-01
