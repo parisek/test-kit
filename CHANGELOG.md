@@ -10,7 +10,7 @@ A security patch for a run, a report or a store that somebody else made. No new 
 
 **Migration from 2.1.0:** run `before` again after the update, as after each update that changes `package-lock.json` (R13.13). The captures of the kit itself stay valid. `diff` and `bundle` now refuse a screenshot file that no capture of the kit makes, for example one that is higher than 30,000 pixels.
 
-**Security:** #725, #726 and #727 are fixed. #680 is fixed in part: a report with many findings without a viewport is still slow. When the captures failed too, a report of 232 KB keeps `query --changes` busy for more than 45 seconds. 2.1.0 has the same slow case. #681 stays as a documented risk (R3.13). The older issue #511 (only the first hop of a redirect chain is checked) stays open.
+**Security:** #725, #726 and #727 are fixed. #680 is fixed in part: a report with many findings without a viewport is still slow. When the captures failed too, a report of 232 KB keeps `query --changes` busy for more than 45 seconds. 2.1.0 has the same slow case. The release review found one more low finding: a 16-bit PNG takes up to twice the memory of an 8-bit one, about 2 GB in `diff` (#738). #681 stays as a documented risk (R3.13). The older issue #511 (only the first hop of a redirect chain is checked) stays open.
 
 ### Fixed
 
