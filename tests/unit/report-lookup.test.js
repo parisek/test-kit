@@ -89,6 +89,25 @@ const CASES = {
 		for (const row of report.entries[0].viewports) row.state = 'failed';
 		return () => assert.equal(runItems(report).notMeasured.length, 80_000);
 	},
+	'findings without a viewport in failed viewports': () => {
+		const report = hostile(1, 1_500);
+		for (const row of report.entries[0].viewports) { row.state = 'failed'; row.artifacts.screenshot.state = 'failed'; }
+		for (const finding of report.findings) delete finding.viewportId;
+		return () => {
+			const items = runItems(report);
+			assert.equal(items.notMeasured.length, 1_500);
+			assert.equal(items.toDecide.length, 0);
+		};
+	},
+	'lint findings beside many viewports': () => {
+		const report = hostile(1, 20_000);
+		report.checks = { rule: { basis: 'absolute', layer: 'package', title: 'rule' } };
+		report.findings = many(20_000, (at) => ({ id: `f${at}`, targetId: 't0', artifact: 'lint', checkId: 'rule', runId: 'a', layer: 'package', message: 'm', location: { file: 'a.js', line: 1 } }));
+		return () => {
+			assert.equal(summarizeReport(report).counts.unexplained, 1);
+			assert.equal(runItems(report).toDecide[0].findings.length, 20_000);
+		};
+	},
 	'standing records': () => {
 		const report = { ...hostile(80_000, 1), standing: [] };
 		return () => { for (const finding of report.findings) assert.equal(standingFor(report, finding), null); };

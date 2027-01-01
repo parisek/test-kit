@@ -7,6 +7,11 @@ Versions follow semver. Each release uses an immutable git tag.
 ### Added
 
 - An accepted difference stays in force until it changes (R5.22, #730). A record of `record-known` now holds the pair kind and the two sides. It explains a later `diff` or `after` while the files of both sides and the settings are exactly the same. Before, the next `after` showed the same difference again. Migration: a stored record keeps its one pair, so accept the difference once more in a later pair. Version 2.1 and older refuse a configuration, a report or a stored run with a new record (a run holds the configuration of its capture), so update each copy of a project.
+
+### Fixed
+
+- `summary`, `query --changes` and the viewer are faster for a report with many findings without a viewport (#680). With 30,000 viewports and 30,000 lint findings, `query --changes` takes less than 1 second (2.1.1: 18 seconds). With failed captures and 5,000 of each, it takes about 1 second (2.1.1: 1,000 of each do not finish in 45 seconds). The time for findings other than lint still grows with viewports times findings, also with failed captures: on a loaded Mac, 20,000 of each take 14 seconds with failed captures and 50 seconds with unexplained findings.
+
 ## [2.1.1] - 2027-01-01
 
 A security patch for a run, a report or a store that somebody else made. No new check, command or option. The report keeps schema version 4.
