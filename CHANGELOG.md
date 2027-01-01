@@ -4,22 +4,32 @@ Versions follow semver. Each release uses an immutable git tag.
 
 ## [Unreleased]
 
+## [2.1.1] - 2027-01-01
+
+A security patch for a run, a report or a store that somebody else made. No new check, command or option. The report keeps schema version 4.
+
+**Migration from 2.1.0:** run `before` again after the update, as after each update that changes `package-lock.json` (R13.13). The captures of the kit itself stay valid. `diff` and `bundle` now refuse a screenshot file that no capture of the kit makes, for example one that is higher than 30,000 pixels.
+
+**Security:** #725, #726 and #727 are fixed. #680 is fixed in part: a report with many findings without a viewport is still slow. When the captures failed too, a report of 232 KB keeps `query --changes` busy for more than 45 seconds. 2.1.0 has the same slow case. The release review found one more low finding: a 16-bit PNG takes up to twice the memory of an 8-bit one, about 2 GB in `diff` (#738). #681 stays as a documented risk (R3.13). The older issue #511 (only the first hop of a redirect chain is checked) stays open.
+
 ### Fixed
 
 - Security, for a run, a report or a store that somebody else made:
   - `diff` and `bundle` check a PNG before they decode it (R11.10, #726). An interlaced file with more data than its size allows, a second header, an image without a pixel, a height over 30,000 pixels, a palette of more than 256 colors and more than 100,000 chunks are refused. They could take more than 1 GB of memory. A valid interlaced PNG still works.
   - A FIFO in place of a report, a run, a design file or a file of the store no longer makes a command wait without an end (#727).
   - A long run of digits in a color or a length of a layout file takes linear time (#725).
-- `summary`, `query --changes` and the viewer no longer scan the whole report for each target, viewport and finding (#680). A hostile report of 11 MB took about 30 seconds and now takes less than one. The answers do not change. A report with thousands of explained findings without a viewport still takes long.
+- `summary`, `query --changes` and the viewer no longer scan the whole report for each target, viewport and finding (#680). A hostile report of 11 MB took about 30 seconds and now takes less than one. The answers do not change. A report with many findings without a viewport is still slow, most of all when the captures failed.
 
 ### Changed
 
 - The viewer is built with Vue 3.5.48, Vite 8.4.6 and Vitest 5.1.2. Nothing changes in its look or its behaviour.
+- The kit is tested with Playwright 1.66.1. The peer range stays `>=1.49`. A project that updates Playwright gets another browser, so an old run and a new run are `incompatible` (R8.9): run `before` again.
 
 ### Documentation
 
 - The README has a section on the project status and names `query --changes`. The status table of the specification shows what 1.1, 1.8 and 1.9 built (#692).
 - The specification names a risk of a capture: a hostile site can exhaust the memory of the process with a compressed response (R3.13, #681).
+- The specification has the rule that keeps an accepted difference in force until it changes (R5.22, #730). This version does not hold the code: a record of `record-known` still covers one exact pair of runs.
 
 ## [2.1.0] - 2026-12-31
 
