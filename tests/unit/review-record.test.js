@@ -91,3 +91,20 @@ test('requirementIdsFrom reads the numbered requirements of the specification', 
 	for (const id of ['R10.10', 'R11.6', 'R8.12']) assert.equal(found.has(id), true, id);
 	assert.equal(found.has('R99.99'), false);
 });
+
+test('a delta review and the value dev-dependencies are valid, and they count only with the proof of the caller', () => {
+	const delta = { ...base(), builds_on: 'b'.repeat(40) };
+	assert.deepEqual(validateRecord(delta, { headSha: sha, requirementIds: ids }), { ok: true, errors: [] });
+	assert.match(approvalBlockers(delta).join(' '), /only the change since bbbbbbb/);
+	assert.deepEqual(approvalBlockers(delta, { chain: true }), []);
+	assert.match(approvalBlockers(delta, { chain: 'yes' }).join(' '), /only the change/);
+	const dependencies = { ...base(), tests: 'dev-dependencies' };
+	assert.equal(validateRecord(dependencies, { headSha: sha, requirementIds: ids }).ok, true);
+	assert.match(approvalBlockers(dependencies).join(' '), /no script proved it/);
+	assert.deepEqual(approvalBlockers(dependencies, { devDependencies: true }), []);
+	// The proof opens nothing else.
+	assert.match(approvalBlockers({ ...base(), tests: 'none: x' }, { devDependencies: true, chain: true }).join(' '), /tests is not present/);
+	for (const [patch, pattern] of [[{ builds_on: 'abc' }, /40 hex/], [{ builds_on: sha }, /must differ from sha/], [{ layer: `#5 ${'c'.repeat(40)}` }, /exclude each other/]]) {
+		assert.match(validateRecord({ ...delta, ...patch }).errors.join(' '), pattern);
+	}
+});

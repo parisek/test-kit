@@ -162,9 +162,9 @@ case, then report the cause and alternatives. This is not a spending limit.
 Do not invent a workaround that weakens an acceptance test.
 
 The reviewer has a separate session and does not edit the implementation.
-Codex and Claude both approve under the merge rule below. If one reviewer is
+The needed reviewers approve under the merge rule below. If a needed reviewer is
 unavailable, state that fact. The change does not merge. A fresh session of the
-same model gives independent context, but does not replace the other reviewer.
+same model gives independent context, but does not replace the other model.
 Record reviews as comments, not formal approvals. An author cannot approve its
 own PR.
 
@@ -173,8 +173,9 @@ own PR.
 One merge rule applies. `docs/vision.md` ("Review and merge" in "How the agent decides") is the
 source of this rule. `AGENTS.md` and this section mirror it. A change merges when all of these hold:
 
-- Codex and Claude review it independently and both approve. Each review is bound
-  to the commit SHA that merges.
+- Codex and Claude review it independently and both approve. A Tier 1 change can need
+  only one approval, from a model that did not write it (`docs/process.md`, section 4,
+  "Size of a review"). Each review is bound to the commit SHA that merges.
 - CI is green, including the checkable items below.
 - The change is not a Tier 3 item of the vision.
 - The author gives no decisive approval for the change.

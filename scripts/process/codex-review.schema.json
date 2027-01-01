@@ -2,7 +2,7 @@
   "$schema": "http://json-schema.org/draft-07/schema#",
   "type": "object",
   "additionalProperties": false,
-  "required": ["verdict", "principle", "tier", "requirements", "default_behavior", "evidence", "unverified", "security", "unexpected_files", "tests", "risk", "citations", "findings"],
+  "required": ["verdict", "principle", "tier", "requirements", "default_behavior", "evidence", "unverified", "security", "unexpected_files", "tests", "risk", "citations", "findings", "earlier_findings"],
   "properties": {
     "verdict": { "type": "string", "enum": ["fits", "needs-owner", "conflicts"] },
     "principle": { "type": "integer" },
@@ -13,9 +13,10 @@
     "unverified": { "type": "array", "items": { "type": "string" }, "description": "What you could not check, and each clause of a cited requirement that the diff leaves out, or [\"none\"]." },
     "security": { "type": "string", "description": "none, or the path and the reason." },
     "unexpected_files": { "type": "string", "description": "none, or the paths." },
-    "tests": { "type": "string", "pattern": "^(present|docs-only|none: .+)$", "description": "Exactly present, docs-only, or none: <reason>." },
+    "tests": { "type": "string", "pattern": "^(present|docs-only|dev-dependencies|none: .+)$", "description": "Exactly present, docs-only, dev-dependencies (only when the prompt says that a script proved it), or none: <reason>." },
     "risk": { "type": "string", "description": "none, or one sentence." },
     "citations": { "type": "array", "items": { "type": "string", "pattern": "^[^\\s:/][^\\s]*:[0-9]+(-[0-9]+)?$" }, "description": "One location per entry: path:line or path:start-end. Never two ranges in one entry." },
-    "findings": { "type": "array", "items": { "type": "string" }, "description": "Most severe first. Each finding cites path:line." }
+    "findings": { "type": "array", "items": { "type": "string" }, "description": "Most severe first. Each finding cites path:line." },
+    "earlier_findings": { "type": "array", "items": { "type": "string" }, "description": "Delta review: one entry for each finding and blocker of the earlier record, solved or not solved, with path:line. Else an empty list." }
   }
 }

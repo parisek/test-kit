@@ -183,7 +183,7 @@ When in doubt, use the higher tier.
 
 Review and merge (owner direction, 2026-10-16; who merges changed on 2026-11-09, decision 12). The owner does not review every change. The owner merges. An agent merges only when the owner gives it merge permission for that session, or for one milestone (decision 13). A change is ready to merge when all of these hold:
 
-- Codex and Claude review it independently and both approve,
+- Codex and Claude review it independently and both approve. For a Tier 1 change one approval is enough when it comes from a model that did not write the change and the conditions in `docs/process.md` (section 4, "Size of a review") hold,
 - each review is bound to the commit SHA that merges,
 - CI is green, including the checkable items below,
 - the change is not a Tier 3 item,
@@ -193,7 +193,7 @@ Review and merge (owner direction, 2026-10-16; who merges changed on 2026-11-09,
 
 Reviewer rules:
 
-1. A reviewer gets the diff, the specification and this document. For a viewer change it also gets `PRODUCT.md`, `DESIGN.md` and `docs/viewer-workflow.md`. It does not get the description of the change or the author's reasoning.
+1. A reviewer gets the diff, the specification and this document. Of the specification it gets the index and the text of the affected requirements, and it opens what else it needs (`docs/process.md`, section 4). For a viewer change it also gets `PRODUCT.md`, `DESIGN.md` and `docs/viewer-workflow.md`. It does not get the description of the change or the author's reasoning.
 2. A reviewer starts in a fresh context. It is never a fork of the author.
 3. An empty, partial or failed review counts as a fail, not as an abstention.
 4. For a viewer change that touches a screen, a path or a component, a reviewer checks conformance with `PRODUCT.md`, `DESIGN.md` and `docs/viewer-workflow.md` and cites the lines. A bug, accessibility or copy fix that touches no design point passes without a citation. A deviation, or a pull request that depends on an undecided design point, is a fail.
@@ -297,6 +297,8 @@ These need the owner. The agent does not decide them.
 12. (Decided, 2026-11-09) One process standard for this package, `parisek/styleguide` and `portadesign/portadesign-mcp` (`docs/process.md`). The owner merges. An agent merges only with the owner's merge permission for that session, and only when the full rule in "Review and merge" holds. Each repository keeps one normative source with permanent identifiers; here it is `docs/specification.md`. Each repository carries the standard and its tools itself, so it works on its own without a shared plugin. The three repositories sync by copying a change of the standard into each one. This replaces the self-merge of `docs/process-skills.md`, decision 3.
 
 13. (Decided, 2026-11-16) The owner can give merge permission for one milestone, in writing on the milestone's issue (`docs/process.md`, section 4). It lasts until the milestone closes or the owner withdraws it, and covers a Tier 3 pull request only when it names it. A session permission stays as before. Neither reaches a scheduled routine. The change came from portadesign/portadesign-mcp#924, where waiting for a new permission in each session stopped a milestone run.
+
+14. **Smaller reviews** (in force when the owner merges it). A script sets the size of each review (`docs/process.md`, section 4, "Size of a review"): a delta review after a fix, one approval for a Tier 1 change, the index of the specification in place of the whole text, the full suites only in CI, a value for updates of development dependencies, the effort by risk, and fewer steps for Codex. The reason is the token cost. Tier 2, Tier 3, security paths and owner paths keep both reviews. The owner agreed on 2027-01-01 with the effort by risk, one review for Tier 1, the broad list `scripts/process/high-risk-paths.txt` and the limit of 200 lines and 10 files for delta reviews.
 
 ## Prior art
 

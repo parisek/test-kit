@@ -53,6 +53,8 @@ config() { PROJECT_CONF="$CONF" "$HERE/project-config.sh" "$@"; }
 [ -n "$SETUP" ] || SETUP=$(config setup --default true)
 INPUTS=$(config setup_inputs --default "")
 UNTRUSTED=${CODEX_QUEUE_SETUP_UNTRUSTED:-$(config setup_untrusted --default true)}
+RULESET=$(config ruleset --default "")
+[ -z "$RULESET" ] || RULESET=$(git show "$TRUSTED:$RULESET") || { echo "codex-queue: cannot read the ruleset file of $DEFAULT" >&2; exit 1; }
 rm -f "$CONF"
 
 labelled() {
@@ -72,27 +74,13 @@ codex_state() {
 	"$GH" api "repos/{owner}/{repo}/commits/$1/statuses?per_page=100" --paginate \
 		--jq ".[] | select(.context == \"$2\") | .state" | sed -n 1p
 }
-# 0 when the SHA has at least one check run and the newest run of each check name in each workflow is green, 1 when
-# not, 2 on an API error.
+# 0 when CI is green on the SHA (ci-state.sh), 1 when not, 2 on an API error.
 ci_green() {
-	local runs suites latest total bad
-	runs=$("$GH" api "repos/{owner}/{repo}/commits/$1/check-runs?per_page=100" --paginate \
-		--jq '.check_runs[] | "\(.id)\t\(.name)\t\(.check_suite.id // 0)\t\(.conclusion // "pending")"') || return 2
-	# The workflow of each check suite: one workflow run is one check suite.
-	suites=$("$GH" api "repos/{owner}/{repo}/actions/runs?head_sha=$1&per_page=100" --paginate \
-		--jq '.workflow_runs[] | "\(.check_suite_id)\t\(.workflow_id)"') || return 2
-	# The newest run of each check name in each workflow counts. A label event starts a new workflow run, and an older
-	# failed run of the same check stays on the SHA (#495). A second workflow that adds a passing job with the name of a
-	# failing required check cannot hide it: both workflows must pass (#551). A check suite outside Actions is its own group.
-	# The first line of the suite list is a sentinel, so an empty list still ends the first file of awk.
-	latest=$(printf '%s\n' "$runs" | grep . \
-		| awk -F '\t' -v OFS='\t' 'NR == FNR { wf[$1] = $2; next } { print $1, $2, (($3 in wf) ? "w" wf[$3] : "s" $3), $4 }' \
-			<(printf -- '-\t-\n%s\n' "$suites") - \
-		| sort -t "$(printf '\t')" -k2,2 -k3,3 -k1,1nr \
-		| awk -F '\t' '!seen[$2 FS $3]++ { print $4 }' || true)
-	total=$(printf '%s\n' "$latest" | grep -c . || true)
-	bad=$(printf '%s\n' "$latest" | grep -v -E '^(success|skipped|neutral)$' | grep -c . || true)
-	[ "$total" -gt 0 ] && [ "$bad" -eq 0 ]
+	local rc=0
+	if [ -n "$RULESET" ]; then GH="$GH" "$HERE/ci-state.sh" "$1" <(printf '%s' "$RULESET") >/dev/null || rc=$?
+	else GH="$GH" "$HERE/ci-state.sh" "$1" >/dev/null || rc=$?; fi
+	[ "$rc" -le 1 ] || rc=2
+	return "$rc"
 }
 
 # 1 when a label waits for a person and nobody asked for a review, or when the labels cannot be read. It prints the reason.

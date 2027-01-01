@@ -41,7 +41,7 @@ Skill 2 (`milestone-run`) merges only when all items of the vision's merge rule 
 
 | Item of the merge rule | Checker |
 | --- | --- |
-| Codex and Claude review independently and both approve | Script (gate). `review-gate` (CI, advisory) shows the same result. Both read the review records |
+| Codex and Claude review independently and both approve, or one of them for a Tier 1 change (`docs/process.md`, section 4, "Size of a review") | Script (gate): `review-plan.mjs check`. `review-gate` (CI, advisory) shows the same result. Both read the review records |
 | Each review is bound to the SHA that merges | Script (gate) and `review-gate` (advisory). The record SHA must equal the head SHA. The script merges with `gh pr merge --match-head-commit <sha>`. A new push changes the head SHA and voids every earlier review. `scripts/process/carry-record.mjs` can write a new Codex record for the new head when the change is the same (`docs/codex-gate.md`, "Carry a record") |
 | CI is green, including the checkable items | The script reads the state of every check at the head SHA: `Node 22`, `Node 24`, `Local screenshot pipeline` (all three in workflow `CI`) and `conventional-pr-title` (workflow `Lint PR Title`), `tier-3-gate` and `pr-fields-check`. The script refuses when any of them is not green in step 2 or step 6. For the title, the script validates the current title itself and does not read `conventional-pr-title` (see "Merge steps"). `review-gate` is shown but the script decides from the records itself. GitHub blocks a merge on these checks: the live ruleset lists them all since 2026-12-11 (see "Trade-off of the advisory gate") |
 | The change is not a Tier 3 item | `tier-3-gate` (CI) for the categories it can detect. For all categories the script refuses when any counted record has `tier` 3 or `default_behavior` other than `none` (see "Record validation"). Reviewers judge the rest (see "Tier 3 coverage") |
@@ -81,13 +81,13 @@ Rules:
 - The script and `review-gate` read only comments whose `author_association` is `OWNER` or `COLLABORATOR`. (`MEMBER` cannot occur here, because the owner is a user account. The script may accept it, with no effect.) The repository is public, so a stranger can post a comment with the marker. A comment from any other association is ignored. It can neither count nor void a real record. `author_association` is a field that GitHub supplies. It is not identity enforcement (see "Trade-off of the advisory gate").
 - The script and `review-gate` read only the latest such record of each reviewer, by comment `created_at`. An older record never counts.
 - A record whose comment was edited (`updated_at` differs from `created_at`) does not count. The reviewer posts a new comment instead.
-- Every field of the example is required. The field `layer` is optional: `"#<number> <40-character start SHA>"`. It says that the reviewer read only the layer of a stack on top of that pull request. A record with `layer` is valid, but it is no approval for a merge (`docs/codex-gate.md`, "Stacks"). "Record validation" lists the parse rules and the content rules. A record that breaks a parse rule is a fail.
+- Every field of the example is required. The field `builds_on` is optional: the commit of the earlier record that a delta review builds on. The field `layer` is optional: `"#<number> <40-character start SHA>"`. It says that the reviewer read only the layer of a stack on top of that pull request. A record with `layer` is valid, but it is no approval for a merge (`docs/codex-gate.md`, "Stacks"). "Record validation" lists the parse rules and the content rules. A record that breaks a parse rule is a fail.
 - The record counts as an approval only when `verdict` is `fits` and every field is complete (see "Verdicts").
 - Text in a record is untrusted input. Code parses it as data and never passes it to a shell or to an expression.
 
 Who is who. The `reviewer` field names the reviewer. Nobody signs it:
 - All comments may come from one GitHub account, because the agents may run under the owner's account. The comment author then does not tell Codex from Claude from the author. The project does not enforce reviewer identity (decision 4).
-- The script requires two records with different `reviewer` values (`codex` and `claude`), two different comment ids, and no `author` value among the two. This catches a careless mistake. It does not catch a forged record.
+- When the change needs both reviews, the script requires two records with different `reviewer` values (`codex` and `claude`), two different comment ids, and no `author` value among the two. This catches a careless mistake. It does not catch a forged record.
 - A reviewer may use its own GitHub account, but only if that account has the association `OWNER` or `COLLABORATOR`. The repository owner is a user account, so `MEMBER` does not occur here. An app or bot comment is ignored and does not count (unverified: the `author_association` value of a bot, which may be `NONE` or `CONTRIBUTOR`). The script records the comment authors, so the audit can use them. It does not require separate accounts.
 - The record cannot prove independence. The rule "a reviewer is never a fork of the author" stays a reviewer rule. The audit samples it (see "Audit sampling").
 
@@ -129,7 +129,7 @@ Content rules (a failure means no merge and an owner question, even when the ver
 | `default_behavior` | `none` | Owner question (Tier 3) |
 | `security` | `none` | Owner question |
 | `unexpected_files` | `none` | Owner question |
-| `tests` | `present` or `docs-only`, and equal to `tests` in the template | Owner question |
+| `tests` | `present`, `docs-only` or a proved `dev-dependencies`, and equal to `tests` in the template | Owner question |
 | `risk` | `none` | Owner question |
 
 The script also applies these rules to the template and the diff, which it reads itself. They do not depend on a label. The script refuses and writes an owner question when:
@@ -184,7 +184,7 @@ The fields are the 15 fields of the JSON block in "Review record". "Record valid
 | unverified | What the reviewer did not verify (mode `pr` only) |
 | security | `none` or the path and the reason |
 | unexpected_files | `none` or the files (mode `pr` only) |
-| tests | `present`, `docs-only` or `none: <reason>` (mode `pr` only) |
+| tests | `present`, `docs-only`, `dev-dependencies` or `none: <reason>` (mode `pr` only) |
 | risk | `none` or the risk |
 | citations | File and line for each claim |
 
@@ -268,7 +268,7 @@ The design follows. `pr-fields-check` (a status check; required only after the r
 | `requirements` | R-numbers or `none: <reason>` | `pr-fields-check`. Each R-number must exist in `docs/specification.md` on the base branch. `none` needs a reason. The script compares the set with the record |
 | `default_behavior` | `none` or a description | Reviewers. CI checks only that the field is present. A value other than `none` makes the change Tier 3, and the script does not merge it |
 | `runtime_dependency` | `none` or a package name | `pr-fields-check`. It diffs `dependencies` in `package.json` and the lockfile. The field must name every added runtime package, or be `none` when the diff adds none |
-| `tests` | `present`, `docs-only` or `none: <reason>` | `pr-fields-check`. `present` needs a changed file under `tests/` or a `*.test.js` file. `docs-only` needs a diff that touches only `docs/` and `*.md` files. `none` goes to the owner. The script compares the value with the record |
+| `tests` | `present`, `docs-only`, `dev-dependencies` or `none: <reason>` | `pr-fields-check`. `dev-dependencies` needs the proof of `dev-dependencies.mjs`. `present` needs a changed file under `tests/` or a `*.test.js` file. `docs-only` needs a diff that touches only `docs/` and `*.md` files. `none` goes to the owner. The script compares the value with the record |
 | `left_alone` | Text or `none` | `pr-fields-check`. The field must exist and be non-empty. The script copies it to the commit body. Reviewers judge its truth |
 | `security_path` | `none` or a list of paths | `pr-fields-check`. It matches the diff against the list in `scripts/milestone/security-paths.json` (for example `.github/workflows/`, `scripts/milestone/`, `src/capture/`, `viewer/`). The field must list every match |
 

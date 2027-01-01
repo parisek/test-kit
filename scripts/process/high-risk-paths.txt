@@ -1,0 +1,50 @@
+# Paths that make a review a full review by both models with high effort (docs/process.md, section 4).
+# The same format as owner-paths.txt. The owner paths and the specification count too, so they are not listed again.
+# This list asks for no label and holds no merge. It only raises the review. When in doubt, add a path.
+# Security paths: servers, child processes, files of somebody else, writes and deletes, text that leaves the report.
+# tests/unit/review-plan.test.js looks for such code in each source file and names a file that is not here.
+bin/
+src/server/
+src/export/
+src/capture/
+src/design/
+src/history/
+src/workflow/
+src/cli/
+src/perf/
+src/packs/
+src/allowlist/file.js
+src/artifacts/
+src/behavior/
+src/compare/packs.js
+src/compare/runs.js
+src/config/
+src/content/compare-artifact.js
+src/decisions/file.js
+src/delta/store.js
+src/layers/compare.js
+src/layers/store.js
+src/layout/compare-artifact.js
+src/query/contrast.js
+src/query/durations.js
+src/query/exceptions.js
+src/query/inventory.js
+src/query/plain-file.js
+src/report/safe.js
+src/rules/record.js
+src/site-files/
+src/standing/file.js
+src/status/index.js
+scripts/
+# The messages of the live page (R10.76) and the data that the viewer loads.
+frontend/src/App.vue
+frontend/src/components/LiveView.vue
+frontend/src/state/live-link.js
+frontend/src/state/live-model.js
+frontend/src/state/sidecar.js
+*/.npmrc
+# git reads these. They can hide a change from a diff.
+*/.gitattributes
+*/.gitmodules
+# A new decision record is Tier 3 (docs/process.md, section 3).
+docs/adr/
