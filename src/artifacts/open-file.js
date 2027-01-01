@@ -5,4 +5,13 @@
 import { constants } from 'node:fs';
 import { open } from 'node:fs/promises';
 
+/** The whole text of a regular file. Throws for any other type. */
+export async function readTextFile(file) {
+  const handle = await openForRead(file);
+  try {
+    if (!(await handle.stat()).isFile()) throw new Error('The path is not a regular file.');
+    return await handle.readFile('utf8');
+  } finally { await handle.close(); }
+}
+
 export const openForRead = (file) => open(file, constants.O_RDONLY | (constants.O_NONBLOCK ?? 0));

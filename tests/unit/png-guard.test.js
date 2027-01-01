@@ -47,3 +47,12 @@ test('#726: a second header, a large palette and a large canvas are refused', ()
   assert.throws(() => checkPng(pngOf([ihdr(1, 1, { colorType: 3 }), palette(3), palette(3), idat(2), end])), /palette is not valid/);
   assert.doesNotThrow(() => checkPng(pngOf([ihdr(1, 1, { colorType: 3 }), palette(768), idat(2), end])));
 });
+
+test('#726: an image without a pixel, a very high image and a file of empty chunks are refused', () => {
+  assert.throws(() => checkPng(pngOf([ihdr(0, 4_000_000_000), idat(5), end])), /has no pixels/);
+  assert.throws(() => checkPng(pngOf([ihdr(4, 0), idat(5), end])), /has no pixels/);
+  assert.throws(() => checkPng(pngOf([ihdr(1, 30_001, { colorType: 0 }), idat(5), end])), /higher than 30000/);
+  assert.doesNotThrow(() => checkPng(pngOf([ihdr(1, 30_000, { colorType: 0 }), idat(5), end])));
+  const empty = pngOf([['IDAT', Buffer.alloc(0)]]).subarray(8);
+  assert.throws(() => checkPng(Buffer.concat([pngOf([ihdr(1, 1)]), Buffer.alloc(empty.length * 100_001, empty)])), /too many chunks/);
+});

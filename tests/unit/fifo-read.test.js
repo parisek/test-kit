@@ -3,7 +3,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { mkdtemp, mkdir, rm } from 'node:fs/promises';
+import { lstat, mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -29,6 +29,23 @@ test('#727: no reader waits for a FIFO', { skip: process.platform === 'win32' },
       assert.equal(result.signal, null, `${name} waits for the FIFO`);
       assert.match(result.stdout, message, name);
     }
+    // The files of the store itself: the workflow state and a viewer file behind a valid marker.
+    const store = join(dir, 'store');
+    await mkdir(join(store, 'runs'), { recursive: true }); await mkdir(join(store, 'reports'));
+    const { MARKER_BODY, VIEWER_MARKER } = await import('../../src/export/store-viewer.js');
+    await writeFile(join(store, VIEWER_MARKER), MARKER_BODY);
+    await writeFile(join(dir, 'test-kit.config.json'), JSON.stringify({ schemaVersion: 1, sides: { local: { origin: 'http://localhost:8080' } }, targets: [{ id: 'home', kind: 'page', path: '/' }], viewports: [{ id: 'd', width: 200, height: 150 }] }));
+    execFileSync('mkfifo', [join(store, 'state.json')]);
+    execFileSync('mkfifo', [join(store, 'app.js')]);
+    const prune = spawnSync(process.execPath, [cli, 'history', '--prune', '--keep', '1', '--store', 'store'], { cwd: dir, encoding: 'utf8', timeout: 60_000, killSignal: 'SIGKILL' });
+    assert.equal(prune.signal, null, 'history --prune waits for the FIFO');
+    assert.match(prune.stdout + prune.stderr, /workflow state is not readable/);
+    const report = spawnSync(process.execPath, [cli, 'report', '--store', 'store'], { cwd: dir, encoding: 'utf8', timeout: 60_000, killSignal: 'SIGKILL' });
+    assert.equal(report.signal, null, 'report waits for the FIFO');
+    assert.match(report.stdout + report.stderr, /not a regular file/);
+    const viewer = spawnSync(process.execPath, ['--input-type=module', '-e', `const { refreshStoreViewer } = await import(${source('export/store-viewer.js')}); await refreshStoreViewer({ store: ${JSON.stringify(store)} });`], { encoding: 'utf8', timeout: 60_000, killSignal: 'SIGKILL' });
+    assert.equal(viewer.signal, null, 'the store viewer waits for the FIFO');
+    assert.ok((await lstat(join(store, 'app.js'))).isFile(), 'the viewer file replaces the FIFO');
     const summary = spawnSync(process.execPath, [cli, 'summary', fifo], { encoding: 'utf8', timeout: 60_000, killSignal: 'SIGKILL' });
     assert.equal(summary.signal, null, 'summary waits for the FIFO');
     assert.match(summary.stdout + summary.stderr, /not a regular file/);

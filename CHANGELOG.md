@@ -7,9 +7,13 @@ Versions follow semver. Each release uses an immutable git tag.
 ### Fixed
 
 - Security, for a run, a report or a store that somebody else made:
-  - `diff` and `bundle` check a PNG before they decode it (R11.10, #726). An interlaced file with more data than its size allows, a second header and a palette of more than 256 colors are refused. They could take more than 1 GB of memory. A valid interlaced PNG still works.
-  - A FIFO in place of a report, run or design file no longer makes a command wait without an end (#727).
+  - `diff` and `bundle` check a PNG before they decode it (R11.10, #726). An interlaced file with more data than its size allows, a second header, an image without a pixel, a height over 30,000 pixels, a palette of more than 256 colors and more than 100,000 chunks are refused. They could take more than 1 GB of memory. A valid interlaced PNG still works.
+  - A FIFO in place of a report, a run, a design file or a file of the store no longer makes a command wait without an end (#727).
   - A long run of digits in a color or a length of a layout file takes linear time (#725).
+
+### Changed
+
+- The viewer is built with Vue 3.5.48, Vite 8.4.6 and Vitest 5.1.2. Nothing changes in its look or its behaviour.
 
 ### Documentation
 

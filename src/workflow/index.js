@@ -3,6 +3,7 @@ import { resolve, dirname, relative, join } from 'node:path';
 import { createHash, randomUUID } from 'node:crypto';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
+import { readTextFile } from '../artifacts/open-file.js';
 import { loadBehaviorSource } from '../behavior/source.js';
 import { normalizeConfig } from '../config/index.js';
 import { selectConfig } from './selection.js';
@@ -21,8 +22,12 @@ export function loopbackOrigin(description) {
   if (url.protocol !== 'http:' || !['localhost', '127.0.0.1', '[::1]'].includes(url.hostname) || url.username || url.password || url.pathname !== '/' || url.search || url.hash) throw new Error('DDEV must provide a loopback HTTP origin.');
   return url.origin;
 }
-async function json(path, fallback) {
-  try { return JSON.parse(await readFile(path, 'utf8')); } catch (error) { if (error.code === 'ENOENT' && fallback !== undefined) return fallback; throw error; }
+async function json(path) {
+  return JSON.parse(await readFile(path, 'utf8'));
+}
+// The workflow state is a file of the store, so a FIFO there must not hang the command (#727).
+async function readState(path, fallback) {
+  try { return JSON.parse(await readTextFile(path)); } catch (error) { if (error.code === 'ENOENT') return fallback; throw error; }
 }
 async function save(path, value) {
   const temporary = `${path}.${randomUUID()}.tmp`;
@@ -205,7 +210,7 @@ async function executeWorkflow(command, options = {}, dependencies = {}) {
   if (command === 'after' && !(await present(statePath))) throw new Error(NO_BASELINE);
   await ensureStore(options);
   if (command === 'report') {
-    const state = await json(statePath, {});
+    const state = await readState(statePath, {});
     if (options.run && !/^[a-zA-Z0-9][a-zA-Z0-9_-]{0,127}$/.test(options.run)) throw new Error('Invalid report ID.');
     const report = options.run ? `reports/${options.run}/report.json` : state.report;
     if (!report || !/^reports\/[a-zA-Z0-9][a-zA-Z0-9_-]{0,127}\/report\.json$/.test(report)) throw new Error('No comparison report. Run after first.');
@@ -268,7 +273,7 @@ async function executeWorkflow(command, options = {}, dependencies = {}) {
     try { lockfile = await readFile(join(configDir, 'package-lock.json')); } catch (error) { if (error.code !== 'ENOENT') throw error; }
     const policyOf = sharedConfig => digest(JSON.stringify({ config: sharedConfig, sourceFingerprint }) + digest(lockfile));
     let policy = policyOf(shared);
-    const state = await json(statePath, { schemaVersion: 1, profiles: {} });
+    const state = await readState(statePath, { schemaVersion: 1, profiles: {} });
     if (state.schemaVersion !== 1 || !state.profiles || Array.isArray(state.profiles)) throw new Error('Unsupported workflow state.');
     let profile = state.profiles[scope] ?? {};
     if (command === 'after' && !profile.before && !Object.keys(state.profiles).length) throw new Error(NO_BASELINE);

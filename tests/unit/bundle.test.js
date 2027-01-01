@@ -128,6 +128,17 @@ test('writeBundle writes the crops, finding.json and finding.md of one finding (
     await assert.rejects(writeBundle({ reportPath, findingId: finding.id, output: out }), /exists/);
     await assert.rejects(writeBundle({ reportPath, findingId: 'missing', output: out }), /no finding missing/);
     await assert.rejects(writeBundle({ reportPath, findingId: '../x', output: out }), /--finding must be/);
+    // #726: `diff` and `bundle` check a hostile image before they decode it. `pngjs` alone reads the image of 0 x 2 without an error.
+    const hostile = pngOf([ihdr(0, 2), ['IDAT', Buffer.alloc(0)], ['IEND', Buffer.alloc(0)]]);
+    const runC = '2026-11-25T10-00-00-000Z-1-ccccccc1';
+    await fake(runC, true);
+    await writeFile(join(dir, 'runs', runC, 'screenshots/home/desktop.png'), hostile);
+    const refused = (await compareRuns({ runsRoot: join(dir, 'runs'), runA, runB: runC, outputDir: join(dir, 'refused') })).report.entries[0].viewports[0];
+    assert.deepEqual([refused.state, refused.diagnostic], ['failed', 'The PNG has no pixels.']);
+    const copy = join(dir, 'report', `runs/${runB}/screenshots/home/desktop.png`), kept = await readFile(copy);
+    await writeFile(copy, hostile);
+    await assert.rejects(writeBundle({ reportPath, findingId: finding.id, output: join(dir, 'hostile') }), /has no pixels/);
+    await writeFile(copy, kept);
     // Report data is untrusted: an image path outside the report folder fails, and nothing is written.
     const stored = JSON.parse(await readFile(reportPath, 'utf8'));
     stored.entries[0].viewports[0].artifacts.screenshot.a.src = '../runs/x.png';

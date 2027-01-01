@@ -1,6 +1,7 @@
 import { lstat, readdir, readFile, realpath, rm, mkdir, writeFile, unlink, rmdir } from 'node:fs/promises';
 import { randomUUID } from 'node:crypto';
 import { join, relative, isAbsolute, resolve, sep } from 'node:path';
+import { readTextFile } from '../artifacts/open-file.js';
 import { validId } from './valid-id.js';
 import { loadHistoryEvidence } from './index.js';
 import { VIEWER_MARKER, MARKER_BODY } from '../export/store-viewer.js';
@@ -183,7 +184,7 @@ async function plainDirectory(path) {
 
 async function readJson(path, missing) {
   let text;
-  try { text = await readFile(path, 'utf8'); } catch (error) { if (error.code === 'ENOENT') return missing; throw error; }
+  try { text = await readTextFile(path); } catch (error) { if (error.code === 'ENOENT') return missing; throw error; }
   return JSON.parse(text);
 }
 
