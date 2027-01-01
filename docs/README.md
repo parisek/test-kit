@@ -19,7 +19,7 @@
 
 ## Older versions
 
-These documents are history. They describe the state of their time and not 2.0.
+These documents are history. They describe the state of their time and not the current version.
 
 - [Upgrade from 0.5](upgrade-from-0.5.md).
 - [Migration guide for a project that pins an old version](migration-guide-tailwind-base.md).

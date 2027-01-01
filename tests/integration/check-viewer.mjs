@@ -404,7 +404,8 @@ try {
 		for (const mode of ['slider', 'difference', 'blink']) {
 			await page.locator(`[data-mode-link=${mode}]`).click();
 			await page.waitForSelector(`[data-evidence=screenshot][data-view=${mode}]`);
-			if (mode === 'slider') assert.ok(await page.locator('[data-split]').isVisible(), 'Slider shows its split line (R10.31)');
+			// The line is as high as the image, so it has no height until the image is in (R10.31).
+			if (mode === 'slider') await page.locator('[data-split]').waitFor();
 		}
 		assert.match(await page.locator('[data-blink-side]').textContent(), /^Showing [AB] · /);
 		assert.equal(await page.evaluate(() => window.location.hash), '#r-rep12/evidence/home/desktop/screenshot?mode=blink', 'the hash holds the mode (R10.26)');

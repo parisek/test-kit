@@ -323,7 +323,7 @@ rules: { id: "text" | { text, evidence, applies: { pairs?, artifacts?, kinds?, t
 
 ## 9. Report format (schemaVersion 4)
 
-The code writes version 4 (R9.28, #530). Version 4 is version 3 (ADR 0004, #230) with optional keys. R9.7 to R9.12 describe version 3. Of the keys of version 4, the producer writes `runs[].settingsHash` and `binding` now; the other keys come with their items of milestone 1.8, and the validator checks all of them.
+The code writes version 4 (R9.28, #530). Version 4 is version 3 (ADR 0004, #230) with optional keys. R9.7 to R9.12 describe version 3. Of the keys of version 4, `runs[].settingsHash` and `binding` came first (#530); the other keys came with their items of milestone 1.8, and the validator checks all of them.
 
 - R9.1 A reader adapts an older `report.json` and drops nothing. A file without `schemaVersion` is version 1. Version 3 is not additive over version 2: `pair` becomes optional (R9.7). A reader that supports only version 2 rejects a version 3 file with a message about `schemaVersion`. The adapter from version 2 adds only what the old file proves: the `checks` catalog for the checks that fired, `checkId` where the old finding names its check (a speed finding names it by `cause`), and `runId` on absolute findings. A version 2 behavior finding names a step id, not a contract, so it gets the catalog key `behavior` (basis `relative`, layer `project`). The adapter adds no `scope`, because a version 2 file does not record the selection. Version 4 is additive over version 3 (R9.28): the adapter from version 3 sets the version and adds no key.
 - R9.2 `report.json` must stay small. Large or tool-specific detail goes into sidecar files next to the run.
@@ -844,8 +844,8 @@ The v0.1 milestone delivers local screenshot capture, comparison, viewer, bounde
 
 | Item | State |
 | --- | --- |
-| Unit tests (`npm test`) | 393 pass, 2026-10-25 |
-| Vue viewer component tests (`frontend`, vitest) | 194 pass, 2026-10-25 |
+| Unit tests (`npm test`) | 1523 pass, 2026-12-31 |
+| Vue viewer component tests (`frontend`, vitest) | 699 pass, 2027-01-01 |
 | Viewer in the artifact frame | checked by hand |
 | Adapter on a real `report.json` from `build-report.js` | not tested |
 | Runner that writes behaviour `steps[]` | verified with guarded local contracts and retained failures, 2026-10-09 |
@@ -860,22 +860,26 @@ The v0.1 milestone delivers local screenshot capture, comparison, viewer, bounde
 | The tag workflow (version check, GitHub Release) | verified: tags `v1.0.0-rc.1` to `v1.0.0-rc.7` each made a GitHub prerelease, and the tag `v1.0.0` made the stable GitHub Release (latest), 2026-10-19 to 2026-11-04. The tag `v1.1.0-rc.1` made a GitHub prerelease on 2026-11-05 |
 | Design side `files`: import, then diff against a captured run | unit tests (`tests/unit/design.test.js`) and the browser check `tests/integration/check-design-files.mjs` on the synthetic example site: a matching image, a changed component, a missing viewport and a wrong size, 2026-11-05. The viewer opened the report without error (one scripted check, not in CI). The browser check runs in the CI integration job |
 | Layout artifact: capture, comparison, token rule, count finding, untrusted read | unit tests (`tests/unit/layout.test.js`, `tests/unit/layout-wiring.test.js`) and the browser check `tests/integration/check-layout-artifact.mjs` on a synthetic example-site page, 2026-11-08 |
-| CLI run of a selected pack, pack results in `report.json` | not built; milestone 1.1 (section 17, item 8) |
+| CLI run of a selected pack, pack results in `report.json` | built in 1.1 (#231): `capture --packs` (R13.51) and the pack results in the report, `query` and `summary`. Only the pack `a11y` has a page step. Unit tests (`tests/unit/capture-packs.test.js`) and the browser check `check-capture-packs` |
 | Report schema 4 and its readers (R9.28, R9.29) | built (#530): the producer writes version 4 with `runs[].settingsHash` and `binding`; the adapter reads versions 1 to 3; the validator checks every key of version 4; unit tests on fixtures of versions 1 to 4 |
 | Durations of a capture (R6.40 to R6.43) | built (#520): `timings` in `run.json` for the run, each cell and each behavior step; `durationMs` and row `durations` in the report; `query --durations`; unit tests and the browser checks `check-capture-retries`, `check-capture-keep` and `check-behavior-engine` |
 | Delta between two reports (R9.20 to R9.22, R11.40) | built (#522): `delta`, `after --delta` and `diff --since`; unit tests (`tests/unit/delta.test.js`); the walk of 200 synthetic reports measured in `src/delta/README.md` |
 | Progress of a run (R6.44 to R6.46, R11.20) | built (#521): `progress.json` in each run directory of `capture`, `run`, `before` and `after`; the estimate with the walk of 20 runs measured in `src/capture/README.md`; `status` and `status --watch`; unit tests (`tests/unit/progress.test.js`) and the browser check `check-capture-retries` |
-| Component map (R6.50 to R6.52) | specified 2026-12-09; not built (milestone 1.8, #557) |
+| Component map (R6.50 to R6.52) | built (#523): `components.classPrefix`, the map in the report, `query --components`; unit tests (`tests/unit/components.test.js`) |
 | Exceptions of one check (R9.23 to R9.25) | built (#526): `query --exceptions --check`; unit tests (`tests/unit/exceptions.test.js`) |
 | Near misses (R9.26, R9.27) | built (#527): `query --near`; `budgets` in the lighthouse comparison sidecar; unit tests (`tests/unit/near.test.js`) |
-| Contrast, machine readability, speed facts, test inventory (R6.47, R6.48, R6.53 to R6.58, R11.30, R11.31) | specified 2026-12-15; not built (milestone 1.8, #557, waves 2 and 3) |
+| Contrast facts (R6.47, R6.48) | built (#525): `contrast` in the `a11y` artifact; unit tests (`tests/unit/contrast.test.js`) |
+| Machine readability checks (R6.53 to R6.56) | built (#528): eight opt-in checks on the stored `html`; `text-without-js` also reads the `content` snapshot; unit tests (`tests/unit/machine-readability.test.js`) |
+| Speed facts (R6.57, R6.58) | built (#529): the LCP element and the page weight; unit tests (`tests/unit/speed-facts.test.js`) and the browser check `check-perf-engine` |
+| Test inventory (R11.30, R11.31) | built (#524): `tests --component`; unit tests (`tests/unit/inventory.test.js`) |
 | Atlas, page and time in `tests`, site layers in `query --layer` (R11.32, R11.33) | specified 2026-12-18; `tests --atlas`, `--page` and the history walk built (#577); `query --layer` built (#579), unit tests (`tests/unit/site-layers.test.js`) |
 | Console artifact (R6.65 to R6.67) | built (#532): capture, `console-errors`, `console-change`, `query --artifact console`, `summary`; unit tests (`tests/unit/console.test.js`) and the browser check `tests/integration/check-layers.mjs` (`layers/console.mjs`) on a synthetic page |
 | Security artifact (R6.68 to R6.70) | built (#533): capture, `security-headers`, the relative lists, `query --artifact security`; unit tests (`tests/unit/security.test.js`) and the browser check `layers/security.mjs` on a synthetic HTTPS and HTTP page |
 | Aria artifact (R6.71 to R6.73) | built (#534): capture, `control-names`, `aria-change`, `query --artifact aria`; unit tests (`tests/unit/aria.test.js`) and the browser check `layers/aria.mjs` on a synthetic page and a selector target |
 | Consent artifact (R6.60 to R6.64) | built (#531): capture, `cookieBar`, `consent-requests`, the list of new origins, `query --artifact consent`, `summary`; unit tests (`tests/unit/consent.test.js`) and the browser check `layers/consent.mjs` on a synthetic page (third-party script, cookie, click with a fetch, a write, a popup, a navigation, no bar) |
 | Interaction artifact (R6.74 to R6.77) | built (#535): capture, `interaction`, `query --artifact interaction`; unit tests (`tests/unit/interaction.test.js`) and the browser check `layers/interaction.mjs` on synthetic pages (focus without style, unreachable control, reflow overflow, clipped text, infinite animation, trap, skip after a consent navigation) |
-| Other new layers of 1.9 (R6.78, R6.79, R11.50 to R11.52) | specified 2026-12-15; not built (milestone 1.9, #507) |
+| Behavior facts (R6.78, R6.79) | built (#536): `failure` on a failed step; unit tests (`tests/unit/behavior-facts.test.js`) and the browser check `check-behavior-facts` |
+| Site files (R11.50 to R11.52) | built (#537): the artifact `site-files`, its comparison and `query --artifact site-files`; unit tests (`tests/unit/site-files.test.js`) and the browser check `check-site-files` |
 | Changes (R10.91, R11.34) | grouping and `query --changes` built (#702); unit tests (`tests/unit/changes.test.js`). The split and the count above the list are in the review screen (#703) |
 | Stock components and theme (R10.96 to R10.98) | the theme names (#700), nine components and the five packages built (#701); hash test (`tests/unit/stock-components.test.js`). The review screen uses them (#703), and each other screen for its buttons, its notices and the key help (#705) |
 | Review screen (R10.90, R10.92 to R10.95) | built (#703); unit tests (`review-model.spec.js`, `agent-text.spec.js`, `App.spec.js`) and the browser check `tests/integration/check-viewer.mjs`. The screens Finished run and Exceptions, the decision group and Collected are removed (#704) |
