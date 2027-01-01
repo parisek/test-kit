@@ -10,6 +10,7 @@ import { validateReportAllowlist } from '../allowlist/model.js';
 import { validateReportDecisions } from '../decisions/model.js';
 import { validateReportStanding } from '../standing/model.js';
 import { adaptV3, validateV4Keys } from './v4.js';
+import { byId } from './lookup.js';
 
 export { adaptV3 } from './v4.js';
 // R9.28: the producer writes version 4. Readers adapt versions 1 to 3 (R9.1).
@@ -248,7 +249,7 @@ export function validateReport(report) {
 			}
 		}
 	}
-	const entryKind = (id) => report.entries.find((entry) => entry?.id === id)?.kind;
+	const entryKind = (id) => byId(report.entries, id)?.kind;
 	// R9.14: the decisions copy and the decision keys of the layout findings.
 	validateReportDecisions(report, { targetIds, viewportIds }, problems);
 	// R9.15: the standing known differences of the report and the `standing` key of the findings.

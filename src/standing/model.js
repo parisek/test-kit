@@ -6,6 +6,7 @@
 // The producer decides the status of each entry once. The classifier reads only the report, and checks the bound again.
 import { isHash } from '../rules/model.js';
 import { isPlain } from '../report/catalog.js';
+import { byId } from '../report/lookup.js';
 
 export const STANDING_FILE = 'test-kit.standing.json';
 export const STANDING_SCHEMA_VERSION = 1;
@@ -131,8 +132,8 @@ export function pairSides(report) {
 
 // The screenshot index of one cell, or undefined.
 function screenshotCell(report, targetId, viewportId) {
-	const entry = Array.isArray(report?.entries) ? report.entries.find((item) => isPlain(item) && item.id === targetId) : undefined;
-	const row = Array.isArray(entry?.viewports) ? entry.viewports.find((item) => isPlain(item) && item.id === viewportId) : undefined;
+	const entry = byId(report?.entries, targetId);
+	const row = byId(entry?.viewports, viewportId);
 	const index = row?.artifacts?.screenshot;
 	return isPlain(index) ? index : undefined;
 }
@@ -203,7 +204,7 @@ export function standingFor(report, finding) {
 	if (report?.subject !== undefined || !Array.isArray(report?.standing)) return null;
 	const pair = pairSides(report);
 	if (!pair) return null;
-	if (report.entries?.find((item) => isPlain(item) && item.id === finding.targetId)?.judge === 'oracle') return null;
+	if (byId(report.entries, finding.targetId)?.judge === 'oracle') return null;
 	const index = screenshotCell(report, finding.targetId, finding.viewportId);
 	if (index?.state !== 'complete') return null;
 	const measure = cellMeasure(index);

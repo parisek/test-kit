@@ -3,6 +3,7 @@
 // `query --changes` share it (R11.6). Report data is untrusted: a caller shows these values as text.
 import { artifactClass, artifactIndex, artifactState, cellClass, cellState, findingIsExplained, findingsFor } from './classify.js';
 import { TARGET_SCOPE_ARTIFACTS } from './catalog.js';
+import { byId } from './lookup.js';
 import { formatRatio, titleOf } from './text.js';
 
 // The words of a scope that has no class because it is not complete (R10.27, principle 1).
@@ -28,7 +29,8 @@ function counted(report, target, finding, state) {
 	if (state === 'complete' || !['screenshot', 'html', 'status'].includes(finding.artifact)) return true;
 	if (finding.artifact === 'html' && finding.viewportId == null) return true;
 	if (finding.artifact === 'status') return false;
-	return (target.viewports ?? []).some((row) => (finding.viewportId == null || row.id === finding.viewportId) && cellClass(report, target, row.id) !== null);
+	if (finding.viewportId == null) return (target.viewports ?? []).some((row) => cellClass(report, target, row.id) !== null);
+	return byId(target.viewports, finding.viewportId) !== undefined && cellClass(report, target, finding.viewportId) !== null;
 }
 // The class of the counted findings of a scope that has no class of its own. Null when none counts.
 function looseClass(report, target, findings) {
@@ -39,12 +41,13 @@ function looseClass(report, target, findings) {
 function looseScopes(report, target, scopes) {
 	const key = (viewportId, artifact) => `${viewportId ?? ''}\u0000${artifact ?? ''}`;
 	const known = new Set(scopes.map((scope) => key(scope.viewportId, scope.artifact)));
+	const spreadTo = new Set(scopes.filter((scope) => scope.viewportId !== null).map((scope) => scope.artifact));
 	const loose = new Map();
 	for (const finding of findingsFor(report, target.id)) {
 		const id = key(finding.viewportId, finding.artifact);
 		// A finding without a viewport belongs to each viewport scope of its artifact (`findingsFor`).
 		const spread = finding.viewportId == null && !TARGET_SCOPE_ARTIFACTS.includes(finding.artifact);
-		if (known.has(id) || (spread && scopes.some((scope) => scope.viewportId !== null && scope.artifact === finding.artifact))) continue;
+		if (known.has(id) || (spread && spreadTo.has(finding.artifact))) continue;
 		if (!loose.has(id)) loose.set(id, { viewportId: finding.viewportId ?? null, artifact: finding.artifact ?? null, findings: [] });
 		loose.get(id).findings.push(finding);
 	}
@@ -95,12 +98,13 @@ export function runItems(whole) {
 		const notMeasured = (viewportId, state) => result.notMeasured.push({ targetId: target.id, title: titleOf(target), viewportId, artifact: null, state, cls: null, word: STATE_WORDS[state] ?? 'not measured' });
 		// R8.7, principle 1: a cell can fail while each of its artifacts is complete. The cell itself is then not measured,
 		// and no artifact of it counts as a match. A target without any scope is missing (`targetState`).
+		const incomplete = new Set(scopes.filter((scope) => scope.viewportId !== null && artifactState(target, scope.viewportId, scope.artifact) !== 'complete').map((scope) => scope.viewportId));
 		const failed = new Set();
 		for (const row of target.viewports ?? []) {
 			const state = cellState(target, row.id);
 			if (state === 'complete') continue;
 			failed.add(row.id);
-			if (!scopes.some((scope) => scope.viewportId === row.id && artifactState(target, row.id, scope.artifact) !== 'complete')) notMeasured(row.id, state);
+			if (!incomplete.has(row.id)) notMeasured(row.id, state);
 		}
 		if (!scopes.length) notMeasured(null, 'missing');
 		for (const scope of scopes) {

@@ -1,5 +1,6 @@
 import { isHash, ruleApplies } from './model.js';
 import { findingBasis } from '../report/catalog.js';
+import { byId } from '../report/lookup.js';
 import { isAllowlisted } from '../allowlist/model.js';
 import { isDecided } from '../decisions/model.js';
 import { isStanding } from '../standing/model.js';
@@ -15,7 +16,7 @@ export function findingIsExplained(report, finding) {
   return relativeIsExplained(report, finding) || isStanding(report, finding);
 }
 function relativeIsExplained(report, finding) {
-  const cause = report.causes.find(cause => cause.id === finding.causeId);
+  const cause = byId(report.causes, finding.causeId);
   if (cause?.known !== true) return false;
   if (!Object.hasOwn(cause, 'acceptance')) return report.meta?.comparisonPolicyHash === undefined; // Legacy unscoped causes retain their contract.
   if (!report.pair) return false;
@@ -23,8 +24,8 @@ function relativeIsExplained(report, finding) {
   if (!accepted || !isHash(accepted.fingerprint) || accepted.fingerprint !== finding.evidenceFingerprint || accepted.aRunId !== report.pair.aRunId || accepted.bRunId !== report.pair.bRunId || accepted.pairKey !== report.pair.key
     || accepted.targetId !== finding.targetId || accepted.viewportId !== finding.viewportId || accepted.artifact !== finding.artifact) return false;
   if (cause.acceptance === 'normalization') {
-    const target = report.entries?.find(entry => entry.id === finding.targetId);
-    const diff = target?.viewports.find(row => row.id === finding.viewportId)?.artifacts?.html?.diff;
+    const target = byId(report.entries, finding.targetId);
+    const diff = byId(target?.viewports, finding.viewportId)?.artifacts?.html?.diff;
     return diff?.rawChanged === true && diff.changed === false && diff.policyHash === report.meta?.comparisonPolicyHash
       && accepted.policyHash === report.meta?.comparisonPolicyHash
       && Array.isArray(accepted.ruleIds) && Array.isArray(diff.firedRuleIds) && diff.firedRuleIds.length === accepted.ruleIds.length
