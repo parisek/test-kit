@@ -56,3 +56,14 @@ test('#726: an image without a pixel, a very high image and a file of empty chun
   const empty = pngOf([['IDAT', Buffer.alloc(0)]]).subarray(8);
   assert.throws(() => checkPng(Buffer.concat([pngOf([ihdr(1, 1)]), Buffer.alloc(empty.length * 100_001, empty)])), /too many chunks/);
 });
+
+// #738: `pngjs` takes twice the memory for 16-bit samples.
+test('#738: a 16-bit PNG has half the pixel limit, and an 8-bit one keeps the whole limit', () => {
+  const sized = (width, options) => pngOf([ihdr(width, 5_000, options), idat(5), end]);
+  for (const colorType of [0, 2, 4, 6]) {
+    assert.throws(() => checkPng(sized(4_001, { depth: 16, colorType })), /16 bits .* pixel limit of 20 million/);
+    assert.doesNotThrow(() => checkPng(sized(4_000, { depth: 16, colorType })));
+    assert.doesNotThrow(() => checkPng(sized(8_000, { depth: 8, colorType })));
+  }
+  assert.throws(() => checkPng(sized(4_001, { depth: 16, interlaced: true })), /pixel limit of 20 million/);
+});

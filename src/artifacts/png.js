@@ -2,6 +2,8 @@
 import { inflateSync } from 'node:zlib';
 
 export const PIXEL_LIMIT = 40_000_000;
+// `pngjs` decodes 16-bit samples into two bytes each, so such an image takes twice the memory for each pixel (#738).
+const DEEP_PIXEL_LIMIT = PIXEL_LIMIT / 2;
 const SIGNATURE = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
 // The height limit of a capture and of a design image (`assertImageBounds`). `pngjs` makes one buffer for each row.
 const MAX_HEIGHT = 30_000;
@@ -56,6 +58,7 @@ export function checkPng(bytes) {
   if (!png.width || !png.height) throw new Error('The PNG has no pixels.');
   if (png.height > MAX_HEIGHT) throw new Error(`The PNG is higher than ${MAX_HEIGHT} pixels.`);
   if (png.width * png.height > PIXEL_LIMIT) throw new Error('PNG exceeds the pixel limit.');
+  if (png.depth > 8 && png.width * png.height > DEEP_PIXEL_LIMIT) throw new Error('The PNG has 16 bits for each sample and exceeds the pixel limit of 20 million.');
   if (!png.interlaced) return;
   try { inflateSync(Buffer.concat(png.data), { maxOutputLength: interlacedBytes(png) + SPARE_BYTES }); }
   catch (error) { throw new Error(error?.code === 'ERR_BUFFER_TOO_LARGE' ? 'The PNG holds more image data than its size allows.' : 'The PNG image data cannot be read.'); }
