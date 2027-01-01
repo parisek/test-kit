@@ -3,6 +3,7 @@ import { readFile, writeFile, rename, unlink } from 'node:fs/promises';
 import { resolve, dirname } from 'node:path';
 import { normalizeConfig } from '../config/normalize.js';
 import { adaptReport } from '../report/model.js';
+import { pairSides } from '../standing/model.js';
 import { findingBasis } from '../report/catalog.js';
 import { readSidecar } from '../artifacts/compare.js';
 import { evidenceBinding, policyHash, comparatorIndex } from './evidence.js';
@@ -43,10 +44,14 @@ export async function recordKnown({ reportPath, configPath, target, viewport, ar
     } else matches = byteHash(bytes) === binding.evidence[index ? 'rawB' : 'rawA'];
     if (!matches) throw new Error('Report evidence differs from its stored run.');
   }
+  // R5.22: the sides and the pair kind let the record also explain a later pair with the same evidence.
+  const scope = pairSides(report);
+  if (!scope) throw new Error('The report does not name the sides of its runs.');
+  if (![scope.sideA, scope.sideB].every(side => Object.hasOwn(config.sides, side))) throw new Error(`The config does not hold the sides ${scope.sideA} and ${scope.sideB} of this report. Compare again with the current config.`);
   const records = config.known_diffs[binding.pairKey] ?? [];
-  if (records.some(record => record.fingerprint === binding.fingerprint)) throw new Error('This exact evidence is already recorded.');
+  if (records.some(record => record.fingerprint === binding.fingerprint && (!record.scope || record.scope.kind === scope.kind))) throw new Error('This exact evidence is already recorded.');
   const updated = normalizeConfig({ ...config, known_diffs: { ...config.known_diffs, [binding.pairKey]: [...records, {
-    target, viewport, artifact, cause, reason, fingerprint: binding.fingerprint, evidence: binding.evidence,
+    target, viewport, artifact, cause, reason, fingerprint: binding.fingerprint, evidence: binding.evidence, scope,
   }] } });
   await commitConfig(file, original, updated);
   return { pairKey: binding.pairKey, fingerprint: binding.fingerprint,

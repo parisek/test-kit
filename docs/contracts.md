@@ -243,6 +243,9 @@ Each raw finding carries an evidence fingerprint. It binds explicit ordered run
 IDs, target, viewport, artifact, full A/B bytes, validated stored capture geometry,
 browser/tool provenance, and comparator policy. `record-known` checks these files
 and their report copies before an optimistic atomic configuration update.
+The record also holds `scope` (`kind`, `sideA`, `sideB`). It explains a later pair when the scope and
+the four evidence hashes are equal (R5.22). The report gets a copy of such a record, at most 100
+records in all, and `meta.knownOmitted` counts the findings whose record does not fit.
 Accepted raw differences remain findings. Shared per-finding evaluation supplies
 the CLI and viewer classes (R11.6). A residual normalized difference, stale evidence,
 missing scope, or failed requested measurement cannot become a match.
